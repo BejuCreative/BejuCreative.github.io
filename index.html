@@ -218,11 +218,27 @@
 .vsl .frame{max-width:64rem;margin:0 auto;padding:8px;border-radius:clamp(20px,2.2vw,32px);background:rgba(255,255,255,.2);backdrop-filter:blur(24px);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 0 1px rgba(255,255,255,.25),0 40px 80px -30px rgba(0,20,10,.6)}
 .vsl .player{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:clamp(14px,1.6vw,24px);background:#0b0b0c}
 .vsl video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-.vsl .play{position:absolute;inset:0;display:grid;place-items:center;border:0;background:transparent;cursor:pointer}
-.vsl .play span{display:grid;place-items:center;width:clamp(64px,8vw,96px);aspect-ratio:1;border-radius:50%;background:var(--signal);color:var(--signal-ink);box-shadow:0 0 0 10px rgba(255,255,255,.18),0 18px 40px rgba(0,0,0,.45);transition:transform .3s var(--ease)}
-.vsl .play:hover span{transform:scale(1.06)}
-.vsl .play svg{width:34%;margin-left:8%}
-.vsl.on .play{display:none}
+.vsl .play{position:absolute;inset:0;display:block;width:auto;height:auto;margin:0;border-radius:0;border:0;padding:0;background:radial-gradient(60% 60% at 50% 50%,transparent,rgba(0,0,0,.35));cursor:pointer}
+.vsl .play .ring{position:absolute;left:50%;top:50%;translate:-50% -50%;display:grid;place-items:center;width:clamp(72px,7vw,96px);aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.25);backdrop-filter:blur(24px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(255,255,255,.35),0 20px 50px -15px rgba(0,0,0,.5);transition:transform .3s var(--ease)}
+.vsl .play:hover .ring{transform:scale(1.05)}
+.vsl .play .dot{display:grid;place-items:center;width:75%;aspect-ratio:1;border-radius:50%;background:linear-gradient(180deg,#FFDF7E,var(--signal));color:var(--signal-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 24px -6px rgba(255,211,92,.8)}
+.vsl .play svg{width:40%;margin-left:8%}
+.vsl .dur,.vsl .bar{background:rgba(0,0,0,.45);backdrop-filter:blur(24px) saturate(1.5);color:#fff}
+.vsl .dur{position:absolute;right:16px;bottom:16px;padding:4px 12px;border-radius:99px;font:500 12px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+.vsl .ctl{position:absolute;inset:auto 0 0;padding:clamp(10px,1.2vw,16px);display:none;transition:opacity .3s,transform .3s}
+.vsl.on .play{display:none}.vsl.on .ctl{display:block}
+.vsl.on.idle .ctl{opacity:0;transform:translateY(8px)}
+.vsl .bar{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:99px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 0 0 1px rgba(255,255,255,.1)}
+.vsl .bar button{display:grid;place-items:center;width:36px;height:36px;flex:none;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer}
+.vsl .bar button:hover{background:rgba(255,255,255,.15)}
+.vsl .bar svg{width:18px;height:18px}
+.vsl .bar .t{width:40px;flex:none;font:12px/1 ui-monospace,monospace;color:rgba(255,255,255,.8);text-align:right;font-variant-numeric:tabular-nums}
+.vsl .bar .t.end{text-align:left;color:rgba(255,255,255,.6)}
+.vsl .seek{position:relative;flex:1;height:32px;display:flex;align-items:center}
+.vsl .seek .trk{width:100%;height:4px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden}
+.vsl .seek .fill{height:100%;width:0;border-radius:99px;background:var(--signal)}
+.vsl .seek input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+@media(max-width:600px){.vsl .bar .t.end{display:none}.vsl .bar{gap:6px}}
 .facts{display:grid;grid-template-columns:1fr 1fr;border-block:1px solid var(--hair)}
 .fact{padding:26px 0 24px;display:grid;gap:8px;align-content:start}
 .fact:nth-child(n+3){border-top:1px solid var(--hair)}
@@ -391,8 +407,16 @@
 </header>
 
 <section class="vsl" aria-label="Watch: how BEJÚ works"><div class="band"><div class="frame"><div class="player">
-  <video id="vsl" preload="metadata" playsinline poster="/vsl/poster.jpg" src="/vsl/vsl.mp4"></video>
-  <button type="button" class="play" id="vslPlay" aria-label="Play the video"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l15 8-15 8z"/></svg></span></button>
+  <video id="vsl" autoplay muted loop playsinline preload="auto" poster="/vsl/poster.jpg" src="/vsl/vsl.mp4" controlslist="nodownload" aria-label="Simas explains how BEJÚ Creative edits and posts your content"></video>
+  <button type="button" class="play" id="vslPlay" aria-label="Play: how BEJÚ Creative works"><span class="ring"><span class="dot"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></span></span><span class="dur">2:45</span></button>
+  <div class="ctl"><div class="bar">
+    <button type="button" id="vslPP" aria-label="Pause"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v12M13 4v12"/></svg></button>
+    <span class="t" id="vslCur">0:00</span>
+    <div class="seek"><div class="trk"><div class="fill" id="vslFill"></div></div><input type="range" id="vslSeek" min="0" max="164.7" step="0.1" value="0" aria-label="Seek"></div>
+    <span class="t end">2:45</span>
+    <button type="button" id="vslMute" aria-label="Mute"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8z"/><path d="M14 7.5a4 4 0 0 1 0 5"/></svg></button>
+    <button type="button" id="vslFs" aria-label="Full screen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M17 7V3h-4M3 13v4h4M17 13v4h-4"/></svg></button>
+  </div></div>
 </div></div></div></section>
 
 <section class="strip" aria-label="Proof"><div class="wrap facts">
@@ -634,6 +658,20 @@ let lastOrb = 0;
   if (!still || now - t0 < 1600) requestAnimationFrame(frame);
 })(t0);
 </script>
-<script>{const v=document.getElementById('vsl'),b=document.getElementById('vslPlay');b.onclick=()=>{v.controls=true;v.closest('.vsl').classList.add('on');v.play()}}</script>
+<script>{// VSL: muted loop preview; click = restart with sound + glass controls (layout after jtsolutions.ai)
+const $=id=>document.getElementById(id),v=$('vsl'),box=v.closest('.vsl'),pp=$('vslPP'),seek=$('vslSeek'),fill=$('vslFill'),cur=$('vslCur'),mu=$('vslMute');
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const ICON={play:'<path d="M6 4l10 6-10 6z"/>',pause:'<path d="M7 4v12M13 4v12"/>',on:'<path d="M3 8v4h3l4 3V5L6 8z"/><path d="M14 7.5a4 4 0 0 1 0 5"/>',off:'<path d="M3 8v4h3l4 3V5L6 8z"/><path d="M14 8l4 4M18 8l-4 4"/>'};
+const set=(b,k,l)=>{b.querySelector('svg').innerHTML=ICON[k];b.setAttribute('aria-label',l)};
+let idle;const wake=()=>{box.classList.remove('idle');clearTimeout(idle);if(!v.paused)idle=setTimeout(()=>box.classList.add('idle'),2500)};
+$('vslPlay').onclick=()=>{v.loop=false;v.muted=false;v.currentTime=0;v.play();box.classList.add('on');set(mu,'on','Mute');wake()};
+pp.onclick=()=>v.paused?v.play():v.pause();
+v.onplay=()=>{set(pp,'pause','Pause');wake()};v.onpause=()=>{set(pp,'play','Play');wake()};
+v.ontimeupdate=()=>{if(!box.classList.contains('on'))return;seek.value=v.currentTime;fill.style.width=v.currentTime/v.duration*100+'%';cur.textContent=fmt(v.currentTime)};
+seek.oninput=()=>{v.currentTime=+seek.value};
+mu.onclick=()=>{v.muted=!v.muted;set(mu,v.muted?'off':'on',v.muted?'Unmute':'Mute')};
+$('vslFs').onclick=()=>{const p=v.parentElement;document.fullscreenElement?document.exitFullscreen():(p.requestFullscreen?p.requestFullscreen():v.webkitEnterFullscreen&&v.webkitEnterFullscreen())};
+box.querySelector('.player').addEventListener('pointermove',wake);
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)v.pause();}</script>
 </body>
 </html>
