@@ -211,6 +211,18 @@
 
 /* proof strip: four quiet facts on hairlines */
 .strip{padding:0}
+/* VSL band (Simas 11-29, layout from jtsolutions.ai): brand band, glass frame, rounded player */
+.vsl{padding:clamp(8px,1vw,16px) 10px clamp(56px,7vw,96px)}
+.vsl .band{position:relative;isolation:isolate;overflow:hidden;max-width:80rem;margin:0 auto;border-radius:clamp(24px,3vw,44px);padding:clamp(20px,4vw,56px) clamp(10px,4vw,56px);background:radial-gradient(120% 90% at 0 0,rgba(68,184,116,.75),transparent 55%),radial-gradient(90% 80% at 100% 100%,rgba(18,58,42,.9),transparent 60%),linear-gradient(135deg,var(--emerald),var(--forest))}
+.vsl .band::before{content:"";position:absolute;z-index:-1;top:-33%;left:10%;width:80%;height:70%;border-radius:50%;background:rgba(255,255,255,.22);filter:blur(64px);pointer-events:none}
+.vsl .frame{max-width:64rem;margin:0 auto;padding:8px;border-radius:clamp(20px,2.2vw,32px);background:rgba(255,255,255,.2);backdrop-filter:blur(24px);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 0 1px rgba(255,255,255,.25),0 40px 80px -30px rgba(0,20,10,.6)}
+.vsl .player{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:clamp(14px,1.6vw,24px);background:#0b0b0c}
+.vsl video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.vsl .play{position:absolute;inset:0;display:grid;place-items:center;border:0;background:transparent;cursor:pointer}
+.vsl .play span{display:grid;place-items:center;width:clamp(64px,8vw,96px);aspect-ratio:1;border-radius:50%;background:var(--signal);color:var(--signal-ink);box-shadow:0 0 0 10px rgba(255,255,255,.18),0 18px 40px rgba(0,0,0,.45);transition:transform .3s var(--ease)}
+.vsl .play:hover span{transform:scale(1.06)}
+.vsl .play svg{width:34%;margin-left:8%}
+.vsl.on .play{display:none}
 .facts{display:grid;grid-template-columns:1fr 1fr;border-block:1px solid var(--hair)}
 .fact{padding:26px 0 24px;display:grid;gap:8px;align-content:start}
 .fact:nth-child(n+3){border-top:1px solid var(--hair)}
@@ -377,6 +389,11 @@
     </div>
   </div>
 </header>
+
+<section class="vsl" aria-label="Watch: how BEJÚ works"><div class="band rv"><div class="frame"><div class="player">
+  <video id="vsl" preload="metadata" playsinline poster="/vsl/poster.jpg" src="/vsl/vsl.mp4"></video>
+  <button type="button" class="play" id="vslPlay" aria-label="Play the video"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l15 8-15 8z"/></svg></span></button>
+</div></div></div></section>
 
 <section class="strip" aria-label="Proof"><div class="wrap facts">
   <div class="fact rv"><span>Worked with</span><b><img class="based-logo" src="/assets/based-wordmark.svg" alt="BASED" width="132" height="30"> and Sam Zia's team</b></div>
@@ -617,5 +634,6 @@ let lastOrb = 0;
   if (!still || now - t0 < 1600) requestAnimationFrame(frame);
 })(t0);
 </script>
+<script>{const v=document.getElementById('vsl'),b=document.getElementById('vslPlay');b.onclick=()=>{v.controls=true;v.closest('.vsl').classList.add('on');v.play()}}</script>
 </body>
 </html>
