@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Thank you · BEJÚ Creative</title>
+<link rel="icon" href="/favicon.ico">
+<!-- One-tap answers from our designed emails (Workshop 11-30). Records the tap via the email-tap edge function, then thanks
+     the person or opens the Growth Plan Call calendar. Holds no client data; the token is random. -->
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F2EA;font:16px/1.6 Helvetica,Arial,sans-serif;color:#3A3D2E}
+  .card{max-width:440px;margin:24px;padding:40px 34px;background:#fff;border:1px solid #E6E2D2;border-radius:18px;text-align:center}
+  .mark{display:inline-block;width:52px;height:52px;border-radius:50%;background:#FFC940;color:#1A1405;font:700 26px/52px Helvetica,Arial,sans-serif;margin-bottom:18px}
+  h1{margin:0 0 10px;font:italic 400 28px/1.25 Georgia,'Times New Roman',serif;color:#1F2216}
+  p{margin:0 0 12px}.small{font-size:13px;color:#8A8C77;margin-top:18px}
+  a{color:#7A5C0E;font-weight:600}
+</style></head>
+<body><div class="card"><div class="mark">&#10003;</div><h1 id="h">Thank you!</h1><p id="m">Got it. We will be in touch in your inbox shortly.</p>
+<p class="small">BEJÚ Creative · you can also just reply to our email</p></div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), k = q.get("k") || "", c = q.get("c") || "";
+  var CAL = "https://cal.com/beju-creative/growth-plan-call";
+  var API = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/email-tap";
+  var h = document.getElementById("h"), m = document.getElementById("m");
+  function esc(s) { return String(s || "").replace(/[&<>"']/g, function (x) { return "&#" + x.charCodeAt(0) + ";"; }); }
+  if (c === "call") { h.textContent = "Opening the calendar…"; m.textContent = "Pick any time that suits you."; }
+  if (!/^[0-9a-f]{24}$/.test(k) || ["love", "prices", "call"].indexOf(c) < 0) { if (c === "call") location.replace(CAL); return; }
+  var done = false;
+  function go(r) {
+    if (done) return; done = true; r = r || {};
+    var first = r.first ? ", " + esc(r.first) : "", owner = esc(r.owner || "We");
+    if (c === "call") {
+      var u = CAL + (r.first || r.lead ? "?" + new URLSearchParams(Object.assign({}, r.first ? { name: r.first } : {}, r.lead ? { email: r.lead } : {})) : "");
+      location.replace(u); return;
+    }
+    h.innerHTML = "Thank you" + first + "!";
+    m.innerHTML = c === "love"
+      ? "That means a lot to us. " + owner + " will reply in your inbox shortly with what comes next."
+      : owner + " will send our prices to your inbox shortly.";
+  }
+  fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: k, c: c }) })
+    .then(function (r) { return r.ok ? r.json() : {}; }).then(go, function () { go({}); });
+  setTimeout(function () { go({}); }, 4000);   // never leave them waiting on a slow network
+})();
+</script></body></html>
