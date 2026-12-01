@@ -176,7 +176,7 @@ const MOOD_LABEL = Object.fromEntries(MOODS.map(m => [m[0], m[1]]).concat([["buy
 const initials = p => { const s = (p.name || p.email || p.lead_email || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/); return ((s[0]?.[0] || "?") + (s[1]?.[0] || s[0]?.[1] || "")).toUpperCase(); };
 const campName = n => String(n || "").replace(/^TEST\s*[—-]\s*/i, "").replace(/\s*[—-]\s*(V\d.*|test.*)$/i, "").replace(/\s*\(\d\d-\d\d\)\s*$/, "").trim();
 const PACK = { monthly_30_300: "30 Shorts a month", short_5: "5 Shorts", short_3: "3 Shorts", short_1: "1 Short", short_5_150: "Starter, 5 Shorts", monthly_growth_300: "Growth, monthly", monthly_daily_500: "Daily, monthly", dfy_daily_600: "Done For You", dfy_max_growth_1000: "Max Growth" };
-const PER = { today: ["Today", 1], "7d": ["Last 7 days", 7], "30d": ["Last 30 days", 30], month: ["This month", 0] };
+const PER = { today: ["Today", 1], "7d": ["Last 7 days", 7], "30d": ["Last 30 days", 30], month: ["This month", 0], all: ["All time", 0] };   // 12-02 SIMAS: "All time" = every payment, no date filter
 const nameOf = e => { const p = RAW && RAW.pipeline.find(x => lc(x.email) === lc(e)); return p && p.name ? p.name : e; };
 const payKey = p => p.client_id ? "c:" + p.client_id : p.email ? "e:" + lc(p.email) : "p:" + p.id;
 /* 11-21 (Do next noise): which waiting replies are real work. HARD_PASS = the send guard's _HARD_PASS (scripts/instantly.py) + "stop" /
@@ -399,17 +399,19 @@ function derive() {
   d.beats = R.sync.filter(s => /^hb:/.test(s.name)).map(s => { const [, side = "", proc = ""] = s.name.split(":"); return { ...s, side: side.replace(/^./, c => c.toUpperCase()), proc, stale: staleOf(s) || !s.ok }; }).sort((a, b) => a.name.localeCompare(b.name));
 
   /* ---- v2: period (hero, money and outreach follow it) ---- */
-  const per = STATE.period, pLen = per === "month" ? dom : PER[per][1], pStart = per === "month" ? ym + "-01" : addDays(t, -(pLen - 1)), qStart = addDays(pStart, -pLen);
+  const per = STATE.period, isAll = per === "all", first = isAll ? [...pays.map(p => p.day), ...R.pipeline.filter(p => p.delivered_at).map(p => dayOf(p.delivered_at)), t].sort()[0] : "";
+  const pLen = isAll ? Math.round((new Date(t + "T12:00:00Z") - new Date(first + "T12:00:00Z")) / 864e5) + 1 : per === "month" ? dom : PER[per][1], pStart = isAll ? first : per === "month" ? ym + "-01" : addDays(t, -(pLen - 1)), qStart = isAll ? pStart : addDays(pStart, -pLen);
   const inP = x => x >= pStart && x <= t, ser = d.series.filter(x => inP(x.day));
-  const P = d.per = { key: per, start: pStart, len: pLen, label: per === "month" ? d.monthName : PER[per][0].toLowerCase(), chip: per === "month" ? d.monthName : per === "today" ? "Today" : per, days: ser };
+  const P = d.per = { key: per, start: pStart, len: pLen, label: per === "month" ? d.monthName : PER[per][0].toLowerCase(), chip: per === "month" ? d.monthName : per === "today" ? "Today" : isAll ? "All time" : per, days: ser };
   P.rev = sum(pays.filter(p => inP(p.day)), p => p.amount); P.revN = pays.filter(p => inP(p.day)).length;
-  P.prev = per === "month" ? d.prevSame : sum(pays.filter(p => p.day >= qStart && p.day < pStart), p => p.amount);
-  P.delta = P.prev > 0 ? (P.rev - P.prev) / P.prev * 100 : null; P.vs = per === "month" ? "vs same days last month" : `vs the ${pLen === 1 ? "day" : pLen + " days"} before`;
+  P.prev = isAll ? null : per === "month" ? d.prevSame : sum(pays.filter(p => p.day >= qStart && p.day < pStart), p => p.amount);
+  P.delta = P.prev > 0 ? (P.rev - P.prev) / P.prev * 100 : null; P.vs = isAll ? "" : per === "month" ? "vs same days last month" : `vs the ${pLen === 1 ? "day" : pLen + " days"} before`;
   P.cum = []; { let c = 0; for (let i = 0; i < pLen; i++) { const dd = addDays(pStart, i); c += sum(pays.filter(p => p.day === dd), p => p.amount); P.cum.push(c); } }
   P.nw = sum(ser, x => x.nw); P.sent = sum(ser, x => x.sent); P.rep = sum(ser, x => x.rep); P.opp = sum(ser, x => x.opp);
   const MP = MPer(per); if (MP) { P.nw = MP.contacted; P.sent = MP.sent; P.rep = MP.replies; P.opp = MP.opportunities; }
+  if (isAll) { P.nw = d.contacted; P.sent = d.sentAll; P.rep = d.repAll; P.opp = d.oppAll; }   // the day series holds 60 days only: all time = campaign totals
   P.samples = delivered.filter(p => inP(dayOf(p.delivered_at))).length;
-  P.vsS = per === "today" ? "vs yesterday" : `vs prior ${pLen} d`;   // what each hero chip is compared with
+  P.vsS = isAll ? "" : per === "today" ? "vs yesterday" : `vs prior ${pLen} d`;   // what each hero chip is compared with
 
   /* ---- v2: client portal ---- */
   const users = Object.fromEntries(R.profiles.map(p => [p.id, p]));
@@ -535,6 +537,7 @@ function derive() {
   const MQ = MPer({ today: "yesterday", "7d": "prev_7d", "30d": "prev_30d", month: "prev_month_same_days" }[per]);
   if (MP && MQ) { P.dNw = chg(MP.contacted, MQ.contacted); P.dRep = chg(MP.replies, MQ.replies); }
   P.vsN = MP && MQ && per === "month" ? "vs last month" : P.vsS;
+  if (isAll) { P.dNw = P.dRep = P.dSamples = null; }   // nothing before all time to compare with
 
   /* ---- 11-16: Paid clients page (Simas: "all of our paid clients, what are the next steps and important info") ---- */
   const lastAt = d.lastAt = {}; R.tlite.forEach(m => { lastAt[lc(m.lead_email)] = m.at; });   // tlite is oldest first, so the newest wins
@@ -1235,7 +1238,7 @@ function setOdo(el, str) {
 }
 function mountHero() {
   const k = f => { const v = GOAL * f; return v >= 1000 ? `$${+(v / 1000).toFixed(1)}k` : usd(v); };
-  $("#hero").innerHTML = `<div class="hero-top"><div><div class="hero-h"><button type="button" class="hero-t" data-act="drill" data-k="goal" data-a="" title="Open the maths">Road to <b>${usd(GOAL)}</b> a <em class="sf">month</em></button><span class="seg per" role="group" aria-label="Period for the numbers on this page">${Object.keys(PER).map(p => `<button type="button" data-act="period" data-p="${p}">${p === "month" ? "Month" : p === "today" ? "Today" : p}</button>`).join("")}</span></div>
+  $("#hero").innerHTML = `<div class="hero-top"><div><div class="hero-h"><button type="button" class="hero-t" data-act="drill" data-k="goal" data-a="" title="Open the maths">Road to <b>${usd(GOAL)}</b> a <em class="sf">month</em></button><span class="seg per" role="group" aria-label="Period for the numbers on this page">${Object.keys(PER).map(p => `<button type="button" data-act="period" data-p="${p}">${p === "month" ? "Month" : p === "today" ? "Today" : p === "all" ? "All time" : p}</button>`).join("")}</span></div>
       <button type="button" class="odo tapn" id="odo" data-act="drill" data-k="pays" data-a="month" aria-label="Money this month. Open the payments."></button>
       <button type="button" class="hero-sub" id="hero-sub" data-act="drill" data-k="goal" data-a="" title="Open the maths: needed per day, days left"></button></div>
     <div><div class="kpis" id="kpis"></div></div></div>
@@ -1327,7 +1330,7 @@ function setTab(t, quiet) {
   if (!quiet) scrollTo(0, 0);
   requestAnimationFrame(() => { CARDS.forEach(c => { if (c.el) fit(c.el); }); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); });
 }
-function setPeriod(p) { STATE.period = p; STATE.range = p === "30d" ? 30 : p === "month" ? clamp(+today().slice(8, 10), 7, 30) : 7; renderAll(); }
+function setPeriod(p) { STATE.period = p; STATE.range = p === "30d" || p === "all" ? 30 : p === "month" ? clamp(+today().slice(8, 10), 7, 30) : 7; renderAll(); }
 
 /* ---------------- drill-downs: every number, mark and row opens the list behind it ---------------- */
 const tbl = (heads, rows) => `<div class="tblw"><table class="tbl"><thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
