@@ -915,7 +915,7 @@ button.btn{border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
   .comm .card p{font-size:9.5pt}.comm .card h3{font-size:11pt}
   .close .btns button.btn{display:none}}
 </style>
-<style>.tiers.grid3{grid-template-columns:repeat(3,minmax(0,1fr))!important}#site .tiers{grid-template-columns:minmax(0,560px)!important;justify-content:center}#extras .tb th{width:74%;font-weight:400}#extras .tb th b{font-weight:600}#extras .tb th .small{font-weight:400;display:block;margin-top:4px;line-height:1.5}#extras .tb td{text-align:right;white-space:nowrap;vertical-align:top;font-size:17px}@media (max-width:860px){.tiers.grid3{grid-template-columns:1fr!important}#extras .tb th{width:auto}#extras .tb td{text-align:left}}</style>
+<style>.tiers.grid3{grid-template-columns:repeat(3,minmax(0,1fr))!important}#site .tiers{grid-template-columns:minmax(0,560px)!important;justify-content:center}#extras .tb th{width:74%;font-weight:400}#extras .tb th b{font-weight:600}#extras .tb th .small{font-weight:400;display:block;margin-top:4px;line-height:1.5}#extras .tb td{text-align:right;white-space:nowrap;vertical-align:top;font-size:17px}.addons .pl{border:1px solid var(--hair);border-top:5px solid var(--gold);background:linear-gradient(180deg,var(--gold-soft) 0,#fff 46%);box-shadow:0 18px 40px -28px rgba(17,21,14,.35)}.addons .pl .pill{background:var(--ink);color:#fff}.addons .pl h3{font-size:21px;line-height:1.25;min-height:2.5em}.addons .pl .pr{font-size:42px}.addons .pl .sub{font-size:15.5px}@media (max-width:860px){.addons .pl h3{min-height:0}.tiers.grid3{grid-template-columns:1fr!important}#extras .tb th{width:auto}#extras .tb td{text-align:left}}</style>
 </head>
 <body>
 <nav class="nav" aria-label="Scope">
@@ -1026,13 +1026,26 @@ button.btn{border:0;cursor:pointer;-webkit-appearance:none;appearance:none}
   <div class="wrap">
     <div class="head"><p class="eyebrow"><span class="secno">04</span>Add-ons</p><h2 id="extras-h">Add what you need, <span class="gold">to any plan</span></h2>
       <p class="lede">Each one is optional. Add it now, or later.</p></div>
-    <table class="tb two">
-      <tbody>
-        <tr><th scope="row"><b>We post for you</b><br><span class="small">Every Short, carousel and quote post scheduled and published on LinkedIn and Instagram.</span></th><td data-l="Price"><b>$115</b> a month</td></tr>
-        <tr><th scope="row"><b>Your email system + LinkedIn newsletter</b><br><span class="small">A sign-up page for your free chapter, a 6-email sequence that leads to a booking, and a monthly LinkedIn newsletter written for you. You approve every email.</span></th><td data-l="Price"><b>$800</b> a month</td></tr>
-        <tr><th scope="row"><b>New bookings: lead generation + outreach</b><br><span class="small">Once your market is defined, we find event planners and HR leads in it and reach out to book you.</span></th><td data-l="Price"><b>$400</b> a month</td></tr>
-      </tbody>
-    </table>
+    <div class="tiers grid3 addons">
+      <div class="pl">
+        <span class="pill">Save your time</span>
+        <h3>We post for you</h3>
+        <p class="pr">$115 <small>a month</small></p>
+        <p class="sub">Every Short, carousel and quote post scheduled and published on LinkedIn and Instagram.</p>
+      </div>
+      <div class="pl">
+        <span class="pill">Build trust</span>
+        <h3>Your email system + LinkedIn newsletter</h3>
+        <p class="pr">$800 <small>a month</small></p>
+        <p class="sub">A sign-up page for your free chapter, a 6-email sequence that leads to a booking, and a monthly LinkedIn newsletter written for you. You approve every email.</p>
+      </div>
+      <div class="pl">
+        <span class="pill">New bookings</span>
+        <h3>Lead generation + outreach</h3>
+        <p class="pr">$400 <small>a month</small></p>
+        <p class="sub">Once your market is defined, we find event planners and HR leads in it and reach out to book you.</p>
+      </div>
+    </div>
   </div>
 </section>
 <section class="band" id="site" aria-labelledby="site-h">
