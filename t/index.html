@@ -1,43 +1,70 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Thank you · BEJÚ Creative</title>
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><title>BEJÚ Creative</title>
 <link rel="icon" href="/favicon.ico">
-<!-- One-tap answers from our designed emails (Workshop 11-30). Records the tap via the email-tap edge function, then thanks
-     the person or opens the Growth Plan Call calendar. Holds no client data; the token is random. -->
+<!-- One-tap answers from our designed emails (Workshop 11-30; confirm step 12-02). Opening this page records NOTHING:
+     link scanners and accidental taps only see a question. Only a real press of the button POSTs the answer to the
+     email-tap edge function. Holds no client data; the token is random. -->
 <style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F2EA;font:16px/1.6 Helvetica,Arial,sans-serif;color:#3A3D2E}
-  .card{max-width:440px;margin:24px;padding:40px 34px;background:#fff;border:1px solid #E6E2D2;border-radius:18px;text-align:center}
+  :root{--bg:#F4F2EA;--card:#fff;--line:#E6E2D2;--ink:#3A3D2E;--head:#1F2216;--soft:#8A8C77;--link:#7A5C0E}
+  @media (prefers-color-scheme:dark){:root{--bg:#15170F;--card:#1F2216;--line:#34382A;--ink:#D9D6C6;--head:#F4F2EA;--soft:#9A9C86;--link:#FFC940}}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);font:16px/1.6 Helvetica,Arial,sans-serif;color:var(--ink)}
+  .card{box-sizing:border-box;width:calc(100% - 32px);max-width:440px;margin:16px;padding:40px 30px;background:var(--card);border:1px solid var(--line);border-radius:18px;text-align:center}
   .mark{display:inline-block;width:52px;height:52px;border-radius:50%;background:#FFC940;color:#1A1405;font:700 26px/52px Helvetica,Arial,sans-serif;margin-bottom:18px}
-  h1{margin:0 0 10px;font:italic 400 28px/1.25 Georgia,'Times New Roman',serif;color:#1F2216}
-  p{margin:0 0 12px}.small{font-size:13px;color:#8A8C77;margin-top:18px}
-  a{color:#7A5C0E;font-weight:600}
+  h1{margin:0 0 10px;font:italic 400 28px/1.25 Georgia,'Times New Roman',serif;color:var(--head)}
+  p{margin:0 0 12px}.small{font-size:13px;color:var(--soft);margin-top:18px}
+  a{color:var(--link);font-weight:600}
+  .btn{display:inline-block;margin:8px 0 4px;padding:14px 28px;min-width:220px;border:0;border-radius:999px;background:#FFC940;color:#1A1405;font:700 16px Helvetica,Arial,sans-serif;cursor:pointer;-webkit-appearance:none;appearance:none}
+  .btn:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+  .btn[disabled]{opacity:.6;cursor:default}
+  [hidden]{display:none!important}
 </style></head>
-<body><div class="card"><div class="mark">&#10003;</div><h1 id="h">Thank you!</h1><p id="m">Got it. We will be in touch in your inbox shortly.</p>
-<p class="small">BEJÚ Creative · you can also just reply to our email</p></div>
+<body><div class="card"><div class="mark" id="mk">?</div><h1 id="h">One quick check</h1><p id="m">Did you mean to tap this?</p>
+<button type="button" class="btn" id="yes" hidden>Yes, send them</button>
+<p class="small" id="s">BEJÚ Creative · tapped by mistake? Just close this page.</p></div>
 <script>
 (function () {
   var q = new URLSearchParams(location.search), k = q.get("k") || "", c = q.get("c") || "";
   var CAL = "https://cal.com/beju-creative/growth-plan-call";
   var API = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/email-tap";
-  var h = document.getElementById("h"), m = document.getElementById("m");
-  function esc(s) { return String(s || "").replace(/[&<>"']/g, function (x) { return "&#" + x.charCodeAt(0) + ";"; }); }
-  if (c === "call") { h.textContent = "Opening the calendar…"; m.textContent = "Pick any time that suits you."; }
-  if (!/^[0-9a-f]{24}$/.test(k) || ["love", "prices", "call"].indexOf(c) < 0) { if (c === "call") location.replace(CAL); return; }
-  var done = false;
-  function go(r) {
-    if (done) return; done = true; r = r || {};
-    var first = r.first ? ", " + esc(r.first) : "", owner = esc(r.owner || "We");
+  var h = document.getElementById("h"), m = document.getElementById("m"), s = document.getElementById("s"),
+      mk = document.getElementById("mk"), yes = document.getElementById("yes");
+  var ASK = {
+    love:   ["Love it!", "Want our plans for what comes next?", "Yes, send them"],
+    prices: ["Want our prices?", "We will send them to your inbox.", "Yes, send them"],
+    call:   ["Book a Growth Plan Call?", "Pick any time that suits you.", "Yes, pick a time"]
+  };
+  function esc(x) { return String(x || "").replace(/[&<>"']/g, function (y) { return "&#" + y.charCodeAt(0) + ";"; }); }
+  var ok = /^[0-9a-f]{24}$/.test(k) && ASK.hasOwnProperty(c);
+  if (!ok) {   // a broken link records nothing; the calendar still opens on a press
+    if (c === "call") { h.textContent = ASK.call[0]; m.textContent = ASK.call[1]; yes.textContent = ASK.call[2]; yes.hidden = false; yes.onclick = function () { location.href = CAL; }; }
+    else { h.textContent = "Thank you!"; m.textContent = "Just reply to our email and we will take it from there."; mk.innerHTML = "&#10003;"; }
+    return;
+  }
+  h.textContent = ASK[c][0]; m.textContent = ASK[c][1]; yes.textContent = ASK[c][2]; yes.hidden = false;
+  var t0 = Date.now(), sent = false;
+  function thanks(r) {
+    r = r || {};
     if (c === "call") {
-      var u = CAL + (r.first || r.lead ? "?" + new URLSearchParams(Object.assign({}, r.first ? { name: r.first } : {}, r.lead ? { email: r.lead } : {})) : "");
-      location.replace(u); return;
+      var p = {}; if (r.first) p.name = r.first; if (r.lead) p.email = r.lead;
+      location.replace(CAL + (r.first || r.lead ? "?" + new URLSearchParams(p) : "")); return;
     }
+    var first = r.first ? ", " + esc(r.first) : "", owner = esc(r.owner || "We");
+    mk.innerHTML = "&#10003;"; yes.hidden = true; s.textContent = "BEJÚ Creative · you can also just reply to our email";
     h.innerHTML = "Thank you" + first + "!";
     m.innerHTML = c === "love"
       ? "That means a lot to us. " + owner + " will reply in your inbox shortly with what comes next."
       : owner + " will send our prices to your inbox shortly.";
   }
-  fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: k, c: c }) })
-    .then(function (r) { return r.ok ? r.json() : {}; }).then(go, function () { go({}); });
-  setTimeout(function () { go({}); }, 4000);   // never leave them waiting on a slow network
+  yes.addEventListener("click", function (e) {
+    // Only a real person's press counts: no auto-submit, no scripted click, not in the first moment after load.
+    if (sent || !e.isTrusted || Date.now() - t0 < 600) return;
+    sent = true; yes.disabled = true; yes.textContent = c === "call" ? "Opening…" : "Sending…";
+    var done = false;
+    function go(r) { if (!done) { done = true; thanks(r); } }
+    fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: k, c: c }) })
+      .then(function (r) { return r.ok ? r.json() : {}; }).then(go, function () { go({}); });
+    setTimeout(function () { go({}); }, 4000);   // never leave them waiting on a slow network
+  });
 })();
 </script></body></html>
