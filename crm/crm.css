@@ -1092,6 +1092,8 @@ button.fx-more{display:block;margin-top:4px;padding:4px 0;font-size:12.5px;text-
 .dr-st-s,.dr-st-o{flex:none;white-space:nowrap}
 .dr-st-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dr-st-o{margin-left:auto}
+.dr-st:not([hidden])+.dr-pay{margin-top:-8px}   /* 12-02: the money line sits tight under the status line */
+.dr-pay .chip{flex:none}
 .cv-older{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .cv-more{justify-self:center;margin-top:4px}
 .cv-m{scroll-margin-top:64px}
