@@ -1545,7 +1545,7 @@ async function openLead(email, opener, keepNav) {
   const body = $("#dr-body");
   // 11-22 (BENAS "status line, then newest message"): one status line (stage · next step · owner), then the conversation newest first;
   // the 11-21 block (stage, next step with its owner, the deal, the actions) follows the conversation, unchanged
-  body.innerHTML = `${stLine(email, p)}
+  body.innerHTML = `${stLine(email, p)}${payLine(email, null)}
     <div class="dr-sec" id="dr-conv"><h3>Conversation</h3><div class="skl-list conv" aria-label="Loading the thread"><i></i><i></i><i></i></div></div>
     <div class="dr-sec dr-sum"><div class="dt"><span class="dt-l">Stage</span><div class="dt-v">${st ? stageChip(st) : `<span class="mut">No stage yet</span>`}${st && st.evidence ? `<small>${esc(cut(st.evidence, 220))}</small>` : ""}</div></div>
       ${nextSec(email, p)}${dealRow(email, st, null, null)}
@@ -1573,6 +1573,7 @@ async function openLead(email, opener, keepNav) {
     if (dr.dataset.email !== email) return;
     TL.rows = tl;
     const dl = $("#dr-deal"); if (dl) dl.outerHTML = dealRow(email, st, opps, scopes);
+    const pl = $("#dr-pay"); if (pl) pl.outerHTML = payLine(email, scopes);
     $("#dr-conv").innerHTML = `<h3>Conversation</h3>${convBlock(msgs, "dr", `No email conversation synced for this address yet.${igOf(email) ? ` Conversation is on Instagram (${igOf(email)}).` : ""}`)}`;
     $("#dr-more").outerHTML = `${tlSec()}${prom.length ? `<div class="dr-sec"><h3>Open promises</h3><div class="stack">${prom.map(x => `<div class="tile note"><small>${esc(x.owner || "")} · due ${fDT(x.due_at)}</small>${esc(cut(x.promise, 300))}</div>`).join("")}</div></div>` : ""}
       ${notes.length ? `<div class="dr-sec"><h3>Client notes</h3><div class="stack">${notes.map(x => `<div class="tile note"><small>${esc(x.kind || "note")} · ${dLabel(dayOf(x.created_at))}</small>${esc(cut(x.note, 400))}</div>`).join("")}</div></div>` : ""}
@@ -1658,6 +1659,24 @@ function stLine(email, p) {
   const st = stageOf(email), { txt, at, late, own } = nextInfo(email, p);
   const parts = [st ? `<span class="dr-st-s">${stageChip(st)}</span>` : "", txt ? `<span class="dr-st-n" title="${esc(txt)}">${esc(txt)}</span>` : "", own || at ? `<span class="dr-st-o">${own ? `<b>${esc(own)}</b>` : ""}${own && at ? " · " : ""}${at ? `<span class="${late ? "dn" : ""}">${dLabel(dayOf(at))}</span>` : ""}</span>` : ""].filter(Boolean);
   return `<p class="dr-st" id="dr-st" aria-label="Status"${parts.length ? "" : " hidden"}>${parts.join("")}</p>`;
+}
+/* 12-02 (SIMAS: "when i open the notification, i want to see if the lead has paid or not, how much and what pack/retainer"):
+   one money line under the status line. Paid = Stripe payments (refunds out) or a live retainer, else the pipeline's paid note,
+   else a scope marked paid; not paid = the latest scope we sent, if any. Same payer match as dealRow. */
+function payLine(email, scopes) {
+  const cl = RAW.clients.find(c => (c.emails || []).some(e => lc(e) === email)), p = RAW.pipeline.find(x => lc(x.email) === email);
+  const ems = DR_EMS.includes(email) ? DR_EMS : [email, ...((cl && cl.emails) || []).map(lc)], has = e => ems.includes(lc(e));   // first paint runs before openLead sets DR_EMS
+  const pays = D.pays.filter(x => (x.email && has(x.email)) || (cl && x.client_id === cl.id)).sort((a, b) => String(b.paid_at).localeCompare(String(a.paid_at)));
+  const ret = (RAW.retainers || []).find(r => has(r.email) && /^(active|trialing|past_due)$/i.test(r.status || "")), total = sum(pays, x => x.amount), last = pays[0];
+  const sc = (scopes || []).filter(x => x.offer || x.amount).sort((a, b) => String(b.sent_at || "").localeCompare(String(a.sent_at || "")))[0];
+  const scTxt = sc ? `${sc.offer || "Scope"}${sc.amount ? ` · ${usd(sc.amount)}${sc.monthly ? "/mo" : ""}` : ""}` : "";
+  let chip, txt;
+  if (ret || pays.length) { chip = `<span class="chip g">${total ? `Paid ${usd(total)}` : "Retainer"}</span>`;
+    txt = [ret ? `🔁 Retainer ${usd(ret.amount)}${ret.interval === "month" ? "/mo" : ""}${ret.cancel_at_period_end ? " (ends at period end)" : ""}` : "", last ? `${PACK[last.package] || "custom payment"} · ${dLabel(last.day)}${pays.length > 1 ? ` · ${pays.length} payments` : ""}` : ""].filter(Boolean).join(" · "); }
+  else if (p && p.paid && String(p.paid).trim()) { chip = `<span class="chip g">Paid</span>`; txt = cut(p.paid, 160); }
+  else if (sc && sc.status === "paid") { chip = `<span class="chip g">Paid</span>`; txt = scTxt; }
+  else { chip = `<span class="chip o">Not paid</span>`; txt = sc ? `Scope ${sc.status || "sent"}${sc.sent_at ? " " + dLabel(dayOf(sc.sent_at)) : ""}: ${scTxt}` : "No payment on record"; }
+  return `<p class="dr-st dr-pay" id="dr-pay" aria-label="Payment">${chip}<span class="dr-st-n" title="${esc(txt)}">${esc(txt)}</span></p>`;
 }
 /* the deal: a live retainer, an open opportunity (plan + size), else the latest scope; plus what they paid so far */
 function dealRow(email, st, opps, scopes) {
