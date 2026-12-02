@@ -245,7 +245,7 @@ html.cb-sheet-on{overflow:hidden}
   .cb-stack.rv .cb-sh{padding-right:40px;position:relative}
   .cb-stack.rv .cb-sh::after{content:"";position:absolute;right:16px;top:50%;width:9px;height:9px;margin-top:-6px;border:solid var(--mute);border-width:2px 2px 0 0;transform:rotate(45deg)}   /* opens a sheet */
   .cb-sh{min-height:56px;padding:12px}
-  .cb-lk,.cb-qb,.cb-hb{min-height:44px;padding:0 12px}
+  .cb-lk,.cb-qb,.cb-hb,a.cb-fio{min-height:44px;padding:0 12px}
   .cb-done>summary,.cb-dord>summary{min-height:48px}
   .cb-pan{inset:0;width:100%;border-radius:0;display:block;overflow-y:auto;overscroll-behavior:contain;transform:translateY(100%);padding-bottom:env(safe-area-inset-bottom)}
   .cb-pan.on{transform:none}
@@ -301,6 +301,22 @@ html.cb-sheet-on{overflow:hidden}
 @keyframes cb-up{from{opacity:0;transform:translateY(16px)}}
 @keyframes cb-in-r{from{opacity:0;transform:translateX(32px)}}
 @keyframes cb-in-l{from{opacity:0;transform:translateX(-32px)}}
+
+/* SIMAS 12-02: on Frame.io = green (client_items.frameio_at). Whole card green when every video in it is up; a green edge when only some are */
+.cb-chip.s-fio{background:var(--green);color:#fff}
+:root[data-mode="dark"] .cb-chip.s-fio{color:#06170e}
+.cb-stack.fio{border-color:var(--green);background:linear-gradient(var(--green-soft),var(--green-soft)),var(--tile)}
+.cb-stack.fio.multi:not(.open)::before,.cb-stack.fio.multi:not(.open)::after{border-color:var(--green)}
+.cb-stack.fio-part{box-shadow:inset 4px 0 0 var(--green),var(--shadow)}
+.cb-it.fio{margin:2px -8px;padding:8px;border-top-color:transparent;border-radius:12px;background:var(--green-soft);box-shadow:inset 3px 0 0 var(--green)}
+.cb-it.fio+.cb-it{border-top-color:transparent}
+.cb-hi.fio>.cb-tt{color:var(--green)}
+.cb-dord.fio>summary b{color:var(--green)}
+.cb-fio{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 9px;border-radius:999px;background:var(--green);color:#fff;font-size:12px;font-weight:700;letter-spacing:.01em;text-decoration:none;white-space:nowrap}
+:root[data-mode="dark"] .cb-fio{color:#06170e}
+a.cb-fio:hover{filter:brightness(1.08)}
+a.cb-fio:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.cb-fio .ic{width:14px;height:14px}
 
 html[data-motion="calm"] .cb-pan,html[data-motion="calm"] .cb-sw i::after,html[data-motion="calm"] .cb-stack,html[data-motion="calm"] .cb-sheet,html[data-motion="calm"] .cb-rvscrim,html[data-motion="calm"] .cb-dots i{transition:none}
 html[data-motion="calm"] .cb-col.cb-in-r,html[data-motion="calm"] .cb-col.cb-in-l,html[data-motion="calm"] .cb-undo{animation:none}

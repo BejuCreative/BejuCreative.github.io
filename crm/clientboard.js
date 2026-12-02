@@ -33,6 +33,17 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 const sess = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch {} } };
 const PHONE = matchMedia("(max-width: 600px)"), VV = window.visualViewport;
 const webUrl = v => { try { const u = new URL(String(v || "").trim()); return u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
+/* SIMAS 12-02: videos put on Frame.io (client_items.frameio_at / frameio_link, crm_frameio1.sql) are green with a "Frame.io" badge that
+   opens the share. A card counts when its own row or one of its folded earlier versions is on Frame.io (crm.item_frameio writes it). */
+const onFio = i => !!(i && i.frameio_at);
+const fioAny = i => onFio(i) || !!(i.hist && i.hist.some(onFio));
+const fioOf = i => onFio(i) ? i : (i.hist || []).find(onFio);
+function fioHTML(i) {
+  const f = fioOf(i); if (!f) return "";
+  const u = webUrl(f.frameio_link), t = f.frameio_at ? `On Frame.io since ${new Date(f.frameio_at).toLocaleString()}` : "On Frame.io";
+  return u ? `<a class="cb-fio" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}" aria-label="Open ${esc(i.title)} on Frame.io">${ic("play")}<span>Frame.io</span></a>`
+    : `<span class="cb-fio" title="${esc(t)}">${ic("play")}<span>Frame.io</span></span>`;
+}
 const span = d => { const m = Math.max(0, Math.round(d / 6e4)); return m < 60 ? `${Math.max(1, m)} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 /* Drive: the same parse and player URL as samples.js (a file link or a bare id; a folder link has no file id = "Open in Drive" only) */
 const driveId = v => { v = String(v || "").trim(); if (!v) return ""; const m = v.match(/\/file\/d\/([\w-]{10,})/) || v.match(/[?&]id=([\w-]{10,})/); if (m) return m[1]; return /^[\w-]{10,}$/.test(v) ? v : ""; };
@@ -178,8 +189,8 @@ function dueTxt(t) {
 /* ---------------- html ---------------- */
 function itemHTML(i) {
   const u = webUrl(i.drive_link), q = i.status === "approved" && String(i.approved_quote || "").trim(), note = i.status === "changes" && String(i.changes_note || "").trim();
-  return `<li class="cb-it" data-id="${esc(i.id)}" data-st="${i.status}"><span class="cb-chip s-${i.status}">${esc(ST[i.status] || H_ST[i.status] || i.status)}</span><span class="cb-tt">${esc(i.title)}</span>
-    ${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(i.title)} in Drive">${ic("link")}<span>Open</span></a>` : ""}
+  return `<li class="cb-it${fioAny(i) ? " fio" : ""}" data-id="${esc(i.id)}" data-st="${i.status}"><span class="cb-chip s-${i.status}">${esc(ST[i.status] || H_ST[i.status] || i.status)}</span><span class="cb-tt">${esc(i.title)}</span>
+    ${fioHTML(i)}${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(i.title)} in Drive">${ic("link")}<span>Open</span></a>` : ""}
     ${q ? `<button type="button" class="cb-qb" data-cbq aria-expanded="false" aria-label="Show the approval">${ic("msg")}<span>Quote</span></button>` : ""}
     ${note ? `<span class="cb-note">${esc(note)}</span>` : ""}
     ${q ? `<q class="cb-q">${esc(q)}</q>` : ""}${histHTML(i)}</li>`;
@@ -193,14 +204,14 @@ function histHTML(i) {
   return `${i.numCheck ? `<span class="cb-chip s-hold cb-numck" title="Versions of this Short have different titles. Check the numbering.">Check numbering</span>` : ""}
     <button type="button" class="cb-hb" data-cbh="${esc(i.id)}" aria-expanded="${on}">${ic("chev")}<span>${n} earlier version${n === 1 ? "" : "s"}</span></button>
     <ul class="cb-hist"${on ? "" : " hidden"}>${i.hist.map(h => { const u = webUrl(h.drive_link), q = String(h.approved_quote || "").trim();
-      return `<li class="cb-hi" data-id="${esc(h.id)}"><span class="cb-chip s-${esc(h.status)}">${esc(H_ST[h.status] || h.status)}</span><span class="cb-tt">${esc(h.title)}</span>${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(h.title)} in Drive">${ic("link")}<span>Open</span></a>` : ""}${q ? `<button type="button" class="cb-qb" data-cbq aria-expanded="false" aria-label="Show the approval">${ic("msg")}<span>Quote</span></button><q class="cb-q cb-hq">${esc(q)}</q>` : ""}</li>`; }).join("")}</ul>`;
+      return `<li class="cb-hi${onFio(h) ? " fio" : ""}" data-id="${esc(h.id)}"><span class="cb-chip s-${esc(h.status)}">${esc(H_ST[h.status] || h.status)}</span><span class="cb-tt">${esc(h.title)}</span>${onFio(h) ? fioHTML(h) : ""}${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(h.title)} in Drive">${ic("link")}<span>Open</span></a>` : ""}${q ? `<button type="button" class="cb-qb" data-cbq aria-expanded="false" aria-label="Show the approval">${ic("msg")}<span>Quote</span></button><q class="cb-q cb-hq">${esc(q)}</q>` : ""}</li>`; }).join("")}</ul>`;
 }
 /* W3: finished orders, one closed block under the board (all-clients board: one row per client order) */
 const DOPEN = new Set();
 function doneHTML(done, chips) {
   if (!done.length) return "";
-  const rows = done.map(o => { const n = o.items.length, ok = o.items.filter(i => i.status === "approved").length;
-    return `<details class="cb-dord" data-dk="${esc(o.key)}"${DOPEN.has(o.key) ? " open" : ""}><summary><b>${esc(o.name)}</b>${chips ? `<span class="cb-cl">${esc(o.cname)}</span>` : ""}<span class="cb-dsum">${n} delivered${ok ? ` · ${ok} approved by the client` : ""}</span></summary>
+  const rows = done.map(o => { const n = o.items.length, ok = o.items.filter(i => i.status === "approved").length, fn = o.items.filter(fioAny).length;
+    return `<details class="cb-dord${fn ? " fio" : ""}" data-dk="${esc(o.key)}"${DOPEN.has(o.key) ? " open" : ""}><summary><b>${esc(o.name)}</b>${chips ? `<span class="cb-cl">${esc(o.cname)}</span>` : ""}<span class="cb-dsum">${n} delivered${ok ? ` · ${ok} approved by the client` : ""}</span>${fn ? `<span class="cb-chip s-fio">${fn === n ? "All" : fn} on Frame.io</span>` : ""}</summary>
       <ul class="cb-ul">${o.items.map(itemHTML).join("")}</ul></details>`; }).join("");
   return `<details class="cb-done" data-dk="__all"${DOPEN.has("__all") ? " open" : ""}><summary>${ic("check")}<b>Finished</b><span class="cb-dsum">${done.length} order${done.length === 1 ? "" : "s"}, every Short delivered</span></summary><div class="cb-dlist">${rows}</div></details>`;
 }
@@ -237,7 +248,7 @@ function slideInfo(i, k, n) {
   const id = esc(i.id), st = i.status, ok = st === "ready" && !!i.founder_ok_at, u = driveId(i.drive_link) ? webUrl(i.drive_link) || `https://drive.google.com/file/d/${encodeURIComponent(driveId(i.drive_link))}/view` : "", note = st === "changes" && String(i.changes_note || "").trim();
   const chip = st === "changes" ? `<span class="cb-chip s-changes">Needs changes</span>` : ok ? `<span class="cb-chip s-approved">Approved${i.founder_ok_by ? ` by ${esc(i.founder_ok_by)}` : ""}</span>` : st !== "ready" ? `<span class="cb-chip s-${sOf(st)}">${esc(ST[sOf(st)] || st)}</span>` : "";
   return `<div class="cb-slh"><b class="cb-slt">${esc(i.title)}</b><span class="cb-sln">${k + 1} of ${n}</span></div>
-    ${chip || u ? `<p class="cb-slm">${chip}${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(i.title)} in Drive">${ic("link")}<span>Open in Drive</span></a>` : ""}</p>` : ""}
+    ${chip || u || fioAny(i) ? `<p class="cb-slm">${chip}${fioHTML(i)}${u ? `<a class="cb-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(i.title)} in Drive">${ic("link")}<span>Open in Drive</span></a>` : ""}</p>` : ""}
     ${note ? `<p class="cb-note cb-slnote">${esc(note)}</p>` : ""}${i.hist ? `<div class="cb-slh2">${histHTML(i)}</div>` : ""}
     ${st === "ready" ? `<div class="cb-slacts"><button type="button" class="act cb-okb" data-cbok="${id}" aria-pressed="${ok}">${ic("check")}${ok ? "Approved" : "Approve"}</button><button type="button" class="act cb-ncb" data-cbnc="${id}" aria-expanded="false">${ic("edit")}Needs changes</button></div>
     <div class="cb-nc" hidden><label class="sm-eml" for="cbn-${id}">What should change in this Short?</label><textarea id="cbn-${id}" class="sm-emta cb-ncta" rows="3" maxlength="600" placeholder="e.g. start on the second sentence; bigger captions"></textarea>
@@ -265,7 +276,8 @@ function barHTML(s) {
 function stackHTML(s, chips) {
   const n = s.items.length, count = st => s.items.filter(i => sOf(i.status) === st).length, rv = isRv(s), open = !rv && OPEN.has(s.key), hold = holdOf(s.cid);
   const d = s.col === "ready" ? draftOf(s) : null, cd = d ? cdSpan(d, hold) : "";
-  const sts = COLS.filter(c => count(c[0])).map(c => `<span class="cb-chip s-${c[0]}">${count(c[0])} ${esc(c[1])}</span>`).join("");
+  const fn = s.items.filter(fioAny).length;
+  const sts = COLS.filter(c => count(c[0])).map(c => `<span class="cb-chip s-${c[0]}">${count(c[0])} ${esc(c[1])}</span>`).join("") + (fn ? `<span class="cb-chip s-fio">${n > 1 ? `${fn === n ? "All" : fn} on ` : ""}Frame.io</span>` : "");
   const due = dueTxt(s.due), over = s.due && s.due < Date.now(), cid = esc("cbi-" + s.key.replace(/[^\w-]/g, "_"));
   /* 11-24 (BENAS: "I clicked approved on every card and it still said waiting for a founder"): the chip tells the truth about the approvals.
      No delivery email (clients whose Shorts we post ourselves) → "Approved · ready to post" once every Ready Short is approved, else "To review".
@@ -276,7 +288,7 @@ function stackHTML(s, chips) {
   const mail = s.col !== "ready" ? "" : !d ? (allOk ? `<span class="cb-chip s-approved">Approved · ready to post</span>` : part || `<span class="cb-chip s-hold">To review</span>`)
     : hold ? (allOk ? `<span class="cb-chip s-approved">Approved · send it</span>` : part || `<span class="cb-chip s-hold">Waits for a founder</span>`)
     : cd ? `<span class="cb-chip s-go">${cd}</span>` : `<span class="cb-chip s-ready">Email ready</span>`;
-  return `<article class="cb-stack${n > 1 ? " multi" : ""}${open ? " open" : ""}${rv ? " rv" : ""}" data-key="${esc(s.key)}" data-col="${s.col}" data-n="${n}">
+  return `<article class="cb-stack${n > 1 ? " multi" : ""}${open ? " open" : ""}${rv ? " rv" : ""}${fn ? fn === n ? " fio" : " fio-part" : ""}" data-key="${esc(s.key)}" data-col="${s.col}" data-n="${n}">
     <button type="button" class="cb-sh" ${rv ? `aria-haspopup="dialog"` :`aria-expanded="${open}" aria-controls="${cid}"`}>
       <span class="cb-r1"><b class="cb-nm">${esc(s.name)}</b><span class="cb-cnt" aria-label="${n} item${n === 1 ? "" : "s"}">${n}</span></span>
       ${chips ? `<span class="cb-cl">${esc(s.cname)}</span>` : ""}
