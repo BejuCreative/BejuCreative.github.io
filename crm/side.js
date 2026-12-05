@@ -761,12 +761,12 @@ async function loadClients() {
     const prob = [unN ? `${unN} file${unN === 1 ? "" : "s"} not counted (no Short number in the name)` : "", ...pb.filter(q => q.problem === "folder_unmatched").map(q => `“${q.ref}”: ${q.detail}`),
       ...pb.filter(q => q.problem === "over_delivered").map(q => `${byOrd[q.order_id] ? ordName(byOrd[q.order_id]) : q.ref}: ${q.detail}`)].filter(Boolean).join(" · ");
     /* 11-23 (BENAS, clean-up): one status mark per row, the pack now running (or the last one) for the size, the newest payment for the money,
-       and the client's last / next cal.com call; all from the rows read above */
+       and the client's last / next cal.com call (12-06: last call also counts Fathom-recorded calls, e.g. ad-hoc Meet calls); all from the rows read above */
     const failed = !!(r && /past_due/i.test(r.status || "")), wait = packs.some(o => o.st === "waiting") || !!(r && waiting);
     const mark = cat === "past" ? "past" : att.length || failed ? "attn" : wait ? "wait" : "ok";
     const pk = packs.filter(o => o.kind !== "monthly" && o.bought != null), open = pk.filter(o => o.status === "open"), lastPk = pk[pk.length - 1];
     const cur = open.length ? { done: open.reduce((a, o) => a + o.done, 0), bought: open.reduce((a, o) => a + o.bought, 0), open: true } : lastPk ? { done: lastPk.done, bought: lastPk.bought, open: false } : null;
-    const myC = liveCalls.filter(k => es.includes(lc(k.email))).map(k => +new Date(k.start_at)), lastCall = Math.max(0, ...myC.filter(x => x <= nowMs)), nextCall = Math.min(Infinity, ...myC.filter(x => x > nowMs));
+    const myC = liveCalls.filter(k => es.includes(lc(k.email))).map(k => +new Date(k.start_at)).concat((fx || []).filter(f => f.client_id === c.id || [].concat(f.emails || []).some(e => es.includes(lc(e)))).map(f => +new Date(f.start_at))), lastCall = Math.max(0, ...myC.filter(x => x <= nowMs)), nextCall = Math.min(Infinity, ...myC.filter(x => x > nowMs));
     return { ...c, vids: vs, paid: paid[c.id] || 0, nPay: nPay[c.id] || 0, lastAmt: lastAmt[c.id] || 0, last, ret: r, plan, gone, cat, today: vs.filter(v => v.delivered_at === t).length, proms: pr, scope: sc, att, packs, legacy, prob, state, worst, waiting,
       failed, mark, cur, lastCall: lastCall || null, nextCall: isFinite(nextCall) ? nextCall : null,
       dlv: last ? { day: dayOf(last), title: vs.filter(v => v.delivered_at === last).sort((x, y) => (+((/Short\s*(\d+)/i.exec(y.title || "") || [])[1]) || 0) - (+((/Short\s*(\d+)/i.exec(x.title || "") || [])[1]) || 0))[0].title || "" } : null,
