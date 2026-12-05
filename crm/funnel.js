@@ -69,7 +69,7 @@ const CH = {}, CHT = {}, AT = {};   // realtime: channel, pending re-read timer,
 
 /* ---------------- data ---------------- */
 const readItems = () => A.all("scope_items", "*").catch(() => null);
-const readCI = () => A.all("client_items", "id,client_id,status").catch(() => null);
+const readCI = () => A.all("client_items", "id,client_id,client_name,status,batch_key,title,kind").catch(() => null);
 async function load(api) {
   A = api;
   const [cl, items, ci, rets] = await Promise.all([
@@ -126,7 +126,8 @@ function model(c) {
 }
 function shortsOf(cid) {
   if (!CI) return null;
-  const r = CI.filter(i => String(i.client_id) === String(cid)), n = f => r.filter(f).length;
+  const CB = window.BEJU_CLIENT_BOARD, r0 = CI.filter(i => String(i.client_id) === String(cid));
+  const r = CB && CB.collapse ? CB.collapse(r0.filter(CB.countable)) : r0, n = f => r.filter(f).length;   // 12-06 audit: the Clients page's count (one per Short, no booklets / retired)
   return { total: r.length, sent: n(i => i.status === "sent" || i.status === "approved"), ready: n(i => i.status === "ready"), building: n(i => i.status === "building"), changes: n(i => i.status === "changes") };   // an old "approved" row was sent too
 }
 const dShort = t => { const now = Date.now(), d = A.dayOf(t); return d === A.dayOf(now) ? "Today" : d === A.dayOf(now + 864e5) ? "Tomorrow" : A.dLabel(d); };

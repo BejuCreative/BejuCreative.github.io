@@ -64,15 +64,27 @@ const empty = (icon, title, sub) => `<div class="pf-empty"><span class="pf-empty
 async function load(api) {
   A = api;
   const q = (t, mod, cols) => api.all(t, cols || "*", mod).catch(() => null);   // null = can't be read → that block shows a calm empty state
-  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
+  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
     q("client_accounts", null, "email,platform,handle,url,followers,posts_count,updated_at,source,followers_rounded"), q("v_perf_share"),
     q("link_suggestions", x => x.eq("status", "open"), "id,client_email,delivery_id"), q("report_clients", x => x.eq("active", true)),
-    q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads")]);
+    q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
+    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,delivered"), q("clients", null, "id,emails")]);
   if (!cl) throw new Error("The performance data can't be read. Sign in again, then retry.");
   const get = (t, cols, k, ids, mod) => ids.length ? (mod || (x => x))(api.sb().from(t).select(cols).in(k, ids)).then(r => r.data || [], () => []) : [];
   const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const stats = await get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000));
-  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, pd, cd, reads: reads || [] });
+  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [] });
+}
+/* 12-06 audit: "made" = the Clients page's count (clientboard.js orderDone / madeOf: Shorts sent or approved, versions folded, booklets and
+   retired items out). Plan = the newest open monthly order (its size, its Shorts), else the open packs with a size. null = not readable. */
+function shared(x, email) {
+  const CB = window.BEJU_CLIENT_BOARD; if (!x.items || !CB || !CB.madeOf) return null;
+  const c = x.cls.find(r => (r.emails || []).some(e => A.lc(e) === email)); if (!c) return null;
+  const its = x.items.filter(i => String(i.client_id) === String(c.id)), os = x.ords.filter(o => String(o.client_id) === String(c.id));
+  const done = o => { const n = CB.orderDone(x.items, o); return n == null ? +o.delivered || 0 : n; };
+  const mo = os.filter(o => o.kind === "monthly" && o.bought != null).pop(), pk = os.filter(o => o.kind !== "monthly" && o.bought != null);
+  const plan = mo ? { made: done(mo), total: +mo.bought } : pk.length ? { made: pk.reduce((a, o) => a + Math.min(done(o), +o.bought), 0), total: pk.reduce((a, o) => a + +o.bought, 0) } : null;
+  return { made: CB.madeOf(its), plan };
 }
 
 const weekEnd = r => (r.data && r.data.week_end) || r.week;
@@ -103,14 +115,14 @@ function model(x) {
     posts.forEach(p => { p.spark = series([p]); p.dx = (x.pd || []).find(r => r.platform === p.platform && r.post_id === p.post_id) || null; });
     const CD = (x.cd || []).filter(r => lc(r.client_email) === key), cdOf = p => CD.find(r => r.platform === p) || null;
     const waiting = [...byDel.values()].filter(d => !d.posts.length).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
-    const made = P ? +P.made || 0 : byDel.size, posted = byDel.size - waiting.length;
-    const hasPlan = !!(P && +P.plan_total > 0), fresh = posts.filter(p => !stale(p.platform));
+    const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = byDel.size - waiting.length;
+    const hasPlan = SH ? !!(SH.plan && SH.plan.total > 0) : !!(P && +P.plan_total > 0), fresh = posts.filter(p => !stale(p.platform));
     const viewsBy = PORD.map(p => ({ p, n: posts.filter(v => v.platform === p).length, views: posts.filter(v => v.platform === p).reduce((a, v) => a + (+v.views || 0), 0), stale: stale(p) })).filter(r => r.n);
     const all = reps.filter(r => r.key === key), cur = all.find(r => R() && R().isV1(r.data) && daysAgo(weekEnd(r)) <= 8) || null;
     const st = !cur ? "due" : cur.status === "sent" ? "sent" : cur.status === "held" ? "held" : cur.status === "sending" ? "sending" : "draft";
     return { key, email: c.client_email || (rc && rc.email) || key, name: (rc && rc.name) || c.client_name || (cur && cur.data.client && cur.data.client.name) || key,
       kind: c.kind || "", mrr: +c.mrr_usd || 0, plan: planName(c.plan_label), started: c.started_at || null, flag: c.flag || null, oldest: +c.oldest_unposted_days || 0, proof: c.proof_line || "",
-      made, posted, hasPlan, planMade: hasPlan ? +P.plan_made || 0 : made, planTotal: hasPlan ? +P.plan_total : null, basis: P ? P.plan_basis : null,
+      made, posted, hasPlan, planMade: hasPlan ? (SH ? SH.plan.made : +P.plan_made || 0) : made, planTotal: hasPlan ? (SH ? SH.plan.total : +P.plan_total) : null, basis: P ? P.plan_basis : null,
       posts, waiting, viewsBy, views: fresh.reduce((a, v) => a + (+v.views || 0), 0), spark: series(fresh), cdOf, dViews: x.cd ? sumD(CD.filter(r => !stale(r.platform) && +r.our_views > 0), "our_views") : undefined, asOf: posts.map(p => p.as_of).filter(Boolean).sort().pop() || null,
       acc: PORD.map(p => x.acc.find(a => lc(a.email) === key && a.platform === p)).filter(Boolean), reads: (x.reads || []).filter(r => lc(r.client_email) === key), share: x.share.filter(s => lc(s.client_email) === key),
       checking: new Set(x.sug.filter(s => lc(s.client_email) === key).map(s => s.delivery_id)).size, isRep: !!rc, reason: rc ? rc.reason : "", inbox: rc ? rc.inbox : "", all, cur, st };
