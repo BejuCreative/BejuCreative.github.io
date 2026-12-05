@@ -455,7 +455,7 @@ function view(d, api) {
   const k = api.lc(new URLSearchParams(location.search).get("k") || "");
   SEL = d.clients.length ? (d.clients.find(c => c.key === k) || d.clients.find(c => c.key === SEL) || d.clients[0]).key : null;
   return `<div class="pf" id="pf">${heroHTML()}
-    <div class="pf-wrap${RAIL ? " rail" : ""}" id="pf-wrap"><nav class="card sp-card pf-side" aria-label="Clients"><div class="pf-sh"><b>Clients</b><span>${d.clients.length}</span><button type="button" class="pf-col" data-pf-rail aria-expanded="${!RAIL}" aria-controls="pf-list" aria-label="${RAIL ? "Show the client list" : "Shrink the client list"}" title="${RAIL ? "Show the client list" : "Shrink the client list"}">${api.ic(RAIL ? "chev" : "back")}</button></div><div class="pf-list" id="pf-list">${d.clients.map(row).join("")}</div></nav>
+    <div class="pf-wrap${RAIL ? " rail" : ""}" id="pf-wrap"><nav class="card sp-card pf-side" aria-label="Clients"><div class="pf-sh" title="Monthly plan, open pack, or paid in the last 60 days. Ever paid on the Dashboard counts everyone who ever paid."><b>Active clients</b><span>${d.clients.length}</span><button type="button" class="pf-col" data-pf-rail aria-expanded="${!RAIL}" aria-controls="pf-list" aria-label="${RAIL ? "Show the client list" : "Shrink the client list"}" title="${RAIL ? "Show the client list" : "Shrink the client list"}">${api.ic(RAIL ? "chev" : "back")}</button></div><div class="pf-list" id="pf-list">${d.clients.map(row).join("")}</div></nav>
       <section class="card sp-card pf-main" id="pf-detail" aria-live="polite">${detail(cur())}</section></div></div>`;
 }
 /* CSS variables from data-v (CSSOM: the CSP allows no inline styles) + count-ups; bars, rings and numbers start from 0 when motion is on */
