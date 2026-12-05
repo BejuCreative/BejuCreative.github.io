@@ -1146,7 +1146,7 @@ const CARDS = [
     <div class="trio">${tri("Bounced", N(d.bounced), "deliv", "")}${tri("Unsubscribed", N(d.deliv.unsub), "deliv", "")}</div>` },
 { id: "buyers", title: "Buyers", page: "clients", focus: ["pays", "all"], render: d => `${head("Buyers", "", true)}<div class="lst">${d.recentPays.slice(0, 4).map(p => liDr("client", payKey(p), esc(cut(p.payer_name || p.email || "Payment", 30)), `+$${nf0.format(p.amount)}`, "up")).join("") || empty("No payments yet.")}</div>
     ${d.payN > 4 ? dB("pays", "all", "Show all", "more") : ""}` },
-{ id: "topc", title: "Top clients", page: "clients", focus: ["clients", ""], render: d => `${head("Top clients", "", true)}<div class="lst">${d.top.slice(0, 4).map(x => liDr("client", x.key, esc(cut(x.name, 30)), usd(x.total))).join("") || empty("No payments yet.")}</div>
+{ id: "topc", title: "Top clients", page: "clients", focus: ["clients", ""], render: d => `${head("Top clients", "", true)}<div class="lst">${d.top.slice(0, 4).map(x => liDr("client", x.key, esc(cut(x.name, 30)) + (x.gone ? ` <span class="chip">parted ways</span>` : ""), usd(x.total))).join("") || empty("No payments yet.")}</div>
     ${d.buyersN > 4 ? dB("clients", "", "Show all", "more") : ""}` },
 { id: "alltime", title: "All-time money", render: d => `${dB("pays", "all", `<span class="it c-blue"><svg><use href="#i-flag"/></svg></span><span class="row-main"><b>Next milestone $${nf0.format(d.nextMs)}</b></span><span class="big sm">${N(d.msPct, "pct")}</span>`, "row np", "Open every payment")}
     ${dB("pays", "all", bar(d.msPct), "barb", "Progress to the next $1,000 milestone")}
