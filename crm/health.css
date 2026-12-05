@@ -1,0 +1,16 @@
+/* BEJÚ founder CRM: client-health strip (health.js) at the top of the Clients page. Theme tokens from crm.css; no inline styles. */
+.ch{display:grid;gap:10px;padding:16px 18px}
+.ch-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.ch-h h2{margin:0;font-size:15px;font-weight:600;color:var(--ink)}
+.ch-sum{font-size:13px;color:var(--mute)} .ch-sum b{font-variant-numeric:tabular-nums}
+.ch-at{margin-left:auto;font-size:12px;color:var(--faint)}
+.ch-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ch-r{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr);align-items:start;gap:10px;padding:9px 12px;border-radius:var(--r-tile);border:1px solid var(--line);background:var(--tile)}
+.ch-red{border-color:var(--red-soft);background:linear-gradient(var(--red-soft),var(--red-soft)),var(--tile)}
+.ch-dot{font-size:13px;line-height:20px}
+.ch-main{display:grid;gap:2px;min-width:0}
+.ch-main strong{font-size:14px;font-weight:600;color:var(--ink)}
+.ch-why{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.ch-idea{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.ch-ok,.ch-green{margin:0;font-size:13px;color:var(--mute)}
+@media (max-width:700px){.ch-r{grid-template-columns:auto minmax(0,1fr)}.ch-idea{grid-column:2}.ch-at{margin-left:0;width:100%}}
