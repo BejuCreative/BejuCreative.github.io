@@ -37,6 +37,8 @@ const PAGES = { dashboard: "Dashboard", expenses: "Expenses", email: "Email camp
 const K_NAV = "beju-crm-nav";
 let PAGE = "dashboard", ME = null, CACHE = {}, TIMER = null, CH = null, DRAG = null, SEQ = 0, EDIT = null, ON = false;
 const sb = () => window.BEJU_CRM_SB;
+const planAmt = r => r && r.interval === "month" ? MRR(r) : +(r && r.amount) || 0;   // "$450 / mo" for a $900 plan billed every 2 months
+const MRR = r => window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +(r && r.amount) || 0;   // 12-06 audit: monthly value (a 2-month plan counts half), crm.js
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 async function all(table, cols, mod) {   // REST returns at most 1,000 rows per call
   const out = [];
@@ -688,7 +690,7 @@ async function loadClients() {
     all("clients", "id,name,emails,show,drive_folder,source"),
     all("deliveries", "id,client_id,title,order_name,kind,duration_s,link,delivered_at", q => q.order("delivered_at", { ascending: false }).order("id")),
     all("payments", "client_id,email,amount,refunded,paid_at,package"),
-    all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,cancel_at_period_end").catch(() => []),
+    all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,cancel_at_period_end,invoices_paid").catch(() => []),
     all("sync_status", "name,ran_at,ok,detail").catch(() => []),
     all("client_notes", "lead_email,kind,note,noted_at,created_at", q => q.eq("kind", "priority")).catch(() => []),
     panel("metrics").catch(() => null),
@@ -777,7 +779,7 @@ async function loadClients() {
      Shorts owed = open orders of current clients (bought − delivered; a size-unknown order is not guessed) + a monthly plan with no order yet */
   const owedO = list.filter(c => c.cat !== "past").flatMap(c => c.packs.filter(o => o.status === "open" && o.bought != null).map(o => [o.bought, Math.min(o.done, o.bought)]))
     .concat(by("retainer").filter(c => c.plan && !c.plan.order && c.plan.shorts).map(c => [c.plan.shorts, Math.min(c.plan.done, c.plan.shorts)]));
-  const hero = { mrr: by("retainer").reduce((s, c) => s + (+c.ret.amount || 0), 0), nRet: by("retainer").length, failed: by("retainer").filter(c => c.failed).length,
+  const hero = { mrr: by("retainer").reduce((s, c) => s + MRR(c.ret), 0), nRet: by("retainer").length, failed: by("retainer").filter(c => c.failed).length,
     bought: owedO.reduce((s, x) => s + x[0], 0), done: owedO.reduce((s, x) => s + x[1], 0), attn: list.filter(c => c.mark === "attn").length, wait: list.filter(c => c.mark === "wait").length, vids: list.reduce((s, c) => s + c.vids.length, 0) };
   hero.owed = hero.bought - hero.done;
   return { list, groups, t, hero, calls: callModel(calls, cNotes, cTasks, fx, clients), counts: { retainer: by("retainer").length, progress: nSt("progress"), finished: nSt("finished"), notstarted: nSt("notstarted"), waiting: nSt("waiting"), paused: nSt("paused"), unknown: nSt("unknown") }, synced: ds ? ds.ran_at : null, dsOk: ds ? ds.ok !== false : true, todayN: list.reduce((s, c) => s + c.today, 0), todayC: list.filter(c => c.today).length };
@@ -805,7 +807,7 @@ function clientDetail(c, t) {
   const deliv = `<div class="tile cl-tl"><span class="ec-l">${D ? D.lab : "Delivered"}</span><b class="cl-big">${D ? `${int(D.done)}<small> / ${D.bought == null ? "?" : int(D.bought)}</small>` : "—"}</b>
     ${D && D.bought ? `<div class="cl-pb${fr >= 100 ? " full" : ""}" role="img" aria-label="${int(D.done)} of ${int(D.bought)} delivered${ex != null ? `, about ${int(D.exp)} expected by now` : ""}"><i data-v="w:${Math.max(2, fr)}%"></i>${ex != null ? `<em data-v="x:${ex}%" title="About ${int(D.exp)} expected by now"></em>` : ""}</div>` : ""}
     ${c.today ? `<span class="chip g cl-td">${c.today} today</span>` : D ? "" : `<span class="cl-no">No order yet</span>`}</div>`;
-  const r = c.ret, money = `<div class="tile cl-tl"><span class="ec-l">${r ? "Plan" : "Last pack"}</span><b class="cl-big">${r ? `${usd(r.amount)}<small> / ${PER(r)}</small>` : c.lastAmt ? usd(c.lastAmt) : "—"}</b>
+  const r = c.ret, money = `<div class="tile cl-tl"><span class="ec-l">${r ? "Plan" : "Last pack"}</span><b class="cl-big">${r ? `${usd(planAmt(r))}<small> / ${PER(r)}</small>` : c.lastAmt ? usd(c.lastAmt) : "—"}</b>
     ${c.failed ? `<span class="chip r cl-fail">Payment failed</span>` : ""}${clKv("Paid", `${usd(c.paid)}${c.nPay > 1 ? `<small> · ${c.nPay} payments</small>` : ""}`)}${P ? clKv("Renews", `${esc(dLabel(P.renews))}<small> · ${P.daysLeft} d</small>`) : ""}</div>`;
   const lastD = [c.last || "", c.lastCall ? dayOf(c.lastCall) : ""].sort().pop();
   const contact = `<div class="tile cl-tl"><span class="ec-l">Last contact</span><b class="cl-big cl-date">${lastD ? esc(clDay(lastD)) : "—"}</b>
@@ -937,7 +939,7 @@ addEventListener("beju-crm:data", () => { if (ON && PAGE === "clients") paintDot
 function clientRow(c, sel, X) {
   const ad = adOf(c, X || adCtx());
   const size = c.plan ? (c.plan.shorts ? `${int(c.plan.shorts)} Shorts / mo` : "Monthly") : c.cur ? `${int(c.cur.bought)} Shorts` : "—";
-  const money = c.ret ? `${usd(c.ret.amount)} / ${PER(c.ret)}` : c.lastAmt ? usd(c.lastAmt) : "";
+  const money = c.ret ? `${usd(planAmt(c.ret))} / ${PER(c.ret)}` : c.lastAmt ? usd(c.lastAmt) : "";
   return `<a class="cl-item" href="?p=clients&amp;c=${esc(c.id)}" data-cl="${esc(c.id)}" data-st="${esc([c.ret ? "retainer" : "", ...new Set(c.packs.map(o => o.st)), c.mark === "attn" ? "attn" : ""].join(" ").trim())}" data-today="${c.today}" data-q="${esc(lc([c.name, c.show, ...(c.emails || [])].join(" ")))}"${c.cat === "past" ? " data-past" : ""}${sel && c.id === sel.id ? ' aria-current="true"' : ""}><span class="cl-ad ${ad.cls}" role="img" ${adAttrs(ad)}><i></i></span><span class="grow"><span class="t">${esc(c.name || "Client")}</span><span class="s">${esc(size)}</span><span class="cl-an" hidden>${esc(ad.why)}</span>${c.mark === "attn" ? `<span class="chip r cl-need">Needs attention</span>` : ""}</span>${money ? `<span class="cl-mn">${esc(money)}</span>` : ""}</a>`;
 }
 function viewClients(d) {
@@ -1042,7 +1044,7 @@ async function loadWeekly() {
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
     all("pipeline", "email,name,status,yes_at,delivered_at,last_reply_at,paid,fu_stage,fu_day0,notes,updated_at"),
     all("payments", "client_id,email,payer_name,amount,refunded,paid_at"),
-    optL(all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,canceled_at,cancel_at_period_end")),
+    optL(all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
     all("deliveries", "delivered_at", q => q.gte("delivered_at", from)),
     optL(all("promises", "lead_email,promise,owner,due_at,status", q => q.eq("status", "open"))),
     optL(all("fu_state", "email,state,due_at")),
@@ -1088,11 +1090,11 @@ async function loadWeekly() {
     fuOver: fu.filter(f => f.state === "active" && f.due_at && new Date(f.due_at) < new Date()).length };
   if (HOT.weekAgo == null) missing.push("Hot leads a week ago: no saved snapshot yet. This page saves one each week from now on, so the comparison appears next week.");
   /* clients / retention */
-  const live = retainers.filter(r => /active|trialing|past_due/i.test(r.status || "") && !r.cancel_at_period_end), mrr = live.reduce((a, r) => a + (+r.amount || 0), 0), newR = live.filter(r => inC(dayOf(r.started_at)));
+  const live = retainers.filter(r => /active|trialing|past_due/i.test(r.status || "") && !r.cancel_at_period_end), mrr = live.reduce((a, r) => a + MRR(r), 0), newR = live.filter(r => inC(dayOf(r.started_at)));
   const firstPay = {}; pays.forEach(p => { const key = p.client_id || lc(p.email); if (!firstPay[key] || p.day < firstPay[key]) firstPay[key] = p.day; });
   const repeat = new Set(pays.filter(p => inC(p.day) && firstPay[p.client_id || lc(p.email)] < w0).map(p => p.client_id || lc(p.email)));
   const cName = Object.fromEntries(clients.map(c => [c.id, c.name]));
-  const CL = { mrr, mrrNew: newR.reduce((a, r) => a + (+r.amount || 0), 0), newR: newR.map(r => `${r.name} ${usd(r.amount)}/mo`), churned: retainers.filter(r => inC(dayOf(r.canceled_at))).map(r => r.name), repeat: [...repeat].map(x => cName[x] || x),
+  const CL = { mrr, mrrNew: newR.reduce((a, r) => a + MRR(r), 0), newR: newR.map(r => `${r.name} ${usd(MRR(r))}/mo`), churned: retainers.filter(r => inC(dayOf(r.canceled_at))).map(r => r.name), repeat: [...repeat].map(x => cName[x] || x),
     vids: both(deliveries, r => r.delivered_at), promOpen: promises.length, promLate: promises.filter(p => p.due_at && new Date(p.due_at) < new Date()).length,
     renew: live.slice().sort((a, b) => String(a.current_period_end).localeCompare(String(b.current_period_end))).map(r => ({ name: r.name, day: dayOf(r.current_period_end), amount: r.amount })) };
   /* samples */
@@ -1283,7 +1285,7 @@ function viewWeekly(d) {
   const B = W.BR, fr = Math.min(100, Math.round(B.total / 100)), px = Math.min(100, Math.round(B.pace / 100));
   const bridge = sec("The $10k bridge", B.st, `<div class="wk-stats">${stat("To $10k", usd(B.gap), "", { tip: `${usd(B.total)} collected so far: ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`,
       extra: `<div class="cl-pb wk-pb" role="img" aria-label="${usd(B.total)} of $10,000 collected; pace for today ${usd(B.pace)}"><i data-v="w:${Math.max(2, fr)}%"></i><em data-v="x:${px}%" title="Pace for day ${W.k}: ${usd(B.pace)}"></em></div>` })}
-    ${stat("Monthly plans", usd(B.monthly), "", { tip: "Subscription payments this week" })}${stat("Packs & one-offs", usd(B.packs), `${int(B.n)} payment${B.n === 1 ? "" : "s"}`)}${stat("New clients", usd(B.fromNew), "", { tip: "First payment this week" })}${stat("Repeat clients", usd(B.fromRepeat), "", { tip: "Paid before" })}
+    ${stat("Monthly plans", usd(B.monthly), "", { tip: "Subscription payments this week (cash in: a plan billed every 2 months counts its whole payment here)" })}${stat("Packs & one-offs", usd(B.packs), `${int(B.n)} payment${B.n === 1 ? "" : "s"}`)}${stat("New clients", usd(B.fromNew), "", { tip: "First payment this week" })}${stat("Repeat clients", usd(B.fromRepeat), "", { tip: "Paid before" })}
     ${stat("New MRR", usd(B.mrrNew))}${stat("Per 1,000 leads", val(RPK), esc(RPK.short), { st: RPK.st, tip: tipOf(RPK), extra: spark(RPK.spark) })}</div>
     ${wkFoot([], "wk-h-br")}${wkHowP("wk-h-br", [`${usd(B.total)} collected so far: ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`, "Monthly plans = subscription payments this week. Packs &amp; one-offs = every other payment; the count under it is every payment this week.",
       "New clients = first payment this week. Repeat clients = paid before.", esc(`Revenue per 1,000 leads, ${RPK.sub}. ${RPK.tip}`), "Churned plans and the renewals are in Clients &amp; retention."])}`);

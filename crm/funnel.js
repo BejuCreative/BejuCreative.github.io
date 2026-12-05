@@ -51,6 +51,9 @@ const ST_L = Object.fromEntries(ST);
 const SRANK = { in_progress: 0, waiting_founder: 1, waiting_client: 2, not_started: 3, live: 4, dropped: 5 };
 const BADGE = { behind: "Behind", risk: "At risk", on: "On track" };
 const RANK = { behind: 0, risk: 1, on: 2 };
+/* 12-06 audit: a plan billed every 2 months shows its monthly value ("$450 / mo plan, billed $900 every 2 months") */
+const planTxt = r => { const m = window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +r.amount || 0, k = m ? Math.round((+r.amount || 0) / m) : 1;
+  return r.interval === "month" && k > 1 ? `${A.usd(m)} / mo plan, billed ${A.usd(r.amount)} every ${k} months` : `${A.usd(r.amount)} / ${PER(r)} plan`; };
 const PER = r => ({ month: "mo", year: "yr", week: "wk", day: "day" })[lc(r && r.interval) || "month"] || "mo";
 
 let A = null;               // side.js's helpers (sb, all, toast, dayOf, dLabel, usd, el)
@@ -75,7 +78,7 @@ async function load(api) {
   const [cl, items, ci, rets] = await Promise.all([
     api.all("clients", "id,name,emails,show,funnel,website,instagram,youtube,drive_folder,notes", q => q.eq("funnel", true)).catch(() => null),
     readItems(), readCI(),
-    api.all("retainers", "email,amount,interval,status,cancel_at_period_end").catch(() => []),
+    api.all("retainers", "email,amount,interval,status,cancel_at_period_end,started_at,current_period_end,invoices_paid").catch(() => []),
   ]);
   ITEMS = items; CI = ci; AT.scope_items = AT.client_items = Date.now();
   /* 11-24 audit (C1): the plan that renews wins over one ending at period end, then the larger amount */
@@ -83,7 +86,7 @@ async function load(api) {
   const ret = {}; (rets || []).forEach(r => { if (/active|trialing|past_due/i.test(r.status || "")) { const k = lc(r.email); ret[k] = better(ret[k], r); } });
   const clients = (cl || []).filter(c => c.funnel !== false).map(c => {
     const r = (c.emails || []).map(e => ret[lc(e)]).find(Boolean);
-    return { id: String(c.id), name: c.name || "Client", show: c.show || "", plan: r ? `${api.usd(r.amount)} / ${PER(r)} plan` : "",
+    return { id: String(c.id), name: c.name || "Client", show: c.show || "", plan: r ? planTxt(r) : "",
       emails: c.emails || [], website: c.website || "", instagram: c.instagram || "", youtube: c.youtube || "", drive: c.drive_folder || "", notes: c.notes || "" };
   });
   D = { clients, missing: !cl || !ITEMS };

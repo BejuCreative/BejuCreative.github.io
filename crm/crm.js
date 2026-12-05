@@ -83,6 +83,15 @@ let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, OPENE
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
+/* 12-06 audit (Ben Kump: $900 billed every 2 months = $450/mo): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
+   plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
+function monthlyOf(r) {
+  const a = +(r && r.amount) || 0; if (!a) return 0;
+  if (r.interval === "year") return a / 12; if (r.interval === "week") return a * 52 / 12;
+  const s = +new Date(r.started_at), e = +new Date(r.current_period_end), n = Math.max(1, +r.invoices_paid || 1);
+  return a / (s && e > s ? Math.max(1, Math.round((e - s) / 864e5 / 30.44 / n)) : 1);
+}
+window.BEJU_CRM_MRR = monthlyOf;
 async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per call
   const out = [];
   for (let i = 0; ; i += 1000) { let q = sb.from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return out; }
@@ -582,7 +591,7 @@ function derive() {
   { const L = d.paidC.filter(c => c.toClose).sort((x, y) => x.toClose - y.toClose), a = L.map(c => c.toClose);
     d.close = { list: L, n: a.length, med: med(a), avg: a.length ? sum(a, x => x) / a.length : null, min: a[0] ?? null, max: a.length ? a[a.length - 1] : null, in5: a.length ? a.filter(x => x <= 5).length / a.length * 100 : null }; }
   /* 11-17 (Simas): retainer clients = Stripe subscriptions only (repeat pack buyers are not retainers) */
-  const mo = r => (+r.amount || 0) * (r.interval === "year" ? 1 / 12 : r.interval === "week" ? 52 / 12 : 1);
+  const mo = monthlyOf;
   /* 11-24 audit (F4): a subscription set to cancel at period end is not recurring revenue: it is "ending", shown apart, never in MRR */
   const retAll = (R.retainers || []).map(r => ({ ...r, live: /^(active|past_due|trialing)$/.test(r.status || "") && !r.cancel_at_period_end, ending: /^(active|past_due|trialing)$/.test(r.status || "") && !!r.cancel_at_period_end, monthly: mo(r), e: lc(r.email || "") }));
   d.ret = { all: retAll.sort((a, b) => (b.live - a.live) || String(b.started_at || "").localeCompare(String(a.started_at || ""))), live: retAll.filter(r => r.live) };
@@ -1058,7 +1067,7 @@ const CARDS = [
     ${dB("paid", "", "Show all", "more")}` },
 { id: "retainers", title: "Retainers", focus: ["retainers", ""], render: d => { const R0 = d.ret;   // 11-17 (Simas): recurring clients, only those who bought a retainer
     return `${head("Retainer <em class=\"sf\">clients</em>", "", true)}${big("retainers", "", `${N(R0.live.length)}<small>on a retainer</small>`, "Open every retainer: amount, since when, next bill")}
-    <div class="stack sp">${R0.live.map(r => dB("retainers", "", `<span class="av">${esc(initials({ name: r.name || r.email }))}</span><span class="row-main"><b>${esc(cut(r.name || r.email || "Client", 40))}</b></span><span class="row-end">${usd(r.amount)}${r.interval && r.interval !== "month" ? `<small>/${esc(r.interval)}</small>` : ""}</span>`, "tile row", "Open the retainers")).join("") || empty("No retainer yet. Monthly plans show here.")}</div>
+    <div class="stack sp">${R0.live.map(r => dB("retainers", "", `<span class="av">${esc(initials({ name: r.name || r.email }))}</span><span class="row-main"><b>${esc(cut(r.name || r.email || "Client", 40))}</b></span><span class="row-end">${usd(r.interval === "month" ? r.monthly : r.amount)}${r.interval && r.interval !== "month" ? `<small>/${esc(r.interval)}</small>` : ""}</span>`, "tile row", "Open the retainers")).join("") || empty("No retainer yet. Monthly plans show here.")}</div>
     ${kv("Per month", usd(R0.mrr), "retainers", "")}${kv("Paid on retainers so far", usd(R0.total), "retainers", "")}${R0.ended ? kv("Ended retainers", N(R0.ended), "retainers", "") : ""}`; } },
 { id: "holds", title: "On hold", focus: ["holds", ""], render: d => `${head(`On <em class="sf">hold</em>`, dB("holds", "", d.holds.length ? `${d.holds.length} active` : "none", `chip ${d.holds.length ? "r" : "g"}`, "Open every hold: who it covers, the rule, who set it"), true)}<div class="stack">${d.holds.slice(0, 5).map(holdRow).join("") || empty("Nothing is on hold.")}</div>
     ${d.holds.length > 5 ? dB("holds", "", `Show all ${d.holds.length}`, "more") : ""}` },
