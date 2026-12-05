@@ -1041,7 +1041,7 @@ const fmtH = h => h == null ? "—" : h < 1 ? `${Math.max(1, Math.round(h * 60))
 async function loadWeekly() {
   const t = dayOf(Date.now()), w0 = monday(t), from = addDays(w0, -7 * 7), since21 = new Date(Date.now() - 21 * 864e5).toISOString();
   const opt = p => p.catch(() => null), optL = p => p.catch(() => []);
-  const [m, arms, ab, daily, interested, pipe, payments, retainers, deliveries, promises, fu, scopes, changes, threads, snaps, clients, lostLog] = await Promise.all([
+  const [m, arms, ab, daily, interested, pipe, payments, retainers, deliveries, promises, fu, scopes, changes, threads, snaps, clients, lostLog, scopeMail] = await Promise.all([
     opt(panel("metrics")), opt(panel("arms")), opt(panel("ab_tests")),
     all("campaign_daily", "day,opportunities", q => q.gte("day", from)),
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
@@ -1057,6 +1057,7 @@ async function loadWeekly() {
     optL(all("weekly_snapshots", "week,data", q => q.order("week", { ascending: false }).limit(9))),
     optL(all("clients", "id,name")),
     optL(all("stage_log", "lead_email,to_status,at", q => q.eq("to_status", "LOST").gte("at", new Date(Date.now() - 15 * 864e5).toISOString()))),
+    optL(all("threads", "lead_email,at,body", q => q.eq("direction", "out").like("body", "%/scope/%"))),
   ]);
   const M = m && m.data, k = Math.round((new Date(t + "T12:00:00Z") - new Date(w0 + "T12:00:00Z")) / 864e5) + 1, p0 = addDays(w0, -7), p1 = addDays(p0, k - 1);
   const inC = d => d && d >= w0 && d <= t, inP = d => d && d >= p0 && d <= p1, cnt = (rows, f, inR) => rows.filter(r => inR(dayOf(f(r)))).length;
@@ -1156,12 +1157,22 @@ async function loadWeekly() {
   const wkP = pays.filter(p => inC(p.day)), isMo = p => { const r = retBy[lc(p.email)]; return !!r && Math.abs(p.amount - (+r.amount || 0)) < 1; }, isNew = p => firstPay[p.client_id || lc(p.email)] >= w0;
   const BR = { total: weekRev, monthly: sumBy(wkP.filter(isMo), p => p.amount), packs: sumBy(wkP.filter(p => !isMo(p)), p => p.amount), fromNew: sumBy(wkP.filter(isNew), p => p.amount), fromRepeat: sumBy(wkP.filter(p => !isNew(p)), p => p.amount), n: wkP.length,
     gap: Math.max(0, 10000 - weekRev), pace, st: stc(weekRev, pace), mrrNew: CL.mrrNew, churned: CL.churned, renew14: live.filter(r => r.current_period_end && dayOf(r.current_period_end) <= addDays(t, 14)).map(r => ({ name: nmOf(r), day: dayOf(r.current_period_end), amount: +r.amount || 0 })) };
-  /* funnel leak finder: step % this week vs the 4 full weeks before */
+  /* funnel leak finder: step % this week vs the 4 full weeks before.
+     12-06 audit #11 (rates over 100%): each step now counts a subset of the step before it.
+     - Scopes sent = the scopes table plus every scope link we emailed (outbound threads with /scope/<slug>; the table stopped at 11-19).
+     - Sample yes = yes from leads who were a positive reply (form and DM yeses never were one); Samples delivered = those yeses
+       that got their sample (by the yes day, so a yes late last week delivered this week can't make it 107%). Later steps stay in the same leads.
+     - Paid = scopes sent that week whose lead then paid (was every payment, so 4-wk Paid ÷ 4 scopes = 475%). */
+  const sAll = scopes.map(r => ({ slug: r.slug, email: lc(r.email), sent_at: r.sent_at, paid: r.status === "paid" })).filter(r => r.sent_at);
+  scopeMail.forEach(r => { const m0 = /\/scope\/([a-z0-9-]+)/i.exec(r.body || ""); if (!m0) return; const slug = m0[1].toLowerCase(), o = sAll.find(x => x.slug === slug);
+    if (!o) sAll.push({ slug, email: lc(r.lead_email), sent_at: r.at, paid: false }); else if (r.at < o.sent_at) o.sent_at = r.at; });
+  sAll.forEach(r => { r.paid = r.paid || pays.some(p => lc(p.email) === r.email && p.paid_at >= r.sent_at); });
+  const pos = r => hotSet.has(lc(r.email)), yesPos = pipe.filter(pos), delPos = yesPos.filter(r => r.delivered_at), pricePos = price.filter(pos), sPos = sAll.filter(pos), sPaid4 = sPos.filter(r => r.paid);
   const wkCount = (rows, f, w) => rows.filter(r => { const d0 = dayOf(f(r)); return d0 && d0 >= w && d0 <= addDays(w, 6); }).length;
-  const perWeek = x => [x.nl, x.rep, x.opp, wkCount(pipe, r => r.yes_at, x.w), wkCount(pipe, r => r.delivered_at, x.w), wkCount(price, r => r.fu_day0, x.w), wkCount(scopes, r => r.sent_at, x.w), wkCount(pays, r => r.paid_at, x.w)];
+  const perWeek = x => [x.nl, x.rep, x.opp, wkCount(yesPos, r => r.yes_at, x.w), wkCount(delPos, r => r.yes_at, x.w), wkCount(pricePos, r => r.fu_day0, x.w), wkCount(sPos, r => r.sent_at, x.w), wkCount(sPaid4, r => r.sent_at, x.w)];
   const t4m = T4.map(perWeek), t4s = [0, 1, 2, 3, 4, 5, 6, 7].map(i => t4m.reduce((a, r) => a + r[i], 0));
-  const nowC = [CW.nl, CW.rep, CW.opp, ...funnel.slice(3).map(f => f.cur || 0)];
-  const FL = ["New leads contacted", "Real replies", "Positive replies", "Sample yes", "Samples delivered", "Price asked", "Scopes sent", "Paid"].map((label, i) => ({ label, now: nowC[i], conv: i ? rt(nowC[i], nowC[i - 1]) : null, avg: i ? rt(t4s[i], t4s[i - 1]) : null, base: i ? nowC[i - 1] : null }));
+  const nowC = [CW.nl, CW.rep, CW.opp, cnt(yesPos, r => r.yes_at, inC), cnt(delPos, r => r.yes_at, inC), cnt(pricePos, r => r.fu_day0, inC), cnt(sPos, r => r.sent_at, inC), cnt(sPaid4, r => r.sent_at, inC)];
+  const FL = ["New leads contacted", "Real replies", "Positive replies", "Sample yes (from a positive reply)", "Samples delivered (of those yeses)", "Price asked", "Scopes sent", "Paid after a scope"].map((label, i) => ({ label, now: nowC[i], conv: i ? rt(nowC[i], nowC[i - 1]) : null, avg: i ? rt(t4s[i], t4s[i - 1]) : null, base: i ? nowC[i - 1] : null }));
   let con = null; FL.forEach((s, i) => { if (!i || s.base < 10 || !s.avg) return; const g = (s.conv - s.avg) / s.avg; if (g < -.15 && (!con || g < con.g)) con = { i, g }; });
   if (con) FL[con.i].constraint = true;
   /* campaign league (100-send rule: 100 new leads, then 2%+ positive or dead) */
@@ -1295,7 +1306,7 @@ function viewWeekly(d) {
   /* funnel leak finder */
   const fmx = Math.max(1, ...W.FL.map(s => s.now || 0)), C = W.con ? W.FL[W.con.i] : null;
   const funnelS = sec("Funnel leak finder", C ? "r" : "g", `<div class="wbr-fun"><div class="wbr-fs hd"><span>Step</span><span></span><span class="r">This week</span><span class="r">Step %</span><span class="r">4-wk avg</span></div>${W.FL.map((s, i) => `<div class="wbr-fs${s.constraint ? " con" : ""}"><span class="l">${esc(s.label)}${s.constraint ? ` <em class="chip r" title="This week's constraint">Constraint</em>` : ""}</span><span class="b"><i data-v="w:${s.now ? Math.max(3, Math.round(Math.sqrt(s.now / fmx) * 100)) : 0}%"></i></span><b class="mono">${int(s.now)}</b><span class="cv">${i ? f1(s.conv) : ""}</span><span class="avg4">${i ? f1(s.avg) : ""}</span></div>`).join("")}</div>
-    ${wkFoot([], "wk-h-fun")}${wkHowP("wk-h-fun", [C ? esc(`The weakest step is ${C.label.toLowerCase()}: ${f1(C.conv)} this week vs ${f1(C.avg)} on average.`) : "No step fell more than 15% below its 4-week average.", "Step % = this step ÷ the step before it, this week. 4-wk avg = the same for the 4 full weeks before.",
+    ${wkFoot([], "wk-h-fun")}${wkHowP("wk-h-fun", [C ? esc(`The weakest step is ${C.label.toLowerCase()}: ${f1(C.conv)} this week vs ${f1(C.avg)} on average.`) : "No step fell more than 15% below its 4-week average.", "Step % = this step ÷ the step before it, this week. 4-wk avg = the same for the 4 full weeks before. From Sample yes on, every step counts only leads who were a positive reply, so a step is part of the one before it. Scopes sent = every scope link we emailed.",
       "Real replies leave out auto-replies. Price asked counts only leads whose current stage is \"asked price\", so it runs low."])}`);
   /* campaign league: the main campaigns, then "Show all" for the rest; source tags under More */
   const vchip = v => ({ scale: `<span class="chip g" title="2%+ positive over 100+ leads (28 days)">Scale</span>`, hold: `<span class="chip" title="Between 1% and 2% positive">Hold</span>`, kill: `<span class="chip r" title="Under 1% positive after 100+ leads">Kill</span>`, early: `<span class="chip" title="Under 100 new leads in 28 days">Too early</span>` }[v]);

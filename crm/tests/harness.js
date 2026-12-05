@@ -42,6 +42,7 @@ function fakeSb(dir) {
       range(a, b) { r = r.slice(a, b + 1); return q; }, limit(n) { r = r.slice(0, n); return q; },
       maybeSingle() { one = true; return q; }, single() { one = true; return q; },
       or() { return q; }, ilike() { return q; }, like() { return q; }, filter() { return q; }, contains() { return q; },
+      upsert() { r = []; return q; }, insert() { r = []; return q; }, update() { r = []; return q; },   /* writes go nowhere (fake) */
       then(res, rej) { return Promise.resolve({ data: one ? r[0] || null : r, error: null }).then(res, rej); },
     };
     return q;
