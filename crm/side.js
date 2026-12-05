@@ -302,7 +302,10 @@ function boardModel(x, E, MO) {
   items.forEach(i => { i.paid = i.fixed ? true : st[i.key] ? !!st[i.key].paid : i.logged; i.by = st[i.key] ? st[i.key].by : null; i.grp = i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = !i.paid && i.due < t; });
   items.sort((a, b) => a.due.localeCompare(b.due) || b.eur - a.eur);
   const usdIn = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(MO)).reduce((a, p) => a + (+p.amount || 0), 0);
-  const inEur = fm ? fm.income : usdIn * (E.fx || 1), paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
+  // 12-06 audit #7: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. Move payments that land in another month in Vilnius
+  // (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so Money in matches the Dashboard: sheet EUR + (Vilnius USD − UTC USD) × rate.
+  const usdUtc = (x.pays || []).filter(p => !p.refunded && String(p.paid_at || "").slice(0, 7) === MO).reduce((a, p) => a + (+p.amount || 0), 0);
+  const inEur = fm ? fm.income + (usdIn - usdUtc) * (+(E.ST && E.ST.fx_usd_eur) || E.fx || 1) : usdIn * (E.fx || 1), paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
   return { MO, items, usdIn, inEur, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: total - paid, total, profit: inEur - paid, after: inEur - total };
 }
 function tile(i) {
