@@ -719,6 +719,9 @@ async function loadClients() {
   const better = (a, b) => !a ? b : (!!a.cancel_at_period_end !== !!b.cancel_at_period_end ? (a.cancel_at_period_end ? b : a) : ((+b.amount || 0) > (+a.amount || 0) ? b : a));
   const ret = {}; retainers.forEach(r => { if (/active|trialing|past_due/i.test(r.status || "")) { const k = lc(r.email); ret[k] = better(ret[k], r); } });
   const prio = {}; notes.slice().sort((a, b) => ((a.noted_at || "") + (a.created_at || "")).localeCompare((b.noted_at || "") + (b.created_at || ""))).forEach(n => { prio[lc(n.lead_email)] = n.note; });
+  const CB = window.BEJU_CLIENT_BOARD;
+  if (CB) await CB.load(API);   // the delivery board's rows (client_items) and hold_sends; a missing table = a calm empty board. 12-06: read first, its count is the orders' "done"
+  const IT = CB && CB.items ? CB.items() : null, doneOf = o => { const n = IT && CB.orderDone ? CB.orderDone(IT, o) : null; return n == null ? +o.delivered || 0 : n; };
   const uniq = vs => { const k = new Set(); vs.forEach(v => { const mm = /Short\s*(\d+)/i.exec(v.title || ""); k.add(mm ? (v.order_name || "") + "#" + mm[1] : v.id); }); return k.size; };
   const list = clients.map(c => {
     const es = (c.emails || []).map(lc), r = es.map(e => ret[e]).find(Boolean) || null, vs = vids[c.id] || [], last = vs.reduce((x, v) => v.delivered_at > x ? v.delivered_at : x, "");
@@ -731,7 +734,7 @@ async function loadClients() {
     const waitRow = pipe.find(q => mine(q) && /wait|their ok|on ok\b|approv|footage|awaiting|\bsends\b|next episode|check-?in sent|only if .{0,20}write|until (he|she|they)/i.test(q.next_action || "")), waiting = waitRow ? String(waitRow.next_action).slice(0, 120) : "";
     /* 11-19 late (Simas): a past client's open pack is not "in progress"; a next action that says "parked" is Parked, not waiting. */
     const parked = pipe.some(q => mine(q) && /\bparked\b/i.test(q.next_action || ""));
-    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: +o.delivered || 0, revised: +o.revised || 0, inrev: +o.in_revision || 0,
+    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), revised: +o.revised || 0, inrev: +o.in_revision || 0,
       exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, folder: o.folder || "" }));
     all0.forEach(o => { o.st = o.status === "complete" ? "finished" : o.status !== "open" ? o.status : cat === "past" ? "past" : o.kind === "custom" ? "custom" : o.bought == null ? "unknown" : parked ? "parked" : waiting ? "waiting" : o.done === 0 ? "notstarted" : "progress"; });
     const packs = all0.filter(o => o.status !== "legacy"), legacy = all0.filter(o => o.status === "legacy" && (o.folder || o.bought != null || o.done));
@@ -777,7 +780,6 @@ async function loadClients() {
   const hero = { mrr: by("retainer").reduce((s, c) => s + (+c.ret.amount || 0), 0), nRet: by("retainer").length, failed: by("retainer").filter(c => c.failed).length,
     bought: owedO.reduce((s, x) => s + x[0], 0), done: owedO.reduce((s, x) => s + x[1], 0), attn: list.filter(c => c.mark === "attn").length, wait: list.filter(c => c.mark === "wait").length, vids: list.reduce((s, c) => s + c.vids.length, 0) };
   hero.owed = hero.bought - hero.done;
-  if (window.BEJU_CLIENT_BOARD) await window.BEJU_CLIENT_BOARD.load(API);   // the delivery board's rows (client_items) and hold_sends; a missing table = a calm empty board
   return { list, groups, t, hero, calls: callModel(calls, cNotes, cTasks, fx, clients), counts: { retainer: by("retainer").length, progress: nSt("progress"), finished: nSt("finished"), notstarted: nSt("notstarted"), waiting: nSt("waiting"), paused: nSt("paused"), unknown: nSt("unknown") }, synced: ds ? ds.ran_at : null, dsOk: ds ? ds.ok !== false : true, todayN: list.reduce((s, c) => s + c.today, 0), todayC: list.filter(c => c.today).length };
 }
 const fdur = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";

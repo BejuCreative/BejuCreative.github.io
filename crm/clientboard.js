@@ -80,7 +80,7 @@ async function readItems() { try { return await API.all("client_items", "*"); } 
 async function load(api) {
   API = api;
   const [items, holds] = await Promise.all([readItems(), api.all("clients", "id,hold_sends").then(r => r, () => null)]);
-  ITEMS = items; HOLD = holds ? new Map(holds.map(r => [String(r.id), !!r.hold_sends])) : null; READ_AT = Date.now();
+  ITEMS = items && items.filter(i => !RETIRED(i)); HOLD = holds ? new Map(holds.map(r => [String(r.id), !!r.hold_sends])) : null; READ_AT = Date.now();
   if (ITEMS) subscribe();
   return true;
 }
@@ -90,7 +90,7 @@ function subscribe() {
   if (CH || !API || !API.sb()) return;
   try { const ch = CH = API.sb().channel("crm-live-client_items");
     ch.on("postgres_changes", { event: "*", schema: "public", table: "client_items" }, () => {
-      if (CHT) return; CHT = setTimeout(async () => { CHT = null; const rows = await readItems(); if (rows) { ITEMS = rows; READ_AT = Date.now(); repaint(); } }, Math.max(1500, READ_AT + 10000 - Date.now())); });
+      if (CHT) return; CHT = setTimeout(async () => { CHT = null; const rows = await readItems(); if (rows) { ITEMS = rows.filter(i => !RETIRED(i)); READ_AT = Date.now(); repaint(); } }, Math.max(1500, READ_AT + 10000 - Date.now())); });
     ch.on("system", {}, m => { if (!m || m.extension !== "postgres_changes" || m.status !== "error" || CH !== ch) return;
       CH = null; try { API.sb().removeChannel(ch); } catch {} CHR = setTimeout(() => { CHR = null; subscribe(); }, 15 * 6e4); });
     ch.subscribe();
@@ -105,7 +105,7 @@ const pretty = k => { const s = String(k || "").replace(/[-_]+/g, " ").replace(/
    and older versions fold inside it as history (nothing deleted, statuses as recorded). Titles without a Short number stay one card each. */
 const SNUM = /\bShort\s+(\d+)\b/i;
 const shortKey = i => { const m = i.batch_key ? SNUM.exec(i.title || "") : null; return m ? `${i.client_id || "n:" + lc(i.client_name)}|${i.batch_key}|${+m[1]}` : null; };
-const verOf = i => { const t = String(i.title || ""), m = t.match(/\bv(\d+)(?:\.(\d+))?\b/i); return m ? +m[1] * 1e4 + (m[2] ? +m[2] : 0) : /\bnew look\b/i.test(t) ? 1.5e4 : 1e4; };   // v4.10 > v4.9: major * 1e4 + minor
+const verOf = i => { const t = String(i.title || ""), m = /\(previous version\)/i.test(t) ? null : t.match(/\bv(\d+)(?:\.(\d+))?\b/i); return m ? +m[1] * 1e4 + (m[2] ? +m[2] : 0) : /\(previous version\)/i.test(t) ? 0 : /\bnew look\b/i.test(t) ? 1.5e4 : 1e4; };   // v4.10 > v4.9: major * 1e4 + minor; "(previous version)" = oldest
 const restOf = t => lc(String(t || "").replace(/^.*?\bShort\s+\d+\b/i, "").replace(/\bv\d+(\.\d+)?\b|\([^)]*\)/gi, "").replace(/[^a-z0-9]+/gi, " "));
 function collapse(items) {
   const g = new Map(), out = [];
@@ -137,6 +137,21 @@ function splitDone(items) {
   });
   return { live, done: done.sort((a, b) => newest(b.items) - newest(a.items)) };
 }
+/* 12-06 audit (ONE count for "made / delivered", used by Clients, Performance and Funnel): a Short counts once (versions folded), when it is
+   sent or approved, and only real video work: kind 'other' (booklet, thumbnails) and retired items (batch_key "Retired …") never count.
+   An order's Shorts = its folder's batch, else the client's one batch dated the order's opening day (UTC or Vilnius), size match first. */
+const RETIRED = i => /^Retired\b/i.test(i.batch_key || "");
+const countable = i => i.kind !== "other" && !RETIRED(i);
+const madeOf = items => collapse(items.filter(countable)).filter(i => SETTLED.has(i.status)).length;
+const VDAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius", year: "numeric", month: "2-digit", day: "2-digit" });
+function batchFor(items, o) {
+  const keys = [...new Set((items || []).filter(i => String(i.client_id) === String(o.client_id) && i.batch_key && !RETIRED(i)).map(i => i.batch_key))];
+  if (o.folder) return keys.includes(o.folder) ? o.folder : null;
+  const t = ms(o.opened_at); if (!t) return null;
+  const days = [new Date(t).toISOString().slice(0, 10), VDAY.format(t)], hit = keys.filter(k => !/sample/i.test(k) && days.some(d => k.includes(d)));
+  return hit.find(k => o.bought != null && sizeOf(k.replace(/\bReels?\b|\bVideos?\b/gi, "Shorts")) === +o.bought) || hit[0] || null;
+}
+function orderDone(items, o) { const k = batchFor(items, o); return k == null ? null : madeOf(items.filter(i => String(i.client_id) === String(o.client_id) && i.batch_key === k)); }
 function colOf(items) {
   if (items.some(i => i.status === "changes")) return "changes";
   return COLS.map(c => c[0]).filter(c => c !== "changes").reduce((a, c) => items.some(i => sOf(i.status) === c) && (a == null || ORDER[c] < ORDER[a]) ? c : a, null) || "building";
@@ -177,7 +192,7 @@ function statsOf(c, its) {
   else if (c) { const o = (c.packs || []).filter(x => x.status === "open" && x.bought != null); if (o.length) { owed = o.reduce((a, x) => a + Math.max(0, x.bought - Math.min(x.done || 0, x.bought)), 0); of = `of ${o.reduce((a, x) => a + x.bought, 0)} in open packs`; } }
   if (owed == null) { owed = open.length; of = "still to deliver"; }
   const vids = c ? (c.vids || []).filter(v => String(v.delivered_at || "").slice(0, 7) === mo).length : 0;
-  const sent = its.filter(i => { const t = ms(i.sent_at) || ms(i.approved_at); return t && dayOf(t).slice(0, 7) === mo; }).length;
+  const sent = its.filter(countable).filter(i => { const t = ms(i.sent_at) || ms(i.approved_at); return t && dayOf(t).slice(0, 7) === mo; }).length;
   const dues = open.map(i => ms(i.due_at)).filter(Boolean), up = dues.filter(t => t >= now).sort((a, b) => a - b)[0] || 0, over = dues.filter(t => t < now).length;
   return { owed, of, done: Math.max(vids, sent), next: up, over };
 }
@@ -644,4 +659,5 @@ document.addEventListener("click", ev => {
 
 (window.BEJU_CLIENT_BOARD = window.BEJU_CLIENT_BOARD || {}).load = load;
 window.BEJU_CLIENT_BOARD.bar = bar;
+Object.assign(window.BEJU_CLIENT_BOARD, { collapse, countable, madeOf, batchFor, orderDone, statsOf, items: () => ITEMS });   // 12-06: the shared count (side.js, perf.js, funnel.js)
 })();
