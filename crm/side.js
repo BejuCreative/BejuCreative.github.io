@@ -712,7 +712,8 @@ async function loadClients() {
   /* 11-21 (BENAS: "pack status should be in the client's page"): packs come from public.order_progress (one row per paid order,
      Shorts counted once per number in the order folder, revisions per Short). Founders fix size / kind / status on the page. */
   const byOrd = {}, cOrd = {}, cProb = {};
-  ordRows.forEach(o => { byOrd[o.id] = o; (cOrd[o.client_id] = cOrd[o.client_id] || []).push(o); });
+  const lastF = {}; deliveries.forEach(v => { const k = v.client_id + "|" + v.order_name; if (v.order_name && v.delivered_at && !(lastF[k] >= v.delivered_at)) lastF[k] = v.delivered_at; });
+  ordRows.forEach(o => { byOrd[o.id] = o; (cOrd[o.client_id] = cOrd[o.client_id] || []).push(o); if (!o.last_delivery_at && o.folder) o.last_delivery_at = lastF[o.client_id + "|" + o.folder] || null; });   // 12-06 #5: older orders get their day from the folder's files
   probs.forEach(q => { const o = byOrd[q.order_id], k = o ? o.client_id : "n:" + lc(q.client); (cProb[k] = cProb[k] || []).push(q); });
   deliveries.forEach(v => (vids[v.client_id] = vids[v.client_id] || []).push(v));
   payments.forEach(p => { if (p.refunded) return; paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); nPay[p.client_id] = (nPay[p.client_id] || 0) + 1; const d = dayOf(p.paid_at); if (!lastPay[p.client_id] || d > lastPay[p.client_id]) lastPay[p.client_id] = d;
@@ -892,7 +893,13 @@ const OSTAT = [["open", "Open"], ["complete", "Complete"], ["paused", "Paused"],
 /* "15 Shorts · Month 1 · 2026-11-19" -> "Month 1 · Nov 19" (the size is the number next to it); other folders as they are */
 function ordName(o) {
   const f = String(o.folder || ""), m = /^\d+\s+\S+\s+·\s+(.+?)\s+·\s+(\d{4}-\d{2}-\d{2})$/.exec(f);
-  return m ? `${m[1]} · ${dLabel(m[2])}` : f || `${(OKIND.find(k => k[0] === o.kind) || [0, o.kind])[1]} · ${dLabel(dayOf(o.opened_at || o.opened))}`;
+  if (m) return `${m[1]} · ${dLabel(m[2])}`;
+  /* 12-06 audit #5: old Drive folders ("5-Short Form Video Pack(order 12)", "(order 26, order 27)", a bare "2026-10-23") read as
+     "Order 12 · Aug 22" (last delivery day). Display only: the DB keeps the Drive name, orders_rebuild_all matches on it. */
+  const old = /Video Pack\s*\(([^)]*)\)/i.exec(f), day = o.last_delivery_at ? dayOf(o.last_delivery_at) : /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : "";
+  if (old && /\d/.test(old[1])) { const n = old[1].match(/\d+/g); return `Order${n.length > 1 ? "s" : ""} ${n.join(" + ")} · ${dLabel(day)}`; }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(f)) return `Older order · ${dLabel(f)}`;
+  return f || `${(OKIND.find(k => k[0] === o.kind) || [0, o.kind])[1]} · ${dLabel(dayOf(o.opened_at || o.opened))}`;
 }
 /* one row per order: big delivered / bought, plain words for revisions, the status when the ring doesn't say it, and a founder Fix (writes public.orders) */
 const ordRow = o => `<div class="cl-or" data-oid="${o.id}"><span class="ring ${PCH[o.st][1]}" data-v="p:${o.bought ? Math.min(100, Math.round(100 * o.done / o.bought)) : 0}"></span>
