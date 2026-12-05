@@ -27,7 +27,7 @@ async function strip(el, sb) {
     };
     const html = `<section class="ch card" aria-label="Client health">` +
       `<div class="ch-h"><h2>Client health</h2><span class="ch-sum"><b class="dn">${n("🔴")}</b> at risk · <b class="wn">${n("🟡")}</b> slipping · <b class="up">${n("🟢")}</b> on track</span>` +
-      `<span class="ch-at">checked ${esc(ago(rows[0].checked_at))} · read-only</span></div>` +
+      `<span class="ch-at">checked ${esc(ago(rows[0].checked_at))} · next check 09:00 · read-only</span></div>` +
       (flag.length ? `<ul class="ch-list">${flag.map(line).join("")}</ul>` : `<p class="ch-ok">Every paying client is on track.</p>`) +
       (green.length ? `<p class="ch-green">On track: ${esc(green.map(r => r.name).join(", "))}</p>` : "") + `</section>`;
     el.querySelector(".ch")?.remove();
