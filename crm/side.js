@@ -789,7 +789,8 @@ const clKv = (k, v) => `<div class="cl-kv"><span>${k}</span><b>${v}</b></div>`;
 const clDay = d => d === dayOf(Date.now()) ? "Today" : dLabel(d);
 function clVids(c, t) {
   if (!c.vids.length) return empty("No videos yet.");
-  const vid = v => `<a class="vid${v.delivered_at === t ? " today" : ""}" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer" title="Open in Drive"><span class="pl">${ic("play")}${v.delivered_at === t ? `<em class="vt">Today</em>` : ""}</span><b>${esc(v.title || "Video")}</b><small>${esc(fdur(v.duration_s))}${v.duration_s ? " · " : ""}<span class="vo">${esc(v.order_name || "")}</span></small></a>`;
+  const vid = v => { const u = webUrl(v.link), cls = `vid${v.delivered_at === t ? " today" : ""}`, in_ = `<span class="pl">${ic("play")}${v.delivered_at === t ? `<em class="vt">Today</em>` : ""}</span><b>${esc(v.title || "Video")}</b><small>${esc(fdur(v.duration_s))}${v.duration_s ? " · " : ""}<span class="vo">${esc(v.order_name || "")}</span></small>`;
+    return u ? `<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open in Drive">${in_}</a>` : `<span class="${cls}">${in_}</span>`; };
   const more = c.vids.length > CLV ? `<button type="button" class="act cl-vall" data-clvall aria-expanded="${CL_VALL}">${CL_VALL ? "Show fewer" : `Show all ${int(c.vids.length)}`}</button>` : "";
   if (!CL_VALL) return `<div class="vid-grid">${c.vids.slice(0, CLV).map(vid).join("")}</div>${more}`;
   const days = {}; c.vids.forEach(v => (days[v.delivered_at || ""] = days[v.delivered_at || ""] || []).push(v));
@@ -813,7 +814,7 @@ function clientDetail(c, t) {
     ...(c.waiting && c.cat !== "past" ? [li("b", `Waiting: ${esc(c.waiting)}`)] : [])].join("");
   const nOrd = c.packs.length + c.legacy.length;
   return `<div class="cl-head"><div class="grow"><h2>${esc(c.name || "Client")}</h2>${c.show || (c.emails || [])[0] ? `<p>${esc([c.show, (c.emails || [])[0]].filter(Boolean).join(" · "))}</p>` : ""}</div>
-    <div class="cl-chips">${c.gone ? `<span class="chip">Parted ways</span>` : ""}${c.scope && c.scope.url ? `<a class="act cl-scope" href="${esc(c.scope.url)}" target="_blank" rel="noopener noreferrer">${ic("link")}Scope</a>` : ""}</div></div>
+    <div class="cl-chips">${c.gone ? `<span class="chip">Parted ways</span>` : ""}${c.scope && webUrl(c.scope.url) ? `<a class="act cl-scope" href="${esc(webUrl(c.scope.url))}" target="_blank" rel="noopener noreferrer">${ic("link")}Scope</a>` : ""}</div></div>
     <div class="cl-tiles">${deliv}${money}${contact}</div>
     <section class="cl-sec cl-open"${open ? "" : " hidden"}><h3 class="cl-h">Open</h3><ul>${open}<li class="k-r" data-clhold="${esc((c.emails || []).map(lc).join(","))}" hidden></li></ul></section>
     ${nOrd ? `<section class="cl-sec"><h3 class="cl-h">Orders <span class="n">${nOrd}</span></h3>${ordLines(c)}</section>` : ""}
