@@ -60,6 +60,12 @@ const wallMs = t => { const o = Object.fromEntries(fWall.formatToParts(t).map(x 
 const zoned = (y, mo, d, h, mi) => { const g = Date.UTC(y, mo - 1, d, h, mi); let t = g - (wallMs(g) - g); t -= wallMs(t) - g; return t; };   // a Vilnius wall time -> epoch ms (two steps settle a DST edge)
 const paidAt = p => { const m = String(p.paid || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if (m) { const t = zoned(+m[1], +m[2], +m[3], +m[4], +m[5]); if (isFinite(t)) return t; } return 0; };
 const wonAt = p => paidAt(p) || ms(p.stage_changed_at) || ms(p.updated_at);
+/* 12-06 audit #12: a sent sample's next step is the follow-up rule (day 2 / 5 / 10 / 18 after delivery; handoff rules 11-25), never the
+   sheet's old next_action (Holly: "build Short…" from before the delivery; Yan: "FU if no reply" 1 h after it). Replied / paid cards keep theirs. */
+const FU_DAYS = [2, 5, 10, 18], FU_I = { DELIVERED: 0, SENT: 0, FU1: 1, FU2: 2, FU3: 3 };
+const nextOf = (p, col) => { const i = FU_I[up(p.status)], d = ms(p.delivered_at);
+  if (col === "sent" && d) return i == null ? { nx: "", na: 0 } : { nx: `Follow-up ${i + 1} (day ${FU_DAYS[i]} after delivery)`, na: d + FU_DAYS[i] * DAY };
+  return { nx: String(p.next_action || "").trim(), na: ms(p.next_action_at) }; };
 /* each column folds and sorts by ITS OWN event (11-23): when the sample entered that column, not when the status was last touched
    (the sync re-stamps stage_changed_at when DELIVERED turns FU1 or SILENT, which kept 100+ old samples "recent" in Sent) */
 const EVENT = { yes: p => ms(p.yes_at), build: p => ms(p.yes_at), ready: p => ms(p.public_at) || ms(p.stage_changed_at), sent: p => ms(p.delivered_at), replied: p => ms(p.last_reply_at), paid: wonAt };
@@ -91,7 +97,7 @@ function model() {
   /* newest event first; in Sent the ones still waiting ("no reply yet", follow-ups) come before the silent ones */
   cards.sort((a, b) => (a.col === "sent" && b.col === "sent" ? (a.s === "SILENT") - (b.s === "SILENT") : 0) || (b.ev - a.ev) || (b.t - a.t));
   const by = Object.fromEntries(COLS.map(c => [c[0], cards.filter(x => x.col === c[0])]));
-  const done = P.filter(p => p.delivered_at), won = done.filter(p => up(p.status) === "WON").length;
+  const done = [...new Map(R.pipeline.filter(p => p.delivered_at && lc(p.email)).map(p => [lc(p.email), p])).values()], won = done.filter(p => up(p.status) === "WON").length;   // 12-06 audit #12: delivered = every lead with a delivered sample (held ones too), the Dashboard funnel's count
   const builtDay = P.map(p => dayOf(ms(p.public_at) || ms(p.delivered_at))), days = Array.from({ length: 14 }, (_, i) => dayOf(now - (13 - i) * DAY));
   const tiles = { today: builtDay.filter(d => d === today).length, days: days.map(d => builtDay.filter(x => x === d).length), week: done.filter(p => now - ms(p.delivered_at) < 7 * DAY).length, won, sent: done.length, pct: done.length ? Math.round(100 * won / done.length) : null };
   /* 11-23 (founder request 11-23): crm.js's live updates (realtime, or the 60 s poll) stamp liveAt when they bring rows; the later of that and the sheet sync is the "as of" */
@@ -127,7 +133,7 @@ function thumbHTML(c) {
 }
 function bodyHTML(c, now) {
   const p = c.p, nm = p.name || p.email || c.k, aud = audienceOf(p), camp = campName(p.campaign);
-  const meta = [aud ? `${aud} audience` : "", camp].filter(Boolean).join(" · "), nx = String(p.next_action || "").trim(), na = ms(p.next_action_at), tag = TAG[c.s];
+  const meta = [aud ? `${aud} audience` : "", camp].filter(Boolean).join(" · "), { nx, na } = nextOf(p, c.col), tag = TAG[c.s];
   const due = na ? (na >= now ? `in ${span(na - now)}` : `${span(now - na)} late`) : ""; const mk = marks(c);
   return `<span class="sm-r1"><b class="sm-nm">${esc(nm)}</b>${c.owner ? `<span class="sd-av sm-ow ${c.owner === "S" ? "s" : "b"}" title="${c.owner === "S" ? "Simas" : "Benas"}">${c.owner}</span>` : ""}</span>
     ${p.show ? `<span class="sm-sh">${esc(p.show)}</span>` : ""}${meta ? `<span class="sm-mt">${esc(meta)}</span>` : ""}
@@ -284,11 +290,11 @@ function history(c) {
   return `<ol class="sm-hist">${STEPS.map(([l, f]) => { const t = f(p), on = t !== 0; return `<li class="${on ? "on" : ""}"><i aria-hidden="true"></i><b>${l}</b><small>${t > 0 ? esc(when(t)) : on ? "paid" : "—"}</small></li>`; }).join("")}</ol>`;
 }
 function statusLine(c) {
-  const p = c.p, now = Date.now(), col = COLS.find(x => x[0] === c.col)[1], na = ms(p.next_action_at);
+  const p = c.p, now = Date.now(), col = COLS.find(x => x[0] === c.col)[1], { nx, na } = nextOf(p, c.col);
   const bits = [`<span class="chip b">${esc(col)}${TAG[c.s] ? ` · ${esc(TAG[c.s])}` : ""}</span>`, c.t ? `<span>${esc(span(now - c.t))} in this stage</span>` : "",
     c.late ? `<span class="chip r">Late · ${esc(span(c.lateBy + LATE_H * H))} since the yes</span>` : "", c.hot ? `<span class="chip o">Hot</span>` : "",
     c.owner ? `<span>Owner ${c.owner === "S" ? "Simas" : "Benas"}</span>` : "", p.builder ? `<span>Built by ${esc(p.builder)}</span>` : ""].filter(Boolean);
-  return `<div class="sm-st">${bits.join('<i class="sm-dot" aria-hidden="true"></i>')}</div>${p.next_action ? `<p class="sm-pnx"><b>Next</b> ${esc(p.next_action)}${na ? ` <span class="${na < now ? "dn" : "mut"}">· ${na < now ? `${esc(span(now - na))} late` : `due ${esc(when(na))}`}</span>` : ""}</p>` : ""}`;
+  return `<div class="sm-st">${bits.join('<i class="sm-dot" aria-hidden="true"></i>')}</div>${nx ? `<p class="sm-pnx"><b>Next</b> ${esc(nx)}${na ? ` <span class="${na < now ? "dn" : "mut"}">· ${na < now ? `${esc(span(now - na))} late` : `due ${esc(when(na))}`}</span>` : ""}</p>` : ""}`;
 }
 const BRIEF = [["busyness", "Graphics level"], ["captions", "Captions"], ["cta", "Call to action"], ["brand", "Brand"], ["dream_short", "Dream Short"], ["part_ts", "Part to use"]];
 function briefHTML(c) {
