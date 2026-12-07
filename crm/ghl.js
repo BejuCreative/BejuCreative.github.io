@@ -25,7 +25,7 @@ function view(d, A) {
   const row = r => `<tr class="${r.ours && r.w >= lim ? "gh-late" : ""}"><td><b>${A.esc(r.name)}</b><span class="sub">${A.esc(r.location)}${r.channel ? " · " + A.esc(r.channel) : ""}${r.email ? " · " + A.esc(r.email) : ""}</span></td>
     <td class="gh-snip">${A.esc(r.snippet || "")}</td>
     <td>${r.closed ? `<span class="chip">no reply needed</span>` : r.last_from === "them" ? `<span class="chip ${r.ours && r.w >= lim ? "r" : r.ours ? "o" : ""}">${r.ours ? "waiting on us" : "they wrote last"} · ${hrs(r.w)}</span>` : `<span class="chip g">we replied</span>`}<span class="sub">${A.esc(ago(r.last_at))}</span></td>
-    <td><a class="act" href="${A.esc(r.link)}" target="_blank" rel="noopener noreferrer">Open in GHL</a></td></tr>`;
+    <td><a class="act" href="${A.esc(/^https:\/\//i.test(r.link || "") ? r.link : "#")}" target="_blank" rel="noopener noreferrer">Open in GHL</a></td></tr>`;
   const stat = (label, val, sub, cls) => `<div class="wk-stat${cls ? " " + cls : ""}"><span>${label}</span><b>${val}</b><small>${sub}</small></div>`;
   return `<div class="gh-wrap"><section class="card sp-card"><div class="wk-stats">
       ${stat("Late replies", late.length, `our clients waiting over ${lim} h`, late.length ? "gh-bad" : "")}
