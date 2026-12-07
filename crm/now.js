@@ -14,7 +14,6 @@
 const esc = s => String(s ?? "").replace(/[&<>"'`]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" }[c]));
 const TZ = ((typeof window !== "undefined" && window.BEJU_CRM) || {}).timezone || "Europe/Vilnius";
 const dayOf = t => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
-const hourOf = t => +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date(t));
 const usd = n => "$" + Math.round(n).toLocaleString("en-US");
 const dur = ms => { const m = Math.max(0, ms) / 6e4; return m < 1 ? "now" : m < 60 ? `${Math.round(m)} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -103,13 +102,13 @@ function sheetHtml(c, nameOf) {
   return `<div class="nw-sh card" id="nw-sh" role="region" aria-label="${esc(c.text)}">${body}</div>`;
 }
 function stripHtml(chips, open, nameOf) {
-  const bad = chips.some(c => c.lvl !== "grn" && !c.stale);
+  const bad = chips.some(c => c.lvl !== "grn");   // a stale chip is unknown, not fine
   return `<div class="nw-row"><span class="nw-h">Right now</span>${chips.map(c => chipHtml(c, open)).join("")}${bad ? "" : `<span class="nw-ok">Nothing urgent</span>`}</div>${sheetHtml(chips.find(c => c.sheet && c.sheet === open), nameOf)}`;
 }
 
 /* ---- browser wiring (skipped in the node harness) ---- */
 if (typeof document === "undefined" || !document.getElementById) { (typeof module !== "undefined") && (module.exports = { nowChips, stripHtml }); return; }
-const S = { at: 0, fetchedFor: -1, items: null, itemsAt: 0, ghl: null, repAt: null, open: "", busy: false, html: "" };
+const S = { fetchedFor: -1, items: null, itemsAt: 0, ghl: null, repAt: null, open: "", busy: false, html: "" };
 async function extras(sb) {
   const [it, gh, rq] = await Promise.all([
     sb.from("client_items").select("id,client_name,title,status,due_at").in("status", [...OPEN_ST]).not("due_at", "is", null),
@@ -123,7 +122,7 @@ async function extras(sb) {
 function paint() {
   const el = document.getElementById("now"), A = window.BEJU_CRM_REPLIES; if (!el || !A || !A.raw || !A.d) return;
   const R = A.raw, D = A.d, syn = n => (R.sync || []).find(s => s.name === n) || {};
-  const chips = nowChips({ promises: R.promises, held: typeof D.held === "function" ? D.held : null, readAt: A.at, replyWait: D.replyWait, replySyncAt: S.repAt, replySyncOk: syn("replies").ok,
+  const chips = nowChips({ promises: R.promises, held: typeof D.held === "function" ? D.held : null, readAt: A.at, replyWait: D.replyWait, replySyncAt: S.repAt || syn("replies").ran_at, replySyncOk: syn("replies").ok,
     ghl: S.ghl, items: S.items, itemsAt: S.itemsAt, pays: D.pays, wk: D.wk, scopes: R.scopes, camps: R.camps, daily: R.daily, campSyncAt: syn("instantly").ran_at, campSyncOk: syn("instantly").ok }, Date.now());
   const html = stripHtml(chips, S.open, A.nameOf || (e => e));
   if (html !== S.html) { S.html = html; el.innerHTML = html; }
