@@ -1,0 +1,7 @@
+/* 12-07 GHL inbox page */
+.gh-tbl td{vertical-align:top} .gh-snip{max-width:420px;color:var(--ink-2)}
+.gh-tbl tr.gh-late td{background:color-mix(in srgb,var(--red) 7%,transparent)}
+.gh-tbl .act{white-space:nowrap}
+.wk-stat.gh-bad b{color:var(--red)}
+.gh-alert{color:var(--red)}
+@media (max-width:640px){.gh-snip{max-width:200px}}

@@ -2245,7 +2245,7 @@ if (COARSE && !RM && "DeviceOrientationEvent" in window) {
    on later loads. Page switches and drill sheets use the View Transitions API where the browser has it; elsewhere a CSS entrance. Reduced motion:
    everything instant. The classes on <html> (intro, soft, pg-in, vt-*) only switch the CSS in anim.css on and off; no data logic here. */
 const VT = typeof document.startViewTransition === "function", INTRO = "beju-crm-intro";
-const PG = ["home", "money", "leads", "outreach", "expenses", "email", "clients", "samples", "contacts", "perf", "weekly", "todos", "slack"];
+const PG = ["home", "money", "leads", "outreach", "expenses", "email", "clients", "samples", "contacts", "perf", "weekly", "todos", "ghl", "slack"];
 let VT_PASS = false, PG_T = null, SP_T = null, PG_SEQ = 0; const PG_NAMED = [];
 { const s = store.get("beju-crm-nav"); document.documentElement.dataset.skr = (s ? s === "x" : innerWidth >= 1300) ? "x" : "m"; }   // the loading screen draws the menu rail at its saved width (side.js's rule)
 const vtGo = cb => { const vt = document.startViewTransition(cb); vt.ready.catch(() => {}); return vt; };   // a skipped transition (a new one started, the tab hid) is not an error
