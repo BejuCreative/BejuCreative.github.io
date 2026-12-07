@@ -68,6 +68,9 @@ svg{display:block}
 .boot{position:fixed;inset:0;display:flex;gap:10px;align-items:center;justify-content:center;color:var(--mute)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .gate{min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+/* 12-07 speed: logged out on this device (theme.js sets data-auth="out") = the login card from the first paint, no skeleton swap (CLS) */
+html[data-auth="out"] #gate[hidden]{display:grid!important}
+html[data-auth="out"] #boot{display:none!important}
 .gate-card{width:min(400px,100%);background:var(--card);box-shadow:var(--edge);border-radius:var(--r-card);padding:22px;display:grid;gap:14px;animation:rise .6s var(--ease) both}
 .brandrow{display:flex;align-items:center;gap:12px}
 .brandrow b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}

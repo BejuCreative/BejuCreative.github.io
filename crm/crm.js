@@ -2488,7 +2488,8 @@ async function mfaManage() {
 
 /* ---------------- auth gate ---------------- */
 let BOOT_T = null;
-const show = id => { ["gate", "wait", "mfa", "app"].forEach(x => { $("#" + x).hidden = x !== id; }); $("#tabs").hidden = id !== "app";
+const show = id => { delete document.documentElement.dataset.auth;   // 12-07: theme.js's logged-out first-paint flag; from here show() decides
+  ["gate", "wait", "mfa", "app"].forEach(x => { $("#" + x).hidden = x !== id; }); $("#tabs").hidden = id !== "app";
   const boot = $("#boot"), was = !boot.hidden && !boot.classList.contains("out"); clearTimeout(BOOT_T);
   if (id === "boot") { boot.classList.remove("out", "fly"); boot.hidden = false; }
   else if (id === "app" && was && !RM) { boot.classList.add("out"); BOOT_T = setTimeout(() => { boot.hidden = true; boot.classList.remove("out", "fly"); }, 800); }   // 11-22 motion: the skeleton fades while the dashboard rises in under it
