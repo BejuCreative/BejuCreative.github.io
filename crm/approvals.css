@@ -82,9 +82,9 @@ html.sn-m .sn-badge.ap-bad{background:var(--red)}
 
 /* ---------- the phone sheet ---------- */
 html.ap-sheet-on{overflow:hidden}
-.ap-scrim{position:fixed;inset:0;z-index:54;background:rgba(8,10,22,.44);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .3s var(--out)}
+.ap-scrim{position:fixed;inset:0;z-index:var(--z-sheet-scrim);background:rgba(8,10,22,.44);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .3s var(--out)}
 .ap-scrim.on{opacity:1}
-.ap-sheet{position:fixed;z-index:55;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100dvh);display:flex;flex-direction:column;overflow:hidden;background:var(--solid);color:var(--ink);transform:translateY(calc(100% + 20px));transition:transform .42s var(--out);will-change:transform}
+.ap-sheet{position:fixed;z-index:var(--z-sheet);left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100dvh);display:flex;flex-direction:column;overflow:hidden;background:var(--solid);color:var(--ink);transform:translateY(calc(100% + 20px));transition:transform .42s var(--out);will-change:transform}
 .ap-sheet.on{transform:translateY(0)}
 .ap-sheet.out{transform:translateY(calc(100% + 20px));transition-duration:.3s;transition-timing-function:cubic-bezier(.4,0,1,1)}
 .ap-shh{flex:none;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px 18px;border-bottom:1px solid var(--line)}

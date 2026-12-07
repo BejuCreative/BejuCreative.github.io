@@ -17,7 +17,7 @@
 .card,.hero,.mt,.spage{animation:none}
 
 /* ---------- loading screen: the dashboard's layout as glass placeholders + the BEJÚ mark ---------- */
-.boot{display:block;position:fixed;inset:0;z-index:40;overflow:hidden;padding:0;background:transparent}
+.boot{display:block;position:fixed;inset:0;z-index:var(--z-boot);overflow:hidden;padding:0;background:transparent}
 .skl{max-width:1720px;margin:0 auto;padding:28px 28px 0}
 .skl i,.skl b,.skl-rail b{display:block}
 .skl-top,.skl-p,.skl-rail{position:relative;overflow:hidden;background:var(--glass),var(--tint-lite);box-shadow:var(--edge)}

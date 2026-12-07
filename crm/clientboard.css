@@ -108,7 +108,7 @@
 
 /* ---------- the client's board: a panel from the right, like the sample panel ---------- */
 html.cb-locked{overflow:hidden}
-.cb-pan{position:fixed;z-index:41;top:12px;right:12px;bottom:12px;width:min(1240px,calc(100vw - 24px));display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:26px;overflow:hidden;background:var(--solid);color:var(--ink);box-shadow:0 30px 80px -10px rgba(0,0,0,.42),var(--edge);transform:translateX(calc(100% + 24px));transition:transform .5s var(--out)}
+.cb-pan{position:fixed;z-index:var(--z-panel);top:12px;right:12px;bottom:12px;width:min(1240px,calc(100vw - 24px));display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:26px;overflow:hidden;background:var(--solid);color:var(--ink);box-shadow:0 30px 80px -10px rgba(0,0,0,.42),var(--edge);transform:translateX(calc(100% + 24px));transition:transform .5s var(--out)}
 .cb-pan.on{transform:none}
 .cb-pan.out{transition-duration:.34s;transition-timing-function:cubic-bezier(.4,0,1,1)}
 .cb-ph{display:flex;align-items:center;gap:12px;min-width:0;padding:20px 24px 14px}
@@ -149,9 +149,9 @@ html.cb-locked{overflow:hidden}
    email on the right, the fixed "Approve & send · Needs changes" bar at the bottom. Phone: the full-screen sheet (below), the player
    full width (9:16), the email under it, the bar above the home indicator. ---------- */
 html.cb-sheet-on{overflow:hidden}
-.cb-rvscrim{position:fixed;inset:0;z-index:54;background:rgba(8,10,22,.44);-webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);opacity:0;transition:opacity .3s var(--out)}
+.cb-rvscrim{position:fixed;inset:0;z-index:var(--z-sheet-scrim);background:rgba(8,10,22,.44);-webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);opacity:0;transition:opacity .3s var(--out)}
 .cb-rvscrim.on{opacity:1}
-.cb-sheet{--rvh:min(820px,calc(100vh - 48px));position:fixed;z-index:55;left:50%;top:50%;width:min(1080px,calc(100vw - 48px));height:var(--rvh);display:flex;flex-direction:column;border-radius:26px;overflow:hidden;background:var(--solid);color:var(--ink);box-shadow:0 40px 100px -20px rgba(0,0,0,.5),var(--edge);opacity:0;transform:translate(-50%,-48%) scale(.985);transition:transform .45s var(--out),opacity .3s var(--out)}
+.cb-sheet{--rvh:min(820px,calc(100vh - 48px));position:fixed;z-index:var(--z-sheet);left:50%;top:50%;width:min(1080px,calc(100vw - 48px));height:var(--rvh);display:flex;flex-direction:column;border-radius:26px;overflow:hidden;background:var(--solid);color:var(--ink);box-shadow:0 40px 100px -20px rgba(0,0,0,.5),var(--edge);opacity:0;transform:translate(-50%,-48%) scale(.985);transition:transform .45s var(--out),opacity .3s var(--out)}
 .cb-sheet.on{opacity:1;transform:translate(-50%,-50%)}
 .cb-sheet.out{opacity:0;transform:translate(-50%,-48%) scale(.985);transition-duration:.24s}
 .cb-shh{flex:none;display:flex;align-items:center;gap:12px;min-width:0;padding:20px 18px 16px 26px;border-bottom:1px solid var(--line)}
@@ -290,7 +290,7 @@ html.cb-sheet-on{overflow:hidden}
 }
 
 /* ---------- Send on the phone: "Sent · Undo" for 5 seconds, then it really sends ---------- */
-.cb-undo{position:fixed;z-index:58;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 8px 8px 18px;border-radius:18px;overflow:hidden;background:#141416;color:#fff;box-shadow:0 18px 44px -12px rgba(0,0,0,.5);animation:cb-up .32s var(--out) both;-webkit-user-select:none;user-select:none}
+.cb-undo{position:fixed;z-index:var(--z-undo);left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 8px 8px 18px;border-radius:18px;overflow:hidden;background:#141416;color:#fff;box-shadow:0 18px 44px -12px rgba(0,0,0,.5);animation:cb-up .32s var(--out) both;-webkit-user-select:none;user-select:none}
 .cb-undo-t{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
 .cb-undo-t .ic{width:18px;height:18px;stroke:#7ee2a8}
 .cb-undo-b{margin-left:auto;min-width:96px;min-height:44px;padding:0 18px;border-radius:13px;background:rgba(255,255,255,.16);color:#fff;font-size:15px;font-weight:600;-webkit-touch-callout:none}

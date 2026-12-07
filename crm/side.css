@@ -45,7 +45,7 @@ html.wall .snav{display:none}
 html.wall.sn-x .app,html.wall.sn-m .app{padding-left:28px}
 
 /* ---------- the rail ---------- */
-.snav{position:fixed;z-index:36;left:var(--sn-gap-left);top:50%;translate:0 -50%;height:var(--sn-h);max-height:calc(100dvh - var(--sn-gap)*2);overflow-y:auto;scrollbar-width:none;width:var(--sn-w);display:flex;flex-direction:column;gap:2px;
+.snav{position:fixed;z-index:var(--z-nav);left:var(--sn-gap-left);top:50%;translate:0 -50%;height:var(--sn-h);max-height:calc(100dvh - var(--sn-gap)*2);overflow-y:auto;scrollbar-width:none;width:var(--sn-w);display:flex;flex-direction:column;gap:2px;
   padding:16px 12px 14px;border-radius:28px;background:var(--card);isolation:isolate;-webkit-backdrop-filter:var(--blurv);backdrop-filter:var(--blurv);
   border:1.5px solid var(--sn-rim);box-shadow:var(--edge),0 24px 60px rgba(40,60,140,.16);overflow:hidden;
   transition:width .42s var(--ease),transform .42s var(--ease),box-shadow .3s}
@@ -95,10 +95,10 @@ html.sn-m .sn-badge{position:absolute;top:6px;right:6px;min-width:9px;width:9px;
 .sn-foot{padding-top:10px;border-top:1px solid var(--line)}
 .sn-foot a,.sn-foot button{height:42px;font-size:13.5px;color:var(--mute)}
 
-.sn-tip{position:fixed;z-index:95;left:0;top:0;translate:var(--x,0) var(--y,0);padding:7px 11px;border-radius:10px;background:#141416;color:#fff;font-size:12.5px;font-weight:500;
+.sn-tip{position:fixed;z-index:var(--z-tip);left:0;top:0;translate:var(--x,0) var(--y,0);padding:7px 11px;border-radius:10px;background:#141416;color:#fff;font-size:12.5px;font-weight:500;
   white-space:nowrap;pointer-events:none;box-shadow:0 10px 26px rgba(0,0,0,.28)}
 .sn-menu{display:none}
-.sn-scrim{position:fixed;inset:0;z-index:35;background:var(--scrim);opacity:0;transition:opacity .3s}
+.sn-scrim{position:fixed;inset:0;z-index:var(--z-nav-scrim);background:var(--scrim);opacity:0;transition:opacity .3s}
 .sn-scrim.on{opacity:1}
 @media (prefers-reduced-motion:reduce){.snav,.sn-lbl,html.sn-x .app,html.sn-m .app{transition:none}}
 
@@ -202,7 +202,7 @@ html.fx-lite .sd-col{-webkit-backdrop-filter:none;backdrop-filter:none;backgroun
 .sd-card .mini:hover{color:var(--ink);background:var(--panel)}
 .sd-card.done .tt{text-decoration:line-through;text-decoration-color:var(--faint);color:var(--mute)}
 /* the lifted card while dragging (11-22: was .lift, which anim.css also uses for its invisible hover-shadow layer, so the card vanished) */
-.sd-card.sd-ghost{position:fixed;z-index:95;pointer-events:none;cursor:grabbing;box-shadow:0 18px 44px rgba(0,0,0,.28);transform:rotate(2deg) scale(1.03);width:var(--w);left:0;top:0;translate:var(--x) var(--y);background:var(--solid);opacity:1;margin:0;transition:none;will-change:translate}
+.sd-card.sd-ghost{position:fixed;z-index:var(--z-tip);pointer-events:none;cursor:grabbing;box-shadow:0 18px 44px rgba(0,0,0,.28);transform:rotate(2deg) scale(1.03);width:var(--w);left:0;top:0;translate:var(--x) var(--y);background:var(--solid);opacity:1;margin:0;transition:none;will-change:translate}
 .sd-ph{height:var(--h,44px);border-radius:var(--r-tile);border:2px dashed var(--line-2);background:var(--panel)}
 .sd-col{transition:box-shadow .18s} .sd-col.drop .sd-col-h{color:var(--focus)}
 html:has(.sd-ghost),html:has(.sd-ghost) *{cursor:grabbing!important}
@@ -224,11 +224,11 @@ html:has(.sd-ghost),html:has(.sd-ghost) *{cursor:grabbing!important}
   html.sn-x .app,html.sn-m .app{padding-left:12px}
   html.sn-x .grid,html.sn-m .grid{--cols:1}
   .sn-menu{display:grid;flex:none}
-  .snav{left:8px;top:calc(8px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));translate:none;height:auto;max-height:none;width:min(290px,84vw);z-index:66;
+  .snav{left:8px;top:calc(8px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));translate:none;height:auto;max-height:none;width:min(290px,84vw);z-index:var(--z-menu);
     transform:translateX(calc(-100% - 20px));-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);background:var(--glass),var(--tint-lite)}
   html.sn-m .snav{width:min(290px,84vw)}
   .snav.open{transform:none}
-  .sn-scrim{z-index:65}
+  .sn-scrim{z-index:var(--z-menu-scrim)}
   html.sn-m .sn-lbl{opacity:1;transform:none;pointer-events:auto}
   html.sn-m .sn-list .sn-lbl,html.sn-m .sn-brand .sn-lbl,html.sn-m .sn-cap .sn-lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto;display:block}
   html.sn-m .sn-list a,html.sn-m .sn-list button{padding:0 13px;justify-content:flex-start;width:100%}
@@ -708,8 +708,8 @@ button.clc-m{cursor:pointer} button.clc-m:hover{background:var(--tile)}
 .sd-av{width:22px;height:22px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:700;line-height:1;color:#fff}
 .sd-av.s{background:var(--blue)} .sd-av.b{background:var(--orange)}
 .sd-tools:empty{display:none}
-.sd-scrim{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.32)}
-.sd-panel{position:fixed;z-index:91;top:12px;right:12px;bottom:12px;width:min(440px,calc(100vw - 24px));overflow-y:auto;border-radius:22px;background:var(--solid);box-shadow:0 24px 60px rgba(0,0,0,.35),var(--edge);padding:18px}
+.sd-scrim{position:fixed;inset:0;z-index:var(--z-sheet-scrim);background:rgba(0,0,0,.32)}
+.sd-panel{position:fixed;z-index:var(--z-sheet);top:12px;right:12px;bottom:12px;width:min(440px,calc(100vw - 24px));overflow-y:auto;border-radius:22px;background:var(--solid);box-shadow:0 24px 60px rgba(0,0,0,.35),var(--edge);padding:18px}
 .sd-pform{display:grid;gap:14px}
 .sd-pt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .sd-pt .mut{font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
