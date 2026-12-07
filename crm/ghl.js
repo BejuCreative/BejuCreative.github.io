@@ -17,14 +17,14 @@ async function load(A) {
 function view(d, A) {
   if (!d || !d.data) return `<section class="card sp-card"><p class="mut">No GHL data yet. It arrives with the next sync (every 5 minutes).</p></section>`;
   LAST = d;
-  const D = d.data, rows = D.rows || [], lim = D.alert_after_h || 2, live = rows.map(r => ({ ...r, w: r.last_from === "them" && r.last_at ? (Date.now() - new Date(r.last_at)) / 36e5 : 0 }));
+  const D = d.data, rows = D.rows || [], lim = D.alert_after_h || 2, live = rows.map(r => ({ ...r, w: r.last_from === "them" && r.last_at && !r.closed ? (Date.now() - new Date(r.last_at)) / 36e5 : 0 }));
   const ours = live.filter(r => r.ours), late = ours.filter(r => r.w >= lim), waiting = ours.filter(r => r.w > 0);
   const locs = (D.locations || []).map(l => l.name);
   const FL = [["ours", `Our clients (BEJÚ) · ${ours.length}`], ...locs.filter(n => !(D.locations.find(l => l.name === n) || {}).ours).map(n => [n, `${n}'s inbox · ${live.filter(r => r.location === n).length}`]), ["all", `All · ${live.length}`]];
   const list = live.filter(r => F === "all" ? true : F === "ours" ? r.ours : r.location === F).sort((a, b) => b.w - a.w || String(b.last_at).localeCompare(String(a.last_at)));
   const row = r => `<tr class="${r.ours && r.w >= lim ? "gh-late" : ""}"><td><b>${A.esc(r.name)}</b><span class="sub">${A.esc(r.location)}${r.channel ? " · " + A.esc(r.channel) : ""}${r.email ? " · " + A.esc(r.email) : ""}</span></td>
     <td class="gh-snip">${A.esc(r.snippet || "")}</td>
-    <td>${r.last_from === "them" ? `<span class="chip ${r.ours && r.w >= lim ? "r" : r.ours ? "o" : ""}">${r.ours ? "waiting on us" : "they wrote last"} · ${hrs(r.w)}</span>` : `<span class="chip g">we replied</span>`}<span class="sub">${A.esc(ago(r.last_at))}</span></td>
+    <td>${r.closed ? `<span class="chip">no reply needed</span>` : r.last_from === "them" ? `<span class="chip ${r.ours && r.w >= lim ? "r" : r.ours ? "o" : ""}">${r.ours ? "waiting on us" : "they wrote last"} · ${hrs(r.w)}</span>` : `<span class="chip g">we replied</span>`}<span class="sub">${A.esc(ago(r.last_at))}</span></td>
     <td><a class="act" href="${A.esc(r.link)}" target="_blank" rel="noopener noreferrer">Open in GHL</a></td></tr>`;
   const stat = (label, val, sub, cls) => `<div class="wk-stat${cls ? " " + cls : ""}"><span>${label}</span><b>${val}</b><small>${sub}</small></div>`;
   return `<div class="gh-wrap"><section class="card sp-card"><div class="wk-stats">
