@@ -795,6 +795,8 @@ async function loadClients() {
       dlv: last ? { day: dayOf(last), title: vs.filter(v => v.delivered_at === last).sort((x, y) => (+((/Short\s*(\d+)/i.exec(y.title || "") || [])[1]) || 0) - (+((/Short\s*(\d+)/i.exec(x.title || "") || [])[1]) || 0))[0].title || "" } : null,
       payMs: Math.max(0, +new Date(lastAt[c.id] || 0) || 0, ...es.map(e => payByE[e] || 0)) || 0 };
   }).filter(c => c.vids.length || c.paid || c.ret);
+  /* 12-07 (SIMAS): each client's own billing cycle (cycles.js): start, end, days left, Shorts used vs owed; a one-off pack = X / Y */
+  const CY = window.BEJU_CYCLE; list.forEach(c => { c.cycle = CY ? CY.of(c, payments, IT) : null; });
   const by = k => list.filter(c => c.cat === k);
   const groups = [["retainer", "Monthly retainer", by("retainer").sort((a, b) => b.ret.amount - a.ret.amount)],
     ["pack", "Pack clients", by("pack").sort((a, b) => (/notstarted|progress|waiting/.test(b.worst) - /notstarted|progress|waiting/.test(a.worst)) || (b.last || "").localeCompare(a.last || "") || b.paid - a.paid)],
@@ -815,6 +817,7 @@ const fdur = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
    then what is open, the orders (with Fix) and the newest videos (a count + "Show all"). Calls and the order notes fold under "More". */
 const CLV = 3;   // videos shown before "Show all"
 const PER = r => ({ month: "mo", year: "yr", week: "wk", day: "day" })[lc(r && r.interval) || "month"] || "mo";
+const CYH = { esc, dLabel, dayOf, int, usd };   // helpers for cycles.js
 const clKv = (k, v) => `<div class="cl-kv"><span>${k}</span><b>${v}</b></div>`;
 const clDay = d => d === dayOf(Date.now()) ? "Today" : dLabel(d);
 function clVids(c, t) {
@@ -846,6 +849,7 @@ function clientDetail(c, t) {
   return `<div class="cl-head"><div class="grow"><h2>${esc(c.name || "Client")}</h2>${c.show || (c.emails || [])[0] ? `<p>${esc([c.show, (c.emails || [])[0]].filter(Boolean).join(" · "))}</p>` : ""}</div>
     <div class="cl-chips">${c.gone ? `<span class="chip">Parted ways</span>` : ""}${c.scope && webUrl(c.scope.url) ? `<a class="act cl-scope" href="${esc(webUrl(c.scope.url))}" target="_blank" rel="noopener noreferrer">${ic("link")}Scope</a>` : ""}</div></div>
     <div class="cl-tiles">${deliv}${money}${contact}</div>
+    ${c.cat !== "past" && window.BEJU_CYCLE ? window.BEJU_CYCLE.block(c.cycle, CYH) : ""}
     <section class="cl-sec cl-open"${open ? "" : " hidden"}><h3 class="cl-h">Open</h3><ul>${open}<li class="k-r" data-clhold="${esc((c.emails || []).map(lc).join(","))}" hidden></li></ul></section>
     ${nOrd ? `<section class="cl-sec"><h3 class="cl-h">Orders <span class="n">${nOrd}</span></h3>${ordLines(c)}</section>` : ""}
     <section class="cl-sec"><h3 class="cl-h">Videos <span class="n">${int(c.vids.length)}</span></h3><div id="cl-vids">${clVids(c, t)}</div></section>
@@ -972,7 +976,8 @@ function clientRow(c, sel, X) {
   const ad = adOf(c, X || adCtx());
   const size = c.plan ? (c.plan.shorts ? `${int(c.plan.shorts)} Shorts / mo` : "Monthly") : c.cur ? `${int(c.cur.bought)} Shorts` : "—";
   const money = c.ret ? `${usd(planAmt(c.ret))} / ${PER(c.ret)}` : c.lastAmt ? usd(c.lastAmt) : "";
-  return `<a class="cl-item" href="?p=clients&amp;c=${esc(c.id)}" data-cl="${esc(c.id)}" data-st="${esc([c.ret ? "retainer" : "", ...new Set(c.packs.map(o => o.st)), c.mark === "attn" ? "attn" : ""].join(" ").trim())}" data-today="${c.today}" data-q="${esc(lc([c.name, c.show, ...(c.emails || [])].join(" ")))}"${c.cat === "past" ? " data-past" : ""}${sel && c.id === sel.id ? ' aria-current="true"' : ""}><span class="cl-ad ${ad.cls}" role="img" ${adAttrs(ad)}><i></i></span><span class="grow"><span class="t">${esc(c.name || "Client")}</span><span class="s">${esc(size)}</span><span class="cl-an" hidden>${esc(ad.why)}</span>${c.mark === "attn" ? `<span class="chip r cl-need">Needs attention</span>` : ""}</span>${money ? `<span class="cl-mn">${esc(money)}</span>` : ""}</a>`;
+  const cy = c.cat !== "past" && window.BEJU_CYCLE ? window.BEJU_CYCLE.chip(c.cycle, CYH) : "", cyl = c.cat !== "past" && c.cycle && c.cycle.lvl ? ` cy-${c.cycle.lvl}` : "";   // 12-07: cycle countdown + used / owed
+  return `<a class="cl-item${cyl}" href="?p=clients&amp;c=${esc(c.id)}" data-cl="${esc(c.id)}" data-st="${esc([c.ret ? "retainer" : "", ...new Set(c.packs.map(o => o.st)), c.mark === "attn" ? "attn" : ""].join(" ").trim())}" data-today="${c.today}" data-q="${esc(lc([c.name, c.show, ...(c.emails || [])].join(" ")))}"${c.cat === "past" ? " data-past" : ""}${sel && c.id === sel.id ? ' aria-current="true"' : ""}><span class="cl-ad ${ad.cls}" role="img" ${adAttrs(ad)}><i></i></span><span class="grow"><span class="t">${esc(c.name || "Client")}</span><span class="s">${esc(size)}</span>${cy}<span class="cl-an" hidden>${esc(ad.why)}</span>${c.mark === "attn" ? `<span class="chip r cl-need">Needs attention</span>` : ""}</span>${money ? `<span class="cl-mn">${esc(money)}</span>` : ""}</a>`;
 }
 function viewClients(d) {
   if (!d.list.length) return `<section class="card sp-card cl-none">${empty("No clients with videos or payments yet.")}</section>`;
