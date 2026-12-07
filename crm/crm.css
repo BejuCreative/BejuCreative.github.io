@@ -1166,7 +1166,7 @@ html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid>.card[dat
   html[data-motion="calm"] .ticker-t{flex-wrap:nowrap;white-space:nowrap}
   @media (prefers-reduced-motion:reduce){.ticker{overflow-x:auto;scrollbar-width:none} .ticker-t{flex-wrap:nowrap;white-space:nowrap}}
   /* tab bar: solid enough that page text doesn't show through */
-  .tabs{background:var(--solid);background:color-mix(in srgb,var(--solid) 94%,transparent)}
+  .tabs{background:var(--solid)}   /* 12-08: fully opaque; at 94% card text still showed through on iPhone */
   /* on a side page no dashboard tab is "on"; the Clients tab is on while the Clients page is open */
   html.paged .tabs button.on{color:var(--mute);background:none}
   html.paged:root .tabs button.on svg{stroke:currentColor}
