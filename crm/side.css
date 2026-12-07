@@ -1158,3 +1158,7 @@ html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #app>#grid{orde
   .sd-col-h .sd-av{font-size:13px}
   .sd-card{min-height:44px} .sd-card .ft .chip{font-size:13px}
 }
+
+/* 12-07 who paid the bills: stacked month columns */
+.ex-pay6{height:170px;margin-top:16px} .ex-pay6 .stk{display:flex;flex-direction:column-reverse;width:46%;max-width:30px;height:var(--h,0%);border-radius:7px 7px 3px 3px;overflow:hidden;transition:height .9s var(--ease)} .ex-pay6 .stk i{display:block;width:100%;background:var(--c,var(--blue));min-height:2px}
+.ex-payer .ex-legend b{font-family:var(--mono);font-weight:500}

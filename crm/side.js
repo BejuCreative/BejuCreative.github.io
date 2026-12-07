@@ -315,6 +315,21 @@ function tile(i) {
     <span class="ex-amt">${eur(i.eur)}${i.currency !== "EUR" ? `<em>${money(i.amount, i.currency)}</em>` : ""}</span>
     <span class="ex-meta"><span>${i.kind === "auto" ? "automatic" : esc(dLabel(i.due))}</span><span>${esc(i.payer || "?")}</span>${i.late ? `<span class="chip r">overdue</span>` : i.kind === "yearly" ? `<span class="chip">yearly</span>` : i.kind === "new" ? `<span class="chip o">new</span>` : i.logged && !i.fixed ? `<span class="chip g">receipt logged</span>` : ""}</span></button>`;
 }
+// 12-07 SIMAS: "a CRM graph of expenses per founder": who paid the logged bills (Finance sheet Expenses, crm_panels_sync by_founder;
+// a row whose Account has "?" counts as Unknown, same rule as the sheet's Summary), all time + last 6 months + monthly run-rate.
+function payerCard(E) {
+  const bf = (E.d && E.d.by_founder) || [], P = ["Simas", "Benas", "Company", "Unknown"], col = { Simas: "c-ink", Benas: "c-orange", Company: "c-green", Unknown: "c-grey" };
+  if (!bf.length) return "";
+  const all = Object.fromEntries(P.map(k => [k, bf.reduce((a, m) => a + (+m[k] || 0), 0)])), tot = P.reduce((a, k) => a + all[k], 0) || 1;
+  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), m = bf.find(r => r.ym === y) || {}; six.push({ y, v: Object.fromEntries(P.map(k => [k, +m[k] || 0])) }); }
+  const sum = o => P.reduce((a, k) => a + o[k], 0), mx = Math.max(1, ...six.map(s => sum(s.v))), rr = (E.d && E.d.run_rate_by_payer) || {};
+  const shown = P.filter(k => all[k] > 0.005 || k !== "Unknown");
+  return `<section class="card sp-card ex-payer"><h2>Who paid the bills <small>all time, EUR · ${eur(tot)}</small></h2>
+    <div class="ex-catbar" role="img" aria-label="${esc(shown.map(k => `${k} ${eur(all[k])}`).join(", "))}">${shown.map(k => `<i class="${col[k]}" data-v="w:${(100 * all[k] / tot).toFixed(1)}%" title="${esc(`${k}: ${eur(all[k])}`)}"></i>`).join("")}</div>
+    <div class="ex-legend">${shown.map(k => `<span><i class="dot ${col[k]}"></i>${k} <b>${eur(all[k])}</b> · ${Math.round(100 * all[k] / tot)}%</span>`).join("")}</div>
+    <div class="ex-six ex-pay6">${six.map(s => { const t = sum(s.v); return `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: ${P.filter(k => s.v[k]).map(k => `${k} ${eur(s.v[k])}`).join(", ") || "nothing logged"}`)}"><div class="bars"><div class="stk" data-v="h:${t ? Math.max(2, Math.round(100 * t / mx)) : 0}%">${P.map(k => s.v[k] ? `<i class="${col[k]}" style="flex:${s.v[k].toFixed(2)} 1 0"></i>` : "").join("")}</div></div><b>${t ? eur(t) : "—"}</b><span>${esc(ymLabel(s.y).split(" ")[0].slice(0, 3))}</span></div>`; }).join("")}</div>
+    <p class="sp-note">Monthly bills right now: ${P.filter(k => rr[k]).map(k => `${k} ${eur(rr[k])}`).join(" · ") || "none"} (Subscriptions tab). Who paid = the sheet's "Paid by"; a card marked "?" counts as Unknown. Display only: the settle-up is in "Who owes whom".</p></section>`;
+}
 function viewExpenses(x) {
   if (!x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return empty("No expense data yet. It arrives with the next sync (every 15 minutes).");
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
@@ -357,6 +372,7 @@ function viewExpenses(x) {
     <section class="card sp-card"><h2>Where it goes <small>${esc(ymLabel(EXM))}, EUR</small></h2>${catL.length ? `<div class="ex-catbar" role="img" aria-label="${esc(catL.map(([c, v]) => `${c} ${eur(v)}`).join(", "))}">${catL.map(([c, v], i) => `<i class="${CCOL[i % CCOL.length]}" data-v="w:${(100 * v / Math.max(1, B.total)).toFixed(1)}%" title="${esc(`${c}: ${eur(v)}`)}"></i>`).join("")}</div><div class="ex-cats">${catL.map(([c, v], i) => `<div><i class="dot ${CCOL[i % CCOL.length]}"></i><span>${esc(c)}</span><b>${eur(v)}</b><small>${Math.round(100 * v / Math.max(1, B.total))}%</small></div>`).join("")}</div>` : empty("Nothing this month.")}</section>
     <section class="card sp-card"><h2>Spend and profit <small>last 6 months, EUR</small></h2><div class="ex-six">${six.map(s => `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: spent ${eur(s.sp)}, profit ${eur(s.pr)}`)}"><div class="bars"><i class="sp" data-v="h:${s.has ? Math.max(2, Math.round(100 * s.sp / smx)) : 0}%"></i><i class="pr${s.pr < 0 ? " neg" : ""}" data-v="h:${s.has ? Math.max(2, Math.round(100 * Math.abs(s.pr) / smx)) : 0}%"></i></div><b>${s.has ? CU_F.eur0(s.pr) : "—"}</b><span>${esc(MON[+s.y.slice(5, 7) - 1])}</span></div>`).join("")}</div>
       <div class="ex-legend"><span><i class="dot c-ink"></i>spent (logged in the sheet)</span><span><i class="dot c-green"></i>profit = Stripe money in − spent</span></div><p class="sp-note">Expense tracking starts ${esc(ymLabel(E.months[0] || E.ym))}; earlier months show money in only. USD converted at ${esc(E.fx || "?")}.</p></section></div>
+  ${payerCard(E)}
   ${wdCard}
   <div class="sp-2b">
     <section class="card sp-card"><h2>Who owes whom <small>50/50, all time, EUR</small></h2><div class="ex-owe"><div class="p"><span class="ex-av big">S</span><b>Simas</b><small>${took("Simas")}</small></div>
