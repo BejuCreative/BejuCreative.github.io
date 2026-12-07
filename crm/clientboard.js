@@ -125,12 +125,16 @@ function collapse(items) {
    folds into one closed "Finished" block. No size in its name: finished once the client has a newer order. A 60-plan at 26 stays open. */
 const SETTLED = new Set(["sent", "approved"]);
 const sizeOf = b => { const m = String(b || "").match(/(?<![\d-])\b(\d{1,3})\s*-?\s*Shorts?\b/i); return m ? +m[1] : 0; };   // never a date part ("2026-11-shorts")
+/* 12-08 (Alex: folder "10 Shorts · Order 2", 30 bought, 10 sent was folded into Finished): an order's size = the Shorts bought on its order row
+   (order_progress.bought, side.js packs), matched by client + folder == batch_key. The number in the label only when no order row matches. */
+const boughtOf = (cid, bk) => { const c = cid != null ? clientOf(cid) : null, o = c && [...(c.packs || []), ...(c.legacy || [])].find(x => x.folder && x.folder === bk && x.bought != null);
+  return o ? +o.bought : null; };
 function splitDone(items) {
   const reps = collapse(items), orders = new Map(), live = [], done = [];
   reps.forEach(i => { if (!i.batch_key) { live.push(i); return; } const k = `${i.client_id || "n:" + lc(i.client_name)}|${i.batch_key}`; (orders.get(k) || orders.set(k, []).get(k)).push(i); });
   const newest = its => Math.max(...its.map(i => ms(i.status_at) || ms(i.updated_at)));
   orders.forEach((its, k) => {
-    const cl = k.slice(0, k.indexOf("|")), size = sizeOf(its[0].batch_key), all = its.every(i => SETTLED.has(i.status));
+    const cl = k.slice(0, k.indexOf("|")), size = boughtOf(its[0].client_id, its[0].batch_key) ?? sizeOf(its[0].batch_key), all = its.every(i => SETTLED.has(i.status));
     const later = [...orders].some(([k2, o]) => k2 !== k && k2.slice(0, k2.indexOf("|")) === cl && newest(o) > newest(its));
     if (all && (size ? its.length >= size : later)) done.push({ key: k, name: pretty(its[0].batch_key), cname: its[0].client_name || (clientOf(its[0].client_id) || {}).name || "Client", items: its });
     else live.push(...its);
