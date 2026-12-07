@@ -1303,7 +1303,7 @@ function build() {
   });
   TABS.home.forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
 }
-function fit(el) { el.style.gridRowEnd = "span " + Math.ceil((el.offsetHeight + 16) / 4); }
+function fit(el) { el.style.gridRowEnd = "span " + Math.ceil(el.offsetHeight + 16); }   // 12-08: 1px rows (crm.css .grid), so the gap under every card is the same 16px, not 16-19
 function renderAll(fromData) {
   D = derive();
   CARDS.forEach(c => {

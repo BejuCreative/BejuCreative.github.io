@@ -103,7 +103,7 @@ html[data-auth="out"] #boot{display:none!important}
 
 /* ---------- grid ---------- */
 .app{max-width:1720px;margin:0 auto;padding:28px 28px 40px}
-.grid{--cols:1;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:var(--gap);grid-auto-rows:4px;grid-auto-flow:dense;align-items:start}
+.grid{--cols:1;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:var(--gap);grid-auto-rows:1px;grid-auto-flow:dense;align-items:start}
 @media (min-width:560px){.grid{--cols:2}}
 @media (min-width:840px){.grid{--cols:3}}
 @media (min-width:1100px){.grid{--cols:4}}
@@ -404,7 +404,7 @@ body::before{inset:-20%;background:var(--bd);animation:aurora 38s ease-in-out in
 @keyframes flash{0%,60%{box-shadow:0 0 0 2px var(--focus),0 0 40px var(--glow-2)}100%{box-shadow:var(--edge)}}
 
 /* ---------- top bar (the site's floating glass header) ---------- */
-.top{position:sticky;top:12px;z-index:var(--z-top);display:flex;align-items:center;gap:18px;padding:6px 8px 6px 14px;margin:0 auto 18px;border-radius:999px;background:var(--over);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.12);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%)}
+.top{position:sticky;top:12px;z-index:var(--z-top);display:flex;align-items:center;gap:18px;padding:6px 8px 6px 14px;margin:0 auto var(--gap);border-radius:999px;background:var(--over);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.12);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%)}
 .top-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:600;font-size:15.5px;letter-spacing:-.01em;white-space:nowrap}
 .top-brand .logo{width:34px;height:34px;border-radius:10px}
 .top-brand .logo img{width:23px}
@@ -784,7 +784,7 @@ html.paused *,html.paused *::before,html.paused *::after{animation-play-state:pa
   html:not([data-tab="home"]) .hero{display:none} html:not([data-tab="clients"]) .zone-h{display:none}
   .zone-h{font-size:22px;margin:8px 2px 12px} .zone-h span{flex-basis:100%}
   /* compact header */
-  .top{top:calc(6px + env(safe-area-inset-top));gap:6px;padding:5px 6px;margin-bottom:12px;border-radius:18px;background:var(--over)}
+  .top{top:calc(6px + env(safe-area-inset-top));gap:6px;padding:5px 6px;margin-bottom:var(--gap);border-radius:18px;background:var(--over)}
   .top-brand span:last-child,.top-nav,.hide-ph,.stat b,.stat small,.pal-btn span,.pal-btn .kbd{display:none}
   .top-brand .logo{width:38px;height:38px}
   .ownr{display:none} #top .top-tools{margin-left:auto}   /* BENAS 11-23: no All / Simas / Benas switch on the phone ("remove that, not needed"); the filter stays on All, and is still in Search (⌘K) on desktop */
@@ -1316,7 +1316,7 @@ html:not([data-tab="home"]) .mtiles{display:none}
 .mt .big{display:block;width:100%;text-align:left;font-size:26px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mt .big small{font-size:12.5px}
 /* 11-22: the summary row (six key numbers) and the section headings of the one long Dashboard */
-.mtiles.sumrow{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.mtiles.sumrow{grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap)}
 .mt.sum{padding:12px 14px 10px}
 .sum-l{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sum-l .chip{font-size:10.5px;padding:1px 6px}
@@ -1326,8 +1326,8 @@ html:not([data-tab="home"]) .mtiles{display:none}
 .asof span:first-child{font-family:var(--mono)}
 html:not([data-tab="home"]) .asof{display:none}
 @media (max-width:1100px){.mtiles.sumrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:820px){.mtiles{grid-template-columns:1fr;gap:10px}.mt .big{font-size:24px}}
-@media (max-width:600px){.mtiles.sumrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:820px){.mtiles{grid-template-columns:1fr}.mt .big{font-size:24px}}
+@media (max-width:600px){.mtiles.sumrow{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
   html.paged:has(#snav a[data-nav="todos"][aria-current="page"]) .tabs [data-p="todos"]{color:var(--ink);background:var(--panel)}
   html.paged:has(#snav a[data-nav="todos"][aria-current="page"]) .tabs [data-p="todos"] svg{stroke:var(--key)}
