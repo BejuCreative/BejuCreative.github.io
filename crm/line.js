@@ -28,7 +28,9 @@ let lang = localStorage.getItem(LS("lang")) || "en-US";
 let rec = null, heard = "", silT = null, recWanted = false, liveEl = null;
 const sayQ = []; let speakingNow = false; const keepU = new Set(); let lastSpoken = "";
 let wake = null;
-let bubble = null, bubbleFor = 0;   // one bubble per reply; sentences are added to it
+let bubble = null, bubbleFor = 0;
+let rtOK = false, dogT = null;       // Realtime subscribed? / dead-air watchdog
+const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);   // one bubble per reply; sentences are added to it
 (() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261210ln1"; document.head.append(l); })();
 
 /* ---------------- button in the CRM top bar ---------------- */
@@ -108,6 +110,7 @@ async function openPanel() {
 }
 async function closePanel() {
   stopListening(); stopSpeaking();
+  fed();
   if (call) { insertRow({ kind: "end" }, "", call).catch(() => {}); }
   if (chan) { try { sb().removeChannel(chan); } catch {} chan = null; }
   clearTimeout(pollT); pollT = null; call = null; awaiting = false; turnId = 0;
@@ -115,6 +118,17 @@ async function closePanel() {
   if (P) { P.root.hidden = true; P.log.textContent = ""; }
 }
 async function lockScreen() { try { if ("wakeLock" in navigator) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); } } catch {} }
+
+/* ---------------- dead-air watchdog: the Mac may be asleep or the worker down ---------------- */
+function watch(ms, what) {
+  clearTimeout(dogT);
+  dogT = setTimeout(() => {
+    const t = "No answer from the Mac (" + what + "). Is it awake and is the Line running?";
+    note(t, "err"); speak("No answer from the Mac.");
+    awaiting = false; if (!speakingNow) setState("idle");
+  }, ms);
+}
+function fed() { clearTimeout(dogT); dogT = null; }
 
 /* ---------------- rows ---------------- */
 async function insertRow(meta, text, c = call) {   // c is taken BEFORE any await (closePanel clears call)
@@ -130,9 +144,10 @@ async function startCall() {
   try {
     chan = sb().channel("line-" + call)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "call_id=eq." + call }, p => onRow(p.new))
-      .subscribe();
+      .subscribe(st => { rtOK = st === "SUBSCRIBED"; });
   } catch { chan = null; }
-  try { await insertRow({ kind: "start" }, ""); }
+  if (STANDALONE) note("Tip: speech works best in the Safari tab, not the home-screen app.", "err");
+  try { await insertRow({ kind: "start" }, ""); watch(10000, "no ready signal"); }
   catch (e) { note("The Line is not open for this login (" + (e.message || "error") + ").", "err"); }
   poll();
 }
@@ -143,12 +158,14 @@ async function poll() {   // fallback for Realtime: fast while a reply is coming
     if (c !== call) return;   // the call changed or ended while we waited
     (data || []).forEach(onRow);
   } catch {}
-  pollT = setTimeout(poll, awaiting ? 1200 : 5000);
+  pollT = setTimeout(poll, awaiting ? (rtOK ? 1200 : 600) : 5000);
 }
 function onRow(r) {
   if (!r || r.role !== "line" || seen.has(r.id) || (r.call_id && r.call_id !== call)) return;
   seen.add(r.id); lastId = Math.max(lastId, r.id);
   const m = r.meta || {}, k = m.kind;
+  if (k === "ready" || (m.reply_to && m.reply_to === turnId)) fed();
+  if (awaiting && m.reply_to === turnId && k !== "end") watch(30000, "reply stopped");
   const old = m.reply_to && m.reply_to !== turnId;   // answer to a turn Simas already talked over
   if (k === "say") {
     if (old) return;
@@ -184,7 +201,7 @@ async function sendTurn(text) {
   if (!call) await startCall();
   add("line-msg line-me", text);
   setState("thinking"); awaiting = true;
-  try { turnId = await insertRow({ kind: "say" }, text.slice(0, 1500)); poll(); }
+  try { turnId = await insertRow({ kind: "say" }, text.slice(0, 1500)); watch(25000, "no reply"); poll(); }
   catch (e) { awaiting = false; note("Not sent: " + (e.message || "error"), "err"); setState("idle"); }
 }
 function onTalk() {
@@ -255,6 +272,7 @@ function pump() {
   const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 1.05; const v = pickVoice(); if (v) u.voice = v;
   const done = () => { if (!keepU.has(u)) return; keepU.delete(u); speakingNow = false; if (sayQ.length) pump(); else afterSpeech(); };
   u.onend = done; u.onerror = done;
+  setTimeout(done, 4000 + text.split(/\s+/).length * 600);   // iOS may never fire onend: do not hang
   keepU.add(u); speakingNow = true; setState("speaking");
   if (handsFree && barge && SR && !rec) { recWanted = true; listen(); }   // listen while speaking, for voice barge-in
   else if (!barge) stopRec();
