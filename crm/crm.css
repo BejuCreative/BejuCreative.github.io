@@ -780,7 +780,7 @@ html.paused *,html.paused *::before,html.paused *::after{animation-play-state:pa
   :root[data-mode="light"] .tabs button.on svg{stroke:var(--blue)}
   .tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .tabs i{position:absolute;top:5px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:99px;background:var(--red);color:var(--on-accent);font:600 10px/17px var(--mono);font-style:normal;text-align:center;padding:0 4px}
-  html[data-tab="home"] .card:not([data-tab="home"]):not(.sp-card),html[data-tab="money"] .card:not([data-tab="money"]):not(.sp-card),html[data-tab="leads"] .card:not([data-tab="leads"]):not(.sp-card),html[data-tab="outreach"] .card:not([data-tab="outreach"]):not(.sp-card),html[data-tab="clients"] .card:not([data-tab="clients"]):not(.sp-card){display:none}   /* .sp-card = side pages: never hidden by the phone tabs */
+  html[data-tab="home"] .card:not([data-tab="home"]):not(.sp-card),html[data-tab="money"] .card:not([data-tab="money"]):not(.sp-card),html[data-tab="leads"] .card:not([data-tab="leads"]):not(.sp-card),html[data-tab="outreach"] .card:not([data-tab="outreach"]):not(.sp-card),html[data-tab="clients"] .card:not([data-tab="clients"]):not(.sp-card),html[data-tab="more"] .card:not([data-tab="more"]):not(.sp-card){display:none}   /* .sp-card = side pages: never hidden by the phone tabs */
   html:not([data-tab="home"]) .hero{display:none} html:not([data-tab="clients"]) .zone-h{display:none}
   .zone-h{font-size:22px;margin:8px 2px 12px} .zone-h span{flex-basis:100%}
   /* compact header */
@@ -1126,7 +1126,7 @@ button.fx-more{display:block;margin-top:4px;padding:4px 0;font-size:12.5px;text-
    phones use the bottom bar, the desktop uses Money / Leads / Outreach in the side menu (no category bar on the page, BENAS 17:3x). */
 @media (min-width:601px){
   html[data-tab="home"] #grid>.card:not([data-tab="home"]),html[data-tab="money"] #grid>.card:not([data-tab="money"]),
-  html[data-tab="leads"] #grid>.card:not([data-tab="leads"]),html[data-tab="outreach"] #grid>.card:not([data-tab="outreach"]){display:none}
+  html[data-tab="leads"] #grid>.card:not([data-tab="leads"]),html[data-tab="outreach"] #grid>.card:not([data-tab="outreach"]),html[data-tab="more"] #grid>.card:not([data-tab="more"]){display:none}
   html:not([data-tab="home"]) .hero{display:none}
 }
 .snav>:not(.sn-sp){flex-shrink:0}   /* a short screen scrolls the menu instead of squeezing the logo and the toggle under the first item */
@@ -1311,7 +1311,7 @@ html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid>.card[dat
 
 /* 11-22 CRM pass (SIMAS: money, leads, outreach back on the dashboard): three compact tiles under the hero, Home only */
 .mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
-html:not([data-tab="home"]) .mtiles{display:none}
+html:not([data-tab="more"]) .mtiles{display:none}   /* 12-10 (declutter): the summary row moved to More */
 .mt{position:relative;min-width:0;background:var(--card);box-shadow:var(--edge);border-radius:var(--r-card);padding:12px 16px 8px;isolation:isolate;-webkit-backdrop-filter:var(--blurv);backdrop-filter:var(--blurv);animation:rise .7s var(--ease) backwards}
 .mt .big{display:block;width:100%;text-align:left;font-size:26px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mt .big small{font-size:12.5px}
@@ -1324,7 +1324,7 @@ html:not([data-tab="home"]) .mtiles{display:none}
 .mt.sum .big small{display:block;margin:2px 0 0;font-size:11.5px}
 .asof{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:-4px 6px 12px;font-size:12px;color:var(--mute)}
 .asof span:first-child{font-family:var(--mono)}
-html:not([data-tab="home"]) .asof{display:none}
+html:not([data-tab="home"]):not([data-tab="more"]) .asof{display:none}
 @media (max-width:1100px){.mtiles.sumrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.mtiles{grid-template-columns:1fr}.mt .big{font-size:24px}}
 @media (max-width:600px){.mtiles.sumrow{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1490,3 +1490,11 @@ button,a[href],[role="button"],[role="tab"],[role="switch"],summary,label,input,
   .wk button::after{left:-4px;right:-4px}
   .snav:not(.open){visibility:hidden;transition:width .42s var(--ease),transform .42s var(--ease),box-shadow .3s,visibility 0s linear .42s}   /* the closed menu's shadow no longer bleeds in at the left edge */   /* the week bars: 37 px wide, so their tap area reaches 45 px (a 1.5 px overlap with the next bar) */
 }
+
+/* 12-10 (SIMAS declutter): Home's Today card, the "couldn't load (retry)" note, the More tab bar */
+.li-v.dn{color:var(--red)}
+.li>.ic{width:16px;height:16px;color:var(--mute)}
+.fail-n{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 8px;padding:9px 12px;border-radius:12px;background:var(--tile);font-size:13px;color:var(--ink)}
+.fail-n .ic{width:16px;height:16px;color:var(--red)} .fail-n .lk{margin-left:auto}
+.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+html[data-tab="more"] #c-wof{display:none}   /* Waiting on a founder stays on Home */

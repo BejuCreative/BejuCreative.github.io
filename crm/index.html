@@ -22,7 +22,7 @@
 <script src="theme.js?v=20261207hd1"></script>
 <script src="lock.js?v=20261124pa1"></script>
 <script src="update.js?v=20261124rv1"></script>
-<link rel="stylesheet" href="crm.css?v=20261208t1">
+<link rel="stylesheet" href="crm.css?v=20261210dc1">
 <link rel="stylesheet" href="side.css?v=20261208z1">
 <link rel="stylesheet" href="cycles.css?v=20261207cy1">
 <link rel="stylesheet" href="contacts.css?v=20261123ph2">
@@ -148,6 +148,7 @@
 
 <nav class="tabs" id="tabs" aria-label="Sections" hidden>
   <button type="button" data-act="tab" data-t="home"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Home</span><i hidden></i></button>
+  <button type="button" data-act="tab" data-t="more"><svg aria-hidden="true"><use href="#i-chart"/></svg><span>More</span><i hidden></i></button>
   <button type="button" data-act="page" data-p="todos"><svg aria-hidden="true"><use href="#i-board"/></svg><span>To-dos</span><i hidden></i></button>
   <button type="button" data-act="page" data-p="clients"><svg aria-hidden="true"><use href="#i-film"/></svg><span>Clients</span><i hidden></i></button>
 </nav>
@@ -192,19 +193,23 @@
   <ul class="sn-list">
     <!-- BENAS 11-25: Approvals first. One queue for both founders and both Claudes (approvals.js); the red count = what waits for a founder -->
     <li><a href="?p=approvals" data-nav="approvals" data-tip="Approvals"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Approvals</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
-    <li><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Dashboard</span></a></li>
+    <li><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Home"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Home</span></a></li>
+    <!-- 12-10 (SIMAS declutter): More = every dashboard card that is not "act today" (moved, not removed) -->
+    <li><a href="./" data-nav="dashboard" data-act="tab" data-t="more" data-tip="More numbers"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">More</span></a></li>
+    <!-- 12-10: BEJÚ Line. Shows only when line.js shows its Talk button (allow-listed founder); tapping it opens the same panel -->
+    <li id="sn-talk-li" hidden><button type="button" data-act="talk" data-tip="Talk (BEJÚ Line)"><svg aria-hidden="true"><use href="#i-phone"/></svg><span class="sn-lbl">Talk</span></button></li>
     <!-- Replies hidden from the menu (BENAS 11-22 "hide it for now"); ?p=replies still works. To bring it back, restore: <li><a href="?p=replies" data-nav="replies" data-tip="Replies"><svg aria-hidden="true"><use href="#i-reply"/></svg><span class="sn-lbl">Replies</span><i class="sn-badge" id="sn-rep-n" hidden></i></a></li> -->
     <li><a href="?p=expenses" data-nav="expenses" data-tip="Expenses"><svg aria-hidden="true"><use href="#i-cash"/></svg><span class="sn-lbl">Expenses</span></a></li>
-    <li><a href="?p=email" data-nav="email" data-tip="Email campaigns"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Email campaigns</span></a></li>
+    <li><a href="?p=email" data-nav="email" data-tip="Email campaigns"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Email</span></a></li>
     <li><a href="?p=clients" data-nav="clients" data-tip="Clients"><svg aria-hidden="true"><use href="#i-film"/></svg><span class="sn-lbl">Clients</span></a></li>
     <!-- SIMAS 11-24: Funnel (clients who paid for more than videos): every promise in their scope and whether we are on track (funnel.js) -->
     <li><a href="?p=funnel" data-nav="funnel" data-tip="Funnel"><svg aria-hidden="true"><use href="#i-funnel"/></svg><span class="sn-lbl">Funnel</span></a></li>
     <!-- Contacts left the menu for a Dashboard card (BENAS 11-22); ?p=contacts still works. Samples takes its place. -->
     <li><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span></a></li>
     <li><a href="?p=perf" data-nav="perf" data-tip="Client performance"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="sn-lbl">Performance</span></a></li>
-    <li><a href="?p=weekly" data-nav="weekly" data-tip="Weekly analysis"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Weekly analysis</span></a></li>
+    <li><a href="?p=weekly" data-nav="weekly" data-tip="Weekly analysis"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Weekly</span></a></li>
     <li><a href="?p=todos" data-nav="todos" data-tip="To-dos"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">To-dos</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
-    <li><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><svg aria-hidden="true"><use href="#i-msg"/></svg><span class="sn-lbl">GHL inbox</span></a></li>
+    <li><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><svg aria-hidden="true"><use href="#i-msg"/></svg><span class="sn-lbl">GHL</span></a></li>
     <li><a href="?p=slack" data-nav="slack" data-tip="Slack"><svg aria-hidden="true"><use href="#i-hash"/></svg><span class="sn-lbl">Slack</span></a></li>
   </ul>
   <div class="sn-sp"></div>
@@ -236,7 +241,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 <script src="config.js?v=20261125pu2"></script>
-<script src="crm.js?v=20261208l1"></script>
+<script src="crm.js?v=20261210dc1"></script>
 <script src="push.js?v=20261128dl1"></script>
 <script src="contacts.js?v=20261121zd"></script>
 <script src="replies.js?v=20261123ww1"></script>

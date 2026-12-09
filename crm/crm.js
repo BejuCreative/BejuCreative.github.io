@@ -114,15 +114,24 @@ function feedX() {
 const PIPE_READ = () => all("pipeline", "*", q => q.order("email"));
 const DLV_READ = () => all("deliveries", "id,client_id,title,order_name,delivered_at", q => q.order("id"));
 const BRIEF_COLS = "email,busyness,captions,cta,brand,dream_short,part_ts,submitted_at", FORMS_READ = () => all("form_leads_v2", "*");
+/* 12-10 (SIMAS "the CRM is not loading"): needs_attention, fu_state and threads were hard reads, so one failure rejected the whole load
+   and the page stayed blank. Now each fails soft: the last good rows stay (none on a first load), FAIL marks the view, and the cards built
+   on it say "couldn't load" with a Retry button instead of a 0. GOT = the view loaded at least once in this tab. */
+const FAIL = {}, GOT = {}, VIEW_L = { attention: "needs_attention", fu: "fu_state", tlite: "threads" };
+const LASTV = {};   // the last rows each soft view returned (kept here, not in RAW: a load that fails elsewhere never commits RAW)
+const softView = (key, p) => p.then(rows => { delete FAIL[key]; GOT[key] = true; LASTV[key] = rows; return rows; }, () => { FAIL[key] = true; return LASTV[key] || []; });
+const failNote = (...keys) => { const k = keys.filter(x => FAIL[x]); if (!k.length) return "";
+  const stale = k.every(x => GOT[x]); return `<p class="fail-n" role="status">${ic("alert")}<span>Couldn't load ${k.map(x => VIEW_L[x]).join(", ")}${stale ? ": showing the last loaded rows" : ""}.</span><button type="button" class="lk" data-act="refresh">Retry</button></p>`; };
+const failBlank = (...keys) => keys.some(x => FAIL[x] && !GOT[x]);   // nothing loaded yet: a card shows the note, never a 0
 async function fetchAll() {
   const t = today(), since60 = new Date(Date.now() - 60 * 864e5).toISOString(), since14 = new Date(Date.now() - 14 * 864e5).toISOString();
-  const [pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals] = await Promise.all([
+  const [pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals, kpid] = await Promise.all([
     PIPE_READ(),
     all("payments", "id,client_id,email,payer_name,amount,currency,package,refunded,paid_at", q => q.order("paid_at", { ascending: false })),
     all("campaign_daily", "campaign_id,day,sent,new_leads,replies,replies_auto,opportunities", q => q.gte("day", addDays(t, -75)).order("day").order("campaign_id")),
     all("campaign_live"),
     all("reply_queue", "lead_email,inbox,received_at,kind,answered,blocklisted,snippet", q => q.gte("received_at", since60).order("received_at", { ascending: false })),
-    all("needs_attention"), all("fu_state"), all("inbox_live"),
+    softView("attention", all("needs_attention")), softView("fu", all("fu_state")), all("inbox_live"),
     all("today_items", "*", q => q.eq("day", t)), all("sync_status"),
     DLV_READ(), all("clients", "id,name,emails,source,instagram"),
     all("promises", "*", q => q.eq("status", "open")),
@@ -132,7 +141,7 @@ async function fetchAll() {
     all("purchases", "id,user_id,pack_id,videos,amount,created_at,expires_at"),
     all("video_notes", "id,video_id,user_id,at,text,created_at,round,done_at,parent_id,author_role,author_name", q => q.order("created_at", { ascending: false })),
     all("lead_adds", "day,tab,n", q => q.gte("day", addDays(t, -21))),
-    all("threads", "lead_email,at,direction", q => q.order("at").order("msg_id")),   // light copy of every message: counts per lead + speed to reply
+    softView("tlite", all("threads", "lead_email,at,direction", q => q.order("at").order("msg_id"))),   // light copy of every message: counts per lead + speed to reply
     all("interested_leads", "*", q => q.order("email")),   // 11-12: every lead Instantly marks Interested = hot
     all("client_notes", "lead_email,kind,note,noted_at,created_at").catch(() => []),   // 11-16: docs/clients/*.md notes (Paid clients + Hot leads pages)
     all("founder_tasks", "*", q => q.is("done_at", null).order("due_at", { ascending: true })).catch(() => []),   // 11-16: only what a founder must do (Do next)
@@ -153,7 +162,8 @@ async function fetchAll() {
     all("scopes", "email,offer,amount,currency,monthly,sent_at,paid_at,status,url", q => q.order("sent_at", { ascending: false })).catch(() => null),   // 11-22 (SIMAS "we should see the scope that u have sent them"): the Forms person sheet
     all("briefs", BRIEF_COLS).catch(() => null),   // 11-22 (BENAS, Samples page): the sample brief per lead (graphics level + answers); one small soft read, null = no brief marks
     all("tasks", "id,title,owner,status,lead_email,due_at,created_at,big,source,source_ref", q => q.in("source", ["founder_tasks", "board", "deferred", "manual"]).eq("status", "todo")).catch(() => []),   // 11-24 (BENAS "where is the ben kump task"): all founder to-dos; Check: cards + big to-dos + booked calls reach the card (wofOf, wofTodo; 17:2x "only big things")   // 11-23 (BENAS, Waiting on a founder): "Check:" cards in To do on the To-dos board (its own sources) = Claude's work to approve
-    all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),   // 11-25 (BENAS): the one approvals queue (crm_approvals1.sql). Not live yet = null = no card, no badge
+    all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
+    all("kpi_daily", "day,leads_pushed", q => q.gte("day", addDays(t, -7)).order("day")).catch(() => null),   // 12-10: the push KPI on Home (null = the line hides)   // 11-25 (BENAS): the one approvals queue (crm_approvals1.sql). Not live yet = null = no card, no badge
   ]);
   /* 11-21 (tracking check, from v7): Instantly's daily "unique opportunities" counts a lead again on each day it is active, so sums over days
      ran up to 1.9x too high. Positives per day come from interested_leads: one row per lead, on the day it was marked interested. */
@@ -161,7 +171,7 @@ async function fetchAll() {
     interested.forEach(x => { const dd = dayOf(x.interest_changed_at || x.last_reply_at || x.created_at); if (!dd || !x.campaign_id) return; const k = x.campaign_id + "|" + dd; m[k] = (m[k] || 0) + 1; });
     if (interested.length) { daily.forEach(r => { const k = r.campaign_id + "|" + r.day; seen.add(k); r.opportunities = m[k] || 0; });
       Object.entries(m).forEach(([k, n]) => { const [campaign_id, day] = k.split("|"); if (!seen.has(k) && day >= lo) daily.push({ campaign_id, day, sent: 0, new_leads: 0, replies: 0, replies_auto: 0, opportunities: n }); }); } }
-  return { pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals };
+  return { pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals, kpid };
 }
 
 /* ---------------- derive ---------------- */
@@ -388,6 +398,15 @@ function derive() {
   /* 11-16 (Simas: "how many leads are we sending out today"): today's live numbers for the Today card */
   d.td = { rep: MPer("today") ? MPer("today").replies : d.series[59].rep, opp: MPer("today") ? MPer("today").opportunities : d.series[59].opp, money: sum(pays.filter(p => p.day === t), p => p.amount), vids: d.shorts.filter(x => x.day === t).length,
     samples: R.pipeline.filter(p => p.delivered_at && dayOf(p.delivered_at) === t).length, calls: d.todayItems.filter(x => x.kind === "call").length, stuck: d.todayItems.filter(x => x.kind === "payment_failed").length };
+  /* 12-10 (SIMAS declutter, Home "Today" card): samples still to send = the Samples board's Said yes / Building / Ready columns, counted
+     the way samples.js does (first sample row per email, HOLD and founder holds out); late = no delivery 24 h after the yes */
+  { const SST = /^(YES|CLAIMED|BUILT|PUBLIC)$/, hold = new Set((R.desk || []).filter(x => x.kind === "hold").flatMap(x => (x.emails || []).map(lc))), seen = new Set(), due = [];
+    R.pipeline.forEach(p => { const k = lc(p.email), st = String(p.status || "").toUpperCase(); if (!k || seen.has(k) || !(p.yes_at || p.delivered_at || String(p.drive_link || "").trim() || p.public_at || SST.test(st))) return; seen.add(k);
+      if (st === "HOLD" || hold.has(k) || !SST.test(st)) return; due.push({ email: p.email, name: p.name || p.email, late: !p.delivered_at && !!p.yes_at && Date.now() - +new Date(p.yes_at) > 864e5 }); });
+    d.sampDue = { n: due.length, late: due.filter(x => x.late).length }; }
+  /* 12-10: the push KPI = kpi_daily.leads_pushed for yesterday (a full Vilnius day): leads Instantly accepted and still holds (crm_sync.py) */
+  { const y = addDays(t, -1), k = (R.kpid || []).find(x => x.day === y), tabs = R.leadAdds.filter(a => a.day === y);
+    d.pushK = R.kpid && k ? { day: y, n: +k.leads_pushed || 0, adds: sum(tabs, a => a.n), tabs: tabs.map(a => `${a.tab} ${a.n}`) } : null; }
   /* funnel + deliveries */
   /* 12-06 audit #10: ONE paid-client count everywhere = distinct clients with a payment (refunds left out). The pipeline's WON/paid cells
      missed buyers who never had a sample row (24 vs 31). The sample → buyer gauge keeps its own pipeline subset. */
@@ -1045,17 +1064,26 @@ const CARDS = [
     return `${head(`Needs your <em class="sf">OK</em>`, "", true)}<button type="button" class="big tapn" data-act="page" data-p="approvals" aria-label="Open the Approvals page" title="Open the Approvals page">${N(Q.count)}<small>waiting${Q.money ? ` · ${Q.money} money` : ""}</small></button>
     <div class="lst">${Q.items.slice(0, 4).map(x => `<button type="button" class="li" data-act="page" data-p="approvals" data-id="${esc(x.link)}" aria-label="${esc(`${x.title}. ${x.requester}. Open it`)}"><span class="li-n">${x.urgency === "money" ? "💰 " : ""}${esc(cut(x.title, 70))}</span><span class="li-v mu">${esc(rel(+new Date(x.at)))}</span></button>`).join("")}</div>
     ${Q.count > 4 ? `<button type="button" class="more" data-act="page" data-p="approvals">Show all ${Q.count}</button>` : ""}`; } },
-{ id: "next", title: "Do next", page: "todos", focus: ["next", ""], render: d => `${head(`Do <em class="sf">next</em>`, "", true)}${big("next", "", `${N(d.todoN)}<small>to do</small>`, "Open the whole list, most urgent first")}
+/* 12-10 (SIMAS declutter: "less on screen"): Home's Today = today's calls, samples still to send, money stuck today and yesterday's pushes.
+   The old Today card (outreach numbers) moved to More as "Outreach today". */
+{ id: "agenda", title: "Today", focus: ["todaylist", ""], render: d => { const calls = d.todayItems.filter(x => x.kind === "call"), stuck = d.todayItems.filter(x => x.kind === "payment_failed"), S = d.sampDue, K = d.pushK;
+    const pushTip = K ? `Leads in campaigns (accepted by Instantly and still held) on ${dLabel(K.day)}: ${nf0.format(K.n)}. lead_adds: ${nf0.format(K.adds)}${K.tabs.length ? ` (${K.tabs.join(" · ")})` : ""}. Push attempts are logged on the Mac, not in the CRM.` : "";
+    return `${head(`Today <em class="sf">${esc(dLabel(d.t))}</em>`, "", true)}<div class="lst">
+    ${calls.map(x => { const inner = ic("phone") + liI(esc(cut(x.title, 50)), x.at ? timeOf(x.at) : ""); return x.lead_email ? leadBtn(x.lead_email, inner, "li") : `<div class="li">${inner}</div>`; }).join("") || `<div class="li">${ic("phone")}${liI("No calls today", "0", "mu")}</div>`}
+    <button type="button" class="li" data-act="page" data-p="samples" title="Said yes, building or ready, not sent yet. Open the Samples page.">${ic("video")}${liI("Samples to send", `${nf0.format(S.n)}${S.late ? ` · ${S.late} late` : ""}`, S.late ? "dn" : "")}</button>
+    ${stuck.length ? liDr("todaylist", "", "Payments failed today", nf0.format(stuck.length), "dn", "Payments that failed today") : ""}
+    ${K ? `<button type="button" class="li" data-act="drill" data-k="day" data-a="${esc(K.day)}" title="${esc(pushTip)}" aria-label="${esc(pushTip + " Open that day.")}">${ic("bolt")}${liI(`Pushed ${esc(dLabel(K.day))}`, nf0.format(K.n))}</button>` : ""}</div>`; } },
+{ id: "next", title: "Do next", page: "todos", focus: ["next", ""], render: d => `${head(`Do <em class="sf">next</em>`, "", true)}${failNote("attention", "fu", "tlite")}${big("next", "", `${failBlank("attention", "fu") ? "—" : N(d.todoN)}<small>to do</small>`, "Open the whole list, most urgent first")}
     <div class="lst">${d.todo.slice(0, 5).map(nextLi).join("")}</div>
     ${(h => h.length ? quiet("holds", "", `On hold: ${esc(h.map(x => cut(String(x.client || "").replace(/\s*\(.*?\)/g, ""), 24)).join(", "))}`, "Open the holds: who, the rule, who lifts it") : "")(d.holds.filter(x => wofFresh("hold", x.created_at ? +new Date(x.created_at) : 0)))}
     ${d.todoN > 5 || d.todoMore.length || d.todoLater.length ? dB("next", "", "Show all", "more") : ""}` },
 /* 11-21 (SIMAS: "a square that says action"; BENAS: lower on the main page, under Do next) */
 { id: "activity", title: "Activity", focus: ["feed", ""], render: d => { const all0 = d.feed.filter(e => !e.quiet), html = `${head("Activity", "", true)}<div class="feed lite">${all0.slice(0, 5).map(e => feedRow(e, feedSeen.size > 0 && !feedSeen.has(e.t + e.title), true)).join("") || empty("Nothing has happened yet.")}</div>${all0.length > 5 ? dB("feed", "", "Show all", "more") : ""}`;
     d.feed.forEach(e => feedSeen.add(e.t + e.title)); return html; } },
-{ id: "today", title: "Today", render: d => { const T = d.td, I = { call: ["phone", "c-blue"], payment_failed: ["alert", "c-red"], action: ["check", "c-green"], partner: ["flag", "c-orange"], sample_due: ["film", "c-purple"], followup: ["clock", "c-grey"] }, items = d.todayItems, list = STATE.todayAll ? items : items.slice(0, 4), pct = d.target ? Math.round(d.goOut / d.target * 100) : 0;
+{ id: "today", title: "Outreach today", render: d => { const T = d.td, I = { call: ["phone", "c-blue"], payment_failed: ["alert", "c-red"], action: ["check", "c-green"], partner: ["flag", "c-orange"], sample_due: ["film", "c-purple"], followup: ["clock", "c-grey"] }, items = d.todayItems, list = STATE.todayAll ? items : items.slice(0, 4), pct = d.target ? Math.round(d.goOut / d.target * 100) : 0;
     /* 11-19 (Simas: "looks ugly w this structure"): one clean 3x2 grid, label on top, one value; 11-21: a ▲/▼ chip on the valuable ones instead of sub-lines */
     const cell = (label, val, k, a, chg = "") => dB(k, a, `<span class="tl">${label}</span><b>${val}</b>${chg}`, "tc", `${label}: open the list`), part = { part: true, tip: "Today so far against yesterday's full day" };
-    return `${head(`Today <em class="sf">${esc(dLabel(d.t))}</em>`, T.stuck ? `<span class="tchips">${dB("todaylist", "", `${T.stuck} money stuck`, "chip r", "Payments that failed today")}</span>` : "", true)}
+    return `${head(`Outreach <em class="sf">today</em>`, T.stuck ? `<span class="tchips">${dB("todaylist", "", `${T.stuck} money stuck`, "chip r", "Payments that failed today")}</span>` : "", true)}
     ${big("day", d.t, `${N(d.goOut)}<small>/ ${nf0.format(d.target)} new leads going out today</small>`, "Pushed to Instantly and ready for today: each live campaign's daily cap, or its queue when that is smaller. Open today's split per campaign")}
     ${dB("day", d.t, bar(pct, pct >= 100 ? "c-green" : ""), "barb", `${pct}% of today's target of ${nf0.format(d.target)} new leads`)}
     ${kv("New leads emailed so far", `${N(d.todayNew)}${dl(pctChg(d.todayNew, d.yNew), "vs yesterday", part)}`, "day", d.t)}
@@ -1102,7 +1130,8 @@ const CARDS = [
     <div class="legend">${d.moods.map(m => dB("mood", m.k, `<i class="dot ${m.c}"></i><span>${m.label}</span><b>${m.n}</b>`, "lg")).join("") || empty("No leads.")}</div></div>` },
 { id: "attention", title: "Needs attention", render: d => { const K = { reply: ["Replies waiting", "mail", "c-blue"], followup: ["Follow-ups due", "clock", "c-orange"], overdue: ["Overdue actions", "alert", "c-red"], paid_waiting: ["Paid, not delivered", "cash", "c-green"], promises: ["Promises past due", "flag", "c-ink"], brief: ["Said yes, no brief", "film", "c-purple"], followup_done: ["Finished, park", "check", "c-grey"], no_next: ["No next step", "alert", "c-orange"], promise: ["Promise due", "flag", "c-ink"] };
     const kinds = Object.keys(K).filter(k => d.att[k]?.length).concat(Object.keys(d.att).filter(k => !K[k]));
-    return `${head("Needs attention", dB("att", "all", d.attTotal, `chip ${d.attTotal ? "o" : "g"}`, "Open everything that needs attention"), true)}<div class="stack">${kinds.map(k => { const [label, icon, c] = K[k] || [keyLabel(k), "alert", "c-grey"], list = d.att[k], open = STATE.att === k;
+    if (failBlank("attention")) return `${head("Needs attention", `<span class="chip">—</span>`, true)}${failNote("attention", "tlite")}`;   // 12-10: never a 0 when the view did not load
+    return `${head("Needs attention", dB("att", "all", d.attTotal, `chip ${d.attTotal ? "o" : "g"}`, "Open everything that needs attention"), true)}${failNote("attention", "tlite")}<div class="stack">${kinds.map(k => { const [label, icon, c] = K[k] || [keyLabel(k), "alert", "c-grey"], list = d.att[k], open = STATE.att === k;
       return `<div class="tile"><button type="button" class="row" data-act="att" data-k="${esc(k)}" aria-expanded="${open}"><span class="it ${c}"><svg><use href="#i-${icon}"/></svg></span><span class="row-main"><b>${esc(label)}</b></span><span class="row-end">${list.length}</span></button>
         ${open ? `<div class="names">${list.slice(0, 10).map(x => `<button type="button" data-act="lead" data-email="${esc(x.email)}" title="${esc(cut(x.detail, 140))}">${esc(cut(x.name, 30))}${x.due ? ` · <span class="mut">${dLabel(dayOf(x.due))}</span>` : ""}</button>`).join("")}${list.length > 10 ? dB("att", k, `+${list.length - 10} more`, "lk") : ""}</div>` : ""}</div>`; }).join("") || empty("Nothing waiting. All clear.")}</div>`; } },
 { id: "total", title: "Sent in total", render: d => `${head("Sent in total")}${big("sent", "", `${N(d.sentAll)}<small>emails</small>`, "Open the totals per campaign")}
@@ -1121,7 +1150,8 @@ const CARDS = [
     return `${head("Sample turnaround", "", true)}${big("samples", cur ? "w:" + cur.s : "recent", cur ? `${N(cur.med, "h1")}<small>median, week of ${dLabel(cur.s)}</small>` : "—", "Open the samples of that week")}
     <div class="wk mini">${T.map((w, i) => `<button type="button" class="${i === 7 ? "on" : ""}" data-act="drill" data-k="samples" data-a="w:${w.s}" data-v="h:${(w.med == null ? 0 : w.med / max * 100).toFixed(1)}%;k:${i}" title="Week of ${dLabel(w.s)}: ${w.med == null ? "no samples" : w.med.toFixed(1) + " h median, " + w.n + " samples"}" aria-label="Week of ${dLabel(w.s)}: ${w.med == null ? "no samples" : w.med.toFixed(1) + " hours median"}. Open them."></button>`).join("")}</div>`; } },
 { id: "followups", title: "Follow-ups", page: "todos", focus: ["fu", "week"], render: d => { const sel = d.fuDays.find(x => x.day === STATE.day) || d.fuDays[0];
-    return `${head("Follow-ups", "", true)}${quiet("fu", "week", `${d.fuWeek} due this week`)}
+    if (failBlank("fu")) return `${head("Follow-ups", "", true)}${failNote("fu")}`;
+    return `${head("Follow-ups", "", true)}${failNote("fu")}${quiet("fu", "week", `${d.fuWeek} due this week`)}
     <div class="days">${d.fuDays.map(x => `<button type="button" data-act="day" data-d="${x.day}" class="${x.day === sel.day ? "on" : ""}${x.list.length ? " has" : ""}" aria-pressed="${x.day === sel.day}" aria-label="${dLabel(x.day)}: ${x.list.length} due"><small>${DOW[dow(x.day)]}</small><b>${+x.day.slice(8)}</b><i></i></button>`).join("")}</div>
     <div class="lst duelist">${sel.list.slice(0, 4).map(f => liLead(f.email, esc(f.name || f.email))).join("") || empty(`Nobody due on ${dLabel(sel.day)}.`)}</div>${sel.list.length > 4 ? dB("fu", sel.day, `+${sel.list.length - 4} more`, "more") : ""}`; } },
 { id: "rate", title: "Reply rate", render: d => `${head("Reply rate")}<div class="hrow">${big("sent", "rate", N(d.replyRate, "pct1"), "Open the reply rate per campaign")}${d.rateDelta == null ? "" : dB("days", "", `<i class="tri"></i>${d.rateDelta >= 0 ? "+" : "−"}${Math.abs(d.rateDelta).toFixed(1)} pts`, `delta ${d.rateDelta >= 0 ? "up" : "dn"}`, "Last 7 days against the 7 before. Open the days.")}</div>
@@ -1217,9 +1247,13 @@ const byId = id => CARDS.find(c => c.id === id);
    number shows once on the page: a card whose number is already in the hero, the summary row or another card is cut ("cut": built but never
    shown; its lists still open from the summary number or the drill sheets). Money / Leads / Outreach left the side menu and the phone bar.
    "clients" cards (On hold, In production) still sit on top of the Clients page (crm.css). */
-const SECS = { work: ["approvals", "forms", "bigdeals", "next", "activity"], money: ["buyers", "topc", "paidc", "close"], leads: ["hot", "turn", "followups"], outreach: ["outreach", "funnel", "camps", "inboxes"] };
-const TABS = { home: Object.values(SECS).flat(), clients: ["holds", "prod", "portal", "psamples", "pvideos", "pnotes", "pclients"],
-  cut: ["pipeline", "contacts", "retainers", "alltime", "rate", "speed", "deliv", "total", "today", "videos", "attention", "moods", "samples", "away", "heat", "clock", "sync", "price", "moneypage"], none: ["brand"] };
+/* 12-10 (SIMAS "numbers correct, easy navigation, less on screen"): Home = only what a founder acts on today (the $ hero, Waiting on a founder,
+   Needs your OK, Needs attention, Today, Do next, Big deals). Everything else moved one tap deeper to More (the summary row and these
+   cards, same order as before). Nothing was removed. */
+const SECS = { work: ["approvals", "attention", "agenda", "next", "bigdeals"] };
+const MORE = ["forms", "activity", "buyers", "topc", "paidc", "close", "hot", "turn", "followups", "outreach", "funnel", "camps", "inboxes", "today"];
+const TABS = { home: Object.values(SECS).flat(), more: MORE, clients: ["holds", "prod", "portal", "psamples", "pvideos", "pnotes", "pclients"],
+  cut: ["pipeline", "contacts", "retainers", "alltime", "rate", "speed", "deliv", "total", "videos", "moods", "samples", "away", "heat", "clock", "sync", "price", "moneypage"], none: ["brand"] };
 const TABOF = {}; Object.entries(TABS).forEach(([t, ids]) => ids.forEach(id => { TABOF[id] = t; }));
 
 /* ---------------- chart painters (hover, tap and arrow keys share them) ---------------- */
@@ -1301,13 +1335,13 @@ function build() {
     c.lf = document.createElement("i"); c.lf.className = "lift"; c.lf.setAttribute("aria-hidden", "true");   // 11-22 motion: hover shadow
     c.el = el; c.last = null; if (c.mount) c.mount(el); el.append(c.sh, c.lf); (c.grid === 2 ? g2 : g1).appendChild(el); ro.observe(el); IO.observe(el);
   });
-  TABS.home.forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
+  [...TABS.home, ...TABS.more].forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
 }
 function fit(el) { el.style.gridRowEnd = "span " + Math.ceil(el.offsetHeight + 16); }   // 12-08: 1px rows (crm.css .grid), so the gap under every card is the same 16px, not 16-19
 function renderAll(fromData) {
   D = derive();
   CARDS.forEach(c => {
-    if (c.render) { const html = c.render(D); if (html !== c.last) { c.last = html; c.el.innerHTML = html; c.el.hidden = !html; c.el.append(c.sh, c.lf); const t = (c.page || c.focus) && TABOF[c.id] === "home" ? $(".ch .ct", c.el) : null; if (t) t.outerHTML = `<button type="button" class="${t.className} go" ${c.page ? `data-act="page" data-p="${c.page}" title="Open the ${PAGE_L[c.page]} page"` : `data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" title="Open the full list"`}>${t.innerHTML}${ic("chev")}</button>`;
+    if (c.render) { const html = c.render(D); if (html !== c.last) { c.last = html; c.el.innerHTML = html; c.el.hidden = !html; c.el.append(c.sh, c.lf); const t = (c.page || c.focus) && /^(home|more)$/.test(TABOF[c.id]) ? $(".ch .ct", c.el) : null; if (t) t.outerHTML = `<button type="button" class="${t.className} go" ${c.page ? `data-act="page" data-p="${c.page}" title="Open the ${PAGE_L[c.page]} page"` : `data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" title="Open the full list"`}>${t.innerHTML}${ic("chev")}</button>`;
         else if (c.focus) { const h = $(".ch", c.el); if (h) h.insertAdjacentHTML("beforeend", `<button type="button" class="xp" data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" aria-label="Expand ${esc(c.title)}" title="Expand">${ic("expand")}</button>`); } countUp(c); applyVars(c.el);
         const sig = $$(".n[data-n]", c.el).map(x => x.dataset.n).join("|"); if (fromData && c.sig !== undefined && c.sig !== sig && !RM) { c.el.classList.remove("chg"); void c.el.offsetWidth; c.el.classList.add("chg"); } c.sig = sig; } }
     if (c.update) c.update(D);
@@ -1332,12 +1366,20 @@ function jump(id) {
   const f = $("button,input,[tabindex]", el); if (f) f.focus({ preventScroll: true });
 }
 function syncChrome() {   // header owner switch + tab badges
+  tabMark();
   $$("#top-owner button").forEach(b => { const on = b.dataset.o === STATE.owner; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   const bd = { home: D.todoN }; $$("#tabs button").forEach(b => { const n = bd[b.dataset.t] || 0, i = $("i", b); i.hidden = !n; i.textContent = n > 99 ? "99+" : n; });   // 11-22: Home · To-dos · Clients (To-dos keeps the menu's own badge)
 }
+/* 12-10: Home and More are both the dashboard page (side.js marks every a[data-nav="dashboard"]); only the open tab's link is current */
+function tabMark() { if (document.documentElement.classList.contains("paged")) return; $$('#snav .sn-list a[data-nav="dashboard"][data-t]').forEach(a => { const on = a.dataset.t === (STATE.tab || "home"); if (on && a.getAttribute("aria-current") !== "page") a.setAttribute("aria-current", "page"); else if (!on && a.hasAttribute("aria-current")) a.removeAttribute("aria-current"); }); }
+/* 12-10: the BEJÚ Line (line.js) puts its Talk button in the top bar for an allow-listed founder; the menu's Talk item shows with it */
+function talkSync() { const lb = $("#line-btn"), li = $("#sn-talk-li"); if (li) li.hidden = !lb || lb.hidden; }
+{ const sn = $("#snav"); if (sn) new MutationObserver(tabMark).observe(sn, { subtree: true, attributes: true, attributeFilter: ["aria-current"] }); }   // side.js re-marks on every page change
+{ const tt = $(".top-tools"); if (tt) new MutationObserver(talkSync).observe(tt, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] }); }
 function setTab(t, quiet) {
   if (!TABS[t] || t === "none" || t === "cut" || (t === "clients" && !PORTAL_ON)) t = "home"; STATE.tab = t; document.documentElement.dataset.tab = t; store.set("beju-crm-tab", t);
   $$("#tabs button").forEach(b => { const on = b.dataset.t === t; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+  setTimeout(tabMark, 0);   // after side.js's own click handler marked the page
   if (!quiet) scrollTo(0, 0);
   requestAnimationFrame(() => { CARDS.forEach(c => { if (c.el) fit(c.el); }); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); });
 }
@@ -1418,9 +1460,9 @@ const DR = {
     const dels = cl ? RAW.deliveries.filter(x => x.client_id === cl.id).sort((x, y) => String(y.delivered_at || "").localeCompare(String(x.delivered_at || ""))) : [];
     const acct = D.pClients.find(c => emails.has(lc(c.email))), leads = RAW.pipeline.filter(p => emails.has(lc(p.email)));
     const name = (cl && cl.name) || (acct && acct.name) || (pays[0] && pays[0].payer_name) || (leads[0] && leads[0].name) || email || "Client";
-    const [msgs, calls] = await Promise.all([loadConv([...emails]), loadCalls([...emails]).catch(() => [])]), ig = cl && cl.instagram ? String(cl.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "") : "";
+    const [msgs, calls] = await Promise.all([loadConv([...emails]).catch(() => null), loadCalls([...emails]).catch(() => [])]), ig = cl && cl.instagram ? String(cl.instagram).replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "") : "";
     return { title: name, sub: [...emails].join(" · ") || "No email on file", html: `${facts([["Paid in total", usd(sum(pays, p => p.amount))], ["Payments", pays.length], ["Videos delivered", dels.length]])}
-      ${grp("Conversation", emails.size > 1 ? `${emails.size} addresses merged` : "")}${convBlock(msgs, "m", emails.size ? `No email conversation synced for ${emails.size > 1 ? "these addresses" : "this address"} yet.${ig ? ` Conversation is on Instagram (${ig}).` : ""}` : `No email on file for this client, so no conversation can be matched.${ig ? ` Conversation is on Instagram (${ig}).` : ""}`)}
+      ${grp("Conversation", emails.size > 1 ? `${emails.size} addresses merged` : "")}${msgs == null ? convFail : convBlock(msgs, "m", emails.size ? `No email conversation synced for ${emails.size > 1 ? "these addresses" : "this address"} yet.${ig ? ` Conversation is on Instagram (${ig}).` : ""}` : `No email on file for this client, so no conversation can be matched.${ig ? ` Conversation is on Instagram (${ig}).` : ""}`)}
       ${grp("Client portal account")}${acct ? clientTile(acct) + (acct.vids.length ? `<div class="stack sp">${acct.vids.map(x => videoTile(D.pVideos.find(z => z.id === x.id) || { ...x, who: acct, open: 0 })).join("")}</div>` : "") : empty("No portal account with this email yet.")}
       ${leads.length ? grp("In the samples pipeline") + `<div class="stack">${leads.map(p => lrow(p, [p.status, p.show, p.next_action].filter(Boolean).join(" · "))).join("")}</div>` : ""}
       ${grp("Payments", usd(sum(pays, p => p.amount)))}${stackOf(pays.map(p => `<div class="tile row"><span class="it c-green"><svg><use href="#i-cash"/></svg></span><span class="row-main"><b>${esc(PACK[p.package] || p.package || "Custom payment")}</b><small>${fDT(p.paid_at)}${p.email ? " · " + esc(p.email) : ""}</small></span><span class="row-end up">+${usd(p.amount)}</span></div>`), "No payment matched to this client.")}
@@ -1515,6 +1557,7 @@ function closeDrill() { const veil = $("#veil"); if (veil.hidden) return; const 
 
 /* ---------------- conversations: every message of a lead or client, newest first (BENAS 11-22) ---------------- */
 const CONVS = new Map();   // "dr" (drawer) / "m" (modal) -> messages
+const convFail = `<p class="fail-n" role="status">${ic("alert")}<span>Couldn't load the conversation (threads).</span><button type="button" class="lk" data-act="convretry">Retry</button></p>`;
 async function loadConv(emails) {
   const list = [...new Set(emails.flatMap(e => [String(e || "").trim(), lc(e)]).filter(Boolean))]; if (!list.length) return [];
   const run = async cols => { const out = []; for (let i = 0; ; i += 1000) { const rows = await must(sb.from("threads").select(cols).in("lead_email", list).order("at").order("msg_id").range(i, i + 999)); out.push(...rows); if (rows.length < 1000) return out; } };
@@ -1575,7 +1618,7 @@ async function openLead(email, opener, keepNav) {
     const [prom, notes, msgs, tl, calls, opps, scopes] = await Promise.all([
       must(sb.from("promises").select("promise,due_at,status,owner").eq("lead_email", email).eq("status", "open").order("due_at")),
       must(sb.from("client_notes").select("kind,note,created_at").eq("lead_email", email).order("created_at", { ascending: false }).limit(5)),
-      loadConv([email, p ? p.email : "", ...(((RAW.clients.find(c => (c.emails || []).some(e => lc(e) === email)) || {}).emails) || [])]),   // a buyer with several addresses: one merged conversation
+      loadConv([email, p ? p.email : "", ...(((RAW.clients.find(c => (c.emails || []).some(e => lc(e) === email)) || {}).emails) || [])]).catch(() => null),   // 12-10: a failed threads read leaves the rest of the drawer; a buyer with several addresses: one merged conversation
       loadTl(ems),
       loadCalls(ems).catch(() => []),
       must(sb.from("opportunities").select("what,value_usd,monthly,stage,owner").in("email", ems).is("closed_at", null)).catch(() => []),
@@ -1585,7 +1628,7 @@ async function openLead(email, opener, keepNav) {
     TL.rows = tl;
     const dl = $("#dr-deal"); if (dl) dl.outerHTML = dealRow(email, st, opps, scopes);
     const pl = $("#dr-pay"); if (pl) pl.outerHTML = payLine(email, scopes);
-    $("#dr-conv").innerHTML = `<h3>Conversation</h3>${convBlock(msgs, "dr", `No email conversation synced for this address yet.${igOf(email) ? ` Conversation is on Instagram (${igOf(email)}).` : ""}`)}`;
+    $("#dr-conv").innerHTML = `<h3>Conversation</h3>${msgs == null ? convFail : convBlock(msgs, "dr", `No email conversation synced for this address yet.${igOf(email) ? ` Conversation is on Instagram (${igOf(email)}).` : ""}`)}`;
     $("#dr-more").outerHTML = `${tlSec()}${prom.length ? `<div class="dr-sec"><h3>Open promises</h3><div class="stack">${prom.map(x => `<div class="tile note"><small>${esc(x.owner || "")} · due ${fDT(x.due_at)}</small>${esc(cut(x.promise, 300))}</div>`).join("")}</div></div>` : ""}
       ${notes.length ? `<div class="dr-sec"><h3>Client notes</h3><div class="stack">${notes.map(x => `<div class="tile note"><small>${esc(x.kind || "note")} · ${dLabel(dayOf(x.created_at))}</small>${esc(cut(x.note, 400))}</div>`).join("")}</div></div>` : ""}
       ${calls.length ? `<div class="dr-sec" id="dr-calls"><h3>Calls</h3>${callsList(calls)}</div>` : ""}`;
@@ -2064,16 +2107,17 @@ function palItems(q) {
     cmd("Open the website", "new tab", "link", () => window.open(SITE, "_blank", "noopener")), ...(PORTAL_ON ? [cmd("Open the client portal", "new tab", "link", () => window.open(PORTAL, "_blank", "noopener"))] : []),
     ...(NT ? [cmd("Notifications", "N", "bell", () => openDrill("notifs", ""))] : []), cmd("Slack", "#claude-sync · #red-alert", "hash", () => goPage("slack")), cmd("Contacts", "everyone we talk to, one row per person", "users", () => goPage("contacts")),
     cmd("Wall mode on / off", "W", "expand", toggleWall), cmd("Celebrate", "confetti", "bolt", confetti), cmd("Sign out", "", "out", signOut)];
+  const pages = $$("#snav .sn-list a[data-nav]").map(a => ({ g: "Go to", label: ($(".sn-lbl", a) || a).textContent.trim(), hint: "page", icon: "chev", run: () => { if (a.dataset.t) { goPage("dashboard"); setTab(a.dataset.t); } else goPage(a.dataset.nav); } }));   // 12-10: every menu page
   const jumps = CARDS.filter(c => c.title && !(PHONE.matches && TABOF[c.id] === "none") && !(TABOF[c.id] === "cut" && !c.focus)).map(c => ({ g: "Jump to", label: c.title, hint: c.grid === 2 ? "client portal" : "card", icon: "chev", run: () => jump(c.id) }));
-  const leads = q ? RAW.pipeline.filter(p => [p.name, p.show, p.email].some(v => lc(v).includes(q))).slice(0, 7).map(p => ({ g: "Leads", label: p.name || p.email, hint: cut(p.show || p.email, 40), icon: "user", run: () => openLead(p.email) })) : [];
-  const cls = q ? D.pClients.filter(c => [c.name, c.email].some(v => lc(v).includes(q))).slice(0, 4).map(c => ({ g: "Portal clients", label: c.name || c.email, hint: c.email, icon: "user", run: () => openDrill("client", "e:" + lc(c.email)) })) : [];
+  const leads = q && RAW ? RAW.pipeline.filter(p => [p.name, p.show, p.email].some(v => lc(v).includes(q))).slice(0, 7).map(p => ({ g: "Leads", label: p.name || p.email, hint: cut(p.show || p.email, 40), icon: "user", run: () => openLead(p.email) })) : [];
+  const cls = q && D ? D.pClients.filter(c => [c.name, c.email].some(v => lc(v).includes(q))).slice(0, 4).map(c => ({ g: "Portal clients", label: c.name || c.email, hint: c.email, icon: "user", run: () => openDrill("client", "e:" + lc(c.email)) })) : [];
   const f = x => !q || lc(x.label + " " + x.hint).includes(q);
-  return [...leads, ...cls, ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
+  return [...leads, ...cls, ...pages.filter(f).slice(0, q ? 6 : 0), ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
 }
 function palRender() { if (!PAL) return; PAL.items = palItems($("#pal-q").value); PAL.sel = clamp(PAL.sel, 0, Math.max(0, PAL.items.length - 1)); let g = "";
   $("#pal-list").innerHTML = PAL.items.map((x, i) => `${x.g !== g ? `<div class="pal-g">${g = x.g}</div>` : ""}<button type="button" role="option" id="pal-o${i}" aria-selected="${i === PAL.sel}" class="pal-i${i === PAL.sel ? " sel" : ""}" data-act="palrun" data-i="${i}" tabindex="-1">${ic(x.icon)}<span>${esc(x.label)}</span><small>${esc(x.hint || "")}</small></button>`).join("") || empty("Nothing matches. Try a lead's name, a card or an action.");
   $("#pal-q").setAttribute("aria-activedescendant", PAL.items.length ? "pal-o" + PAL.sel : ""); const sel = $(".pal-i.sel"); if (sel) sel.scrollIntoView({ block: "nearest" }); }
-function openPal() { if (!D || PAL) return; PAL = { items: [], sel: 0, prev: document.activeElement }; $("#pal").hidden = false; const q = $("#pal-q"); q.value = ""; palRender(); q.focus(); }
+function openPal() { if (PAL) return; PAL = { items: [], sel: 0, prev: document.activeElement }; $("#pal").hidden = false; const q = $("#pal-q"); q.value = ""; palRender(); q.focus(); }   // 12-10: opens before (or without) the data too, so search works on every page
 function closePal() { if (!PAL) return; const prev = PAL.prev; PAL = null; $("#pal").hidden = true; if (prev && prev.isConnected) prev.focus(); }
 function palRun(i) { const x = PAL && PAL.items[i]; if (!x) return; PAL.prev = null; closePal(); try { x.run(); } catch {} }
 
@@ -2346,6 +2390,8 @@ document.addEventListener("click", ev => {
   else if (a === "look") setTheme(b.dataset.t, true);
   else if (a === "motion") setMotion(motionFull() ? "calm" : "full", true);
   else if (a === "refresh") refresh(true).catch(() => {});
+  else if (a === "talk") { const lb = $("#line-btn"); if (lb && !lb.hidden) lb.click(); }
+  else if (a === "convretry") { const dr = b.closest("#drawer"), s = STATE.drill; if (dr && dr.dataset.email) openLead(dr.dataset.email, null, true); else if (s) openDrill(s.k, s.a, null, true); }   // 12-10: retry a failed threads read
   else if (a === "signout") signOut();
   else if (a === "jump") jump(b.dataset.id);
   else if (a === "palette") openPal();
