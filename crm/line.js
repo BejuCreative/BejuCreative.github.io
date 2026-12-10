@@ -44,7 +44,11 @@ function mountButton() {
   b.addEventListener("click", openPanel);
   tools.prepend(b);
   const check = async () => {   // shows only for a founder on the Line allow-list (same rule as the table's RLS)
-    try { const { data } = await sb().rpc("line_ok"); b.hidden = data !== true; } catch { b.hidden = true; }
+    try {
+      const { data: { session } } = await sb().auth.getSession();   // no session (login screen) = no RPC, no 401s
+      if (!session) { b.hidden = true; return; }
+      const { data } = await sb().rpc("line_ok"); b.hidden = data !== true;
+    } catch { b.hidden = true; }
   };
   check(); sb().auth.onAuthStateChange(() => setTimeout(check, 0));
   return true;
