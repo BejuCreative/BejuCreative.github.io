@@ -60,3 +60,10 @@
 .line-call div{padding:0 12px 10px;font-size:13.5px;color:#c2c8cf}
 .line-call div p{margin:4px 0}
 .line-call div p b{color:#eef0f3}
+
+/* v2 12-11: big state word above the Talk button + the voice picker */
+.line-state{font-size:15px;font-weight:700;letter-spacing:.02em;color:#9aa3ad;min-height:20px}
+.line-state.listening{color:#f87171}
+.line-state.thinking{color:#a78bfa}
+.line-state.speaking{color:#60a5fa}
+.line-opts .line-voice{max-width:100%}
