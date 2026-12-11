@@ -164,7 +164,7 @@ async function startCall() {
   note("Call started. Everything is saved in the CRM (History).");
   try {
     chan = sb().channel("line-" + call)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "call_id=eq." + call }, p => onRow(p.new))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "call_id=eq." + call }, p => onRow(p.new, "rt"))
       .subscribe(st => { rtOK = st === "SUBSCRIBED"; });
   } catch { chan = null; }
   if (STANDALONE) note("Tip: speech works best in the Safari tab, not the home-screen app.", "err");
@@ -177,7 +177,7 @@ async function poll() {   // fallback for Realtime: fast while a reply is coming
   try {
     const { data } = await sb().from("line_turns").select("id,call_id,role,text,meta,created_at,audio").eq("call_id", c).eq("role", "line").gt("id", lastId).order("id").limit(50);
     if (c !== call) return;   // the call changed or ended while we waited
-    (data || []).forEach(onRow);
+    (data || []).forEach(r => onRow(r, "poll"));
   } catch {}
   pollT = setTimeout(poll, awaiting ? (rtOK ? 1200 : 500) : 5000);
 }
@@ -185,8 +185,11 @@ async function fetchClip(id) {   // Realtime may leave a big column out: read th
   try { const { data } = await sb().from("line_turns").select("audio").eq("id", id).single(); return (data && data.audio) || null; }
   catch { return null; }
 }
-function clipOf(r) { const m = r.meta || {}; if (r.audio) return Promise.resolve(r.audio); return m.audio ? fetchClip(r.id) : null; }
-function onRow(r) {
+function clipOf(r, via) {   // via = how the row came (rt | poll): kept on the panel for the test + debugging
+  const m = r.meta || {}; if (P && m.audio) P.root.dataset.clipVia = r.audio ? via : "fetch";
+  if (r.audio) return Promise.resolve(r.audio); return m.audio ? fetchClip(r.id) : null;
+}
+function onRow(r, via) {
   if (!r || r.role !== "line" || seen.has(r.id) || (r.call_id && r.call_id !== call)) return;
   seen.add(r.id); lastId = Math.max(lastId, r.id);
   const m = r.meta || {}, k = m.kind;
@@ -197,14 +200,14 @@ function onRow(r) {
     if (old) return;
     if (bubble && bubbleFor === m.reply_to) { bubble.textContent += " " + r.text; P.log.scrollTop = P.log.scrollHeight; }
     else { bubble = add("line-msg line-it", r.text); bubbleFor = m.reply_to; }
-    speak({ text: r.text, clip: clipOf(r) });
+    speak({ text: r.text, clip: clipOf(r, via) });
   }
   else if (k === "tool") { if (!old && !speakingNow) setStatus("Checking…"); }
   else if (k === "ready") setStatus("Line ready");
-  else if (k === "confirm") { confirmCard(m, r.text); speak({ text: r.text, clip: clipOf(r) }); }
+  else if (k === "confirm") { confirmCard(m, r.text); speak({ text: r.text, clip: clipOf(r, via) }); }
   else if (k === "handoff") { note(r.text, "ok"); }
-  else if (k === "update") { note(r.text, "ok"); speak({ text: r.text, clip: clipOf(r) }); }
-  else if (k === "error") { note(r.text, "err"); if (!old) speak({ text: r.text, clip: clipOf(r) }); }
+  else if (k === "update") { note(r.text, "ok"); speak({ text: r.text, clip: clipOf(r, via) }); }
+  else if (k === "error") { note(r.text, "err"); if (!old) speak({ text: r.text, clip: clipOf(r, via) }); }
   else if (k === "end") { if (!old) { awaiting = false; if (!speakingNow && !sayQ.length) afterSpeech(); } }
 }
 function confirmCard(m, text) {
