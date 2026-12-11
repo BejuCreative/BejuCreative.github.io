@@ -65,11 +65,12 @@
 
 /* living background: three soft colour fields that drift; the third one takes the state colour */
 .line-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.line-blob{position:absolute;display:block;width:120vmax;height:120vmax;border-radius:50%;will-change:transform}
-.line-blob.b1{left:-60vmax;top:-62vmax;background:radial-gradient(closest-side,var(--blob-a),transparent)}
-.line-blob.b2{right:-62vmax;top:-20vmax;background:radial-gradient(closest-side,var(--blob-b),transparent)}
-.line-blob.b3{left:-30vmax;bottom:-78vmax;background:radial-gradient(closest-side,var(--blob-c),transparent)}
-.line-blob.b4{left:calc(50% - 45vmax);bottom:-58vmax;width:90vmax;height:90vmax;opacity:.55;
+/* small boxes scaled 3x: same look, ~9x smaller GPU textures on a 3x iPhone screen */
+.line-blob{position:absolute;display:block;width:40vmax;height:40vmax;border-radius:50%;transform:scale(3);will-change:transform}
+.line-blob.b1{left:-20vmax;top:-22vmax;background:radial-gradient(closest-side,var(--blob-a),transparent)}
+.line-blob.b2{right:-22vmax;top:20vmax;background:radial-gradient(closest-side,var(--blob-b),transparent)}
+.line-blob.b3{left:10vmax;bottom:-38vmax;background:radial-gradient(closest-side,var(--blob-c),transparent)}
+.line-blob.b4{left:calc(50% - 15vmax);bottom:-28vmax;width:30vmax;height:30vmax;opacity:.55;
   background:radial-gradient(closest-side,var(--c1),transparent)}
 :root[data-mode="dark"] .line-blob.b4{opacity:.45}
 
@@ -252,10 +253,10 @@
 
 @keyframes line-in{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
 @keyframes line-pop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
-@keyframes line-drift-a{to{transform:translate(18vmax,14vmax) scale(1.12)}}
-@keyframes line-drift-b{to{transform:translate(-16vmax,20vmax) scale(.9)}}
-@keyframes line-drift-c{to{transform:translate(22vmax,-12vmax) scale(1.15)}}
-@keyframes line-breathe{50%{transform:scale(1.14);opacity:.8}}
+@keyframes line-drift-a{to{transform:translate(18vmax,14vmax) scale(3.36)}}
+@keyframes line-drift-b{to{transform:translate(-16vmax,20vmax) scale(2.7)}}
+@keyframes line-drift-c{to{transform:translate(22vmax,-12vmax) scale(3.45)}}
+@keyframes line-breathe{50%{transform:scale(3.42);opacity:.8}}
 @keyframes line-morph{to{transform:rotate(360deg)}}
 @keyframes line-pulse{50%{scale:1.08}}
 @keyframes line-shimmer{50%{scale:.94;opacity:.82}}
