@@ -40,7 +40,7 @@ let bubble = null, bubbleFor = 0;
 let rtOK = false, dogT = null, idleT = null;       // Realtime subscribed? / dead-air watchdog / hands-free idle stop
 let tEnd = 0, measured = false;   // end of Simas's speech (last word heard) → first sound, shown in the status line
 const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
-(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261211ln3"; document.head.append(l); })();
+(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261211gl1"; document.head.append(l); })();
 
 /* ---------------- button in the CRM top bar ---------------- */
 function mountButton() {
@@ -68,11 +68,14 @@ const mt = setInterval(() => { if (mountButton()) clearInterval(mt); }, 800);
 function build() {
   const root = $("section", "line-panel"); root.id = "line-panel"; root.hidden = true;
   root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "BEJÚ Line");
+  const bgl = $("div", "line-bg"); bgl.setAttribute("aria-hidden", "true");   // gl1: living colour background (CSS only)
+  ["b1", "b2", "b3", "b4"].forEach(b => bgl.append($("i", "line-blob " + b)));
   const top = $("header", "line-top"), h = $("h2"); h.append("BEJÚ ", $("em", "", "Line"));
   const status = $("div", "line-status", "Ready"); status.setAttribute("aria-live", "polite");
   const histBtn = $("button", "line-hist-btn", "History"); histBtn.type = "button";
   const x = $("button", "line-x", "End"); x.type = "button";
-  top.append(h, status, histBtn, x);
+  const title = $("div", "line-title"); title.append(h, status);
+  top.append(title, histBtn, x);
   const log = $("div", "line-log"); log.setAttribute("aria-live", "polite");
   const hist = $("div", "line-hist"); hist.hidden = true;
   const foot = $("footer", "line-foot");
@@ -88,8 +91,13 @@ function build() {
   const type = $("form", "line-type"), inp = $("input"); inp.type = "text"; inp.placeholder = "…or type here"; inp.maxLength = 1500;
   inp.setAttribute("aria-label", "Type a message"); inp.autocomplete = "off";
   const send = $("button", "", "Send"); send.type = "submit"; type.append(inp, send);
-  foot.append(stateEl, talk, opts, type);
-  root.append(top, log, hist, foot);
+  const orb = $("div", "line-orb"), rings = $("div", "line-rings");   // gl1: glass orb = colour core + rings behind the real button
+  rings.setAttribute("aria-hidden", "true"); rings.append($("i", "line-ring r1"), $("i", "line-ring r2"), $("i", "line-ring r3"));
+  const core = $("i", "line-core"); core.setAttribute("aria-hidden", "true");
+  orb.append(rings, core, talk);
+  const dock = $("div", "line-dock"); dock.append(opts, type);
+  foot.append(stateEl, orb, dock);
+  root.append(bgl, top, log, hist, foot);
   document.body.append(root);
 
   talk.addEventListener("click", onTalk);
@@ -102,7 +110,7 @@ function build() {
   type.addEventListener("submit", e => { e.preventDefault(); const t = inp.value.trim(); if (t) { inp.value = ""; unlockAudio(); stopSpeaking(); stopListening(); tEnd = performance.now(); sendTurn(t); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) closePanel(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && call && !wake) lockScreen(); });
-  P = { root, status, log, hist, talk, histBtn, inp, vs, stateEl };
+  P = { root, status, log, hist, talk, histBtn, inp, vs, stateEl, orb };
   fillVoices();
   if (TTS && "onvoiceschanged" in TTS) TTS.addEventListener("voiceschanged", fillVoices);
 }
@@ -110,12 +118,18 @@ function build() {
 function setStatus(t) { if (P) P.status.textContent = t; }
 function setState(s) {
   state = s; if (!P) return;
-  P.talk.className = "line-talk " + s;
+  P.talk.className = "line-talk " + s; P.root.dataset.state = s;
   P.talk.textContent = { idle: "Talk", listening: "Send", thinking: "Talk", speaking: "Stop" }[s] || "Talk";
   P.stateEl.className = "line-state " + s;
   P.stateEl.textContent = { idle: "Tap Talk", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking" }[s] || "";
   setStatus({ idle: handsFree ? "Tap Talk to start" : "Tap Talk and speak", listening: "Listening… pause to send", thinking: "Thinking…", speaking: "Speaking (tap Stop to cut in)" }[s]);
 }
+let lvlT = null;
+function level() {   // gl1: the orb rings swell with each word the recognizer hears (no extra mic stream: iOS gives it to speech)
+  if (!P) return; P.orb.style.setProperty("--lvl", "1");
+  clearTimeout(lvlT); lvlT = setTimeout(() => P.orb.style.setProperty("--lvl", "0"), 170);
+}
+function audible(on) { if (P) P.root.dataset.audio = on ? "on" : ""; }   // gl1: speaking rings run faster while sound plays
 function add(cls, text) { const e = $("div", cls, text); P.log.append(e); P.log.scrollTop = P.log.scrollHeight; return e; }
 function note(text, kind) { return add("line-note" + (kind ? " " + kind : ""), text); }
 
@@ -259,7 +273,7 @@ function startRec() {   // one recognition session; iOS ends them on its own, so
       stopSpeaking();
     }
     if (state !== "listening") setState("listening");
-    heard = (kept + " " + t).trim(); showLive(heard); recFails = 0; lastHeardAt = performance.now();
+    heard = (kept + " " + t).trim(); showLive(heard); recFails = 0; lastHeardAt = performance.now(); level();
     clearTimeout(silT); silT = setTimeout(() => finishListening(false), SILENCE_MS);
   };
   r.onerror = e => {
@@ -332,7 +346,8 @@ function preview() {
 /* ---------------- text → speech: Mac clips in order, iPhone voice as the fallback ---------------- */
 function unlockAudio() {   // iOS lets a page play sound only after a tap: play a silent clip on the one reused element
   try {
-    if (!player) { player = new Audio(); player.preload = "auto"; player.setAttribute("playsinline", ""); }
+    if (!player) { player = new Audio(); player.preload = "auto"; player.setAttribute("playsinline", "");
+      player.addEventListener("playing", () => audible(true)); ["pause", "ended", "error"].forEach(e => player.addEventListener(e, () => audible(false))); }
     if (!player.dataset.unlocked) {
       player.src = URL.createObjectURL(silentWav()); player.play().then(() => { player.dataset.unlocked = "1"; }).catch(() => {});
     }
@@ -392,6 +407,7 @@ function speakDevice(text, tok, done) {
   const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 1.0; const v = fallbackVoice(); if (v) u.voice = v;
   u.onstart = () => { P.root.dataset.voicePath = "iphone"; firstSound(); };
   u.onend = done; u.onerror = done;
+  u.addEventListener("start", () => audible(true)); u.addEventListener("end", () => audible(false)); u.addEventListener("error", () => audible(false));
   setTimeout(() => { if (tok === playTok) done(); }, 4000 + text.split(/\s+/).length * 600);   // iOS may never fire onend: do not hang
   TTS.speak(u);
 }
@@ -399,6 +415,7 @@ function stopSpeaking() {
   sayQ.length = 0; playTok++; speakingNow = false;
   if (player) { try { player.pause(); player.onended = player.onerror = player.onplaying = null; } catch {} }
   if (TTS) { try { TTS.cancel(); } catch {} }
+  audible(false);
 }
 function afterSpeech() {
   if (speakingNow || sayQ.length) return;

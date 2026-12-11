@@ -1,69 +1,274 @@
-/* BEJÚ Line: the Talk panel of the founder CRM (line.js). Own file so it never collides with crm.css. Always dark. */
-.line-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(52,211,153,.45);
-  background:rgba(52,211,153,.12);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+/* BEJÚ Line: the Talk panel of the founder CRM (line.js). Own file so it never collides with crm.css.
+   12-11 gl1 (SIMAS "crazy Apple style, clear glass, squircles"): Liquid Glass call screen.
+   - Light by default (Frost look), dark when the CRM look is dark (:root[data-mode="dark"]).
+   - Blur budget: 3 backdrop-filter layers on screen (header, orb, dock). Bubbles and cards are tinted fills, not blurred.
+   - Motion = transform/opacity only. Off for prefers-reduced-motion and the CRM's "calm" motion setting.
+   - line.js sets data-state on the panel (idle|listening|thinking|speaking), --lvl on the orb (speech heard) and
+     data-audio="on" while a voice clip or the iPhone voice is actually playing. */
+@property --c1{syntax:"<color>";inherits:true;initial-value:#30d158}
+@property --c2{syntax:"<color>";inherits:true;initial-value:#00c7be}
+
+/* ---------- Talk button in the CRM top bar ---------- */
+.line-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:999px;
+  border:1px solid rgba(48,209,88,.45);background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0)),rgba(48,209,88,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45);color:inherit;font:inherit;font-weight:600;cursor:pointer}
 .line-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.line-btn:focus-visible,.line-panel button:focus-visible,.line-panel select:focus-visible,.line-panel input:focus-visible{outline:2px solid #34d399;outline-offset:2px}
 
+/* ---------- tokens ---------- */
+.line-panel{
+  --c1:#30d158; --c2:#00c7be;
+  --ink:#0b1020; --ink-2:rgba(11,16,32,.62); --ink-3:rgba(11,16,32,.42);
+  --bg:#eef1f8;
+  --blob-a:rgba(120,170,255,.75); --blob-b:rgba(255,186,220,.7); --blob-c:rgba(150,240,205,.7);
+  --glass:linear-gradient(160deg,rgba(255,255,255,.72),rgba(255,255,255,.34));
+  --glass-blur:blur(28px) saturate(190%);
+  --rim:rgba(255,255,255,.85); --rim-2:rgba(255,255,255,.35);
+  --hair:rgba(15,23,42,.08);
+  --shadow:0 1px 1px rgba(20,30,70,.04),0 12px 32px rgba(40,60,130,.12);
+  --fill:rgba(255,255,255,.58); --fill-2:rgba(255,255,255,.4);
+  --me-a:rgba(48,209,88,.92); --me-b:rgba(0,170,160,.88); --me-ink:#fff;
+  --amber:#ff9f0a; --amber-ink:#8a4b00; --amber-fill:rgba(255,214,10,.22);
+  --red:#ff3b30; --ok:#18884a; --err:#d70015;
+  --state-ink:var(--ink);
+  --spring:cubic-bezier(.32,1.28,.48,1); --ease:cubic-bezier(.22,.9,.24,1);
+  --sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro",system-ui,"Helvetica Neue",sans-serif;
+  --sfd:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro",system-ui,"Helvetica Neue",sans-serif;
+  transition:--c1 .6s var(--ease),--c2 .6s var(--ease);
+}
+:root[data-mode="dark"] .line-panel{
+  --ink:#f5f7fb; --ink-2:rgba(235,240,250,.66); --ink-3:rgba(235,240,250,.42);
+  --bg:#05060b;
+  --blob-a:rgba(60,90,255,.55); --blob-b:rgba(190,60,200,.38); --blob-c:rgba(20,190,140,.42);
+  --glass:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+  --glass-blur:blur(28px) saturate(170%);
+  --rim:rgba(255,255,255,.28); --rim-2:rgba(255,255,255,.08);
+  --hair:rgba(255,255,255,.09);
+  --shadow:0 1px 1px rgba(0,0,0,.3),0 16px 40px rgba(0,0,0,.45);
+  --fill:rgba(255,255,255,.1); --fill-2:rgba(255,255,255,.06);
+  --me-a:rgba(48,209,88,.78); --me-b:rgba(0,150,140,.72);
+  --amber:#ffd60a; --amber-ink:#ffd60a; --amber-fill:rgba(255,190,10,.14);
+  --ok:#4ade80; --err:#ff6961;
+}
+.line-panel[data-state="listening"]{--c1:#ff375f;--c2:#ff9f0a}
+.line-panel[data-state="thinking"]{--c1:#bf5af2;--c2:#5e5ce6}
+.line-panel[data-state="speaking"]{--c1:#0a84ff;--c2:#64d2ff}
+
+/* ---------- panel shell ---------- */
 .line-panel *,.line-panel *::before,.line-panel *::after{box-sizing:border-box}
-.line-panel{box-sizing:border-box;position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#0a0b0d;color:#eef0f3;
-  font:16px/1.4 "Geist",system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.line-panel{box-sizing:border-box;position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--bg);color:var(--ink);font:16px/1.38 var(--sf);-webkit-font-smoothing:antialiased;letter-spacing:-.01em;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);-webkit-tap-highlight-color:transparent}
 .line-panel[hidden]{display:none}
-.line-top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
-.line-top h2{margin:0;font-size:17px;font-weight:700;letter-spacing:.01em}
-.line-top h2 em{font-style:normal;color:#34d399}
-.line-status{flex:1;min-width:0;color:#9aa3ad;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.line-x,.line-hist-btn{height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:transparent;color:#eef0f3;font:inherit;font-size:14px;cursor:pointer}
+.line-panel > :not(.line-bg){position:relative;z-index:1}
+.line-panel button,.line-panel select,.line-panel input{font-family:var(--sf)}
+.line-btn:focus-visible,.line-panel button:focus-visible,.line-panel select:focus-visible,.line-panel input:focus-visible{outline:2px solid var(--c1);outline-offset:3px}
 
-.line-log{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
-.line-msg{display:block;width:auto;height:auto;min-width:0;max-width:86%;padding:9px 13px;border-radius:16px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
-.line-msg.line-me{align-self:flex-end;background:#1f6f52;color:#fff;border-bottom-right-radius:5px}
-.line-msg.line-it{align-self:flex-start;background:#17191d;border:1px solid rgba(255,255,255,.07);border-bottom-left-radius:5px}
-.line-msg.line-live{opacity:.6;font-style:italic}
-.line-note{align-self:center;color:#9aa3ad;font-size:12.5px;text-align:center;max-width:92%}
-.line-note.ok{color:#34d399}
-.line-note.err{color:#f87171}
+/* living background: three soft colour fields that drift; the third one takes the state colour */
+.line-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.line-blob{position:absolute;display:block;width:120vmax;height:120vmax;border-radius:50%;will-change:transform}
+.line-blob.b1{left:-60vmax;top:-62vmax;background:radial-gradient(closest-side,var(--blob-a),transparent)}
+.line-blob.b2{right:-62vmax;top:-20vmax;background:radial-gradient(closest-side,var(--blob-b),transparent)}
+.line-blob.b3{left:-30vmax;bottom:-78vmax;background:radial-gradient(closest-side,var(--blob-c),transparent)}
+.line-blob.b4{left:calc(50% - 45vmax);bottom:-58vmax;width:90vmax;height:90vmax;opacity:.55;
+  background:radial-gradient(closest-side,var(--c1),transparent)}
+:root[data-mode="dark"] .line-blob.b4{opacity:.45}
 
-.line-card{align-self:stretch;border:1px solid rgba(251,191,36,.5);background:rgba(251,191,36,.07);border-radius:14px;padding:12px}
-.line-card b{display:block;color:#fbbf24;font-size:13px;margin-bottom:4px}
-.line-card p{margin:0 0 10px;font-size:14px;white-space:pre-wrap}
-.line-card .line-said{color:#9aa3ad;font-size:13px}
-.line-card .line-row{display:flex;gap:8px}
-.line-card button{flex:1;height:44px;border-radius:12px;border:0;font:inherit;font-weight:700;cursor:pointer}
-.line-card .line-yes{background:#fbbf24;color:#111}
-.line-card .line-no{background:#23262b;color:#eef0f3}
-.line-card.line-done{opacity:.55}
+/* glass recipe: tint + highlight gradient, blur, 1px light rim, inner top highlight, soft drop shadow */
+.line-top,.line-dock{background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 var(--rim-2),var(--shadow)}
+
+/* specular rim: bright top-left and bottom-right edge, like light caught in thick glass */
+.line-top::after,.line-dock::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.08) 32%,rgba(255,255,255,0) 60%,rgba(255,255,255,.55));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+:root[data-mode="dark"] .line-top::after,:root[data-mode="dark"] .line-dock::after{opacity:.55}
+
+/* ---------- header (in flow: the transcript never scrolls under it, so text is never behind glass) ---------- */
+.line-top{display:flex;align-items:center;gap:8px;margin:8px 12px 0;padding:8px 8px 8px 16px;border-radius:28px;min-height:58px}
+.line-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.line-top h2{margin:0;font:600 17px/1.15 var(--sfd);letter-spacing:-.02em}
+.line-top h2 em{font-style:normal;background:linear-gradient(120deg,var(--c1),var(--c2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.line-status{min-width:0;color:var(--ink-2);font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line-x,.line-hist-btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 15px;border-radius:999px;cursor:pointer;
+  font:600 15px/1 var(--sf);letter-spacing:-.01em;transition:transform .35s var(--spring),background-color .2s}
+.line-x::before,.line-hist-btn::before{content:"";width:16px;height:16px;background:currentColor;flex:none;
+  -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+.line-hist-btn{color:var(--ink);background:var(--fill);border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim)}
+.line-panel:has(.line-hist:not([hidden])) .line-hist-btn.line-hist-btn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E")}
+.line-hist-btn{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E")}
+.line-x{color:#fff;border:1px solid rgba(255,255,255,.35);
+  background:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0) 60%),linear-gradient(160deg,#ff5a4f,#e5261c);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 18px rgba(255,59,48,.35)}
+.line-x{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12 9c-3.4 0-6.6 1.1-9.3 3.1-.6.4-.8 1.2-.5 1.9l1.2 2.2c.4.7 1.2 1 1.9.7l2.6-1c.6-.2 1-.8 1-1.4V12c2-.6 4.2-.6 6.2 0v2.5c0 .6.4 1.2 1 1.4l2.6 1c.7.3 1.5 0 1.9-.7l1.2-2.2c.3-.7.1-1.5-.5-1.9C18.6 10.1 15.4 9 12 9z'/%3E%3C/svg%3E")}
+.line-x:active,.line-hist-btn:active{transform:scale(.94)}
+
+/* ---------- transcript ---------- */
+.line-log{flex:1;min-height:0;overflow-y:auto;padding:16px 14px 10px;display:flex;flex-direction:column;gap:8px;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+.line-log::-webkit-scrollbar{display:none}
+.line-log > :first-child{margin-top:auto}
+.line-msg{display:block;width:auto;height:auto;min-width:0;max-width:82%;padding:10px 15px;border-radius:22px;font-size:16px;line-height:1.36;
+  white-space:pre-wrap;word-wrap:break-word;letter-spacing:-.012em;flex:none}
+.line-msg.line-it{align-self:flex-start;border-bottom-left-radius:8px;color:var(--ink);
+  background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.12)),var(--fill-2);
+  border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim),0 4px 14px rgba(20,30,70,.06)}
+:root[data-mode="dark"] .line-msg.line-it{background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 var(--rim),0 4px 14px rgba(0,0,0,.25)}
+.line-msg.line-me{align-self:flex-end;border-bottom-right-radius:8px;color:var(--me-ink);
+  background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,0) 55%),linear-gradient(150deg,var(--me-a),var(--me-b));
+  border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 18px rgba(0,150,110,.22)}
+.line-msg.line-live{opacity:.62;font-style:normal}
+.line-note{align-self:center;max-width:90%;color:var(--ink-2);font-size:12.5px;line-height:1.3;text-align:center;padding:5px 12px;border-radius:999px;
+  background:var(--fill-2);border:1px solid var(--hair)}
+.line-note.ok{color:var(--ok)}
+.line-note.err{color:var(--err)}
+
+/* ---------- Confirm card (safety: must never be missed) ---------- */
+.line-card{align-self:stretch;flex:none;position:relative;border-radius:26px;padding:16px 16px 14px;color:var(--ink);
+  background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.1) 60%),var(--amber-fill);
+  border:1.5px solid color-mix(in srgb,var(--amber) 70%,transparent);
+  box-shadow:inset 0 1px 0 var(--rim),0 0 0 4px color-mix(in srgb,var(--amber) 14%,transparent),0 14px 34px rgba(255,159,10,.22)}
+:root[data-mode="dark"] .line-card{background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.02) 60%),var(--amber-fill)}
+.line-card b{display:flex;align-items:center;gap:7px;color:var(--amber-ink);font:700 13px/1.2 var(--sf);letter-spacing:.01em;text-transform:uppercase;margin-bottom:8px}
+.line-card b::before{content:"";width:18px;height:18px;flex:none;background:var(--amber);border-radius:50%;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 5h2.4l-.3 7h-1.8zm1.2 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 5h2.4l-.3 7h-1.8zm1.2 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z'/%3E%3C/svg%3E") center/contain no-repeat}
+.line-card p{margin:0 0 12px;font:500 16px/1.4 var(--sf);white-space:pre-wrap;letter-spacing:-.012em}
+.line-card .line-said{color:var(--ink-2);font-size:13.5px;font-weight:400}
+.line-card .line-row{display:flex;gap:10px}
+.line-card button{flex:1;height:50px;border-radius:18px;cursor:pointer;font:600 17px/1 var(--sf);letter-spacing:-.01em;transition:transform .35s var(--spring)}
+.line-card button:active{transform:scale(.96)}
+.line-card .line-yes{color:#1c1300;border:1px solid rgba(255,255,255,.45);
+  background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 55%),linear-gradient(160deg,#ffd60a,#ff9f0a);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 20px rgba(255,159,10,.4)}
+.line-card .line-no{color:var(--ink);background:var(--fill);border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim)}
+.line-card.line-done{opacity:.55;box-shadow:none}
 .line-card.line-done button{display:none}
 
-.line-foot{padding:10px 16px 16px;border-top:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;gap:10px}
-.line-talk{width:112px;height:112px;border-radius:50%;border:0;cursor:pointer;color:#06120d;font:inherit;font-weight:800;font-size:16px;
-  background:radial-gradient(circle at 35% 30%,#6ee7b7,#34d399 55%,#0f9f6e);box-shadow:0 10px 40px rgba(52,211,153,.25);
-  transition:transform .15s ease,box-shadow .2s ease;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-.line-talk:active{transform:scale(.96)}
-.line-talk.listening{background:radial-gradient(circle at 35% 30%,#fca5a5,#ef4444 60%,#b91c1c);color:#fff;box-shadow:0 0 0 10px rgba(239,68,68,.18),0 0 0 22px rgba(239,68,68,.08)}
-.line-talk.thinking{background:radial-gradient(circle at 35% 30%,#c4b5fd,#8b5cf6 60%,#6d28d9);color:#fff}
-.line-talk.speaking{background:radial-gradient(circle at 35% 30%,#93c5fd,#3b82f6 60%,#1d4ed8);color:#fff}
-@media (prefers-reduced-motion:no-preference){.line-talk.listening{animation:line-pulse 1.4s ease-in-out infinite}}
-@keyframes line-pulse{50%{box-shadow:0 0 0 14px rgba(239,68,68,.22),0 0 0 28px rgba(239,68,68,.06)}}
-.line-opts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;font-size:13px;color:#c2c8cf}
-.line-opts label{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:999px}
-.line-opts select,.line-opts button{background:#17191d;color:#eef0f3;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px}
-.line-type{display:flex;gap:8px;width:100%}
-.line-type input{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#111316;color:#eef0f3;padding:0 12px;font:inherit;font-size:16px}
-.line-type button{height:40px;padding:0 14px;border-radius:12px;border:0;background:#23262b;color:#eef0f3;font:inherit;cursor:pointer}
+/* ---------- footer: state word, orb, glass dock ---------- */
+.line-foot{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 12px 10px}
+.line-state{font:600 22px/1.2 var(--sfd);letter-spacing:-.025em;color:var(--state-ink);min-height:27px;transition:color .4s}
+.line-state.idle{color:var(--ink-2)}
+.line-state.listening,.line-state.thinking,.line-state.speaking{background:linear-gradient(100deg,var(--c1),var(--c2));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
 
-.line-hist{flex:1;overflow-y:auto;padding:12px 16px}
-.line-hist[hidden]{display:none}
-.line-hist h3{font-size:14px;color:#9aa3ad;margin:4px 0 10px;font-weight:600}
-.line-call{border:1px solid rgba(255,255,255,.08);border-radius:12px;margin-bottom:8px;background:#111316}
-.line-call summary{padding:10px 12px;cursor:pointer;font-size:14px}
-.line-call summary small{color:#9aa3ad;margin-right:8px}
-.line-call div{padding:0 12px 10px;font-size:13.5px;color:#c2c8cf}
-.line-call div p{margin:4px 0}
-.line-call div p b{color:#eef0f3}
+/* orb stage: colour core (morphing) behind a clear-glass sphere (the real button); rings around it */
+.line-orb{--lvl:0;position:relative;width:150px;height:150px;display:grid;place-items:center;margin:2px 0 6px}
+.line-core,.line-ring,.line-orb::before{position:absolute;pointer-events:none;border-radius:50%}
+.line-core{width:112px;height:112px;border-radius:46% 54% 52% 48%/50% 44% 56% 50%;
+  background:radial-gradient(circle at 30% 28%,color-mix(in srgb,var(--c2) 60%,#fff),transparent 55%),
+             radial-gradient(circle at 70% 75%,var(--c2),transparent 70%),var(--c1);
+  box-shadow:0 18px 44px color-mix(in srgb,var(--c1) 45%,transparent);will-change:transform}
+.line-orb::before{content:"";inset:2px;opacity:0;transition:opacity .4s;
+  background:conic-gradient(from 0deg,transparent,var(--c1),var(--c2),transparent 70%);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
+  mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
+.line-ring{inset:19px;border:2px solid var(--c1);opacity:0;will-change:transform,opacity}
+.line-rings{position:absolute;inset:0;pointer-events:none;scale:calc(1 + var(--lvl) * .14);transition:scale .16s var(--ease)}
 
-/* v2 12-11: big state word above the Talk button + the voice picker */
-.line-state{font-size:15px;font-weight:700;letter-spacing:.02em;color:#9aa3ad;min-height:20px}
-.line-state.listening{color:#f87171}
-.line-state.thinking{color:#a78bfa}
-.line-state.speaking{color:#60a5fa}
+.line-talk{position:relative;z-index:1;width:116px;height:116px;border-radius:50%;cursor:pointer;color:#fff;
+  font:600 18px/1 var(--sfd);letter-spacing:-.01em;text-shadow:0 1px 8px rgba(0,0,0,.22);
+  background:radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.62),rgba(255,255,255,.08) 52%,transparent 53%),
+             radial-gradient(80% 50% at 50% 100%,rgba(255,255,255,.28),transparent 70%),rgba(255,255,255,.1);
+  -webkit-backdrop-filter:blur(10px) saturate(180%);backdrop-filter:blur(10px) saturate(180%);
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 -8px 18px rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.12);
+  transition:transform .42s var(--spring);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.line-talk:active{transform:scale(.93)}
+
+/* the dock: options + text box on one glass sheet */
+.line-dock{position:relative;width:100%;border-radius:30px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.line-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:14px;color:var(--ink)}
+.line-opts label,.line-opts select{height:40px;border-radius:16px;background:var(--fill);border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim)}
+.line-opts label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 0 12px;font-weight:500;cursor:pointer;
+  white-space:nowrap;overflow:hidden;flex-direction:row-reverse}
+/* iOS switch made from the checkbox itself (no extra markup; label order stays Hands-free first for line.js and the test) */
+.line-opts input[type="checkbox"]{-webkit-appearance:none;appearance:none;margin:0;flex:none;width:38px;height:23px;border-radius:999px;cursor:pointer;
+  background:radial-gradient(circle at 11.5px 50%,#fff 8.6px,transparent 9.4px),rgba(120,120,128,.32);
+  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.06);transition:background-color .3s var(--ease),background-position .35s var(--spring)}
+.line-opts input[type="checkbox"]:checked{background:radial-gradient(circle at 26.5px 50%,#fff 8.6px,transparent 9.4px),#30d158}
+.line-opts select{-webkit-appearance:none;appearance:none;width:100%;min-width:0;max-width:100%;padding:0 30px 0 12px;color:var(--ink);font-size:14px;font-weight:500;
+  text-overflow:ellipsis;cursor:pointer;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3-3 3 3M3 7.5l3 3 3-3'/%3E%3C/svg%3E") right 11px center/11px no-repeat,var(--fill)}
 .line-opts .line-voice{max-width:100%}
+.line-type{display:flex;gap:8px;width:100%;align-items:center}
+.line-type input{flex:1;min-width:0;height:44px;border-radius:22px;border:1px solid var(--rim-2);background:var(--fill-2);color:var(--ink);
+  padding:0 16px;font-size:16px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.line-type input::placeholder{color:var(--ink-3)}
+.line-type button{flex:none;width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:0;color:#fff;display:grid;place-items:center;
+  border:1px solid rgba(255,255,255,.35);background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0) 60%),linear-gradient(160deg,#30d158,#00a99e);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 16px rgba(0,160,110,.3);transition:transform .35s var(--spring)}
+.line-type button::before{content:"";width:20px;height:20px;background:#fff;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center/contain no-repeat}
+.line-type button:active{transform:scale(.9)}
+
+/* ---------- history ---------- */
+.line-hist{flex:1;min-height:0;overflow-y:auto;padding:16px 14px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.line-hist[hidden]{display:none}
+.line-hist h3{font:700 28px/1.15 var(--sfd);letter-spacing:-.03em;color:var(--ink);margin:4px 4px 14px}
+.line-call{border-radius:22px;margin-bottom:10px;background:linear-gradient(160deg,rgba(255,255,255,.45),rgba(255,255,255,.1)),var(--fill-2);
+  border:1px solid var(--rim-2);box-shadow:inset 0 1px 0 var(--rim),0 4px 14px rgba(20,30,70,.05);overflow:hidden}
+:root[data-mode="dark"] .line-call{background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.03))}
+.line-call summary{padding:13px 16px;cursor:pointer;font-size:15px;font-weight:500;list-style:none}
+.line-call summary::-webkit-details-marker{display:none}
+.line-call summary small{display:block;color:var(--ink-2);font-size:12.5px;font-weight:500;margin-bottom:2px}
+.line-call div{padding:0 16px 14px;font-size:14px;color:var(--ink-2)}
+.line-call div p{margin:6px 0}
+.line-call div p b{color:var(--ink);font-weight:600}
+
+/* ---------- motion (springs ~400 ms; living background; state animations) ---------- */
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-motion="calm"]) .line-panel:not([hidden]){animation:line-in .46s var(--spring) both}
+  :root:not([data-motion="calm"]) .line-msg,:root:not([data-motion="calm"]) .line-card,:root:not([data-motion="calm"]) .line-note{animation:line-pop .42s var(--spring) both}
+  :root:not([data-motion="calm"]) .line-msg.line-me{transform-origin:100% 100%}
+  :root:not([data-motion="calm"]) .line-msg.line-it{transform-origin:0 100%}
+  :root:not([data-motion="calm"]) .line-blob.b1{animation:line-drift-a 26s ease-in-out infinite alternate}
+  :root:not([data-motion="calm"]) .line-blob.b2{animation:line-drift-b 31s ease-in-out infinite alternate}
+  :root:not([data-motion="calm"]) .line-blob.b3{animation:line-drift-c 23s ease-in-out infinite alternate}
+  :root:not([data-motion="calm"]) .line-blob.b4{animation:line-breathe 7s ease-in-out infinite}
+  :root:not([data-motion="calm"]) .line-core{animation:line-morph 9s linear infinite}
+  /* listening: ripples out, and the rings swell with each word heard (--lvl) */
+  :root:not([data-motion="calm"]) .line-panel[data-state="listening"] .line-ring{animation:line-ripple 2.4s cubic-bezier(.2,.6,.3,1) infinite}
+  :root:not([data-motion="calm"]) .line-panel[data-state="listening"] .line-ring.r2{animation-delay:.8s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="listening"] .line-ring.r3{animation-delay:1.6s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="listening"] .line-core{animation:line-morph 4s linear infinite,line-pulse 1.6s ease-in-out infinite}
+  /* thinking: a slow light sweep around the orb */
+  :root:not([data-motion="calm"]) .line-panel[data-state="thinking"] .line-orb::before{opacity:1;animation:line-spin 2.2s linear infinite}
+  :root:not([data-motion="calm"]) .line-panel[data-state="thinking"] .line-core{animation:line-morph 6s linear infinite,line-shimmer 2.2s ease-in-out infinite}
+  /* speaking: tight wave rings while sound plays (data-audio="on"), gentle while the clip loads */
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"] .line-ring{animation:line-wave 1.5s ease-out infinite}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"] .line-ring.r2{animation-delay:.5s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"] .line-ring.r3{animation-delay:1s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"][data-audio="on"] .line-ring{animation-duration:.95s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"][data-audio="on"] .line-ring.r2{animation-delay:.32s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"][data-audio="on"] .line-ring.r3{animation-delay:.64s}
+  :root:not([data-motion="calm"]) .line-panel[data-state="speaking"][data-audio="on"] .line-core{animation:line-morph 3s linear infinite,line-talkbeat .38s ease-in-out infinite alternate}
+}
+/* no motion: still show the state clearly */
+.line-panel[data-state="thinking"] .line-orb::before{opacity:1}
+@media (prefers-reduced-motion:reduce){.line-panel[data-state="listening"] .line-ring.r1,.line-panel[data-state="speaking"] .line-ring.r1{opacity:.5;transform:scale(1.12)}}
+:root[data-motion="calm"] .line-panel[data-state="listening"] .line-ring.r1,:root[data-motion="calm"] .line-panel[data-state="speaking"] .line-ring.r1{opacity:.5;transform:scale(1.12)}
+
+@keyframes line-in{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+@keyframes line-pop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes line-drift-a{to{transform:translate(18vmax,14vmax) scale(1.12)}}
+@keyframes line-drift-b{to{transform:translate(-16vmax,20vmax) scale(.9)}}
+@keyframes line-drift-c{to{transform:translate(22vmax,-12vmax) scale(1.15)}}
+@keyframes line-breathe{50%{transform:scale(1.14);opacity:.8}}
+@keyframes line-morph{to{transform:rotate(360deg)}}
+@keyframes line-pulse{50%{scale:1.08}}
+@keyframes line-shimmer{50%{scale:.94;opacity:.82}}
+@keyframes line-talkbeat{from{scale:.97}to{scale:1.07}}
+@keyframes line-spin{to{transform:rotate(360deg)}}
+@keyframes line-ripple{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.62)}}
+@keyframes line-wave{0%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1.38)}}
+
+/* short phones (SE, keyboard open): smaller orb so the transcript keeps room */
+@media (max-height:700px){
+  .line-orb{width:118px;height:118px}
+  .line-talk{width:92px;height:92px;font-size:16px}
+  .line-core{width:88px;height:88px}
+  .line-ring{inset:15px}
+  .line-state{font-size:19px;min-height:23px}
+}
