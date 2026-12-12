@@ -1,4 +1,12 @@
-/* v3.1 HANDS-FREE, ONE VOICE (Simas 12-12 "I do not have to tap anything. It should feel like the call"): the open call shows only the
+/* v3.2 (12-12 night, Simas: "after I talk, she replies, and I talk again: it does not transcribe, I have to tap to make it listen"):
+   the microphone now belongs to the CALL, not to a turn. One recognizer session lives across turns (no stop/start per turn: iOS only lets a
+   session start from a tap, and the per-turn restart is what failed). While she speaks, and for 400 ms after, everything it hears is DROPPED
+   (her own voice), except a FINAL stop word. Whenever no session is running while the call is open, start() is retried with backoff
+   (200 ms, 500 ms, 1 s, 2 s, up to 10 quick tries), InvalidStateError / "already started" counts as running, a 2 s watchdog re-arms it, a session
+   silent for ~50 s is replaced (iOS may kill one without onend), a clip that never ends is cut off by a timer. no-speech / network errors restart
+   silently. The call shows "Mic on / Mic off" next to Listening / Speaking / Thinking.
+   --- v3.1 ---
+   v3.1 HANDS-FREE, ONE VOICE (Simas 12-12 "I do not have to tap anything. It should feel like the call"): the open call shows only the
    transcript and End (+ a small language switch, a keyboard icon and History). No Talk/Send/Stop/Confirm/Cancel/Retry/mic/voice rows:
    listening starts when the call opens, speaking cuts the Line off (barge-in is always on), a yes/no is just spoken (the Mac worker
    answers it), a failed send is repeated by saying the same words again. English is ALWAYS the Mac clip (Kokoro bf_emma, one British
@@ -49,6 +57,7 @@ const STR = {
     cardFiling: "Being sent right now. Wait for the result.", cardCut: "This text was shortened to fit the card. What you see is what gets sent.",
     tapConfirm: "Tap to confirm",
     voiceOff: "Voice unavailable. Showing text only.", typeToggle: "Type a message", tapToTalk: "Tap to talk or to interrupt", language: "Language",
+    micOn: "Mic on", micOff: "Mic off", micOffTry: "Mic off, reconnecting…", micPaused: "Mic paused. Tap the circle",
   },
   lt: {
     send: "Siųsti", end: "Baigti", history: "Istorija", back: "Atgal",
@@ -70,6 +79,7 @@ const STR = {
     cardFiling: "Siunčiama dabar. Palaukite rezultato.", cardCut: "Tekstas sutrumpintas, kad tilptų į kortelę. Ką matote, tą ir išsiųsime.",
     tapConfirm: "Spausti, kad patvirtintumėte",
     voiceOff: "Balsas neprieinamas. Rodomas tik tekstas.", typeToggle: "Rašyti žinutę", tapToTalk: "Spauskite, kad kalbėtumėte arba pertrauktumėte", language: "Kalba",
+    micOn: "Mikrofonas įjungtas", micOff: "Mikrofonas išjungtas", micOffTry: "Mikrofonas išjungtas, jungiu iš naujo…", micPaused: "Mikrofonas pristabdytas. Spauskite apskritimą",
   },
 };
 const langKey = l => String(l || "").toLowerCase().startsWith("lt") ? "lt" : "en";
@@ -236,7 +246,8 @@ root.BEJU_LINE_CORE = Core;
 const sb = () => window.BEJU_CRM_SB;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TTS = window.speechSynthesis;
-const SILENCE_MS = 1500, AFTER_SPEECH_MS = 300, IDLE_LISTEN_MS = 90000;
+const SILENCE_MS = 1500, AFTER_SPEECH_MS = 300;
+const RETRY_MS = [200, 500, 1000, 2000], MAX_QUICK_TRIES = 10, WATCHDOG_MS = 2000, RECYCLE_MS = 50000, STUCK_SPEAK_MS = 60000;   // v3.2: the mic belongs to the call
 const CLIP_WAIT_MS = 8000;           // v3.1: English waits this long for the Mac clip, then shows the text silently (the worker gives up at ~4 s)
 const NEXT_CLIP_WAIT_MS = 40;        // after the first late clip of an answer, the next sentences are not waited for again
 const EN_VOICE = "bf_emma";          // the one voice (the worker ignores what the page sends for English; an old worker obeys it)
@@ -253,23 +264,24 @@ let chan = null, pollT = null, gapT = null;
 let state = "idle", awaiting = false, curReq = null;
 const heard = new Set();            // request ids that already got an event back: their "no reply" watchdog must not be (re)armed (Codex final 12-12 #10)
 let readyHeard = false;             // the worker's 'ready' for the current call arrived
-const handsFree = true, barge = true;   // v3.1: no switches. The call listens by itself; speaking over the Line cuts it off.
+const handsFree = true;   // v3.1: no switches. The call listens by itself. (v3.2: while she speaks only a final stop word cuts her off.)
 let lang = localStorage.getItem(LS("lang")) || "en-US";
 let recFails = 0, rec = null, recWanted = false, liveEl = null, listenSince = 0, lastHeardAt = 0, listenGen = 0;
+let echoTailUntil = 0, recTries = 0, retryT = null, micDogT = null, userPaused = false, micBlocked = false, recFailNoted = false, quietUntil = 0, speakStart = 0, epochWait = 0;   // v3.2
 let interruptOK = true, warnedNoVoice = {};
 const turnCfg = new Map();          // req -> {lang, voice}: bound to the utterance (v3.1: the language decides Mac clip vs phone voice)
 const voiceMiss = new Set();        // reqs whose Mac clip was late: shown silently, the "voice unavailable" note is written once per answer
 const cards = new Map();            // pid -> card controller
 const failed = new Map();           // text -> {req, el}
-const sayQ = []; let speakingNow = false, lastSpoken = "", playTok = 0, playGen = 0, player = null, playerURL = null, wake = null, wakeGen = 0;
+const sayQ = []; let speakingNow = false, curForce = null, cutT = null, lastSpoken = "", playTok = 0, playGen = 0, player = null, playerURL = null, wake = null, wakeGen = 0;
 let epoch = null, pendingPr = null, epochGen = 0;   // final Codex v3.1 #5: the listening session that began AFTER a spoken prompt had been played to its end
 const EPOCH_SETTLE_MS = 400;   // quiet gap between the end of the prompt and the start of that session (the worker also requires >= 300 ms)
-let bubble = null, bubbleReq = null, dogT = null, idleT = null, lvlT = null, rtOK = false, tEnd = 0, measured = false;
+let bubble = null, bubbleReq = null, dogT = null, lvlT = null, rtOK = false, tEnd = 0, measured = false;
 const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
 const T = (key, ...a) => tr(lang, key, ...a);
-(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261212v31"; document.head.append(l); })();
+(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261212v32"; document.head.append(l); })();
 
-const listener = createListener({ silenceMs: SILENCE_MS, onSubmit: (t, inf) => { if (!call || !G.ok(listenGen)) return;   /* a late recognizer result never opens a call (Codex final 12-12 #7) */ stopRec(); recWanted = false; if (liveEl) { liveEl.remove(); liveEl = null; } stopSpeaking(); tEnd = lastHeardAt || performance.now(); submit(t, undefined, false, undefined, inf); }, onLive: t => showLive(t) });
+const listener = createListener({ silenceMs: SILENCE_MS, onSubmit: (t, inf) => { if (!call || !G.ok(listenGen)) return;   /* a late recognizer result never opens a call (Codex final 12-12 #7) */ if (rec) rec.base = rec.n || 0; epoch = null; if (liveEl) { liveEl.remove(); liveEl = null; } stopSpeaking(); tEnd = lastHeardAt || performance.now(); submit(t, undefined, false, undefined, inf); }, onLive: t => showLive(t) });
 const poller = createPoller();
 const router = createRouter({ deliver: (r, info) => onEvent(r, info), gapSkipMs: 6000 });
 
@@ -327,6 +339,7 @@ function build() {
   const hist = $("div", "line-hist"); hist.hidden = true;
   const foot = $("footer", "line-foot");
   const stateEl = $("div", "line-state", T("tapTalk")); stateEl.setAttribute("aria-hidden", "true");
+  const mic = $("div", "line-mic", T("micOff")); mic.setAttribute("aria-live", "polite");   // v3.2: SEE whether the microphone is open
   const talk = $("button", "line-talk", ""); talk.type = "button"; talk.setAttribute("aria-label", T("tapToTalk"));
   const opts = $("div", "line-opts");
   const lg = $("select"); [["en-US", "English"], ["en-GB", "English UK"], ["lt-LT", "Lietuvių"]].forEach(([v, t]) => { const o = $("option", "", t); o.value = v; lg.append(o); });
@@ -341,7 +354,7 @@ function build() {
   const core = $("i", "line-core"); core.setAttribute("aria-hidden", "true");
   orb.append(rings, core, talk);
   const dock = $("div", "line-dock"); dock.append(opts, type);
-  foot.append(stateEl, orb, dock);
+  foot.append(stateEl, mic, orb, dock);
   root.append(bgl, top, log, hist, foot);
   document.body.append(root);
 
@@ -357,22 +370,28 @@ function build() {
     if (ok && inp.value.trim() === t) inp.value = "";
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) closePanel({}); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && call && !wake) lockScreen(); });
-  P = { root, status, log, hist, talk, histBtn, inp, stateEl, orb, x, send, type, kbd, lg };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && call) { if (!wake) lockScreen(); if (rec && !listener.hasText()) { stopRec(); recTries = 0; kickMic(); } else kickMic(); } });   // iOS may have killed the session in the background
+  P = { root, status, log, hist, talk, histBtn, inp, stateEl, mic, orb, x, send, type, kbd, lg };
 }
 function relabel() {
   if (!P) return;
   P.x.textContent = T("end"); P.send.textContent = T("send"); P.inp.placeholder = T("typeHere"); P.talk.setAttribute("aria-label", T("tapToTalk"));
   P.kbd.setAttribute("aria-label", T("typeToggle")); P.lg.setAttribute("aria-label", T("language"));
-  P.histBtn.textContent = P.hist.hidden ? T("history") : T("back"); setState(state);
+  micUi(); P.histBtn.textContent = P.hist.hidden ? T("history") : T("back"); setState(state);
 }
 function setStatus(t) { if (P) P.status.textContent = t; }
 function setState(s) {
   state = s; if (!P) return;
   P.talk.className = "line-talk " + s; P.root.dataset.state = s;
   P.stateEl.className = "line-state " + s;
-  P.stateEl.textContent = { idle: T("tapTalk"), listening: T("listening"), thinking: T("thinking"), speaking: T("speaking") }[s] || "";
-  setStatus({ idle: handsFree ? T("stIdleHf") : T("stIdle"), listening: T("stListen"), thinking: T("thinking"), speaking: T("stSpeak") }[s]);
+  P.stateEl.textContent = { idle: T("tapTalk"), listening: T("listening"), thinking: T("thinking"), speaking: T("speaking") }[s] || ""; micUi();
+  setStatus({ idle: call && recWanted && !userPaused && !micBlocked ? T("micOffTry") : handsFree ? T("stIdleHf") : T("stIdle"), listening: T("stListen"), thinking: T("thinking"), speaking: T("stSpeak") }[s]);
+}
+/* v3.2 (c): a small visible mic state, so he can SEE when the microphone is open. */
+function micUi() {
+  if (!P) return;
+  const on = !!rec, why = userPaused ? T("micPaused") : on ? T("micOn") : (call && recWanted ? T("micOffTry") : T("micOff"));
+  P.root.dataset.mic = on ? "on" : "off"; P.mic.className = "line-mic " + (on ? "on" : "off"); P.mic.textContent = why;
 }
 function level() { if (!P) return; P.orb.style.setProperty("--lvl", "1"); clearTimeout(lvlT); lvlT = setTimeout(() => P && P.orb.style.setProperty("--lvl", "0"), 170); }
 function audible(on) { if (P) P.root.dataset.audio = on ? "on" : ""; }
@@ -386,6 +405,8 @@ async function openPanel() {
   unlockAudio(); flushEnds();
   // v3.1: nothing to tap after Talk. The recognizer is started INSIDE this tap (iOS only allows it from a user gesture): startCall() runs
   // synchronously up to its first await (it takes the call generation), so listen() below belongs to the new call.
+  userPaused = false; micBlocked = false; recTries = 0; recFailNoted = false;
+  clearInterval(micDogT); micDogT = setInterval(micWatchdog, WATCHDOG_MS);   // v3.2: whatever else happens, the open call gets its microphone back
   const starting = call ? null : startCall();
   lockScreen();   // after startCall took the call generation: the wake lock belongs to THIS call (final Codex v3.1 #14)
   if (SR) listen(); else { setState("idle"); note(T("noSpeechApi"), "err"); }
@@ -422,7 +443,8 @@ async function closePanel(o) {
   o = o || {};
   const c = call, user = callUser, g = G.bump(); HG.bump();   // every pending continuation of this call (and any history load) is now stale
   stopListening(); stopSpeaking(); fed();
-  clearTimeout(pollT); pollT = null; clearTimeout(gapT); gapT = null; clearTimeout(idleT); idleT = null;
+  clearInterval(micDogT); micDogT = null; clearTimeout(retryT); retryT = null; epochWait = 0; recTries = 0; userPaused = false; micBlocked = false; recFailNoted = false; micUi();
+  clearTimeout(pollT); pollT = null; clearTimeout(gapT); gapT = null;
   if (chan) { try { sb().removeChannel(chan); } catch {} chan = null; }
   wakeGen++; if (wake) { try { wake.release(); } catch {} wake = null; }   // a lock still being acquired is discarded when it arrives (lockScreen)
   call = null; callUser = null; awaiting = false; curReq = null; bubble = null; rtOK = false; heard.clear(); readyHeard = false;
@@ -640,7 +662,7 @@ async function submit(text, reqIn, typed, elIn, asr) {
 
 /* ---------------- tap / interrupt ---------------- */
 function interruptTurn() {
-  const dead = curReq;
+  const dead = curReq; quietUntil = performance.now() + EPOCH_SETTLE_MS;
   stopSpeaking();   // the playback generation moves NOW: nothing queued or arriving for the old answer can start
   if (dead) { router.kill(dead); curReq = null; awaiting = false; fed(); }
   if (call && dead && interruptOK) {
@@ -654,78 +676,132 @@ function interruptTurn() {
 function onTalk() {
   unlockAudio();
   if (state === "speaking") { interruptTurn(); listen(); return; }
-  if (state === "listening") { if (!listener.send()) { stopListening(); setState("idle"); pump(); } return; }
+  if (state === "listening") { if (!listener.send()) { userPaused = true; stopListening(); setState("idle"); pump(); } return; }   // a tap on an empty listening call = mute (the watchdog respects it)
   if (state === "thinking") { interruptTurn(); listen(); return; }
   listen();
 }
 
 /* ---------------- speech -> text ---------------- */
-function listen() {
+function listen() {   // called from a TAP (open, orb): the one place iOS surely allows start()
   if (!SR) { setStatus(T("noSpeechApi")); return; }
+  userPaused = false; micBlocked = false; recTries = 0; recFailNoted = false; epochWait = 0;
   stopRec(); listener.reset(); recWanted = true; listenSince = Date.now();
-  startRec();
+  startRec(epoch);
 }
+/* v3.2: may the microphone be open right now? (the call is open, the panel is showing, he did not mute it, it is not blocked, no draft is being typed) */
+const epochWaiting = () => epochWait !== 0 && epochWait === epochGen;   // the 400 ms quiet gap before a prompt's listening session
+const mayListen = () => !!(SR && call && P && !P.root.hidden && !userPaused && !micBlocked && !(document.activeElement === P.inp && P.inp.value.trim()));
+/* retry start() with backoff (200 ms, 500 ms, 1 s, 2 s ...); after MAX_QUICK_TRIES the quick retries stop (one quiet note) and only the 2 s watchdog goes on */
+function scheduleRec(ms) {
+  if (retryT || rec || !call) return;
+  const g = G.get(), d = ms != null ? ms : RETRY_MS[Math.min(recTries, RETRY_MS.length - 1)];
+  retryT = setTimeout(() => { retryT = null; if (!G.ok(g) || rec || !mayListen() || epochWaiting()) return; recWanted = true; startRec(epoch); }, d);
+}
+function micWatchdog() {   // every 2 s while the call is open
+  if (!call || !SR) return;
+  if (speakingNow && speakStart && performance.now() - speakStart > STUCK_SPEAK_MS && curForce) curForce();   // a sentence that never finished: audio stopped, then the SAME end path as a natural end (Final Codex v3.2 #2)
+  if (!mayListen() || epochWaiting() || retryT) return;
+  if (rec) {   // a session with no sign of life for ~50 s may be dead (iOS can drop it without onend): replace it, unless he is mid-sentence
+    if (performance.now() - (rec.t0 || 0) > RECYCLE_MS && !listener.hasText() && !speakingNow) { stopRec(); startRec(epoch); }
+    return;
+  }
+  recWanted = true; startRec(epoch);
+}
+function kickMic() { if (call && mayListen() && !rec && !epochWaiting()) { recWanted = true; clearTimeout(retryT); retryT = null; startRec(epoch); } }
 function startRec(ep) {   // one recognition session; iOS ends them by itself and the transcript is kept (finding 16)
-  const r = new SR(); rec = r; let base = 0; const g = listenGen = G.get();   // every callback below is valid only for THIS recognizer in THIS call
+  if (!SR || !call) return false;
+  if (rec) { if ((ep || null) === (rec.ep || null)) return true; stopRec(); }   // never two sessions
+  clearTimeout(retryT); retryT = null;
+  const r = new SR(); rec = r; r.base = 0; r.n = 0; r.drop = new Set(); const g = listenGen = G.get();   // every callback below is valid only for THIS recognizer in THIS call
   r.ep = ep || null; r.t0 = performance.now();   // the listening session (epoch) this recognizer belongs to, and when it started
   const live = () => rec === r && G.ok(g);
   r.lang = lang; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
   r.onresult = e => {
     if (!live()) return;
+    r.t0 = performance.now();   // proof of life (the 50 s recycle counts from the last result)
+    const n = e.results.length; r.n = n;
+    /* Final Codex v3.2 #1: while she speaks (and for the quiet gap after) every result is dropped for good, but the recognizer FINALIZES the SAME result entry
+       later (interim 'stop' at index i, then final 'stop' at index i). So a dropped entry is remembered in r.drop until it is final; the moment it is final it is
+       checked ONCE for a stop word (then forgotten: a repeated delivery of the same final can never cut in twice). Interim results never interrupt. */
+    if (speakingNow || performance.now() < quietUntil) {
+      for (let i = r.base; i < n; i++) r.drop.add(i);
+      r.base = n;
+      for (const i of [...r.drop]) {
+        const it = e.results[i];
+        if (!it) { r.drop.delete(i); continue; }
+        if (it.isFinal !== true) continue;   // still interim: dropped, stays remembered
+        r.drop.delete(i);
+        if (speakingNow && isStopCommand(it[0].transcript, true, lastSpoken)) { interruptTurn(); setState(awaiting ? "thinking" : "listening"); }
+      }
+      return;
+    }
     let t = "", fin = true; const confs = [];
-    for (let i = base; i < e.results.length; i++) {
+    for (let i = r.base; i < n; i++) {
       const it = e.results[i]; t += it[0].transcript + " ";
       if (it.isFinal !== true) fin = false;   // an interim result is shown, but it is never a confirmation (final Codex v3.1 #6)
       if (typeof it[0].confidence === "number" && it[0].confidence > 0) confs.push(it[0].confidence);   // 0 = the browser gave none
     }
     t = t.replace(/\s+/g, " ").trim(); if (!t) return;
-    if (speakingNow) {
-      if (!barge) { base = e.results.length; return; }
-      // a one-word stop/cancel/no may cut in (final Codex v3.1 #8); any other short utterance is probably the Line's own echo
-      if (!isStopCommand(t, fin, lastSpoken) && isEcho(t)) { base = e.results.length; return; }
-      interruptTurn();
-    }
+    /* v3.2 (b): while she speaks, and for EPOCH_SETTLE_MS after, everything the microphone hears is HER (or the room's echo of her): DROPPED (see the top of this handler;
+       the one exception is a FINAL stop word, which cuts her off). */
+    if (performance.now() < echoTailUntil && isEchoTail(t)) { r.base = n; return; }   // the late tail of her own sentence, seen after the quiet gap
     if (state !== "listening") setState("listening");
-    recFails = 0; lastHeardAt = performance.now(); level();
+    recFails = 0; recTries = 0; lastHeardAt = performance.now(); level();
     const inf = { final: fin, conf: confs.length ? Math.min(...confs) : null, card: null, gap: null, bad: true };
     if (r.ep && r.ep === epoch) { inf.card = r.ep.pr; inf.gap = Math.round(r.t0 - r.ep.playEnd); inf.bad = false; }   // recognised in the session that began after the prompt ended
     listener.result(t, inf);   // re-arms the silence deadline; nothing is sent here
   };
   r.onerror = e => {
     if (!live()) return;
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") { recWanted = false; note(T("micBlocked"), "err"); setState("idle"); return; }
-    if (e.error !== "no-speech" && e.error !== "aborted") recFails++;
-    if (recFails >= 4) { recWanted = false; recFails = 0; note(T("recFails", e.error), "err"); setState("idle"); }
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { micBlocked = true; recWanted = false; note(T("micBlocked"), "err"); setState("idle"); micUi(); return; }
+    if (e.error === "no-speech" || e.error === "aborted" || e.error === "network") return;   // normal on iOS: onend follows and the session is restarted silently
+    recFails++;
+    if (recFails >= 4 && !recFailNoted) { recFailNoted = true; note(T("recFails", e.error), "err"); }   // told once; the watchdog keeps trying
   };
-  r.onend = () => {   // NOT a turn boundary: keep the words, keep the silence timer, listen on
+  r.onend = () => {   // NOT a turn boundary: keep the words, keep the silence timer, listen on. v3.2: ALWAYS listen on while the call is open.
     if (!live()) return;
-    rec = null; listener.sessionEnd();
+    rec = null; listener.sessionEnd(); micUi();
     if (!recWanted) return;
-    if (!listener.hasText() && handsFree && Date.now() - listenSince > IDLE_LISTEN_MS) { recWanted = false; setState("idle"); setStatus(T("pausedListen")); return; }
-    if (state === "listening" || speakingNow || listener.hasText()) setTimeout(() => { if (G.ok(g) && recWanted && !rec && call) startRec(r.ep && r.ep === epoch ? r.ep : null); }, 150 + recFails * 600);
+    const quick = performance.now() - r.t0 < 1500;   // ended almost at once: back off, so a broken engine is not hammered
+    recTries = quick ? recTries + 1 : 0;
+    scheduleRec(quick ? undefined : 150 + Math.min(recFails, 4) * 600);
   };
-  try { r.start(); if (!speakingNow) setState("listening"); }
-  catch { rec = null; setState("idle"); setStatus(T("stIdle")); }
+  try { r.start(); }
+  catch (err) {
+    if (err && (err.name === "InvalidStateError" || /already started|already running/i.test(String(err.message || "")))) { /* a session is running already: success */ }
+    else {
+      rec = null; recTries++; micUi();
+      if (err && err.name === "NotAllowedError" && recTries > MAX_QUICK_TRIES) { /* not a gesture: only the watchdog goes on */ }
+      if (recTries <= MAX_QUICK_TRIES) scheduleRec();
+      else if (!recFailNoted) { recFailNoted = true; setState("idle"); setStatus(T("stIdle")); }
+      return false;
+    }
+  }
+  if (!speakingNow) setState(awaiting && !r.ep ? "thinking" : "listening");   // a prompt's own listening session always shows 'listening'
+  micUi(); return true;
 }
 /* Final Codex v3.1 #5: after a spoken prompt (a read-back, 'which one?', 'did you say yes?') has been played TO ITS END, drop whatever the microphone
    caught meanwhile, stay quiet for EPOCH_SETTLE_MS and only then open a NEW recognizer session tagged with the prompt id. Only results of that
-   session can answer the prompt, so a late echo of the Line's own voice (in a session that was open while it spoke) can never confirm it. */
+   session can answer the prompt, so a late echo of the Line's own voice (in a session that was open while it spoke) can never confirm it.
+   v3.2: the open of that session is retried like any other start (a refused start() no longer ends the call's listening). */
 function startEpoch(pr) {
   if (!SR || !call) return;
   const my = ++epochGen, g = G.get(), ep = { pr, playEnd: performance.now() };
-  epoch = null; recWanted = false; stopRec(); listener.reset();
+  epoch = null; epochWait = my; recWanted = false; stopRec(); listener.reset(); micUi();
   setTimeout(() => {
-    if (my !== epochGen || !G.ok(g) || !call || speakingNow || sayQ.length) return;   // a newer prompt, End, or new speech: this window is void
-    epoch = ep; recWanted = true; listenSince = Date.now(); startRec(ep);
+    if (epochWait === my) epochWait = 0;
+    if (my !== epochGen || !G.ok(g) || !call || speakingNow || sayQ.length) return;   // a newer prompt, End, or new speech: this window is void (the watchdog / next playback restarts the mic)
+    epoch = ep; recWanted = true; listenSince = Date.now(); recTries = 0; if (!startRec(ep)) scheduleRec();
   }, EPOCH_SETTLE_MS);
 }
-function stopListening() { recWanted = false; stopRec(); listener.reset(); if (liveEl) { liveEl.remove(); liveEl = null; } }
-function stopRec() { const r = rec; rec = null; if (r) { try { r.onresult = r.onerror = r.onend = null; r.abort(); } catch {} } }   // detach ALL callbacks first
+function stopListening() { recWanted = false; clearTimeout(retryT); retryT = null; stopRec(); listener.reset(); if (liveEl) { liveEl.remove(); liveEl = null; } micUi(); }
+function stopRec() { const r = rec; rec = null; if (r) { try { r.onresult = r.onerror = r.onend = null; r.abort(); } catch {} } micUi(); }   // detach ALL callbacks first
 function showLive(t) { if (!P) return; if (!liveEl) liveEl = add("line-msg line-me line-live", ""); liveEl.textContent = t; P.log.scrollTop = P.log.scrollHeight; }
 function words(s) { return (s.toLowerCase().match(/[a-ząčęėįšųūž0-9']+/g) || []); }
-function isEcho(t) {
-  const w = words(t); if (w.length < 2) return true;
-  const said = new Set(words(lastSpoken)); return w.filter(x => said.has(x)).length / w.length > 0.5;
+/* v3.2: the tail of her own sentence that the recognizer only delivers after the quiet gap: 3+ words, almost all of them words she just said */
+function isEchoTail(t) {
+  const w = words(t); if (w.length < 3) return false;
+  const said = new Set(words(lastSpoken)); return w.filter(x => said.has(x)).length / w.length > 0.7;
 }
 
 /* ---------------- voices: English = the Mac clip only; Lithuanian (and any other language) = a phone voice, a female one first ---------------- */
@@ -762,17 +838,19 @@ async function pump() {
   const item = sayQ.shift();
   if (item.gen !== playGen) return pump();   // belonged to an interrupted playback generation
   const tok = ++playTok;
-  epoch = null; pendingPr = null; epochGen++;   // a new playback voids any earlier listening session and a pending one
-  speakingNow = true; setState("speaking");
+  epoch = null; pendingPr = null; epochGen++; epochWait = 0;   // a new playback voids any earlier listening session and a pending one
+  speakingNow = true; speakStart = performance.now(); setState("speaking");
   lastSpoken = (lastSpoken + " " + item.text).slice(-400);
-  if (handsFree && barge && SR && !rec) { recWanted = true; listenSince = Date.now(); startRec(); }   // barge-in: the microphone stays open while the Line talks
+  if (SR && !rec && mayListen()) { recWanted = true; listenSince = Date.now(); startRec(); }   // the microphone stays open while the Line talks (v3.2: its results are dropped, only a final stop word counts)
   const plan = voicePlan(item.lang), expected = plan.clip && !!item.clip, missed = !!(item.req && voiceMiss.has(item.req));
   const clip = plan.clip ? await waitClip(item.clip, missed ? NEXT_CLIP_WAIT_MS : CLIP_WAIT_MS) : null;
   if (tok !== playTok) return;
   let full = false;   // set only when the audio REALLY played to its natural end (not a missing clip, an error or a safety timeout)
-  const done = () => { if (tok !== playTok) return; playTok++; speakingNow = false; if (full && item.pr) pendingPr = item.pr; if (sayQ.length) pump(); else afterSpeech(); };
-  const ended = () => { if (tok === playTok) full = true; };
-  if (clip && player && await playClip(clip, tok, done, ended)) return;
+  let forced = false;
+  const done = () => { if (tok !== playTok) return; playTok++; curForce = null; clearTimeout(cutT); cutT = null; speakingNow = false; speakStart = 0; quietUntil = performance.now() + EPOCH_SETTLE_MS; echoTailUntil = performance.now() + 2500; if (full && item.pr) pendingPr = item.pr; if (sayQ.length) pump(); else afterSpeech(); };   // THE one end-of-speech path
+  const ended = () => { if (tok === playTok && !forced) full = true; };
+  curForce = () => { if (tok !== playTok) return; forced = true; full = false; haltAudio(); done(); };   // watchdog: stop the sound for real, then end exactly like a natural end (never a 'full' playback: no prompt epoch)
+  if (clip && player && await playClip(clip, tok, done, ended, 6000 + item.text.split(/\s+/).length * 700)) return;
   if (tok !== playTok) return;
   if (plan.clip) {   // ENGLISH: never the phone's own voice. A clip that was promised but did not come = text only + one small note per answer
     if (expected && !(item.req && voiceMiss.has(item.req))) { if (item.req) voiceMiss.add(item.req); note(T("voiceOff"), "err"); }
@@ -785,7 +863,7 @@ function firstSound() {
   const s = ((performance.now() - tEnd) / 1000).toFixed(1);
   setStatus(T("speaking") + " · " + s + " s"); P.root.dataset.firstSound = s;
 }
-function playClip(b64, tok, done, ended) {
+function playClip(b64, tok, done, ended, maxMs) {
   return new Promise(res => {
     let ok = false;
     try {
@@ -793,7 +871,12 @@ function playClip(b64, tok, done, ended) {
       playerURL = URL.createObjectURL(b64blob(b64));
       player.onended = () => { if (ended) ended(); done(); };
       player.onerror = () => { if (!ok) res(false); else done(); };
-      player.onplaying = () => { ok = true; P.root.dataset.voicePath = "mac"; firstSound(); res(true); };
+      player.onplaying = () => {
+        ok = true; P.root.dataset.voicePath = "mac"; firstSound(); res(true);
+        // v3.2: 'ended' may never come (iOS pauses audio when the recognizer takes the audio session): resume once, and cut the clip off after its length
+        clearTimeout(cutT); cutT = setTimeout(() => { if (tok === playTok) { try { player.pause(); } catch {} done(); } }, Math.max(3000, (isFinite(player.duration) && player.duration > 0 ? player.duration * 1000 + 3000 : maxMs)));
+      };
+      player.onpause = () => { if (tok === playTok && ok && !player.ended) { try { const pr = player.play(); if (pr && pr.catch) pr.catch(() => { if (tok === playTok) done(); }); } catch { if (tok === playTok) done(); } } };
       player.src = playerURL;
       player.play().catch(() => { if (!ok) res(false); });
       setTimeout(() => { if (!ok && tok === playTok) { try { player.pause(); } catch {} res(false); } }, 2500);
@@ -812,19 +895,23 @@ function speakDevice(text, itemLang, tok, done, ended) {
   TTS.speak(u);
 }
 function stopSpeaking() {
-  sayQ.length = 0; playGen++; playTok++; speakingNow = false; pendingPr = null; epoch = null; epochGen++;   // the generation moves at once: queued or in-flight sentences of the old answer never play
-  if (player) { try { player.pause(); player.onended = player.onerror = player.onplaying = null; } catch {} }
+  sayQ.length = 0; playGen++; playTok++; speakingNow = false; speakStart = 0; pendingPr = null; epoch = null; epochGen++; epochWait = 0;   // the generation moves at once: queued or in-flight sentences of the old answer never play
+  curForce = null; haltAudio();
+}
+/* Final Codex v3.2 #2: stop ALL sound: the clip player (handlers off first, so its own onpause cannot resume it), the phone voice, the cutoff timer. Used by stopSpeaking AND the 60 s watchdog. */
+function haltAudio() {
+  clearTimeout(cutT); cutT = null;
+  if (player) { try { player.onpause = player.onended = player.onerror = player.onplaying = null; player.pause(); try { player.currentTime = 0; } catch {} } catch {} }
   if (TTS) { try { TTS.cancel(); } catch {} }
   audible(false);
 }
 function afterSpeech() {
   if (speakingNow || sayQ.length) return;
   if (pendingPr && call && P && !P.root.hidden) { const pr = pendingPr; pendingPr = null; startEpoch(pr); return; }   // a prompt was played in full: listen afresh for its answer
-  if (awaiting) { if (state !== "listening") setState("thinking"); return; }
-  if (state === "listening" && rec) return;
-  const g = G.get();
-  if (handsFree && call && P && !P.root.hidden) { clearTimeout(idleT); idleT = setTimeout(() => { if (G.ok(g) && !speakingNow && !sayQ.length && !awaiting && call) listen(); }, AFTER_SPEECH_MS); }
-  else { stopRec(); setState("idle"); }
+  if (!(call && P && !P.root.hidden)) { stopRec(); setState("idle"); return; }
+  // v3.2: the session that ran while she spoke simply goes on (nothing to restart); if there is none (it ended, or start() was refused) it is brought back by the retries
+  if (!rec && mayListen()) { recWanted = true; recTries = 0; scheduleRec(AFTER_SPEECH_MS - 100); }
+  setState(awaiting ? "thinking" : rec ? "listening" : "idle");
 }
 
 /* ---------------- history: paginated calls, complete events, confirmation text, who spoke ---------------- */

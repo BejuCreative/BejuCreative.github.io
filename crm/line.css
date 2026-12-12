@@ -303,3 +303,9 @@
 
 /* final Codex v3.1 #9: tiny tap fallback, only on a card whose voice state was lost in a restart */
 .line-tap { margin-top: 6px; font-size: 12px; padding: 4px 10px; border-radius: 10px; border: 1px solid currentColor; background: transparent; color: inherit; opacity: .8; }
+
+/* v3.2: the small visible microphone state */
+.line-mic{font:500 12px/1.2 var(--sfd, system-ui);letter-spacing:.02em;color:var(--ink-2);min-height:15px;display:flex;align-items:center;gap:6px;justify-content:center}
+.line-mic::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45}
+.line-mic.on{color:#1f9d55}.line-mic.on::before{opacity:1}
+.line-mic.off{color:var(--ink-2)}
