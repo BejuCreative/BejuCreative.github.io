@@ -1251,8 +1251,9 @@ const byId = id => CARDS.find(c => c.id === id);
    Needs your OK, Needs attention, Today, Do next, Big deals). Everything else moved one tap deeper to More (the summary row and these
    cards, same order as before). Nothing was removed. */
 const SECS = { work: ["approvals", "attention", "agenda", "next", "bigdeals"] };
-const MORE = ["forms", "activity", "buyers", "topc", "paidc", "close", "hot", "turn", "followups", "outreach", "funnel", "camps", "inboxes", "today"];
-const TABS = { home: Object.values(SECS).flat(), more: MORE, clients: ["holds", "prod", "portal", "psamples", "pvideos", "pnotes", "pclients"],
+/* 12-12 (SIMAS): the More tab is merged under Home, one long scroll, no More button. Order = what he reads first; Today (the slot he does not use) is last. */
+const MORE = ["outreach", "camps", "inboxes", "hot", "followups", "close", "paidc", "turn", "buyers", "forms", "activity", "funnel", "topc", "today"];
+const TABS = { home: [...Object.values(SECS).flat(), ...MORE], clients: ["holds", "prod", "portal", "psamples", "pvideos", "pnotes", "pclients"],
   cut: ["pipeline", "contacts", "retainers", "alltime", "rate", "speed", "deliv", "total", "videos", "moods", "samples", "away", "heat", "clock", "sync", "price", "moneypage"], none: ["brand"] };
 const TABOF = {}; Object.entries(TABS).forEach(([t, ids]) => ids.forEach(id => { TABOF[id] = t; }));
 
@@ -1335,7 +1336,7 @@ function build() {
     c.lf = document.createElement("i"); c.lf.className = "lift"; c.lf.setAttribute("aria-hidden", "true");   // 11-22 motion: hover shadow
     c.el = el; c.last = null; if (c.mount) c.mount(el); el.append(c.sh, c.lf); (c.grid === 2 ? g2 : g1).appendChild(el); ro.observe(el); IO.observe(el);
   });
-  [...TABS.home, ...TABS.more].forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
+  [...TABS.home].forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
 }
 function fit(el) { el.style.gridRowEnd = "span " + Math.ceil(el.offsetHeight + 16); }   // 12-08: 1px rows (crm.css .grid), so the gap under every card is the same 16px, not 16-19
 function renderAll(fromData) {
