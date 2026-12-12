@@ -20,10 +20,15 @@ const tolOk = (a, b) => Math.abs(a - b) <= Math.max(.02, b * .01);
 function dedupeKeys(list) {
   const seen = {}; list.forEach(i => { seen[i.key] = (seen[i.key] || 0) + 1; if (seen[i.key] > 1) i.key += "#" + seen[i.key]; });
 }
-function assignIds(list) {   // same vendor+item twice in one month: the bigger/earlier one is "#1", the next "#2" (so two items never share a tick or a stop)
+/* Item id = stable name of a bill across months (stop/carry key). Alone in its month: just vendor|cleaned item.
+   Several with the SAME vendor+item in one month: base + "#" + its amount ("acme|seat#100.00"), so the id comes from what the bill IS, never from its order
+   (an ordinal would swap ids when one of them is missing the next month). Exact twins (same amount too) get "~2", "~3". */
+function assignIds(list) {
   const g = {}; list.forEach(i => { (g[idBase(i.vendor, i.item)] = g[idBase(i.vendor, i.item)] || []).push(i); });
-  Object.entries(g).forEach(([b, a]) => a.slice().sort((x, y) => (y.eur || 0) - (x.eur || 0) || String(x.due).localeCompare(String(y.due)) || String(x.key).localeCompare(String(y.key))).forEach((i, n) => { i.id = n ? b + "#" + (n + 1) : b; }));
+  Object.entries(g).forEach(([b, a]) => { if (a.length === 1) { a[0].id = b; return; }
+    const n = {}; a.slice().sort((x, y) => String(x.due).localeCompare(String(y.due)) || String(x.key).localeCompare(String(y.key))).forEach(i => { const k = b + "#" + (+i.amount || 0).toFixed(2); n[k] = (n[k] || 0) + 1; i.id = n[k] > 1 ? k + "~" + n[k] : k; }); });
 }
+function uniqIds(list) { const seen = {}; list.forEach(i => { seen[i.id] = (seen[i.id] || 0) + 1; if (seen[i.id] > 1) i.id += "~d" + seen[i.id]; }); }
 
 /* ctx = { rows, subs, entries (unsynced only), status (expense_status rows or null), catOf, fx, first (first tracked month) } */
 function baseItems(ctx, MO) {
@@ -55,12 +60,14 @@ function stopped(status, id, ym) {
   let best = null; (status || []).forEach(r => { if (r.key === "stop:" + id && r.month <= ym && (!best || r.month >= best.month)) best = r; });
   return !!(best && best.paid);
 }
-/* one-to-one: each current item removes at most one carried twin. Pass 1 same id (vendor + cleaned item text), pass 2 same vendor + currency + amount within 1% */
+/* one-to-one: each current item removes at most one carried twin, matched ONLY by item text (same base id = vendor + cleaned item).
+   When several share the base, the closest amount wins (never the order). No vendor+amount fallback: a different item that happens to cost the same
+   (Email vs Storage, both 100) must stay visible: an extra tile that can be stopped is better than a hidden bill.
+   A matched current item takes over its twin's id, so stops and later months keep pointing at the same bill. */
 function carry(prev, cur, status, MO) {
-  const pym = ymAdd(MO, -1), cand = prev.filter(i => carryable(i) && !stopped(status, i.id, pym)), used = new Set(), out = [];
-  const takenBy = new Map();
-  cur.forEach(b => { const c = cand.find(x => !used.has(x) && x.id === b.id); if (c) { used.add(c); takenBy.set(b, c); } });
-  cur.forEach(b => { if (takenBy.has(b) || !(+b.amount > 0)) return; const c = cand.find(x => !used.has(x) && +x.amount > 0 && String(x.vendor).toLowerCase() === String(b.vendor).toLowerCase() && x.currency === b.currency && tolOk(x.amount, b.amount)); if (c) { used.add(c); takenBy.set(b, c); } });
+  const pym = ymAdd(MO, -1), cand = prev.filter(i => carryable(i) && !stopped(status, i.id, pym)), used = new Set(), out = [], matchedCur = new Set();
+  const pairs = []; cur.forEach((b, bi) => cand.forEach((c, ci) => { if (idBase(c.vendor, c.item) === idBase(b.vendor, b.item)) pairs.push({ b, c, d: Math.abs((+b.eur || 0) - (+c.eur || 0)), bi, ci }); }));
+  pairs.sort((x, y) => x.d - y.d || x.bi - y.bi || x.ci - y.ci).forEach(p => { if (matchedCur.has(p.b) || used.has(p.c)) return; matchedCur.add(p.b); used.add(p.c); p.b.id = p.c.id; });
   const dim = dimOf(MO);
   cand.forEach(c => { if (used.has(c)) return; const d0 = c.day0 || parseInt(String(c.due).slice(8, 10), 10) || 1;
     out.push({ ...c, key: "car:" + c.id, src: c.src === "orphan" ? "orphan" : c.src, kind: "carried", carried: true, from: c.from || pym, day0: d0, due: `${MO}-${pad(Math.min(dim, d0))}`, logged: false, fixed: false }); });
@@ -71,7 +78,7 @@ function effective(ctx, MO) {
   if (memo[MO]) return memo[MO];
   const base = baseItems(ctx, MO);
   let r = base;
-  if (MO >= start && MO > ctx.first) { const prev = effective(ctx, ymAdd(MO, -1)); const car = carry(prev, base, ctx.status, MO); dedupeKeys(car); r = base.concat(car); }
+  if (MO >= start && MO > ctx.first) { const prev = effective(ctx, ymAdd(MO, -1)); const car = carry(prev, base, ctx.status, MO); dedupeKeys(car); r = base.concat(car); uniqIds(r); }
   return (memo[MO] = r);
 }
 /* paid is per (month, key): the tick row of THIS month decides. No tick: carried or no-amount bills start UNPAID; a bill with a receipt in the sheet starts paid */

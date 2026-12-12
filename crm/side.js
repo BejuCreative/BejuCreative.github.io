@@ -288,19 +288,21 @@ function boardModel(x, E, MO) {
   const d = E.d, F = E.F, t = E.t, first = E.months[0] || E.ym, XC = window.BEJU_EXPCARRY;
   const catOf = Object.fromEntries(E.tools.map(o => [o.name, o.cat || "Other"])), pad = n => String(n).padStart(2, "0"), dim = new Date(Date.UTC(+MO.slice(0, 4), +MO.slice(5, 7), 0)).getUTCDate();
   // 12-12 SIMAS: what was billed last month repeats every month. Carry-over is computed here from the sheet data (nothing is written for it); paid is per (month, key).
-  const stOk = Array.isArray(x.status), ctx = { rows: E.rows, subs: d.subs || [], entries: x.entries || [], status: stOk ? x.status : [], catOf, fx: E.fx, first };
+  const stOk = Array.isArray(x.status), entOk = Array.isArray(x.entries), ctx = { rows: E.rows, subs: d.subs || [], entries: entOk ? x.entries : [], status: stOk ? x.status : [], catOf, fx: E.fx, first };
   const items = XC.effective(ctx, MO).slice();
   const fm = E.ST && E.ST.months ? E.ST.months[MO] || null : F && F.month ? [F.month.this, F.month.last].find(z => z && z.ym === MO) : null;
   if (fm && fm.fees) items.push({ key: "fees", vendor: "Stripe", item: "Card processing fees", eur: fm.fees, amount: fm.fees, currency: "EUR", due: MO + "-" + pad(dim), payer: "Company", kind: "auto", logged: true, fixed: true, cat: "Fees" });
-  const st = Object.fromEntries((x.status || []).filter(r => r.month === MO).map(r => [r.key, r]));
-  items.forEach(i => { i.paid = XC.paidDefault(i, st[i.key]); i.by = st[i.key] ? st[i.key].by : null;
-    const si = XC.stopInfo(ctx, i, MO); i.canStop = si.can && stOk; i.stopped = si.stopped; i.grp = i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = !i.paid && i.due < t; });
+  const st = Object.fromEntries((stOk ? x.status : []).filter(r => r.month === MO).map(r => [r.key, r]));
+  items.forEach(i => { i.paid = stOk && XC.paidDefault(i, st[i.key]); i.by = st[i.key] ? st[i.key].by : null;
+    const si = XC.stopInfo(ctx, i, MO); i.canStop = si.can && stOk; i.stopped = si.stopped; i.grp = stOk && i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = stOk && !i.paid && i.due < t; });
   items.sort((a, b) => a.due.localeCompare(b.due) || b.eur - a.eur);
   // 12-06 audit #7 + 12-12 A1: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. metrics.js moneyIn moves payments that land in another
   // month in Vilnius (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so "Money in" is the same month and the same $ as the Home hero: sheet EUR + (Vilnius USD - UTC USD) x rate.
   const rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, payOk = Array.isArray(x.pays), MI = window.BEJU_METRICS.moneyIn(x.pays || [], MO, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)), usdIn = payOk ? MI.usdVilnius : null;
-  const inEur = payOk ? MI.eur : null, paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
-  return { MO, items, usdIn, inEur, payOk, stOk, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: total - paid, total, profit: payOk ? inEur - paid : null, after: payOk ? inEur - total : null };
+  const inEur = payOk ? MI.eur : null;
+  // 12-12 final review: a failed read of the ticks (paid) or of the not-yet-synced entries (missing bills) means the cost totals are unknown: no data, never a number
+  const costOk = stOk && entOk, paid = costOk ? items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0) : null, total = costOk ? items.reduce((a, i) => a + i.eur, 0) : null;
+  return { MO, items, usdIn, inEur, payOk, stOk, entOk, costOk, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: costOk ? total - paid : null, total, profit: payOk && costOk ? inEur - paid : null, after: payOk && costOk ? inEur - total : null };
 }
 function tile(i, ok = true) {
   const off = i.fixed || !ok, noAmt = i.src === "orphan" && !(i.amount > 0);
@@ -330,11 +332,11 @@ function payerCard(E) {
 function viewExpenses(x) {
   if (!x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return empty("No expense data yet. It arrives with the next sync (every 15 minutes).");
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
-  const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur || 0, B.total, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
+  const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur || 0, B.total || 0, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
   const G = [["soon", "Due soon", "next 7 days or overdue"], ["later", "Later this month", ""], ["paid", "Paid", ""]];
   const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
   const smx = Math.max(1, ...six.map(s => Math.max(s.sp, Math.abs(s.pr))));
-  const cats = {}; B.items.forEach(i => { cats[i.cat] = (cats[i.cat] || 0) + i.eur; }); const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]);
+  const cats = {}; B.items.forEach(i => { cats[i.cat] = (cats[i.cat] || 0) + i.eur; }); const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]), catT = catL.reduce((a, [, v]) => a + v, 0);
   // 11-21 (BENAS; SIMAS: "we are even"): who owes whom = finance.py's split (money each founder took out + transfers), not the 50/50 of tool bills
   const SP = E.F && E.F.split, ow = SP && /^(Simas|Benas) is owed €([\d,.]+)/.exec(SP.even_out || ""), took = f => SP ? `took ${eur((SP.taken || {})[f])}${(SP.transfers_net || {})[f] ? ` · transfers ${eur(SP.transfers_net[f])}` : ""}` : "no data", unit =(label, val, sub) => `<div class="wk-stat"><span>${esc(label)}</span><b>${val}</b><small>${sub}</small></div>`, revEur = E.revUsd != null && E.fx ? E.revUsd * E.fx : null;
   // 11-22 (SIMAS: "a square that compares how much Simas has withdrawn to his bank and how much Benas has"): Stripe payouts per founder bank, from finance.py
@@ -351,9 +353,9 @@ function viewExpenses(x) {
     <div class="ex-hh"><div class="ex-sw" role="group" aria-label="Month"><button type="button" class="icon-btn" data-mo="-1" aria-label="Previous month"><svg aria-hidden="true"><use href="#i-back"/></svg></button><b>${esc(ymLabel(EXM))}</b><button type="button" class="icon-btn" data-mo="1" aria-label="Next month"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>${EXM !== E.ym ? `<button type="button" class="chip" data-mo="0">Back to ${esc(MON[+E.ym.slice(5, 7) - 1])}</button>` : ""}</div>
       <div class="ex-acts">${E.S ? `<span class="chip" title="Stripe balance right now">Stripe balance ${Object.entries(E.S.available || {}).filter(([, v]) => +v).map(([c, v]) => money(v, c)).join(" + ") || "$0.00"}</span>` : ""}<button type="button" class="act go" id="ex-add">${ic("plus")}Add an expense</button></div></div>
     <div class="ex-nums"><div><span>Money in</span><b>${B.payOk ? cu(B.inEur, "eur0", "ex-in") : "—"}</b><small>${B.payOk ? `${usd(B.usdIn)} from Stripe, ${esc(ymLabel(B.MO))} by Vilnius days (same as Home)${B.inHow ? ", " + esc(B.inHow) : ""}` : "no data: the payments could not be read"}</small></div><i class="op">−</i>
-      <div><span>Paid so far</span><b>${cu(B.paid, "eur0", "ex-paid")}</b><small>${B.items.filter(i => i.paid).length} of ${B.items.length} ticked</small></div><i class="op">=</i>
-      <div class="pf ${B.payOk ? (B.profit >= 0 ? "up" : "dn") : ""}"><span>Profit so far</span><b>${B.payOk ? cu(B.profit, "eur0", "ex-profit") : "—"}</b><small>${B.payOk ? `after the remaining bills: <strong>${cu(B.after, "eur0", "ex-after")}</strong> (${eur(B.toPay)} still to pay)` : `no data (${eur(B.toPay)} still to pay)`}</small></div></div>
-    <div class="ex-bar" role="img" aria-label="Paid ${eur(B.paid)}, still to pay ${eur(B.toPay)}, profit after all bills ${B.payOk ? eur(B.after) : "unknown"}"><i class="a" data-v="w:${w(B.paid)}%"></i><i class="b" data-v="w:${w(B.toPay)}%"></i><i class="c" data-v="w:${w(Math.max(0, B.after))}%"></i></div>
+      <div><span>Paid so far</span><b>${B.costOk ? cu(B.paid, "eur0", "ex-paid") : "—"}</b><small>${B.costOk ? `${B.items.filter(i => i.paid).length} of ${B.items.length} ticked` : "no data: " + (B.stOk ? "the expenses added here could not be read" : "the paid ticks could not be read")}</small></div><i class="op">=</i>
+      <div class="pf ${B.payOk && B.costOk ? (B.profit >= 0 ? "up" : "dn") : ""}"><span>Profit so far</span><b>${B.payOk && B.costOk ? cu(B.profit, "eur0", "ex-profit") : "—"}</b><small>${B.payOk && B.costOk ? `after the remaining bills: <strong>${cu(B.after, "eur0", "ex-after")}</strong> (${eur(B.toPay)} still to pay)` : `no data (still to pay: ${B.costOk ? eur(B.toPay) : "—"})`}</small></div></div>
+    <div class="ex-bar" role="img" aria-label="${B.costOk ? `Paid ${eur(B.paid)}, still to pay ${eur(B.toPay)}, profit after all bills ${B.after != null ? eur(B.after) : "unknown"}` : "No data: paid and still to pay are unknown"}"><i class="a" data-v="w:${w(B.paid || 0)}%"></i><i class="b" data-v="w:${w(B.toPay || 0)}%"></i><i class="c" data-v="w:${w(Math.max(0, B.after || 0))}%"></i></div>
     <div class="ex-legend"><span><i class="dot c-ink"></i>paid</span><span><i class="dot c-orange"></i>still to pay</span><span><i class="dot c-green"></i>profit left</span></div></section>
   ${(() => { const bf = E.d.by_founder || [], rr = E.d.run_rate_by_payer; if (!bf.length && !rr) return ""; const W = ["Simas", "Benas", "Company", "Unknown"], rows = bf.some(r => r.ym === E.ym) ? bf : [{ ym: E.ym, Simas: 0, Benas: 0, Company: 0, Unknown: 0 }].concat(bf), cell = (r, w) => `<td class="num">${+r[w] ? eur(r[w]) : `<span class="mut">—</span>`}</td>`;
     // 12-06 SIMAS: how much Simas and Benas each pay a month. Same rule as Beju Finance › Summary A40: a "?" in Account = Unknown (never guessed)
@@ -363,11 +365,11 @@ function viewExpenses(x) {
       <p class="sp-note">Logged expenses by "Paid by". <b>Unknown</b> = the paying card isn't confirmed yet (cards ••1982 and ••4441, InboxKit 10-18, SMM app): never guessed. "Monthly bills now" = the Subscriptions tab per payer. Claude plans are personal (each founder pays his own), so they are not company costs.</p></section>`; })()}
   <div id="ex-form-w">${EXE ? `<section class="card sp-card"><h2>${EXE.id ? "Edit expense" : "Add an expense"}</h2>${expForm(EXE.id ? EXE : null)}</section>` : ""}</div>
   ${B.stOk ? "" : `<div class="sp-alerts"><div class="sp-alert amber"><i></i><span>No data: the paid ticks could not be read, so ticking and "stop repeating" are off for now. Refresh to try again.</span></div></div>`}${x.entries === null ? `<div class="sp-alerts"><div class="sp-alert amber"><i></i><span>No data: expenses you added here that are not in the sheet yet could not be read.</span></div></div>` : ""}
-  ${G.map(([k, label, sub]) => grp(k).length ? `<div class="ex-grp ${k}"><h2>${label} <small>${grp(k).length} · ${eur(grp(k).reduce((a, i) => a + i.eur, 0))}${sub ? " · " + sub : ""}</small></h2><div class="ex-board">${grp(k).map(i => tile(i, B.stOk)).join("")}</div></div>` : "").join("") || `<section class="card sp-card">${empty(EXM < (E.months[0] || E.ym) ? "No expenses were tracked that far back." : "No bills for this month.")}</section>`}
+  ${G.map(([k, label, sub]) => grp(k).length ? `<div class="ex-grp ${k}"><h2>${label} <small>${grp(k).length} · ${B.costOk ? eur(grp(k).reduce((a, i) => a + i.eur, 0)) : "—"}${sub ? " · " + sub : ""}</small></h2><div class="ex-board">${grp(k).map(i => tile(i, B.stOk)).join("")}</div></div>` : "").join("") || `<section class="card sp-card">${empty(EXM < (E.months[0] || E.ym) ? "No expenses were tracked that far back." : "No bills for this month.")}</section>`}
   <p class="sp-note">Tick a bill when it's paid: the profit updates and both founders see it. Each month has its own ticks: a bill paid in ${esc(ymLabel(ymAdd(EXM, -1)))} starts unpaid again in ${esc(ymLabel(EXM))}. Bills with a receipt in the Finance sheet start ticked. Monthly bills come from the sheet's Subscriptions tab. Everything billed last month is <span class="chip ex-car">carried over</span> into the next one, with the same amount, until the sheet has that month's own line or you press "Stop repeating" (for a one-time purchase). Carried bills count in "still to pay" but not in "logged spend".</p>
   ${E.F && (E.F.alerts || []).length && EXM === E.ym ? `<section class="card sp-card"><h2>Needs a look <small>${E.F.alerts.length}</small></h2><div class="sp-alerts">${E.F.alerts.map(a => `<div class="sp-alert ${esc(a.level || "info")}"><i></i><span>${esc(a.text)}</span></div>`).join("")}</div></section>` : ""}
   <div class="sp-2b">
-    <section class="card sp-card"><h2>Where it goes <small>${esc(ymLabel(EXM))}, EUR</small></h2>${catL.length ? `<div class="ex-catbar" role="img" aria-label="${esc(catL.map(([c, v]) => `${c} ${eur(v)}`).join(", "))}">${catL.map(([c, v], i) => `<i class="${CCOL[i % CCOL.length]}" data-v="w:${(100 * v / Math.max(1, B.total)).toFixed(1)}%" title="${esc(`${c}: ${eur(v)}`)}"></i>`).join("")}</div><div class="ex-cats">${catL.map(([c, v], i) => `<div><i class="dot ${CCOL[i % CCOL.length]}"></i><span>${esc(c)}</span><b>${eur(v)}</b><small>${Math.round(100 * v / Math.max(1, B.total))}%</small></div>`).join("")}</div>` : empty("Nothing this month.")}</section>
+    <section class="card sp-card"><h2>Where it goes <small>${esc(ymLabel(EXM))}, EUR</small></h2>${!B.entOk ? empty("No data: the expenses added here could not be read.") : catL.length ? `<div class="ex-catbar" role="img" aria-label="${esc(catL.map(([c, v]) => `${c} ${eur(v)}`).join(", "))}">${catL.map(([c, v], i) => `<i class="${CCOL[i % CCOL.length]}" data-v="w:${(100 * v / Math.max(1, catT)).toFixed(1)}%" title="${esc(`${c}: ${eur(v)}`)}"></i>`).join("")}</div><div class="ex-cats">${catL.map(([c, v], i) => `<div><i class="dot ${CCOL[i % CCOL.length]}"></i><span>${esc(c)}</span><b>${eur(v)}</b><small>${Math.round(100 * v / Math.max(1, catT))}%</small></div>`).join("")}</div>` : empty("Nothing this month.")}</section>
     <section class="card sp-card"><h2>Spend and profit <small>last 6 months, EUR</small></h2><div class="ex-six">${six.map(s => `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: spent ${eur(s.sp)}, profit ${B.payOk ? eur(s.pr) : "no data"}`)}"><div class="bars"><i class="sp" data-v="h:${s.has ? Math.max(2, Math.round(100 * s.sp / smx)) : 0}%"></i><i class="pr${s.pr < 0 ? " neg" : ""}" data-v="h:${s.has ? Math.max(2, Math.round(100 * Math.abs(s.pr) / smx)) : 0}%"></i></div><b>${s.has && B.payOk ? CU_F.eur0(s.pr) : "—"}</b><span>${esc(MON[+s.y.slice(5, 7) - 1])}</span></div>`).join("")}</div>
       <div class="ex-legend"><span><i class="dot c-ink"></i>spent (logged in the sheet)</span><span><i class="dot c-green"></i>profit = Stripe money in − spent</span></div><p class="sp-note">Expense tracking starts ${esc(ymLabel(E.months[0] || E.ym))}; earlier months show money in only. USD converted at ${esc(E.fx || "?")}.</p></section></div>
   ${payerCard(E)}
@@ -398,27 +400,34 @@ function wireExpenses() {
   $$("[data-exs]", PAGE_EL).forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); EXS = b.dataset.exs; rer(); }));
   $$("[data-mo]", PAGE_EL).forEach(b => b.addEventListener("click", () => { const n = +b.dataset.mo, now = dayOf(Date.now()).slice(0, 7); EXM = n ? ymAdd(EXM, n) : now; const u = new URL(location.href); EXM === now ? u.searchParams.delete("m") : u.searchParams.set("m", EXM); history.replaceState({ p: "expenses" }, "", u); rer(); }));
   $$("[data-tick]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
+    if (!Array.isArray(CACHE.expenses.status)) return;   // ticks could not be read: ticking is off (never write on top of unknown data)
     const key = b.dataset.tick, paid = b.getAttribute("aria-pressed") !== "true", row = { month: EXM, key, paid, paid_at: paid ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
     const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-tick="${CSS.escape(key)}"]`)?.focus();
     try { await must(sb().from("expense_status").upsert(row)); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that tick. Check your connection."); }
   }));
   $$("[data-stop]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
+    if (!Array.isArray(CACHE.expenses.status)) return;
     const id = b.dataset.stop, on = b.dataset.on === "1", key = "stop:" + id, row = { month: EXM, key, paid: on, paid_at: on ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
     const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-stop="${CSS.escape(id)}"]`)?.focus();
     try { await must(sb().from("expense_status").upsert(row)); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that. Check your connection."); }
   }));
   $("#ex-add")?.addEventListener("click", () => { EXE = EXE ? null : {}; rer(); $("#ex-form input[name=vendor]")?.focus(); });
-  $$("[data-exe]", PAGE_EL).forEach(b => b.addEventListener("click", () => { EXE = CACHE.expenses.entries.find(e => e.id === +b.dataset.exe) || null; rer(); scrollTo(0, 0); }));
+  $$("[data-exe]", PAGE_EL).forEach(b => b.addEventListener("click", () => { EXE = (CACHE.expenses.entries || []).find(e => e.id === +b.dataset.exe) || null; rer(); scrollTo(0, 0); }));
   $("#ex-cancel")?.addEventListener("click", () => { EXE = null; rer(); });
   $("#ex-del")?.addEventListener("click", async () => { const id = +$("#ex-form").dataset.id; if (!confirm("Delete this expense?")) return;
-    try { await must(sb().from("expense_entries").delete().eq("id", id)); CACHE.expenses.entries = CACHE.expenses.entries.filter(e => e.id !== id); EXE = null; rer(); toast("Expense deleted"); } catch (e) { toast("Couldn't delete it: it may already be in the sheet."); } });
+    try { await must(sb().from("expense_entries").delete().eq("id", id)); CACHE.expenses.entries = Array.isArray(CACHE.expenses.entries) ? CACHE.expenses.entries.filter(e => e.id !== id) : null; EXE = null; rer(); toast("Expense deleted"); } catch (e) { toast("Couldn't delete it: it may already be in the sheet."); } });
   $("#ex-form")?.addEventListener("submit", async ev => {
     ev.preventDefault(); const f = ev.target, id = +f.dataset.id || null, url = f.receipt_url.value.trim();
     const row = { day: f.day.value, vendor: f.vendor.value.trim(), item: f.item.value.trim() || null, amount: +f.amount.value, currency: f.currency.value, category: f.category.value, paid_by: f.paid_by.value, recurring: f.recurring.value, note: f.note.value.trim() || null, receipt_url: url || null };
     if (!row.vendor || !(row.amount > 0)) return; if (url && !/^https:\/\//.test(url)) { toast("The receipt link must start with https://"); return; }
-    try { const saved = id ? await must(sb().from("expense_entries").update(row).eq("id", id).select().single()) : await must(sb().from("expense_entries").insert({ ...row, created_name: (ME && ME.name) || null }).select().single());
-      CACHE.expenses.entries = [saved, ...CACHE.expenses.entries.filter(e => e.id !== saved.id)]; EXE = null; rer(); toast(id ? "Expense updated" : "Expense added: it reaches the sheet with the next sync"); }
-    catch (e) { toast("Couldn't save it. " + String(e && e.message || e).slice(0, 80)); }
+    let saved;
+    try { saved = id ? await must(sb().from("expense_entries").update(row).eq("id", id).select().single()) : await must(sb().from("expense_entries").insert({ ...row, created_name: (ME && ME.name) || null }).select().single());}
+    catch (e) { toast("Couldn't save it. " + String(e && e.message || e).slice(0, 80)); return; }
+    // 12-12 final review: the row IS saved from here on. Nothing below may report a failure or leave the form open (a retry would insert it twice).
+    try { const E0 = CACHE.expenses; let L = E0.entries;
+      if (!Array.isArray(L)) { try { L = await all("expense_entries", "*", q => q.order("id", { ascending: false })); } catch { L = null; } }   // the first read failed: read again, never guess a list
+      E0.entries = Array.isArray(L) ? [saved, ...L.filter(e => e.id !== saved.id)] : null; } catch { CACHE.expenses.entries = null; }
+    EXE = null; try { rer(); } catch {} toast(id ? "Expense updated" : "Expense added: it reaches the sheet with the next sync");
   });
   if (!EX_CH && sb()) EX_CH = sb().channel("side-exp").on("postgres_changes", { event: "*", schema: "public", table: "expense_status" }, async () => { if (PAGE !== "expenses" || !CACHE.expenses || EXE) return; try { CACHE.expenses.status = await all("expense_status", "*"); const a = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tick : null; rer(); if (a) $(`[data-tick="${CSS.escape(a)}"]`)?.focus(); } catch {} }).subscribe();
 }
