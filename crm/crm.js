@@ -57,6 +57,7 @@ const med = a => { const s = a.filter(x => x != null && isFinite(x)).sort((x, y)
 
 /* ---------------- numbers ---------------- */
 const nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const po = v => !D || !D.posOK || v == null ? "—" : nf0.format(v);   // a positive count: a dash while the interested_leads read failed (never a 0)
 const usd = v => "$" + nf0.format(Math.round(+v || 0));
 const FMT = { int: v => nf0.format(Math.round(v)), usd: v => "$" + nf0.format(Math.round(v)), pct: v => Math.round(v) + "%", pct1: v => (Math.round(v * 10) / 10).toFixed(1) + "%", h1: v => (Math.round(v * 10) / 10).toFixed(1) + " h" };
 const N = (v, f = "int") => v == null || !isFinite(v) ? "—" : `<span class="n" data-n="${+v}" data-f="${f}">${FMT[f](+v)}</span>`;
@@ -80,7 +81,7 @@ function applyVars(root) {   // data-v="w:45%;k:2" -> CSS custom properties, one
 }
 
 /* ---------------- state ---------------- */
-let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, OPENER = null, CH = null, RT = "off", RT_T = null, NAV = [], SEQ = 0;
+let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, REV = 0, OPENER = null, CH = null, RT = "off", RT_T = null, NAV = [], SEQ = 0;
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
@@ -118,12 +119,16 @@ const BRIEF_COLS = "email,busyness,captions,cta,brand,dream_short,part_ts,submit
 /* 12-10 (SIMAS "the CRM is not loading"): needs_attention, fu_state and threads were hard reads, so one failure rejected the whole load
    and the page stayed blank. Now each fails soft: the last good rows stay (none on a first load), FAIL marks the view, and the cards built
    on it say "couldn't load" with a Retry button instead of a 0. GOT = the view loaded at least once in this tab. */
-const FAIL = {}, GOT = {}, VIEW_L = { attention: "needs_attention", fu: "fu_state", tlite: "threads" };
+const FAIL = {}, GOT = {}, VIEW_L = { attention: "needs_attention", fu: "fu_state", tlite: "threads", interested: "interested_leads" };
 const LASTV = {};   // the last rows each soft view returned (kept here, not in RAW: a load that fails elsewhere never commits RAW)
 const softView = (key, p) => p.then(rows => { delete FAIL[key]; GOT[key] = true; LASTV[key] = rows; return rows; }, () => { FAIL[key] = true; return LASTV[key] || []; });
 const failNote = (...keys) => { const k = keys.filter(x => FAIL[x]); if (!k.length) return "";
   const stale = k.every(x => GOT[x]); return `<p class="fail-n" role="status">${ic("alert")}<span>Couldn't load ${k.map(x => VIEW_L[x]).join(", ")}${stale ? ": showing the last loaded rows" : ""}.</span><button type="button" class="lk" data-act="refresh">Retry</button></p>`; };
 const failBlank = (...keys) => keys.some(x => FAIL[x] && !GOT[x]);   // nothing loaded yet: a card shows the note, never a 0
+/* 12-12 (final review): which reads WORKED in this load. A failed soft read still falls back to [] for the pages that need an array, but RAW.rd
+   says it failed, so a number built on it says "no data" / "could not read" instead of a reassuring 0. */
+const RD = {};
+const softRd = (key, p, fb) => p.then(r => { RD[key] = true; return r; }, () => { RD[key] = false; return fb; });
 async function fetchAll() {
   const t = today(), since60 = new Date(Date.now() - 60 * 864e5).toISOString(), since14 = new Date(Date.now() - 14 * 864e5).toISOString();
   const [pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals, kpid] = await Promise.all([
@@ -143,11 +148,11 @@ async function fetchAll() {
     all("video_notes", "id,video_id,user_id,at,text,created_at,round,done_at,parent_id,author_role,author_name", q => q.order("created_at", { ascending: false })),
     all("lead_adds", "day,tab,n", q => q.gte("day", addDays(t, -21))),
     softView("tlite", all("threads", "lead_email,at,direction", q => q.order("at").order("msg_id"))),   // light copy of every message: counts per lead + speed to reply
-    all("interested_leads", "*", q => q.order("email")),   // 11-12: every lead Instantly marks Interested = hot
+    softRd("interested", all("interested_leads", "*", q => q.order("email")), []),   // 11-12: every lead Instantly marks Interested = hot
     all("client_notes", "lead_email,kind,note,noted_at,created_at").catch(() => []),   // 11-16: docs/clients/*.md notes (Paid clients + Hot leads pages)
     all("founder_tasks", "*", q => q.is("done_at", null).order("due_at", { ascending: true })).catch(() => []),   // 11-16: only what a founder must do (Do next)
-    all("retainers", "*").catch(() => []),   // 11-17: Stripe subscriptions = retainer clients (crm_sync.py)
-    all("calls", "*", q => q.gte("start_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("start_at")).catch(() => []),   // 11-17: cal.com bookings = the only calls
+    softRd("retainers", all("retainers", "*"), []),   // 11-17: Stripe subscriptions = retainer clients (crm_sync.py)
+    softRd("calls", all("calls", "*", q => q.gte("start_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("start_at")), []),   // 11-17: cal.com bookings = the only calls
     all("crm_panels", "id,data,updated_at", q => q.eq("id", "metrics")).catch(() => []),   // 11-19: outreach + money straight from the APIs (scripts/crm_panels_sync.py, every 15 min)
     all("desk_items", "*", q => q.eq("status", "open").order("created_at")).catch(() => []),   // 11-21: founder holds + what is being built right now (scripts/crm_desk.py)
     all("lead_stage", "*").catch(() => null),   // 11-21: each lead's stage from evidence (drawer chip, Pipeline card list)
@@ -162,7 +167,7 @@ async function fetchAll() {
     all("threads", "lead_email,at,snippet", q => q.neq("direction", "out").gte("at", since14).order("at", { ascending: false })).catch(() => []),   // 11-22: their words, last 14 days (Hot leads)
     all("scopes", "email,offer,amount,currency,monthly,sent_at,paid_at,status,url", q => q.order("sent_at", { ascending: false })).catch(() => null),   // 11-22 (SIMAS "we should see the scope that u have sent them"): the Forms person sheet
     all("briefs", BRIEF_COLS).catch(() => null),   // 11-22 (BENAS, Samples page): the sample brief per lead (graphics level + answers); one small soft read, null = no brief marks
-    all("tasks", "id,title,owner,status,lead_email,due_at,created_at,big,source,source_ref", q => q.in("source", ["founder_tasks", "board", "deferred", "manual"]).eq("status", "todo")).catch(() => []),   // 11-24 (BENAS "where is the ben kump task"): all founder to-dos; Check: cards + big to-dos + booked calls reach the card (wofOf, wofTodo; 17:2x "only big things")   // 11-23 (BENAS, Waiting on a founder): "Check:" cards in To do on the To-dos board (its own sources) = Claude's work to approve
+    softRd("checks", all("tasks", "id,title,owner,status,lead_email,due_at,created_at,big,source,source_ref", q => q.in("source", ["founder_tasks", "board", "deferred", "manual"]).eq("status", "todo")), []),   // 11-24 (BENAS "where is the ben kump task"): all founder to-dos; Check: cards + big to-dos + booked calls reach the card (wofOf, wofTodo; 17:2x "only big things")   // 11-23 (BENAS, Waiting on a founder): "Check:" cards in To do on the To-dos board (its own sources) = Claude's work to approve
     all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     all("kpi_daily", "day,leads_pushed", q => q.gte("day", addDays(t, -7)).order("day")).catch(() => null),   // 12-10: the push KPI on Home (null = the line hides)   // 11-25 (BENAS): the one approvals queue (crm_approvals1.sql). Not live yet = null = no card, no badge
   ]);
@@ -170,9 +175,11 @@ async function fetchAll() {
      ran up to 1.9x too high. Positives per day come from interested_leads: one row per lead, on the day it was marked interested. */
   { const m = {}, seen = new Set(), lo = daily.length ? daily[0].day : "9999";
     interested.forEach(x => { const dd = dayOf(x.interest_changed_at || x.last_reply_at || x.created_at); if (!dd || !x.campaign_id) return; const k = x.campaign_id + "|" + dd; m[k] = (m[k] || 0) + 1; });
-    if (interested.length) { daily.forEach(r => { const k = r.campaign_id + "|" + r.day; seen.add(k); r.opportunities = m[k] || 0; });
+    if (!RD.interested) daily.forEach(r => { r.opportunities = null; });   // read failed: no positive numbers at all, not Instantly's per-day ones
+    if (RD.interested) { daily.forEach(r => { const k = r.campaign_id + "|" + r.day; seen.add(k); r.opportunities = m[k] || 0; });
       Object.entries(m).forEach(([k, n]) => { const [campaign_id, day] = k.split("|"); if (!seen.has(k) && day >= lo) daily.push({ campaign_id, day, sent: 0, new_leads: 0, replies: 0, replies_auto: 0, opportunities: n }); }); } }
-  return { pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals, kpid };
+  if (RD.interested) { delete FAIL.interested; GOT.interested = true; } else FAIL.interested = true;   // the Hot leads card says so instead of silently dropping the interested leads
+  return { pipeline, payments, daily, camps, replies, attention, fu, inboxes, todayItems, sync, deliveries, clients, promises, profiles, sampleReq, videos, purchases, vnotes, leadAdds, tlite, interested, cnotes, ftasks, retainers, calls, panels, desk, stages, nextSteps, forecast, fx, deals, drafts, dismiss, flags, forms, inb14, scopes, briefs, checks, approvals, kpid, rd: { ...RD, attention: !FAIL.attention, attentionKept: !!GOT.attention } };
 }
 
 /* ---------------- derive ---------------- */
@@ -242,7 +249,7 @@ function derive() {
   d.series = []; for (let i = 59; i >= 0; i--) { const dd = addDays(t, -i); d.series.push({ day: dd, ...(byDay[dd] || { sent: 0, nw: 0, rep: 0, auto: 0, opp: 0 }) }); }
   /* 12-12 (SIMAS: no made-up numbers): the new-lead target has ONE source, sync_status 'new_lead_target' (scripts/new_lead_target.py). No number there = null = the page says "unknown" (the old 150 fallback is gone). */
   const TG = MX.parseTarget(R.sync.find(s => s.name === "new_lead_target")); d.target = TG.value; d.targetAt = TG.asOf;
-  d.todayNew = d.series[59].nw; d.todaySent = d.series[59].sent; d.yNew = d.series[58].nw; d.ySent = d.series[58].sent;
+  d.todayNew = d.series[59].nw; d.todayNewSrc = "camps"; d.todaySent = d.series[59].sent; d.yNew = d.series[58].nw; d.ySent = d.series[58].sent;
   /* 11-25 (SIMAS: "one number that shows how many leads we will be sending out today and are pushed to Instantly ready for sending"): per live
      campaign (status 1), its daily new-lead cap, or what it can still reach today when that is smaller (queued + already emailed today).
      Same sum as new_lead_target.py's "possible", read live from campaign_live so it moves with every Instantly sync. */
@@ -262,15 +269,17 @@ function derive() {
     d.sentAll = M.total.sent; d.contacted = M.total.contacted; d.repAll = M.total.replies; d.autoAll = M.total.replies_auto; d.oppAll = M.total.opportunities;
     d.bounced = M.total.bounced; d.loaded = M.total.leads; d.replyRate = M.total.reply_rate; d.posRate = M.total.pos_rate;
     const a7 = MPer("7d"), b7 = MPer("prev_7d"); if (a7 && b7 && a7.reply_rate != null && b7.reply_rate != null) { d.rate7 = a7.reply_rate; d.rateDelta = a7.reply_rate - b7.reply_rate; }
-    if (MPer("today")) { d.todayNew = MPer("today").contacted; d.todaySent = MPer("today").sent; }
+    if (MPer("today")) { const NL = MX.newLeadsToday(M, d.series); d.todayNew = NL.n; d.todayNewSrc = NL.source; d.todaySent = MPer("today").sent; }
     if (MPer("yesterday")) d.yNew = MPer("yesterday").contacted;
     MX.mergeSeries(d.series, M.periods, t, addDays);   // 12-12 A8: campaign_daily skips paused campaigns; today + yesterday come from the account-wide overview
   }
   d.streak = MX.streak(d.series, d.target);   // null while the target is unknown
   /* 12-12 A2 (SIMAS: one definition): positives = leads Instantly marks Interested (interested_leads). The overview's "opportunities" (240) counts leads
      that were later deleted or reset and is 0 for one-day windows; it is not used for any card. */
-  d.pos = MX.positives(R.interested, dayOf, t, addDays);
-  if (R.interested && R.interested.length) { d.oppAll = d.pos.all; d.posRate = d.contacted ? d.oppAll / d.contacted * 100 : null; }
+  d.posOK = !(R.rd && R.rd.interested === false);   // false = the interested_leads read failed: every positive number says "no data" (never the old campaign sums)
+  if (!d.posOK) d.series.forEach(x => { x.opp = null; });
+  d.pos = d.posOK ? MX.positives(R.interested, dayOf, t, addDays) : null;   // an EMPTY successful read is a real 0
+  d.oppAll = d.pos ? d.pos.all : null; d.posRate = d.pos && d.contacted ? d.oppAll / d.contacted * 100 : null;
   const newest = Math.max(0, ...R.camps.map(c => +new Date(c.updated_at || 0)));
   const rr = c => c.new_contacted ? (c.replies || 0) / c.new_contacted * 100 : -1;
   d.camps = R.camps.filter(c => newest - +new Date(c.updated_at || 0) < 3 * 36e5).sort(STATE.campSort === "rate" ? (a, b) => rr(b) - rr(a) : (a, b) => (b.emails_sent || 0) - (a.emails_sent || 0));
@@ -402,7 +411,7 @@ function derive() {
   const shG = {}; R.deliveries.filter(x => x.delivered_at && !/^INTERNAL\b/i.test(x.order_name || "")).forEach(x => { (shG[vKey(x)] || (shG[vKey(x)] = [])).push(x); });
   d.shorts = Object.values(shG).map(fs => { const s = [...fs].sort((a, b) => String(a.delivered_at).localeCompare(String(b.delivered_at))); return { ...s[0], day: String(s[0].delivered_at).slice(0, 10), files: s }; }).sort((a, b) => b.day.localeCompare(a.day));
   /* 11-16 (Simas: "how many leads are we sending out today"): today's live numbers for the Today card */
-  d.td = { rep: MPer("today") ? MPer("today").replies : d.series[59].rep, opp: R.interested && R.interested.length ? d.pos.today : d.series[59].opp, money: sum(pays.filter(p => p.day === t), p => p.amount), vids: d.shorts.filter(x => x.day === t).length,
+  d.td = { rep: MPer("today") ? MPer("today").replies : d.series[59].rep, opp: d.pos ? d.pos.today : null, money: sum(pays.filter(p => p.day === t), p => p.amount), vids: d.shorts.filter(x => x.day === t).length,
     samples: R.pipeline.filter(p => p.delivered_at && dayOf(p.delivered_at) === t).length, calls: d.todayItems.filter(x => x.kind === "call").length, stuck: d.todayItems.filter(x => x.kind === "payment_failed").length };
   /* 12-10 (SIMAS declutter, Home "Today" card): samples still to send = the Samples board's Said yes / Building / Ready columns, counted
      the way samples.js does (first sample row per email, HOLD and founder holds out); late = no delivery 24 h after the yes */
@@ -442,7 +451,8 @@ function derive() {
   P.delta = P.prev > 0 ? (P.rev - P.prev) / P.prev * 100 : null; P.vs = isAll ? "" : per === "month" ? "vs same days last month" : `vs the ${pLen === 1 ? "day" : pLen + " days"} before`;
   P.cum = []; { let c = 0; for (let i = 0; i < pLen; i++) { const dd = addDays(pStart, i); c += sum(pays.filter(p => p.day === dd), p => p.amount); P.cum.push(c); } }
   P.nw = sum(ser, x => x.nw); P.sent = sum(ser, x => x.sent); P.rep = sum(ser, x => x.rep); P.opp = sum(ser, x => x.opp);
-  const MP = MPer(per); if (MP) { P.nw = MP.contacted; P.sent = MP.sent; P.rep = MP.replies; P.opp = R.interested && R.interested.length ? (R.interested || []).filter(x => { const dd = dayOf(x.interest_changed_at || x.last_reply_at || x.created_at); return dd >= pStart && dd <= t; }).length : MP.opportunities; }
+  const MP = MPer(per); if (MP) { P.nw = MP.contacted; P.sent = MP.sent; P.rep = MP.replies; }
+  P.opp = isAll ? d.oppAll : d.posOK ? MX.positivesBetween(R.interested, dayOf, pStart, t) : null;   // ONE definition: interested_leads only, whatever the period
   if (isAll) { P.nw = d.contacted; P.sent = d.sentAll; P.rep = d.repAll; P.opp = d.oppAll; }   // the day series holds 60 days only: all time = campaign totals
   P.samples = delivered.filter(p => inP(dayOf(p.delivered_at))).length;
   P.vsS = isAll ? "" : per === "today" ? "vs yesterday" : `vs prior ${pLen} d`;   // what each hero chip is compared with
@@ -1127,7 +1137,7 @@ const CARDS = [
     ${dB("close", "", `<svg viewBox="0 0 150 150" aria-hidden="true"><circle class="tr" cx="75" cy="75" r="62"/><circle class="pr" cx="75" cy="75" r="62" data-v="p:${(c1 * p / 100).toFixed(1)}"/></svg>
       <span class="ring-mid"><span><b>${C.med == null ? "—" : Number.isInteger(C.med) ? N(C.med) : C.med.toFixed(1)}</b><small>emails, typical</small></span></span>`, "ring", "Ring: share of paying clients who paid within 5 of our emails. Middle: the typical (median) number of emails we sent before a client's first payment. Open the list.")}
     ${quiet("close", "", `${C.in5 == null ? "—" : N(C.in5, "pct")} paid within 5 emails`, "Open the list: emails sent before each first payment")}`; } },
-{ id: "hot", title: "Hot leads", focus: ["hotlist", ""], render: d => `${head("Hot leads", sortB("hotSort", STATE.hotSort, { wait: "waiting on us", next: "next action", reply: "last reply" }), true)}${big("hotlist", "", `${N(d.hot.length)}<small>hot now</small>`, "Open every hot lead")}
+{ id: "hot", title: "Hot leads", focus: ["hotlist", ""], render: d => `${head("Hot leads", sortB("hotSort", STATE.hotSort, { wait: "waiting on us", next: "next action", reply: "last reply" }), true)}${failNote("interested")}${big("hotlist", "", `${N(d.hot.length)}<small>hot now</small>`, "Open every hot lead")}
     <div class="lst">${d.hot.slice(0, 5).map(({ p, us }) => liLead(p.email, `${us ? `<i class="li-dot" title="Waiting on us"></i>` : ""}<span>${esc(p.name || p.email)}</span>`)).join("") || empty("No hot leads right now.")}</div>
     ${d.hot.length > 5 ? dB("hotlist", "", "Show all", "more") : ""}` },
 { id: "moods", title: "Buyer moods", render: d => `${head("Buyer moods")}
@@ -1203,7 +1213,7 @@ const CARDS = [
     return `${head("Pipeline", "", true)}${big("pipeline", "", `${N(F.total)}<small>open leads</small>`, "Leads in an open stage. Open them, stage by stage.")}
     ${F.overdue ? quiet("pipeline", "overdue", `<span class="dn">${F.overdue} overdue</span> in their stage`, "Open the leads that sat in their stage too long") : ""}`; } },
 { id: "funnel", title: "Funnel", page: "email", render: d => { const max = Math.max(1, d.funnel[0][1]);
-    return `${head("Funnel, all time", "", true)}<div class="fun">${d.funnel.map(([label, v, c], i) => dB("funnel", i, `<span class="fl"><span>${label}</span><b>${N(v)}</b></span><span class="fb"><i class="${c}" data-v="w:${clamp(Math.sqrt(v / max) * 100, v ? 5 : 0, 100).toFixed(1)}%;k:${i}"></i></span>`, "fr", `${label}: ${nf0.format(v)}. Open them.`)).join("")}</div>`; } },
+    return `${head("Funnel, all time", "", true)}<div class="fun">${d.funnel.map(([label, v, c], i) => dB("funnel", i, `<span class="fl"><span>${label}</span><b>${N(v)}</b></span><span class="fb"><i class="${c}" data-v="w:${clamp(Math.sqrt(v / max) * 100, v ? 5 : 0, 100).toFixed(1)}%;k:${i}"></i></span>`, "fr", `${label}: ${v == null ? "no data" : nf0.format(v)}. Open them.`)).join("")}</div>`; } },
 { id: "away", title: "Away leads", render: d => `${head("Away, last 7 days")}${big("away", "", `${N(d.away.length)}<small>leads away</small>`, "Open every lead that is away")}
     <div class="stack sp">${d.away.slice(0, 3).map(r => leadBtn(r.lead_email, `<span class="it c-grey"><svg><use href="#i-moon"/></svg></span><span class="row-main"><b>${esc(cut(r.lead_email, 30))}</b></span>`)).join("") || empty("No auto-replies this week.")}</div>` },
 { id: "inboxes", title: "Inboxes", page: "email", render: d => `${head("Inboxes", "", true)}${big("inboxes", "", `${N(d.todaySent)}<small>/ ${nf0.format(d.inb.capOn)} sent today</small>`, "Sent today = Instantly's day total. The limit counts only the usable inboxes (not the ones in error). Open every inbox")}
@@ -1269,7 +1279,7 @@ function paintOut(days, max, H, pad, i) {
   $$(".cur,.cdot,.tip", box).forEach(el => el.style.setProperty("--x", x + "%"));
   const a = $(".cdot.a", box), b = $(".cdot.b", box); a.style.setProperty("--y", yy(d.sent) + "%"); b.style.setProperty("--y", yy(d.nw) + "%"); a.hidden = !STATE.sa; b.hidden = !STATE.sb;
   const tip = $(".tip", box); tip.style.setProperty("--tx", x < 22 ? "-8%" : x > 78 ? "-92%" : "-50%");
-  tip.innerHTML = `<span class="tl">${dLong(d.day)}${d.day === today() ? " · so far" : ""}</span><b>${nf0.format(d.sent)} sent</b><div class="tr"><span><i class="dot round c-orange"></i>New leads</span><em>${nf0.format(d.nw)}</em></div><div class="tr"><span><i class="dot round c-blue"></i>Real replies</span><em>${nf0.format(d.rep)}</em></div><div class="tr"><span><i class="dot round c-green"></i>Positive</span><em>${nf0.format(d.opp)}</em></div><span class="tl">${HOVER ? "click" : "tap again"} to open the day</span>`;
+  tip.innerHTML = `<span class="tl">${dLong(d.day)}${d.day === today() ? " · so far" : ""}</span><b>${nf0.format(d.sent)} sent</b><div class="tr"><span><i class="dot round c-orange"></i>New leads</span><em>${nf0.format(d.nw)}</em></div><div class="tr"><span><i class="dot round c-blue"></i>Real replies</span><em>${nf0.format(d.rep)}</em></div><div class="tr"><span><i class="dot round c-green"></i>Positive</span><em>${d.opp == null ? "—" : nf0.format(d.opp)}</em></div><span class="tl">${HOVER ? "click" : "tap again"} to open the day</span>`;
 }
 function paintRev(d, ymax, H, pad, i) {
   const box = $("#rev"); if (!box) return; const day = i + 1, has = day <= d.dom, cum = has ? d.cum[i] : null, pace = GOAL * day / d.dim, proj = !has && d.dim > d.dom ? d.month + (d.projected - d.month) * (day - d.dom) / (d.dim - d.dom) : null;
@@ -1319,7 +1329,7 @@ let TILES = "";
 function updateTiles(d) {
   const el = $("#mtiles"); if (!el) return;
   const cell = (label, k, a, val, title) => `<div class="mt sum"><span class="sum-l">${label}</span>${big(k, a, val, title, "mt-big")}</div>`;
-  const html = cell("Monthly recurring", "retainers", "", `${N(d.ret.mrr, "usd")}<small>/mo${d.ret.endingMrr ? ` · ${usd(d.ret.endingMrr)} ending` : ""}</small>`, d.ret.endingMrr ? `Live retainers that renew. ${usd(d.ret.endingMrr)}/mo more is set to end at its period end and is not counted. Open them.` : "Live retainers, paid per month. Open them.")
+  const html = cell("Monthly recurring", "retainers", "", `${N(RAW.rd && RAW.rd.retainers === false ? null : d.ret.mrr, "usd")}<small>/mo${d.ret.endingMrr ? ` · ${usd(d.ret.endingMrr)} ending` : ""}</small>`, d.ret.endingMrr ? `Live retainers that renew. ${usd(d.ret.endingMrr)}/mo more is set to end at its period end and is not counted. Open them.` : "Live retainers, paid per month. Open them.")
     + cell("Paid, all time", "pays", "all", N(d.allTime, "usd"), "Every payment so far. Open them.")
     + cell("Reply rate, all time", "sent", "rate", N(d.replyRate, "pct1"), "Reply rate per campaign. Open it.")
     + cell("Speed to reply", "speed", "", d.speed.all == null ? "—" : esc(fmtMin(d.speed.all)), "Typical (median) wait before we answer. Open every answered reply.")
@@ -1332,31 +1342,38 @@ function updateTiles(d) {
 
 /* ---------------- 12-12 (SIMAS "every number carries its as-of"): each Home card and the hero say when the SOURCE was last read
    (panel updated_at, campaign_live.updated_at, sync_status.ran_at), never when this page fetched it. Older than 2 x the writer's interval = grey "stale 3 h". ---------------- */
-const FR_NAME = { metrics: "Instantly + Stripe totals", camps: "campaigns", inboxes: "inboxes", replies: "replies", interested: "positive replies", sheet: "samples sheet", target: "new-lead target", deliveries: "deliveries" };
+const FR_NAME = { metrics: "Instantly + Stripe totals", camps: "campaigns", inboxes: "inboxes", replies: "replies", interested: "positive replies", sheet: "samples sheet", target: "new-lead target", deliveries: "deliveries",
+  payments: "payments (no stamp of its own: the crm_sync run's 'sheet' stamp, written after the payments upsert in the same run)", read: "this page's last full read" };
+/* every source: [as-of ISO, writer interval in min]. Row tables use their OLDEST row (one fresh row must not hide an old one). Missing = null = unknown = stale. */
 function freshSources(d) {
-  const I = MX.INTERVAL_MIN, sy = n => { const r = RAW.sync.find(x => x.name === n); return r ? r.ran_at : null; }, newest = rows => { const m = Math.max(0, ...rows.map(x => +new Date(x.updated_at || 0))); return m ? new Date(m).toISOString() : null; };
-  return { metrics: [d.mAt, I.metrics], camps: [newest(RAW.camps), I.instantly], inboxes: [newest(RAW.inboxes), I.instantly], replies: [sy("replies"), I.replies], interested: [sy("interested"), I.interested],
-    sheet: [sy("sheet"), I.sheet], target: [d.targetAt, I.target], deliveries: [sy("deliveries"), I.deliveries] };
+  const I = MX.INTERVAL_MIN, sy = n => { const r = RAW.sync.find(x => x.name === n); return r ? r.ran_at : null; };
+  const live = RAW.camps.filter(c => +c.status === 1), campRows = live.length ? live : RAW.camps;
+  return { metrics: [d.mAt, I.metrics], camps: [MX.oldestAsOf(campRows), I.instantly], inboxes: [MX.oldestAsOf(RAW.inboxes), I.instantly], replies: [sy("replies"), I.replies], interested: [sy("interested"), I.interested],
+    sheet: [sy("sheet"), I.sheet], payments: [sy("sheet"), I.payments], target: [d.targetAt, I.target], deliveries: [sy("deliveries"), I.deliveries], read: [LAST_OK ? new Date(LAST_OK).toISOString() : null, I.read] };
 }
 const CARD_FRESH = { today: ["metrics", "camps", "target"], outreach: ["metrics", "camps"], rate: ["metrics"], total: ["metrics", "camps"], camps: ["camps"], deliv: ["metrics"], inboxes: ["inboxes", "metrics"],
-  agenda: ["sheet", "replies"], next: ["replies"], hot: ["replies", "interested"], attention: ["replies"], followups: ["replies"], samples: ["sheet"], turn: ["sheet"], pipeline: ["sheet"], funnel: ["metrics", "interested"],
-  paidc: ["metrics"], retainers: ["metrics"], buyers: ["metrics"], alltime: ["metrics"], topc: ["metrics"], videos: ["deliveries"], close: ["replies"], bigdeals: ["replies"], moods: ["sheet"] };
+  agenda: ["sheet", "replies", "read"], next: ["replies"], hot: ["replies", "interested"], attention: ["replies"], followups: ["replies"], samples: ["sheet"], turn: ["sheet"], pipeline: ["sheet"], funnel: ["metrics", "interested", "sheet", "payments"],
+  paidc: ["payments"], retainers: ["payments"], buyers: ["payments"], alltime: ["payments"], topc: ["payments"], videos: ["deliveries"], close: ["replies"], bigdeals: ["replies"], moods: ["sheet"] };
+const FR_HERO = [["hero", MX.DEPS.hero], ["mtiles", MX.DEPS.summary]];   // hero: revenue (payments), new leads (metrics + target), replies, samples. summary row: MRR, paid, reply rate, speed, bounce, going out today (camps + target)
 function freshChip(host, names, src, before) {
-  const fs = names.map(n => ({ n, f: MX.freshness(src[n][0], src[n][1]) })), bad = fs.filter(x => x.f.stale);
+  const c = MX.combine(names, src);
   let p = $(":scope>.fr", host); if (!p) { p = document.createElement("p"); p.className = "fr"; host.insertBefore(p, before || null); }
-  const worst = bad.slice().sort((x, y) => (y.f.ageMin == null ? 1e12 : y.f.ageMin) - (x.f.ageMin == null ? 1e12 : x.f.ageMin))[0];
-  p.classList.toggle("st", !!worst); p.dataset.stale = worst ? "1" : "0";
-  p.textContent = worst ? worst.f.text : MX.freshest(names.map(n => src[n])).text;
-  p.title = fs.map(x => `${FR_NAME[x.n]}: ${x.f.known ? `${x.f.text}, ${MX.ageText(x.f.ageMin)} old (written about every ${src[x.n][1]} min)` : "no time recorded"}`).join("\n");
+  p.classList.toggle("st", c.stale); p.dataset.stale = c.stale ? "1" : "0"; p.textContent = c.text;
+  p.title = c.parts.map(x => `${FR_NAME[x.n]}: ${x.f.known ? `${x.f.text}, ${MX.ageText(x.f.ageMin)} old (written about every ${src[x.n][1]} min)` : "no time recorded"}`).join("\n");
 }
 function paintFresh(d) {
+  if (!RAW || !d) return;
   const src = freshSources(d);
   CARDS.forEach(c => { const names = CARD_FRESH[c.id]; if (!names || !c.el || c.el.hidden) return; freshChip(c.el, names, src, c.sh); });
-  [["hero", ["metrics", "sheet"]], ["mtiles", ["metrics", "camps"]]].forEach(([id, names]) => { const h = $("#" + id); if (!h) return; let p = $("#fr-" + id); if (!p) { p = document.createElement("p"); p.id = "fr-" + id; p.className = "fr"; h.insertAdjacentElement("afterend", p); }
-    const fs = names.map(n => MX.freshness(src[n][0], src[n][1])), bad = fs.filter(f => f.stale); p.hidden = !h.offsetParent || !h.textContent.trim(); p.classList.toggle("st", bad.length > 0); p.dataset.stale = bad.length ? "1" : "0"; p.textContent = (bad[0] || MX.freshest(names.map(n => src[n]))).text; p.title = names.map((n, i) => `${FR_NAME[n]}: ${fs[i].text}`).join("\n"); });
+  FR_HERO.forEach(([id, names]) => { const h = $("#" + id); if (!h) return; let p = $("#fr-" + id); if (!p) { p = document.createElement("p"); p.id = "fr-" + id; p.className = "fr"; h.insertAdjacentElement("afterend", p); }
+    const c = MX.combine(names, src); p.hidden = !h.offsetParent || !h.textContent.trim(); p.classList.toggle("st", c.stale); p.dataset.stale = c.stale ? "1" : "0"; p.textContent = c.text; p.title = c.parts.map(x => `${FR_NAME[x.n]}: ${x.f.text}`).join("\n"); });
   const stale = Object.keys(src).filter(n => MX.freshness(src[n][0], src[n][1]).stale);   // the page-level line: which sources are late right now
-  const a = $("#asof"); if (a) { let s = $("#fr-all"); if (!s) { s = document.createElement("span"); s.id = "fr-all"; a.appendChild(s); } s.classList.toggle("st", stale.length > 0); s.textContent = stale.length ? "Stale: " + stale.map(n => `${FR_NAME[n]} ${MX.freshness(src[n][0], src[n][1]).text.replace("stale ", "")}`).join(", ") : "All sources on time"; }
+  const a = $("#asof"); if (a) { let s = $("#fr-all"); if (!s) { s = document.createElement("span"); s.id = "fr-all"; a.appendChild(s); } s.classList.toggle("st", stale.length > 0); s.textContent = stale.length ? "Stale: " + stale.map(n => `${FR_NAME[n].replace(/ \(.*/, "")} ${MX.freshness(src[n][0], src[n][1]).text.replace("stale ", "")}`).join(", ") : "All sources on time"; }
 }
+/* 12-12 (final review #7): freshness is re-evaluated on a CLOCK, not only when a load renders, so numbers turn stale during an outage (refreshes failing) and when the tab comes back. */
+function freshTick() { if (RAW && D) { try { paintFresh(D); dispatchEvent(new Event("beju-crm:tick")); } catch {} } }
+setInterval(() => { if (!document.hidden) freshTick(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) freshTick(); });
 
 /* ---------------- render ---------------- */
 const IO = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("inview", e.isIntersecting)), { rootMargin: "60px" });   // ambient loops run only on cards in view
@@ -1373,7 +1390,7 @@ function build() {
 }
 function fit(el) { el.style.gridRowEnd = "span " + Math.ceil(el.offsetHeight + 16); }   // 12-08: 1px rows (crm.css .grid), so the gap under every card is the same 16px, not 16-19
 function renderAll(fromData) {
-  D = derive();
+  D = derive(); REV++;   // REV = the data revision: any render (full load, realtime, owner switch) bumps it, so other pages can tell their cache is old
   CARDS.forEach(c => {
     if (c.render) { const html = c.render(D); if (html !== c.last) { c.last = html; c.el.innerHTML = html; c.el.hidden = !html; c.el.append(c.sh, c.lf); const t = (c.page || c.focus) && /^(home|more)$/.test(TABOF[c.id]) ? $(".ch .ct", c.el) : null; if (t) t.outerHTML = `<button type="button" class="${t.className} go" ${c.page ? `data-act="page" data-p="${c.page}" title="Open the ${PAGE_L[c.page]} page"` : `data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" title="Open the full list"`}>${t.innerHTML}${ic("chev")}</button>`;
         else if (c.focus) { const h = $(".ch", c.el); if (h) h.insertAdjacentHTML("beforeend", `<button type="button" class="xp" data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" aria-label="Expand ${esc(c.title)}" title="Expand">${ic("expand")}</button>`); } countUp(c); applyVars(c.el);
@@ -1432,14 +1449,14 @@ const payRow = p => dB("client", payKey(p), `<span class="av">${esc(initials({ n
 const replyRow = r => leadBtn(r.lead_email, `<span class="it ${r.kind === "AUTO" ? "c-grey" : r.answered ? "c-green" : "c-blue"}"><svg><use href="#i-${r.kind === "AUTO" ? "moon" : "mail"}"/></svg></span><span class="row-main"><b>${esc(nameOf(r.lead_email))}</b><small>${esc(cut(r.snippet, 110))}</small></span><span class="row-end"><small>${fDT(r.received_at)}</small><small>${r.blocklisted ? "blocklisted" : r.answered ? "answered" : r.kind === "AUTO" ? "auto" : "waiting"}</small></span>`);
 const leadList = (list, sub) => stackOf(list.map(p => lrow(p, sub ? sub(p) : [p.show, p.next_action].filter(Boolean).join(" · "), `<span class="row-end">${isBuyer(p) || (p.status || "").toUpperCase() === "HOT" ? cvChip(D.tc[lc(p.email)] || 0) : `<small>${esc(MOOD_LABEL[mood(p)])}</small>`}${p.owner ? `<small>${esc(p.owner)}</small>` : ""}</span>`)), "No leads in this list.");
 const DR = {
-  day(a) { const day = a || D.t, cb = campBy(), rows = RAW.daily.filter(r => r.day === day).sort((x, y) => (y.sent || 0) - (x.sent || 0)), T = k => nf0.format(sum(rows, r => r[k])), adds = RAW.leadAdds.filter(x => x.day === day);
-    return { title: `${dLong(day)}${day === D.t ? " · so far" : ""}`, sub: "What was sent that day, per campaign", html: `${rows.length ? tbl(["Campaign", "Sent", "New leads", "Replies", "Positive"], rows.map(r => `<tr><td>${dB("camp", r.campaign_id, cname(cb, r.campaign_id), "lk")}</td><td>${nf0.format(r.sent || 0)}</td><td>${nf0.format(r.new_leads || 0)}</td><td>${nf0.format(r.replies || 0)}</td><td>${nf0.format(r.opportunities || 0)}</td></tr>`).concat(`<tr class="tot"><td>Total</td><td>${T("sent")}</td><td>${T("new_leads")}</td><td>${T("replies")}</td><td>${T("opportunities")}</td></tr>`)) : empty("Nothing was sent on this day, or the sending sync has not run yet.")}
+  day(a) { const day = a || D.t, cb = campBy(), rows = RAW.daily.filter(r => r.day === day).sort((x, y) => (y.sent || 0) - (x.sent || 0)), T = k => k === "opportunities" && !D.posOK ? "—" : nf0.format(sum(rows, r => r[k])), adds = RAW.leadAdds.filter(x => x.day === day);
+    return { title: `${dLong(day)}${day === D.t ? " · so far" : ""}`, sub: "What was sent that day, per campaign", html: `${rows.length ? tbl(["Campaign", "Sent", "New leads", "Replies", "Positive"], rows.map(r => `<tr><td>${dB("camp", r.campaign_id, cname(cb, r.campaign_id), "lk")}</td><td>${nf0.format(r.sent || 0)}</td><td>${nf0.format(r.new_leads || 0)}</td><td>${nf0.format(r.replies || 0)}</td><td>${po(r.opportunities)}</td></tr>`).concat(`<tr class="tot"><td>Total</td><td>${T("sent")}</td><td>${T("new_leads")}</td><td>${T("replies")}</td><td>${T("opportunities")}</td></tr>`)) : empty("Nothing was sent on this day, or the sending sync has not run yet.")}
       ${adds.length ? grp("Leads loaded that day", nf0.format(sum(adds, x => x.n))) + `<p class="sub">${adds.map(x => `${esc(x.tab)} ${+x.n}`).join(" · ")}</p>` : ""}
       <div class="acts sp">${dB("day", addDays(day, -1), `← ${dLabel(addDays(day, -1))}`, "act")}${day < D.t ? dB("day", addDays(day, 1), `${dLabel(addDays(day, 1))} →`, "act") : ""}${dB("days", "", "All 30 days", "act")}</div>` }; },
   days() { const s = D.series.slice(-30).reverse(), max = Math.max(1, ...s.map(x => x.sent)), d = D;
     const OR = d.M && d.M.periods ? d.M.periods[STATE.range + "d"] : null, OQ = OR ? d.M.periods[{ 7: "prev_7d", 30: "prev_30d" }[STATE.range]] : null, days = d.series.slice(-STATE.range), was = d.series.slice(-2 * STATE.range, -STATE.range),
       cmp = (k, pk) => dl(OR && OQ ? pctChg(OR[pk], OQ[pk]) : pctChg(sum(days, x => x[k]), sum(was, x => x[k])), `vs prior ${STATE.range} d`, { tip: `The last ${STATE.range} days against the ${STATE.range} days before` }),
-      quad = `<div class="trio quad">${tri(`Sent, ${STATE.range} d`, N(OR ? OR.sent : sum(days, x => x.sent)) + cmp("sent", "sent"))}${tri("New leads", N(OR ? OR.contacted : sum(days, x => x.nw)) + cmp("nw", "contacted"))}${tri("Real replies", N(OR ? OR.replies : sum(days, x => x.rep)) + cmp("rep", "replies"), "replies", "real")}${tri("Positive", `<span class="up">${N(OR ? OR.opportunities : sum(days, x => x.opp))}</span>` + cmp("opp", "opportunities"), "funnel", "2")}</div>`;
+      quad = `<div class="trio quad">${tri(`Sent, ${STATE.range} d`, N(OR ? OR.sent : sum(days, x => x.sent)) + cmp("sent", "sent"))}${tri("New leads", N(OR ? OR.contacted : sum(days, x => x.nw)) + cmp("nw", "contacted"))}${tri("Real replies", N(OR ? OR.replies : sum(days, x => x.rep)) + cmp("rep", "replies"), "replies", "real")}${tri("Positive", `<span class="up">${N(d.pos ? MX.positivesBetween(RAW.interested, dayOf, addDays(d.t, -(STATE.range - 1)), d.t) : null)}</span>`, "funnel", "2")}</div>`;
     return { title: "Last 30 days", sub: "Click a day for its campaigns", html: quad + tbl(["Day", "Sent", "New leads", "Replies", "Positive"], s.map(x => `<tr><td>${dB("day", x.day, dLong(x.day), "lk")}<i class="mb" data-v="w:${(x.sent / max * 100).toFixed(1)}%"></i></td><td>${nf0.format(x.sent)}</td><td>${nf0.format(x.nw)}</td><td>${nf0.format(x.rep)}</td><td>${nf0.format(x.opp)}</td></tr>`)) }; },
   sent(a) { const rr = c => c.new_contacted ? (c.replies || 0) / c.new_contacted * 100 : -1, list = [...RAW.camps].sort(a === "rate" ? (x, y) => rr(y) - rr(x) : (x, y) => (y.emails_sent || 0) - (x.emails_sent || 0));
     return { title: a === "rate" ? "Reply rate per campaign" : "Sent in total, per campaign", sub: `${nf0.format(D.sentAll)} emails · ${nf0.format(D.contacted)} leads contacted · click a campaign`, html: tbl(["Campaign", "Sent", "Contacted", "Queued", "Reply %", "Positive"], list.map(c => `<tr><td>${dB("camp", c.campaign_id, esc(campName(c.name)), "lk")}</td><td>${nf0.format(c.emails_sent || 0)}</td><td>${nf0.format(c.new_contacted || 0)}</td><td>${nf0.format(c.uncontacted || 0)}</td><td>${rr(c) < 0 ? "—" : rr(c).toFixed(1) + "%"}</td><td>${nf0.format(c.opportunities || 0)}</td></tr>`)) }; },
@@ -1447,9 +1464,9 @@ const DR = {
     return { title: "Leads still queued", sub: `${nf0.format(D.queued)} loaded leads not contacted yet`, html: list.length ? tbl(["Campaign", "Queued", "Daily cap", "Days of sends"], list.map(c => `<tr><td>${dB("camp", c.campaign_id, esc(campName(c.name)), "lk")}</td><td>${nf0.format(c.uncontacted)}</td><td>${c.daily_max_leads ? nf0.format(c.daily_max_leads) : "—"}</td><td>${c.daily_max_leads ? (c.uncontacted / c.daily_max_leads).toFixed(1) : "—"}</td></tr>`)) : empty("No lead is queued. Push new leads today.") }; },
   camp(id) { const c = RAW.camps.find(x => x.campaign_id === id) || { name: id }, rows = RAW.daily.filter(r => r.campaign_id === id), by = Object.fromEntries(rows.map(r => [r.day, r])), s = []; for (let i = 29; i >= 0; i--) { const day = addDays(D.t, -i); s.push({ day, ...(by[day] || {}) }); }
     const max = Math.max(1, ...s.map(x => x.sent || 0)), rr = c.new_contacted ? (c.replies || 0) / c.new_contacted * 100 : null;
-    return { title: campName(c.name) || "Campaign", sub: c.name || "", html: `${facts([["Sent", nf0.format(c.emails_sent || 0)], ["Reply rate", rr == null ? "—" : rr.toFixed(1) + "%"], ["Positive", nf0.format(c.opportunities || 0)]])}${facts([["Contacted", nf0.format(c.new_contacted || 0)], ["Queued", nf0.format(c.uncontacted || 0)], ["Bounced", nf0.format(c.bounced || 0)]])}
+    return { title: campName(c.name) || "Campaign", sub: c.name || "", html: `${facts([["Sent", nf0.format(c.emails_sent || 0)], ["Reply rate", rr == null ? "—" : rr.toFixed(1) + "%"], ["Positive", D.pos ? nf0.format((RAW.interested || []).filter(z => String(z.campaign_id) === String(c.campaign_id)).length) : "—"]])}${facts([["Contacted", nf0.format(c.new_contacted || 0)], ["Queued", nf0.format(c.uncontacted || 0)], ["Bounced", nf0.format(c.bounced || 0)]])}
       ${grp("Sent per day, last 30 days", `${c.inboxes || 0} inboxes · cap ${c.daily_max_leads || "—"}/day`)}<div class="wk">${s.map((x, i) => `<button type="button" class="${i === 29 ? "on" : ""}" data-act="drill" data-k="day" data-a="${x.day}" data-v="h:${((x.sent || 0) / max * 100).toFixed(1)}%;k:${i / 3}" title="${dLong(x.day)}: ${x.sent || 0} sent, ${x.new_leads || 0} new" aria-label="${dLong(x.day)}: ${x.sent || 0} sent. Open the day."></button>`).join("")}</div>
-      ${tbl(["Day", "Sent", "New leads", "Replies", "Positive"], s.slice(-14).reverse().map(x => `<tr><td>${dB("day", x.day, dLong(x.day), "lk")}</td><td>${nf0.format(x.sent || 0)}</td><td>${nf0.format(x.new_leads || 0)}</td><td>${nf0.format(x.replies || 0)}</td><td>${nf0.format(x.opportunities || 0)}</td></tr>`))}` }; },
+      ${tbl(["Day", "Sent", "New leads", "Replies", "Positive"], s.slice(-14).reverse().map(x => `<tr><td>${dB("day", x.day, dLong(x.day), "lk")}</td><td>${nf0.format(x.sent || 0)}</td><td>${nf0.format(x.new_leads || 0)}</td><td>${nf0.format(x.replies || 0)}</td><td>${po(x.opportunities)}</td></tr>`))}` }; },
   samples(a) { let list = [...D.delivered].sort((x, y) => +new Date(y.delivered_at) - +new Date(x.delivered_at)), title = "Samples delivered";
     if (a === "week") { list = list.filter(p => dayOf(p.delivered_at) >= D.wk); title = "Samples delivered this week"; } else if (a === "buyers") { list = list.filter(isBuyer); title = "Samples that became buyers"; }
     else if (a === "wip") { list = D.pipe.filter(p => /^(YES|CLAIMED|BUILT)$/i.test(p.status || "")); title = "Samples in edit"; } else if (a === "recent") { list = list.filter(p => dayOf(p.delivered_at) >= addDays(D.t, -30)); title = "Samples of the last 30 days"; }
@@ -1478,7 +1495,11 @@ const DR = {
     return { title: a === "over" ? "Follow-ups overdue" : a === "due" ? "Follow-ups due now (overdue + today)" : a === "week" ? "Follow-ups due this week" : `Follow-ups due ${dLong(a)}`, sub: `${list.length} lead${list.length === 1 ? "" : "s"}`, html: stackOf(list.map(f => lrow(f, `touch ${Math.min((f.touches_done || 0) + 1, f.touches_total || 99)} of ${f.touches_total || "?"} · ${(f.fu_stage || "").replace(/_/g, " ")} · ${f.show || ""}`, `<span class="row-end"><small>${dLabel(f.day)}</small>${f.owner ? `<small>${esc(f.owner)}</small>` : ""}</span>`)), "Nobody is due.") }; },
   funnel(i) { i = +i; if (i === 0) return DR.sent(""); if (i === 1) return DR.replies("real"); if (i === 3) { const list = RAW.pipeline.filter(p => p.delivered_at).sort((x, y) => +new Date(y.delivered_at) - +new Date(x.delivered_at)); return { title: "Samples delivered, everyone", sub: `${list.length} leads`, html: leadList(list, p => "delivered " + fDT(p.delivered_at)) }; }
     if (i === 4) return DR.paid();   // 12-06 audit #10: Buyers = every paying client (the same list as "Ever paid")
-    const list = [...RAW.camps].filter(c => c.opportunities).sort((x, y) => y.opportunities - x.opportunities); return { title: "Positive replies per campaign", sub: `${nf0.format(D.oppAll)} positive replies · ${D.posRate == null ? "—" : D.posRate.toFixed(1) + "%"} of the leads contacted`, html: tbl(["Campaign", "Positive", "Real replies", "Contacted", "Positive %"], list.map(c => `<tr><td>${dB("camp", c.campaign_id, esc(campName(c.name)), "lk")}</td><td>${nf0.format(c.opportunities)}</td><td>${nf0.format(c.replies || 0)}</td><td>${nf0.format(c.new_contacted || 0)}</td><td>${c.new_contacted ? (c.opportunities / c.new_contacted * 100).toFixed(1) + "%" : "—"}</td></tr>`)) }; },
+    /* 12-12: positives have ONE source, interested_leads. Rows = those leads grouped by campaign (counts add up to the total above); the campaign's own reply / contacted numbers sit beside them. */
+    if (!D.pos) return { title: "Positive replies per campaign", sub: "no data: interested_leads could not be read", html: `<p class="mut">No data. The positive-reply list could not be read, so no number is shown. Press Retry on the refresh button.</p>` };
+    const byC = {}; (RAW.interested || []).forEach(x => { const k = x.campaign_id || ""; byC[k] = (byC[k] || 0) + 1; });
+    const list = Object.entries(byC).map(([id, n]) => { const c = RAW.camps.find(z => String(z.campaign_id) === id) || {}; return { id, n, name: c.name || (id ? "Campaign no longer in the table" : "No campaign on the lead"), replies: c.replies || 0, contacted: c.new_contacted || 0, known: !!c.campaign_id }; }).sort((x, y) => y.n - x.n);
+    return { title: "Positive replies per campaign", sub: `${nf0.format(D.oppAll)} positive replies (leads Instantly marks Interested) · ${D.posRate == null ? "—" : D.posRate.toFixed(1) + "%"} of the leads contacted`, html: tbl(["Campaign", "Positive", "Real replies", "Contacted", "Positive %"], list.map(c => `<tr><td>${c.known ? dB("camp", c.id, esc(campName(c.name)), "lk") : esc(campName(c.name))}</td><td>${nf0.format(c.n)}</td><td>${nf0.format(c.replies)}</td><td>${nf0.format(c.contacted)}</td><td>${c.contacted ? (c.n / c.contacted * 100).toFixed(1) + "%" : "—"}</td></tr>`)) }; },
   inboxes() { const list = [...RAW.inboxes].sort((x, y) => (y.sent_today || 0) - (x.sent_today || 0)); return { title: "Inboxes", sub: `${D.inb.total} inboxes · ${D.inb.sending} sending · ${D.inb.warming} new, warming up (in no campaign yet)${D.inb.error ? ` · ${D.inb.error} in error` : ""} · ${nf0.format(D.todaySent)} of ${nf0.format(D.inb.capOn)} sent today (usable inboxes) · click one for its last 14 days`, html: `<h3>Batches (warm-up ${14} days, then they can send)</h3><ul>${D.batches.map(b => `<li>${D.batchLine(b)} · ${b.domains.map(esc).join(", ") || "domains not picked yet"}</li>`).join("")}${D.inb.unbatched ? `<li class="wn">${D.inb.unbatched} inboxes not in a batch yet</li>` : ""}</ul>` + tbl(["Inbox", "Sent today", "Daily limit", "Warm-up", "Status"], list.map(i => `<tr><td>${dB("inbox", i.email, esc(i.email), "lk")}</td><td>${nf0.format(i.sent_today || 0)}</td><td>${nf0.format(i.daily_limit || 0)}</td><td>${i.warmup_score ?? "—"}</td><td>${i.status !== 1 ? "paused" : (i.campaigns || []).length ? "sending" : "new, warming up"}</td></tr>`)) }; },
   async inbox(email) { const rows = await must(sb.from("inbox_daily").select("day,sent,new_leads,replies,bounced").eq("email", email).gte("day", addDays(D.t, -14)).order("day", { ascending: false })), ib = RAW.inboxes.find(i => i.email === email) || {};
     return { title: email, sub: "One sending inbox, last 14 days", html: `${facts([["Sent today", `${ib.sent_today || 0} / ${ib.daily_limit || 0}`], ["Warm-up", ib.warmup_score ?? "—"], ["Status", ib.status === 1 ? "active" : "paused"]])}${rows.length ? tbl(["Day", "Sent", "New leads", "Replies", "Bounced"], rows.map(r => `<tr><td>${dB("day", r.day, dLong(r.day), "lk")}</td><td>${nf0.format(r.sent || 0)}</td><td>${nf0.format(r.new_leads || 0)}</td><td>${nf0.format(r.replies || 0)}</td><td>${nf0.format(r.bounced || 0)}</td></tr>`)) : empty("No sends recorded for this inbox in the last 14 days.")}<div class="acts sp">${dB("inboxes", "", "← All inboxes", "act")}</div>` }; },
@@ -1697,7 +1718,7 @@ function closeLead() {
 
 /* 11-22 (BENAS "I can't find the new replies"): read-only handle for the Replies page (replies.js). The same rows and the one replyWait
    list the dashboard counts, so the page's number matches it; no extra query. */
-window.BEJU_CRM_REPLIES = { get raw() { return RAW; }, get d() { return D; }, get at() { return LAST_OK; }, get owner() { return STATE.owner; }, nameOf, ownerOfInbox, auto: s => autoText(ownWords(s)), pass: s => HARD_PASS.test(ownWords(s)), why: (e, at) => D.why(e, at), skip: (e, at, w) => D.skip(e, at, w), chip: whyChip };
+window.BEJU_CRM_REPLIES = { get raw() { return RAW; }, get d() { return D; }, get at() { return LAST_OK; }, get rev() { return REV; }, get owner() { return STATE.owner; }, get srcs() { return D && RAW ? freshSources(D) : null; }, nameOf, ownerOfInbox, auto: s => autoText(ownWords(s)), pass: s => HARD_PASS.test(ownWords(s)), why: (e, at) => D.why(e, at), skip: (e, at, w) => D.skip(e, at, w), chip: whyChip };
 /* 11-22 (BENAS): read-only handle for the Samples page (samples.js): the same rows, the drawer's conversation helpers and the payment confetti. No extra query. */
 window.BEJU_CRM_SAMPLES = { get raw() { return RAW; }, get at() { return LAST_OK; }, get liveAt() { return LIVE_AT; }, ownerOfInbox, loadConv, convBlock, confetti: () => confetti(),
   upd: (...a) => upd(...a), ask: o => ask(o), toast: (...a) => toast(...a), sha256hex: t => sha256hex(t), refresh: () => refresh(), drafts: async () => { LIVE.drafts.busy = false; await liveRead("drafts"); }, approvals: async () => { LIVE.approvals.busy = false; await liveRead("approvals"); } };   // wrappers: upd / sha256hex are consts defined further down   // 11-23 (SIMAS): the Samples panel sends / edits / sends back a sample delivery draft (public.drafts, category sample)

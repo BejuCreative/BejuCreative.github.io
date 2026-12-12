@@ -89,7 +89,7 @@ function model() {
     P.push(p);
     if (s === "LOST") quiet.lost++; else if (s === "DONE") quiet.done++;
     const col = colOf(p); if (!col) return;
-    const t = stageAt(p), ev = EVENT[col](p), yes = ms(p.yes_at), late = PRE.has(col) && !p.delivered_at && !!yes && now - yes > LATE_H * H;
+    const t = stageAt(p), ev = EVENT[col](p), yes = ms(p.yes_at), late = PRE.has(col) && window.BEJU_METRICS.sampleLate(p, now);   // 12-12: the SAME predicate as Home's due/late totals (metrics.js). PUBLIC keeps its Ready column but is not live, so never late.
     cards.push({ k, p, s, col, t, ev, late, lateBy: late ? now - yes - LATE_H * H : 0, hot: s === "HOT", brief: B[k] || null, draft: DR[k] || null, id: driveId(p.drive_link),
       owner: /^s/i.test(p.owner || "") ? "S" : /^b/i.test(p.owner || "") ? "B" : (C.ownerOfInbox(p.inbox) || "")[0] || "",
       old: ev ? now - ev > FOLD_DAYS * DAY : NODATE_FOLDS.has(col) });

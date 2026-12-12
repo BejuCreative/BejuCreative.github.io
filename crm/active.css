@@ -63,3 +63,6 @@ button.ac-t:focus-visible,.ac-go:focus-visible{outline:2px solid var(--focus,var
   .ac-row{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ac-cr{grid-template-columns:auto minmax(0,1fr) auto auto auto}.ac-cr .chip{grid-column:2 / -1;justify-self:start}.ac-cr .ac-pn{grid-column:2 / -1}
   .ac-v{font-size:22px}}
+.ac-cn .ac-ck{display:block;font-size:11.5px;font-weight:400;color:var(--faint);overflow:hidden;text-overflow:ellipsis}
+.ac-cn .ac-ck.old{color:var(--orange)}
+.ac-cr.old .ac-pl b,.ac-cr.old .ac-pn{color:var(--faint)}
