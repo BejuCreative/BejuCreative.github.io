@@ -35,6 +35,7 @@
 <link rel="stylesheet" href="../report/report.css?v=20261123r2">
 <link rel="stylesheet" href="perf.css?v=20261125pf5">
 <link rel="stylesheet" href="ghl.css?v=20261207gh1">
+<link rel="stylesheet" href="active.css?v=20261212ac1">
 <link rel="stylesheet" href="anim.css?v=20261208z1">
 </head>
 <body>
@@ -138,6 +139,8 @@
   <!-- 12-08 (SIMAS "on the dashboard we dont need those floating stuff at the top"): the 12-07 Right now strip (now.js) is gone; its signals live on Do next, Big deals, the hero, Clients, GHL inbox and Email campaigns -->
   <section class="hero tilt" id="hero" aria-label="This month against the goal"></section>
   <!-- 11-22 (SIMAS): one long Dashboard. A summary row of the key numbers, then one bento (Work · Money · Leads · Outreach); every number once, each opens its rows -->
+  <!-- 12-12 (SIMAS, mock-up port): the Today strip (active.js): replies, overdue to-dos, calls, samples, new leads vs target; each number says when it was read -->
+  <section id="act-strip" class="act-strip" aria-label="Today"></section>
   <section class="mtiles sumrow" id="mtiles" aria-label="Key numbers"></section>
   <p class="asof" id="asof"><span data-asof></span></p>
   <div id="grid" class="grid" aria-live="off"></div>
@@ -193,6 +196,7 @@
   <ul class="sn-list">
     <!-- BENAS 11-25: Approvals first. One queue for both founders and both Claudes (approvals.js); the red count = what waits for a founder -->
     <li><a href="?p=approvals" data-nav="approvals" data-tip="Approvals"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Approvals</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
+    <li><a href="?p=active" data-nav="active" data-tip="Active now"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">Active now</span></a></li>
     <li><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Home"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Home</span></a></li>
     <!-- 12-10 (SIMAS declutter): More = every dashboard card that is not "act today" (moved, not removed) -->
     <li><a href="./" data-nav="dashboard" data-act="tab" data-t="more" data-tip="More numbers"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">More</span></a></li>
@@ -254,6 +258,7 @@
 <script src="health.js?v=20261206au1"></script>
 <script src="ghl.js?v=20261207hd1"></script>
 <script src="cycles.js?v=20261207cy1"></script>
+<script src="active.js?v=20261212ac1"></script>
 <script src="side.js?v=20261207hd1"></script>
 <script src="line.js?v=20261211gl1"></script>
 </body>
