@@ -33,7 +33,7 @@ const initials = s => { const w = String(s || "?").replace(/@.*/, "").replace(/[
 const campName = n => String(n || "").replace(/^TEST\s*[—-]\s*/i, "").replace(/\s*\(\d\d-\d\d\)\s*$/, "").trim();
 
 /* the six columns (spec table) and where a status lands. LOST / DONE are counted under the board; HOLD sits in the column its dates say, marked */
-const COLS = [["yes", "Said yes", ["YES"], "No new yes"], ["build", "Building", ["CLAIMED"], "Nothing in edit"], ["ready", "Ready", ["BUILT", "PUBLIC"], "Nothing waiting to send"],
+const COLS = [["yes", "Said yes", ["YES"], "No new yes"], ["build", "Building", ["CLAIMED", "BUILDING"], "Nothing in edit"], ["ready", "Ready", ["BUILT", "PUBLIC"], "Nothing waiting to send"],
   ["sent", "Sent", ["DELIVERED", "FU1", "FU2", "SILENT"], "Nothing out right now"], ["replied", "Replied", ["REPLIED", "HOT"], "No replies yet"], ["paid", "Paid", ["WON"], "No sample has paid yet"]];
 const COL_OF = {}; COLS.forEach(c => c[2].forEach(s => { COL_OF[s] = c[0]; }));
 const PRE = new Set(["yes", "build", "ready"]);   // not delivered yet: the 24 h late clock runs here
@@ -51,7 +51,7 @@ const audienceOf = p => { for (const k of ["audience", "audience_size", "subscri
 /* 11-23 (BENAS, live data): pipeline holds every tracked lead, not only sample leads. A row is a SAMPLE only with evidence of one:
    yes_at, delivered_at, drive_link or public_at set, or a sample status (YES / CLAIMED / BUILT / PUBLIC). Anything else (a lead who only
    replied "reach out in December") stays off the board, out of every count, every tile and the lost / on-hold line. */
-const SAMPLE_ST = new Set(["YES", "CLAIMED", "BUILT", "PUBLIC"]);
+const SAMPLE_ST = new Set(["YES", "CLAIMED", "BUILDING", "BUILT", "PUBLIC"]);   // 12-12 A7: BUILDING added (the live set in metrics.js is YES, CLAIMED, BUILDING, BUILT; PUBLIC stays on the board, not "to build")
 const isSample = p => !!(p.yes_at || p.delivered_at || String(p.drive_link || "").trim() || p.public_at) || SAMPLE_ST.has(up(p.status));
 /* the won date: pipeline has no paid timestamp; the text column "paid" STARTS with the first payment's time in Vilnius local time
    ("2026-11-16 21:05 · 75 5-pack (Stripe…) | Order 2: …"). Parsed as Europe/Vilnius; else stage_changed_at, else updated_at. */

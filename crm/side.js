@@ -301,11 +301,10 @@ function boardModel(x, E, MO) {
   const st = Object.fromEntries((x.status || []).filter(r => r.month === MO).map(r => [r.key, r]));
   items.forEach(i => { i.paid = i.fixed ? true : st[i.key] ? !!st[i.key].paid : i.logged; i.by = st[i.key] ? st[i.key].by : null; i.grp = i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = !i.paid && i.due < t; });
   items.sort((a, b) => a.due.localeCompare(b.due) || b.eur - a.eur);
-  const usdIn = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(MO)).reduce((a, p) => a + (+p.amount || 0), 0);
-  // 12-06 audit #7: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. Move payments that land in another month in Vilnius
-  // (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so Money in matches the Dashboard: sheet EUR + (Vilnius USD − UTC USD) × rate.
-  const usdUtc = (x.pays || []).filter(p => !p.refunded && String(p.paid_at || "").slice(0, 7) === MO).reduce((a, p) => a + (+p.amount || 0), 0);
-  const inEur = fm ? fm.income + (usdIn - usdUtc) * (+(E.ST && E.ST.fx_usd_eur) || E.fx || 1) : usdIn * (E.fx || 1), paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
+  // 12-06 audit #7 + 12-12 A1: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. metrics.js moneyIn moves payments that land in another
+  // month in Vilnius (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so "Money in" is the same month and the same $ as the Home hero: sheet EUR + (Vilnius USD - UTC USD) x rate.
+  const rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, MI = window.BEJU_METRICS.moneyIn(x.pays, MO, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)), usdIn = MI.usdVilnius;
+  const inEur = MI.eur, paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
   return { MO, items, usdIn, inEur, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: total - paid, total, profit: inEur - paid, after: inEur - total };
 }
 function tile(i) {
@@ -353,7 +352,7 @@ function viewExpenses(x) {
   return `<section class="card sp-card ex-hero">
     <div class="ex-hh"><div class="ex-sw" role="group" aria-label="Month"><button type="button" class="icon-btn" data-mo="-1" aria-label="Previous month"><svg aria-hidden="true"><use href="#i-back"/></svg></button><b>${esc(ymLabel(EXM))}</b><button type="button" class="icon-btn" data-mo="1" aria-label="Next month"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>${EXM !== E.ym ? `<button type="button" class="chip" data-mo="0">Back to ${esc(MON[+E.ym.slice(5, 7) - 1])}</button>` : ""}</div>
       <div class="ex-acts">${E.S ? `<span class="chip" title="Stripe balance right now">Stripe balance ${Object.entries(E.S.available || {}).filter(([, v]) => +v).map(([c, v]) => money(v, c)).join(" + ") || "$0.00"}</span>` : ""}<button type="button" class="act go" id="ex-add">${ic("plus")}Add an expense</button></div></div>
-    <div class="ex-nums"><div><span>Money in</span><b>${cu(B.inEur, "eur0", "ex-in")}</b><small>${usd(B.usdIn)} from Stripe${B.inHow ? ", " + esc(B.inHow) : ""}</small></div><i class="op">−</i>
+    <div class="ex-nums"><div><span>Money in</span><b>${cu(B.inEur, "eur0", "ex-in")}</b><small>${usd(B.usdIn)} from Stripe, ${esc(ymLabel(B.MO))} by Vilnius days (same as Home)${B.inHow ? ", " + esc(B.inHow) : ""}</small></div><i class="op">−</i>
       <div><span>Paid so far</span><b>${cu(B.paid, "eur0", "ex-paid")}</b><small>${B.items.filter(i => i.paid).length} of ${B.items.length} ticked</small></div><i class="op">=</i>
       <div class="pf ${B.profit >= 0 ? "up" : "dn"}"><span>Profit so far</span><b>${cu(B.profit, "eur0", "ex-profit")}</b><small>after the remaining bills: <strong>${cu(B.after, "eur0", "ex-after")}</strong> (${eur(B.toPay)} still to pay)</small></div></div>
     <div class="ex-bar" role="img" aria-label="Paid ${eur(B.paid)}, still to pay ${eur(B.toPay)}, profit after all bills ${eur(B.after)}"><i class="a" data-v="w:${w(B.paid)}%"></i><i class="b" data-v="w:${w(B.toPay)}%"></i><i class="c" data-v="w:${w(Math.max(0, B.after))}%"></i></div>

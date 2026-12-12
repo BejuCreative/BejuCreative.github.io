@@ -1498,3 +1498,14 @@ button,a[href],[role="button"],[role="tab"],[role="switch"],summary,label,input,
 .fail-n .ic{width:16px;height:16px;color:var(--red)} .fail-n .lk{margin-left:auto}
 .tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 html[data-tab="more"] #c-wof{display:none}   /* Waiting on a founder stays on Home */
+
+/* 12-12 (SIMAS "every number carries its as-of"): per-source freshness. .fr = "as of 21:13"; .fr.st = older than 2 x the writer's interval: grey "stale 3 h", the numbers above it fade. */
+.fr{margin:8px 0 0;font:11px/1.3 var(--mono);color:var(--mute);text-align:right}
+.fr.st{color:var(--ink-2);font-weight:700}
+.fr.st::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--faint);margin-right:6px}
+.card:has(>.fr.st)>*:not(.fr):not(.ch):not(.sheen):not(.lift){opacity:.55}
+#hero:has(+.fr.st),#mtiles:has(+.fr.st){opacity:.55}
+#hero+.fr,#mtiles+.fr{margin:-6px 6px 12px}
+#fr-all.st{color:var(--ink-2);font-weight:700}
+.wk.ib button.err{background:var(--red);opacity:1}
+.fr[hidden]{display:none}
