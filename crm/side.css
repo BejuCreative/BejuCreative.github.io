@@ -391,6 +391,11 @@ html.fx-lite .ex-tile{-webkit-backdrop-filter:none;backdrop-filter:none;backgrou
 .ex-tile small{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px}
 .ex-amt{font-family:var(--mono);font-size:22px;font-weight:500;letter-spacing:-.04em;margin-top:8px;display:flex;align-items:baseline;gap:8px}
 .ex-amt em{font-style:normal;font-size:12px;color:var(--mute);letter-spacing:0}
+.ex-amt em.ex-noamt{font-size:13px;font-family:inherit}
+.ex-cell{display:grid;gap:4px;min-width:0} .ex-cell .ex-tile{width:100%}
+.ex-stop{justify-self:start;font-size:12px;padding:2px 6px;color:var(--mute);text-decoration:underline;text-underline-offset:2px;min-height:24px}
+.ex-car{border-style:dashed;white-space:nowrap}
+.ex-tile.carried:not(.paid){border-style:dashed}
 .ex-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:6px}
 .ex-catbar{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--line)} .ex-catbar i{display:block;height:100%;width:var(--w,0%);background:var(--c,var(--blue));transition:width .8s var(--ease)}
 .ex-cats{display:grid;gap:8px;margin-top:14px} .ex-cats div{display:grid;grid-template-columns:auto minmax(0,1fr) auto 40px;gap:10px;align-items:center;font-size:13px} .ex-cats b{font-family:var(--mono);font-weight:500} .ex-cats small{color:var(--mute);text-align:right}

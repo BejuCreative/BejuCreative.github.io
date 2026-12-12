@@ -170,7 +170,7 @@ const API = { sb, me, all, toast, esc, ic, lc, dayOf, dLabel, usd, initials, get
 Object.entries(EXT).forEach(([id, x]) => { PAGES[id] = x.title; HEAD[id] = x.head; LOAD[id] = () => x.load(API); VIEW[id] = d => x.view(d, API); });
 function srcOf(p, d) {
   if (EXT[p]) return EXT[p].src ? EXT[p].src(d) : null;
-  if (p === "expenses") return d ? ["Beju Finance sheet + Stripe", d.updated_at] : null;
+  if (p === "expenses") { if (!d) return null; const M = window.BEJU_METRICS, f = M.freshest([[d.updated_at, M.INTERVAL_MIN.metrics]].concat(d.sfin && d.sfin.updated_at ? [[d.sfin.updated_at, M.INTERVAL_MIN.finance]] : [])); return ["Beju Finance sheet + Stripe", f.at ? new Date(f.at).toISOString() : d.updated_at, f.stale, "Older than 2 times its sync interval (15 min): the carried-over bills and numbers may be out of date"]; }
   if (p === "email") { if (!d || !d.ab) return null; const F = ecFresh(d), o = F.filter(f => f.at).sort((a, b) => new Date(a.at) - new Date(b.at))[0]; return ["Instantly API", o ? o.at : d.ab.updated_at, F.some(f => f.old), "Well past its sync interval (1.5 times it): the numbers may be out of date"]; }
   if (p === "clients") return d ? [d.dsOk === false ? "Drive access expired: delivered counts are stale" : "Google Drive + Stripe", d.synced] : null;
   if (p === "weekly") return d ? ["Instantly API, Stripe, Samples tab, client scans, CRM", d.synced] : null;
@@ -254,7 +254,7 @@ function expForm(e) {
     <label><span>Currency</span><select name="currency">${sel("currency", ["EUR", "USD"], "EUR")}</select></label>
     <label><span>Category</span><select name="category">${sel("category", CATS, "Other")}</select></label>
     <label><span>Paid by</span><select name="paid_by">${sel("paid_by", ["Simas", "Benas", "Company"], (ME && ME.who !== "Both" ? ME.who : "Simas"))}</select></label>
-    <label><span>Repeats</span><select name="recurring">${sel("recurring", ["one-off", "monthly", "annual"], "one-off")}</select></label>
+    <label><span>Repeats</span><select name="recurring">${sel("recurring", ["monthly", "one-off", "annual"], "monthly")}</select></label>
     <label class="w2"><span>Note</span><input name="note" type="text" maxlength="600" value="${v("note")}"></label>
     <label class="w2"><span>Receipt link (https://…)</span><input name="receipt_url" type="url" pattern="https://.*" value="${v("receipt_url")}"></label>
     <div class="row">${e ? `<button type="button" class="act no" id="ex-del">Delete</button>` : ""}<button type="button" class="act" id="ex-cancel">Cancel</button><button type="submit" class="act go">${e ? "Save changes" : "Add expense"}</button></div>
@@ -279,40 +279,38 @@ async function loadExpenses() {
   // 11-25 (SIMAS: "tracked based on the API … if I'm without you"): 'stripe' = finance-sync edge function, Stripe API every 15 min, no Mac. 'current' = finance.py (sheet).
   const [exp, fin, sfin, m, entries, vids, status, pays] = await Promise.all([panel("expenses"), must(sb().from("finance_snapshot").select("data,updated_at").eq("id", "current").maybeSingle()).catch(() => null),
     must(sb().from("finance_snapshot").select("data,updated_at").eq("id", "stripe").maybeSingle()).catch(() => null), panel("metrics").catch(() => null),
-    all("expense_entries", "*", q => q.order("id", { ascending: false })).catch(() => []),
+    all("expense_entries", "*", q => q.order("id", { ascending: false })).catch(() => null),
     sb().from("deliveries").select("id", { count: "exact", head: true }).gte("delivered_at", ym + "-01").then(r => r.count, () => null),
-    all("expense_status", "*").catch(() => []), all("payments", "amount,refunded,paid_at,currency").catch(() => [])]);
+    all("expense_status", "*").catch(() => null), all("payments", "amount,refunded,paid_at,currency").catch(() => null)]);
   return { exp, fin, sfin, m, entries, vids, status, pays, updated_at: exp ? exp.updated_at : null };
 }
 function boardModel(x, E, MO) {
-  const d = E.d, F = E.F, t = E.t, subs = (d.subs || []).filter(s => !/^cancel/i.test(s.status || "")), first = E.months[0] || E.ym, items = [];
+  const d = E.d, F = E.F, t = E.t, first = E.months[0] || E.ym, XC = window.BEJU_EXPCARRY;
   const catOf = Object.fromEntries(E.tools.map(o => [o.name, o.cat || "Other"])), pad = n => String(n).padStart(2, "0"), dim = new Date(Date.UTC(+MO.slice(0, 4), +MO.slice(5, 7), 0)).getUTCDate();
-  const pool = E.rows.filter(e => (e.date || "").startsWith(MO)).map(e => ({ ...e, used: false }));
-  if (MO >= first) subs.forEach(s => {
-    const yearly = /year/i.test(s.cadence); if (yearly && !(s.next_due && s.next_due.slice(5, 7) === MO.slice(5, 7))) return;
-    const day = yearly ? +s.next_due.slice(8, 10) : Math.min(dim, parseInt(s.due_day, 10) || 1);
-    const hit = pool.find(e => !e.used && e.vendor === s.vendor && e.currency === s.currency && Math.abs(e.amount - s.amount) <= Math.max(.02, s.amount * .01)); if (hit) hit.used = true;
-    items.push({ key: `sub:${s.vendor}|${s.item}`, vendor: s.vendor, item: s.item, eur: hit ? hit.eur : s.eur_charge, amount: s.amount, currency: s.currency, due: `${MO}-${pad(day)}`, payer: s.payer, kind: yearly ? "yearly" : "monthly", logged: !!hit, cat: catOf[s.vendor] || "Other" });
-  });
-  pool.filter(e => !e.used).forEach(e => items.push({ key: `exp:${e.date}|${e.vendor}|${e.item}`, vendor: e.vendor, item: e.item, eur: e.eur, amount: e.amount, currency: e.currency, due: e.date, payer: e.paid_by, kind: "one-off", logged: true, cat: e.category || "Other" }));
-  (x.entries || []).filter(e => !e.synced_at && String(e.day).startsWith(MO)).forEach(e => items.push({ key: `ent:${e.id}`, vendor: e.vendor, item: e.item || "", eur: e.currency === "EUR" ? +e.amount : +e.amount * (E.fx || 1), amount: +e.amount, currency: e.currency, due: e.day, payer: e.paid_by, kind: "new", logged: true, cat: e.category }));
+  // 12-12 SIMAS: what was billed last month repeats every month. Carry-over is computed here from the sheet data (nothing is written for it); paid is per (month, key).
+  const stOk = Array.isArray(x.status), ctx = { rows: E.rows, subs: d.subs || [], entries: x.entries || [], status: stOk ? x.status : [], catOf, fx: E.fx, first };
+  const items = XC.effective(ctx, MO).slice();
   const fm = E.ST && E.ST.months ? E.ST.months[MO] || null : F && F.month ? [F.month.this, F.month.last].find(z => z && z.ym === MO) : null;
   if (fm && fm.fees) items.push({ key: "fees", vendor: "Stripe", item: "Card processing fees", eur: fm.fees, amount: fm.fees, currency: "EUR", due: MO + "-" + pad(dim), payer: "Company", kind: "auto", logged: true, fixed: true, cat: "Fees" });
   const st = Object.fromEntries((x.status || []).filter(r => r.month === MO).map(r => [r.key, r]));
-  items.forEach(i => { i.paid = i.fixed ? true : st[i.key] ? !!st[i.key].paid : i.logged; i.by = st[i.key] ? st[i.key].by : null; i.grp = i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = !i.paid && i.due < t; });
+  items.forEach(i => { i.paid = XC.paidDefault(i, st[i.key]); i.by = st[i.key] ? st[i.key].by : null;
+    const si = XC.stopInfo(ctx, i, MO); i.canStop = si.can && stOk; i.stopped = si.stopped; i.grp = i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = !i.paid && i.due < t; });
   items.sort((a, b) => a.due.localeCompare(b.due) || b.eur - a.eur);
   // 12-06 audit #7 + 12-12 A1: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. metrics.js moneyIn moves payments that land in another
   // month in Vilnius (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so "Money in" is the same month and the same $ as the Home hero: sheet EUR + (Vilnius USD - UTC USD) x rate.
-  const rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, MI = window.BEJU_METRICS.moneyIn(x.pays, MO, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)), usdIn = MI.usdVilnius;
-  const inEur = MI.eur, paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
-  return { MO, items, usdIn, inEur, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: total - paid, total, profit: inEur - paid, after: inEur - total };
+  const rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, payOk = Array.isArray(x.pays), MI = window.BEJU_METRICS.moneyIn(x.pays || [], MO, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)), usdIn = payOk ? MI.usdVilnius : null;
+  const inEur = payOk ? MI.eur : null, paid = items.filter(i => i.paid).reduce((a, i) => a + i.eur, 0), total = items.reduce((a, i) => a + i.eur, 0);
+  return { MO, items, usdIn, inEur, payOk, stOk, inHow: fm ? (E.ST ? `in EUR at ${E.ST.fx_usd_eur} (Stripe API)` : "as it landed in EUR (Stripe payouts)") : E.fx ? `at ${E.fx} USD→EUR` : "", paid, toPay: total - paid, total, profit: payOk ? inEur - paid : null, after: payOk ? inEur - total : null };
 }
-function tile(i) {
-  return `<button type="button" class="ex-tile ${i.grp}${i.fixed ? " fixed" : ""}" data-tick="${esc(i.key)}" aria-pressed="${i.paid}" ${i.fixed ? "disabled" : ""} title="${i.fixed ? "Taken by Stripe automatically" : i.paid ? "Paid. Click to mark as not paid" : "Click when it's paid"}">
+function tile(i, ok = true) {
+  const off = i.fixed || !ok, noAmt = i.src === "orphan" && !(i.amount > 0);
+  const t = `<button type="button" class="ex-tile ${i.grp}${i.fixed ? " fixed" : ""}${i.carried ? " carried" : ""}" data-tick="${esc(i.key)}" aria-pressed="${i.paid}" ${off ? "disabled" : ""} title="${i.fixed ? "Taken by Stripe automatically" : !ok ? "Paid marks didn't load, so ticking is off for now" : i.paid ? "Paid. Click to mark as not paid" : "Click when it's paid"}">
     <span class="ex-av">${esc(initials(i.vendor))}</span><span class="ex-tk" aria-hidden="true"><svg><use href="#i-check"/></svg></span>
     <b>${esc(i.vendor)}</b><small>${esc(i.item || "")}</small>
-    <span class="ex-amt">${eur(i.eur)}${i.currency !== "EUR" ? `<em>${money(i.amount, i.currency)}</em>` : ""}</span>
-    <span class="ex-meta"><span>${i.kind === "auto" ? "automatic" : esc(dLabel(i.due))}</span><span>${esc(i.payer || "?")}</span>${i.late ? `<span class="chip r">overdue</span>` : i.kind === "yearly" ? `<span class="chip">yearly</span>` : i.kind === "new" ? `<span class="chip o">new</span>` : i.logged && !i.fixed ? `<span class="chip g">receipt logged</span>` : ""}</span></button>`;
+    <span class="ex-amt">${noAmt ? `<em class="ex-noamt">amount not set</em>` : `${eur(i.eur)}${i.currency !== "EUR" ? `<em>${money(i.amount, i.currency)}</em>` : ""}`}</span>
+    <span class="ex-meta"><span>${i.kind === "auto" ? "automatic" : esc(dLabel(i.due))}</span><span>${esc(i.payer || "?")}</span>${i.late ? `<span class="chip r">overdue</span>` : ""}${i.carried ? `<span class="chip ex-car" title="${esc(`Same as ${ymLabel(i.from)}. It repeats every month until you stop it.`)}">carried over</span>` : i.kind === "yearly" ? `<span class="chip">yearly</span>` : i.kind === "new" ? `<span class="chip o">new</span>` : i.logged && !i.fixed ? `<span class="chip g">receipt logged</span>` : ""}</span></button>`;
+  if (!i.canStop) return t;
+  return `<div class="ex-cell">${t}<button type="button" class="lk ex-stop" data-stop="${esc(i.id)}" data-on="${i.stopped ? 0 : 1}">${i.stopped ? "Won't repeat next month · repeat again" : "Stop repeating"}</button></div>`;
 }
 // 12-07 SIMAS: "a CRM graph of expenses per founder": who paid the logged bills (Finance sheet Expenses, crm_panels_sync by_founder;
 // a row whose Account has "?" counts as Unknown, same rule as the sheet's Summary), all time + last 6 months + monthly run-rate.
@@ -332,9 +330,9 @@ function payerCard(E) {
 function viewExpenses(x) {
   if (!x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return empty("No expense data yet. It arrives with the next sync (every 15 minutes).");
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
-  const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur, B.total, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
+  const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur || 0, B.total, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
   const G = [["soon", "Due soon", "next 7 days or overdue"], ["later", "Later this month", ""], ["paid", "Paid", ""]];
-  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: inc - sp, has: !!(inc || sp) }); }
+  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
   const smx = Math.max(1, ...six.map(s => Math.max(s.sp, Math.abs(s.pr))));
   const cats = {}; B.items.forEach(i => { cats[i.cat] = (cats[i.cat] || 0) + i.eur; }); const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]);
   // 11-21 (BENAS; SIMAS: "we are even"): who owes whom = finance.py's split (money each founder took out + transfers), not the 50/50 of tool bills
@@ -352,10 +350,10 @@ function viewExpenses(x) {
   return `<section class="card sp-card ex-hero">
     <div class="ex-hh"><div class="ex-sw" role="group" aria-label="Month"><button type="button" class="icon-btn" data-mo="-1" aria-label="Previous month"><svg aria-hidden="true"><use href="#i-back"/></svg></button><b>${esc(ymLabel(EXM))}</b><button type="button" class="icon-btn" data-mo="1" aria-label="Next month"><svg aria-hidden="true"><use href="#i-chev"/></svg></button>${EXM !== E.ym ? `<button type="button" class="chip" data-mo="0">Back to ${esc(MON[+E.ym.slice(5, 7) - 1])}</button>` : ""}</div>
       <div class="ex-acts">${E.S ? `<span class="chip" title="Stripe balance right now">Stripe balance ${Object.entries(E.S.available || {}).filter(([, v]) => +v).map(([c, v]) => money(v, c)).join(" + ") || "$0.00"}</span>` : ""}<button type="button" class="act go" id="ex-add">${ic("plus")}Add an expense</button></div></div>
-    <div class="ex-nums"><div><span>Money in</span><b>${cu(B.inEur, "eur0", "ex-in")}</b><small>${usd(B.usdIn)} from Stripe, ${esc(ymLabel(B.MO))} by Vilnius days (same as Home)${B.inHow ? ", " + esc(B.inHow) : ""}</small></div><i class="op">−</i>
+    <div class="ex-nums"><div><span>Money in</span><b>${B.payOk ? cu(B.inEur, "eur0", "ex-in") : "—"}</b><small>${B.payOk ? `${usd(B.usdIn)} from Stripe, ${esc(ymLabel(B.MO))} by Vilnius days (same as Home)${B.inHow ? ", " + esc(B.inHow) : ""}` : "no data: the payments could not be read"}</small></div><i class="op">−</i>
       <div><span>Paid so far</span><b>${cu(B.paid, "eur0", "ex-paid")}</b><small>${B.items.filter(i => i.paid).length} of ${B.items.length} ticked</small></div><i class="op">=</i>
-      <div class="pf ${B.profit >= 0 ? "up" : "dn"}"><span>Profit so far</span><b>${cu(B.profit, "eur0", "ex-profit")}</b><small>after the remaining bills: <strong>${cu(B.after, "eur0", "ex-after")}</strong> (${eur(B.toPay)} still to pay)</small></div></div>
-    <div class="ex-bar" role="img" aria-label="Paid ${eur(B.paid)}, still to pay ${eur(B.toPay)}, profit after all bills ${eur(B.after)}"><i class="a" data-v="w:${w(B.paid)}%"></i><i class="b" data-v="w:${w(B.toPay)}%"></i><i class="c" data-v="w:${w(Math.max(0, B.after))}%"></i></div>
+      <div class="pf ${B.payOk ? (B.profit >= 0 ? "up" : "dn") : ""}"><span>Profit so far</span><b>${B.payOk ? cu(B.profit, "eur0", "ex-profit") : "—"}</b><small>${B.payOk ? `after the remaining bills: <strong>${cu(B.after, "eur0", "ex-after")}</strong> (${eur(B.toPay)} still to pay)` : `no data (${eur(B.toPay)} still to pay)`}</small></div></div>
+    <div class="ex-bar" role="img" aria-label="Paid ${eur(B.paid)}, still to pay ${eur(B.toPay)}, profit after all bills ${B.payOk ? eur(B.after) : "unknown"}"><i class="a" data-v="w:${w(B.paid)}%"></i><i class="b" data-v="w:${w(B.toPay)}%"></i><i class="c" data-v="w:${w(Math.max(0, B.after))}%"></i></div>
     <div class="ex-legend"><span><i class="dot c-ink"></i>paid</span><span><i class="dot c-orange"></i>still to pay</span><span><i class="dot c-green"></i>profit left</span></div></section>
   ${(() => { const bf = E.d.by_founder || [], rr = E.d.run_rate_by_payer; if (!bf.length && !rr) return ""; const W = ["Simas", "Benas", "Company", "Unknown"], rows = bf.some(r => r.ym === E.ym) ? bf : [{ ym: E.ym, Simas: 0, Benas: 0, Company: 0, Unknown: 0 }].concat(bf), cell = (r, w) => `<td class="num">${+r[w] ? eur(r[w]) : `<span class="mut">—</span>`}</td>`;
     // 12-06 SIMAS: how much Simas and Benas each pay a month. Same rule as Beju Finance › Summary A40: a "?" in Account = Unknown (never guessed)
@@ -364,12 +362,13 @@ function viewExpenses(x) {
       ${rr ? `<tr><td><b>Monthly bills now</b><span class="sub">subscriptions, run-rate</span></td>${W.map(w => cell(rr, w)).join("")}<td class="num"><b>${eur(W.reduce((t, w) => t + (+rr[w] || 0), 0))}</b></td></tr>` : ""}</tbody></table></div>
       <p class="sp-note">Logged expenses by "Paid by". <b>Unknown</b> = the paying card isn't confirmed yet (cards ••1982 and ••4441, InboxKit 10-18, SMM app): never guessed. "Monthly bills now" = the Subscriptions tab per payer. Claude plans are personal (each founder pays his own), so they are not company costs.</p></section>`; })()}
   <div id="ex-form-w">${EXE ? `<section class="card sp-card"><h2>${EXE.id ? "Edit expense" : "Add an expense"}</h2>${expForm(EXE.id ? EXE : null)}</section>` : ""}</div>
-  ${G.map(([k, label, sub]) => grp(k).length ? `<div class="ex-grp ${k}"><h2>${label} <small>${grp(k).length} · ${eur(grp(k).reduce((a, i) => a + i.eur, 0))}${sub ? " · " + sub : ""}</small></h2><div class="ex-board">${grp(k).map(tile).join("")}</div></div>` : "").join("") || `<section class="card sp-card">${empty(EXM < (E.months[0] || E.ym) ? "No expenses were tracked that far back." : "No bills for this month.")}</section>`}
-  <p class="sp-note">Tick a bill when it's paid: the profit updates and both founders see it. Bills with a receipt in the Finance sheet start ticked. Monthly bills come from the sheet's Subscriptions tab.</p>
+  ${B.stOk ? "" : `<div class="sp-alerts"><div class="sp-alert amber"><i></i><span>No data: the paid ticks could not be read, so ticking and "stop repeating" are off for now. Refresh to try again.</span></div></div>`}${x.entries === null ? `<div class="sp-alerts"><div class="sp-alert amber"><i></i><span>No data: expenses you added here that are not in the sheet yet could not be read.</span></div></div>` : ""}
+  ${G.map(([k, label, sub]) => grp(k).length ? `<div class="ex-grp ${k}"><h2>${label} <small>${grp(k).length} · ${eur(grp(k).reduce((a, i) => a + i.eur, 0))}${sub ? " · " + sub : ""}</small></h2><div class="ex-board">${grp(k).map(i => tile(i, B.stOk)).join("")}</div></div>` : "").join("") || `<section class="card sp-card">${empty(EXM < (E.months[0] || E.ym) ? "No expenses were tracked that far back." : "No bills for this month.")}</section>`}
+  <p class="sp-note">Tick a bill when it's paid: the profit updates and both founders see it. Each month has its own ticks: a bill paid in ${esc(ymLabel(ymAdd(EXM, -1)))} starts unpaid again in ${esc(ymLabel(EXM))}. Bills with a receipt in the Finance sheet start ticked. Monthly bills come from the sheet's Subscriptions tab. Everything billed last month is <span class="chip ex-car">carried over</span> into the next one, with the same amount, until the sheet has that month's own line or you press "Stop repeating" (for a one-time purchase). Carried bills count in "still to pay" but not in "logged spend".</p>
   ${E.F && (E.F.alerts || []).length && EXM === E.ym ? `<section class="card sp-card"><h2>Needs a look <small>${E.F.alerts.length}</small></h2><div class="sp-alerts">${E.F.alerts.map(a => `<div class="sp-alert ${esc(a.level || "info")}"><i></i><span>${esc(a.text)}</span></div>`).join("")}</div></section>` : ""}
   <div class="sp-2b">
     <section class="card sp-card"><h2>Where it goes <small>${esc(ymLabel(EXM))}, EUR</small></h2>${catL.length ? `<div class="ex-catbar" role="img" aria-label="${esc(catL.map(([c, v]) => `${c} ${eur(v)}`).join(", "))}">${catL.map(([c, v], i) => `<i class="${CCOL[i % CCOL.length]}" data-v="w:${(100 * v / Math.max(1, B.total)).toFixed(1)}%" title="${esc(`${c}: ${eur(v)}`)}"></i>`).join("")}</div><div class="ex-cats">${catL.map(([c, v], i) => `<div><i class="dot ${CCOL[i % CCOL.length]}"></i><span>${esc(c)}</span><b>${eur(v)}</b><small>${Math.round(100 * v / Math.max(1, B.total))}%</small></div>`).join("")}</div>` : empty("Nothing this month.")}</section>
-    <section class="card sp-card"><h2>Spend and profit <small>last 6 months, EUR</small></h2><div class="ex-six">${six.map(s => `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: spent ${eur(s.sp)}, profit ${eur(s.pr)}`)}"><div class="bars"><i class="sp" data-v="h:${s.has ? Math.max(2, Math.round(100 * s.sp / smx)) : 0}%"></i><i class="pr${s.pr < 0 ? " neg" : ""}" data-v="h:${s.has ? Math.max(2, Math.round(100 * Math.abs(s.pr) / smx)) : 0}%"></i></div><b>${s.has ? CU_F.eur0(s.pr) : "—"}</b><span>${esc(MON[+s.y.slice(5, 7) - 1])}</span></div>`).join("")}</div>
+    <section class="card sp-card"><h2>Spend and profit <small>last 6 months, EUR</small></h2><div class="ex-six">${six.map(s => `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: spent ${eur(s.sp)}, profit ${B.payOk ? eur(s.pr) : "no data"}`)}"><div class="bars"><i class="sp" data-v="h:${s.has ? Math.max(2, Math.round(100 * s.sp / smx)) : 0}%"></i><i class="pr${s.pr < 0 ? " neg" : ""}" data-v="h:${s.has ? Math.max(2, Math.round(100 * Math.abs(s.pr) / smx)) : 0}%"></i></div><b>${s.has && B.payOk ? CU_F.eur0(s.pr) : "—"}</b><span>${esc(MON[+s.y.slice(5, 7) - 1])}</span></div>`).join("")}</div>
       <div class="ex-legend"><span><i class="dot c-ink"></i>spent (logged in the sheet)</span><span><i class="dot c-green"></i>profit = Stripe money in − spent</span></div><p class="sp-note">Expense tracking starts ${esc(ymLabel(E.months[0] || E.ym))}; earlier months show money in only. USD converted at ${esc(E.fx || "?")}.</p></section></div>
   ${payerCard(E)}
   ${wdCard}
@@ -402,6 +401,11 @@ function wireExpenses() {
     const key = b.dataset.tick, paid = b.getAttribute("aria-pressed") !== "true", row = { month: EXM, key, paid, paid_at: paid ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
     const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-tick="${CSS.escape(key)}"]`)?.focus();
     try { await must(sb().from("expense_status").upsert(row)); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that tick. Check your connection."); }
+  }));
+  $$("[data-stop]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
+    const id = b.dataset.stop, on = b.dataset.on === "1", key = "stop:" + id, row = { month: EXM, key, paid: on, paid_at: on ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
+    const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-stop="${CSS.escape(id)}"]`)?.focus();
+    try { await must(sb().from("expense_status").upsert(row)); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that. Check your connection."); }
   }));
   $("#ex-add")?.addEventListener("click", () => { EXE = EXE ? null : {}; rer(); $("#ex-form input[name=vendor]")?.focus(); });
   $$("[data-exe]", PAGE_EL).forEach(b => b.addEventListener("click", () => { EXE = CACHE.expenses.entries.find(e => e.id === +b.dataset.exe) || null; rer(); scrollTo(0, 0); }));
