@@ -1,65 +1,312 @@
-/* BEJÚ Line (SIMAS 12-10, v2 12-11): talk to the Claude ops system from the CRM, hands-free, like a phone call.
-   Speech → text runs on the phone (Web Speech API, $0). Each spoken turn is a row in public.line_turns (role 'simas'); the
-   Mac worker (line/worker.py, launchd com.beju.line) answers with 'line' rows, one per sentence, which arrive here by
-   Realtime (plus a poll fallback). v2: each sentence row carries a voice clip made on the Mac (Kokoro, a natural neural
-   voice, base64 MP3 in the row's `audio`); the phone plays the clips in order. No clip, or a clip that fails or is late →
-   the best installed iPhone voice (Premium/Enhanced first). The voice picker chooses a Mac voice or an iPhone voice.
-   The Line never acts by itself: actions become hand-offs; money/client/send actions show a Confirm card that needs a TAP.
-   Own file + line.css; the only hooks in index.html are this script tag and media-src blob: in the CSP (clips play from
-   blob: URLs). Shares crm.js's client (window.BEJU_CRM_SB). CSP: no inline styles or handlers; all text via textContent. */
-(() => {
+/* v3.1 HANDS-FREE, ONE VOICE (Simas 12-12 "I do not have to tap anything. It should feel like the call"): the open call shows only the
+   transcript and End (+ a small language switch, a keyboard icon and History). No Talk/Send/Stop/Confirm/Cancel/Retry/mic/voice rows:
+   listening starts when the call opens, speaking cuts the Line off (barge-in is always on), a yes/no is just spoken (the Mac worker
+   answers it), a failed send is repeated by saying the same words again. English is ALWAYS the Mac clip (Kokoro bf_emma, one British
+   woman); the phone's own voice is NEVER used for English (if the clip is late the text shows silently + a small note).
+   Lithuanian has no Mac voice: the phone speaks it, a female device voice first when one exists.
+   The orb stays as a tiny tap-to-interrupt / tap-to-resume fallback (its label is hidden).
+   --- v3 below ---
+   BEJÚ Line v3 (STAGED, not deployed): talk to the Claude ops system from the CRM, hands-free, like a phone call.
+   ONE canonical source (this file + line.css). Speech -> text runs on the phone (Web Speech API, $0). Every spoken turn is a
+   row in public.line_turns (role 'simas'); the Mac worker (line/worker.py v3) answers with 'line' rows, one per sentence;
+   text arrives first, the Mac voice clip is attached to the SAME row a moment later (iPhone voice if it is late).
+   v3 (Codex review 12-11, findings 6, 12-17, 21-23):
+     * every request has a client UUID (meta.req) that the worker echoes: replies are matched by it, so a fast reply can
+       never beat the insert response (14); legacy rows without req are matched by reply_to and held until the id is known.
+     * the poll cursor only moves on POLLED rows, with an overlap window; Realtime is a shortcut, never the source of truth
+       (13). Replies are re-ordered by meta.seq (10 s gap skip).
+     * generation tokens: every await re-checks them, End/sign-out/user change bump them (6, 17). Tap-to-interrupt bumps the
+       playback generation at once and kills the current request (15).
+     * iOS recognizer restarts keep the transcript; a turn is sent only on the silence deadline or Send (16).
+     * a failed send keeps the draft and shows Retry (same req: safe to repeat); Confirm cards are restored from the
+       worker's outcome rows (21); spoken system lines are EN/LT (21, 22); voice+language are bound to each utterance (22).
+     * history is paginated per call, with confirmation text and outcome (23).
+   Degrades on the CURRENT table: meta.req/interrupt use no new columns; an 'interrupt' row refused by the old RLS policy is
+   remembered and skipped (the next say still barges in). CSP: no inline styles or handlers; all text via textContent;
+   no innerHTML. The pure logic is exported for node tests (tests/frontend.test.js). */
+(function (root) {
 "use strict";
+
+/* ======================= core: pure logic, no DOM (tested in node) ======================= */
+const STR = {
+  en: {
+    send: "Send", end: "End", history: "History", back: "Back",
+    tapTalk: "Tap Talk", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking", ready: "Ready", lineReady: "Line ready", checking: "Checking…",
+    stListen: "Listening… pause to send", stSpeak: "Speaking (just talk to cut in)", stIdleHf: "Paused. Tap the circle to talk", stIdle: "Tap the circle and speak",
+    typeHere: "…or type here", callStarted: "Call started. Everything is saved in the CRM (History).", notSent: "Not sent. Say it again.",
+    noAnswer: "No answer from the Mac ({0}). Is it awake and is the Line running?", noAnswerSpoken: "No answer from the Mac.",
+    micBlocked: "Microphone blocked. iPhone: Settings > Safari > Microphone > Allow, and Dictation on.", recFails: "Speech recognition keeps failing ({0}). Tap Talk to try again, or type.",
+    noSpeechApi: "This browser has no speech recognition. Use Safari on iPhone (Dictation on), or type below.", notOpen: "The Line is not open for this login ({0}).",
+    safariTip: "Tip: speech works best in the Safari tab, not the home-screen app.", pausedListen: "Paused listening. Tap Talk to speak.",
+    needsTap: "Waiting for your yes → {0}", youSaid: "You said: “{0}”", tainted: "Built after the Line read outside text. Check the words above.",
+    cardSending: "Sending…", cardSent: "Sent to {0}.", cardCancelled: "Cancelled. Nothing was sent.", cardInvalid: "Not valid any more.", cardRetry: "Could not file it. Say yes to try again.",
+    cardNoOutcome: "No answer yet. Say yes again.", endFailed: "Could not hang up cleanly; it will retry.",
+    signedOut: "Signed out. The call ended.",
+    noVoice: "No {0} voice is installed on this iPhone, so the text is shown without sound. Settings > Accessibility > Spoken Content > Voices.",
+    loading: "Loading…", noCalls: "No calls yet", couldNotLoad: "Could not load: {0}", olderCalls: "Older calls", noWords: "(no words)", you: "You", lineWho: "Line",
+    tappedConfirm: "Tapped Confirm", tappedCancel: "Tapped Cancel", natural: "Natural (from the Mac)", thisIphone: "This iPhone", interruptOff: "Interrupt signal not available yet; your next message still cuts in.",
+    lastCalls: "Calls", nothingHere: "(nothing saved)",
+    cardFiling: "Being sent right now. Wait for the result.", cardCut: "This text was shortened to fit the card. What you see is what gets sent.",
+    tapConfirm: "Tap to confirm",
+    voiceOff: "Voice unavailable. Showing text only.", typeToggle: "Type a message", tapToTalk: "Tap to talk or to interrupt", language: "Language",
+  },
+  lt: {
+    send: "Siųsti", end: "Baigti", history: "Istorija", back: "Atgal",
+    tapTalk: "Spauskite Kalbėti", listening: "Klausau…", thinking: "Galvoju…", speaking: "Kalbu", ready: "Paruošta", lineReady: "Linija paruošta", checking: "Tikrinu…",
+    stListen: "Klausau… padarykite pauzę, kad išsiųstumėte", stSpeak: "Kalbu (tiesiog kalbėkite, kad pertrauktumėte)", stIdleHf: "Pristabdyta. Spauskite apskritimą", stIdle: "Spauskite apskritimą ir kalbėkite",
+    typeHere: "…arba rašykite čia", callStarted: "Skambutis pradėtas. Viskas išsaugoma CRM (Istorija).", notSent: "Neišsiųsta. Pakartokite.",
+    noAnswer: "Mac neatsako ({0}). Ar jis nemiega ir ar veikia Linija?", noAnswerSpoken: "Mac neatsako.",
+    micBlocked: "Mikrofonas užblokuotas. iPhone: Nustatymai > Safari > Mikrofonas > Leisti, ir įjunkite diktavimą.", recFails: "Kalbos atpažinimas vis nepavyksta ({0}). Spauskite Kalbėti arba rašykite.",
+    noSpeechApi: "Ši naršyklė neatpažįsta kalbos. Naudokite Safari iPhone (diktavimas įjungtas) arba rašykite apačioje.", notOpen: "Linija šiam prisijungimui neatidaryta ({0}).",
+    safariTip: "Patarimas: kalba geriausiai veikia Safari kortelėje, ne pagrindinio ekrano programoje.", pausedListen: "Klausymas sustabdytas. Spauskite Kalbėti.",
+    needsTap: "Laukiu jūsų „taip“ → {0}", youSaid: "Jūs pasakėte: „{0}“", tainted: "Sukurta po to, kai Linija skaitė svetimą tekstą. Patikrinkite žodžius aukščiau.",
+    cardSending: "Siunčiu…", cardSent: "Perduota: {0}.", cardCancelled: "Atšaukta. Nieko neišsiųsta.", cardInvalid: "Nebegalioja.", cardRetry: "Nepavyko perduoti. Pasakykite taip dar kartą.",
+    cardNoOutcome: "Dar nėra atsakymo. Pasakykite taip dar kartą.", endFailed: "Nepavyko švariai baigti; bandysiu dar kartą.",
+    signedOut: "Atsijungta. Skambutis baigtas.",
+    noVoice: "Šiame iPhone nėra {0} balso, todėl tekstas rodomas be garso. Nustatymai > Pritaikymas > Ištarti turinį > Balsai.",
+    loading: "Kraunama…", noCalls: "Skambučių dar nėra", couldNotLoad: "Nepavyko įkelti: {0}", olderCalls: "Senesni skambučiai", noWords: "(be žodžių)", you: "Jūs", lineWho: "Linija",
+    tappedConfirm: "Paspausta Patvirtinti", tappedCancel: "Paspausta Atšaukti", natural: "Natūralūs (iš Mac)", thisIphone: "Šis iPhone", interruptOff: "Pertraukimo signalas dar neprieinamas; kita žinutė vis tiek pertrauks.",
+    lastCalls: "Skambučiai", nothingHere: "(nieko neišsaugota)",
+    cardFiling: "Siunčiama dabar. Palaukite rezultato.", cardCut: "Tekstas sutrumpintas, kad tilptų į kortelę. Ką matote, tą ir išsiųsime.",
+    tapConfirm: "Spausti, kad patvirtintumėte",
+    voiceOff: "Balsas neprieinamas. Rodomas tik tekstas.", typeToggle: "Rašyti žinutę", tapToTalk: "Spauskite, kad kalbėtumėte arba pertrauktumėte", language: "Kalba",
+  },
+};
+const langKey = l => String(l || "").toLowerCase().startsWith("lt") ? "lt" : "en";
+const tr = (lang, key, ...a) => { let s = (STR[langKey(lang)][key] != null ? STR[langKey(lang)][key] : (STR.en[key] != null ? STR.en[key] : key)); a.forEach((v, i) => { s = s.split("{" + i + "}").join(String(v)); }); return s; };
+
+/* iOS may restart the recognizer and repeat the old words: never double them */
+function merge(kept, sess) {
+  kept = (kept || "").trim(); sess = (sess || "").trim();
+  if (!kept) return sess; if (!sess) return kept;
+  if (sess.toLowerCase().startsWith(kept.toLowerCase())) return sess;
+  return (kept + " " + sess).replace(/\s+/g, " ").trim();
+}
+
+/* spoken turn = transcript kept across recognizer sessions; sent ONLY on the silence deadline or Send (finding 16).
+   Final Codex v3.1 #5/#6: every piece of the turn also carries what the recognizer knew about it, {final, conf, card, gap, bad}, and the
+   turn's info is the WORST of its pieces: final only if every piece was final, the lowest confidence, 'bad' if any piece did not come from the
+   listening session that started after the prompt it answers. The worker accepts a spoken yes only from such a clean, final turn. */
+const NEUTRAL = () => ({ final: true, conf: null, card: null, gap: null, bad: false });
+function combineInfo(a, b) {
+  const cs = [a.conf, b.conf].filter(c => typeof c === "number");
+  const gs = [a.gap, b.gap].filter(g => typeof g === "number");
+  return { final: !!(a.final && b.final), conf: cs.length ? Math.min(...cs) : null, card: a.card || b.card || null, gap: gs.length ? Math.min(...gs) : null, bad: !!(a.bad || b.bad) };
+}
+function createListener(opts) {
+  const o = Object.assign({ silenceMs: 1500, setTimer: (f, ms) => setTimeout(f, ms), clearTimer: t => clearTimeout(t), onSubmit() {}, onLive() {} }, opts);
+  let kept = "", sess = "", timer = null, kInfo = NEUTRAL(), sInfo = NEUTRAL();
+  const value = () => merge(kept, sess);
+  const info = () => combineInfo(kInfo, sInfo);
+  const clear = () => { if (timer != null) { o.clearTimer(timer); timer = null; } };
+  const reset = () => { kept = ""; sess = ""; kInfo = NEUTRAL(); sInfo = NEUTRAL(); clear(); };
+  const submit = () => { clear(); const t = value().trim(), i = info(); kept = ""; sess = ""; kInfo = NEUTRAL(); sInfo = NEUTRAL(); if (t.length > 1) o.onSubmit(t, i); return t.length > 1; };
+  return {
+    result(text, inf) { sess = String(text || ""); sInfo = Object.assign(NEUTRAL(), inf || { final: false }); o.onLive(value()); clear(); timer = o.setTimer(submit, o.silenceMs); },
+    sessionEnd() { kept = value(); kInfo = info(); sess = ""; sInfo = NEUTRAL(); },   // the engine stopped (iOS does it mid-sentence): keep the words, keep the timer, send nothing
+    send() { return submit(); }, value, info, reset, hasText: () => value().trim().length > 0, armed: () => timer != null,
+  };
+}
+
+/* poll cursor: moves ONLY on polled rows; overlap re-reads a trailing window (ids can commit out of order) */
+function createPoller(opts) {
+  const o = Object.assign({ overlap: 30, limit: 50 }, opts); let cursor = 0;
+  return { since: () => Math.max(0, cursor - o.overlap), ingest(rows) { (rows || []).forEach(r => { if (r.id > cursor) cursor = r.id; }); return (rows || []).length >= o.limit; }, cursor: () => cursor, reset() { cursor = 0; }, limit: o.limit };
+}
+
+/* routes 'line' rows to the current request; orders them by meta.seq; drops rows of dead (interrupted/old) requests.
+   Codex 12-12: (5) a request whose SEND failed is PARKED, not dead: its answer is kept and replayed when the same request is
+   retried; (6) a sequence skipped by the gap timer is remembered as a HOLE and is shown when it arrives late; every event is
+   delivered once (by row id and by req+seq). */
+function createRouter(opts) {
+  const o = Object.assign({ gapSkipMs: 6000, now: () => Date.now(), deliver() {} }, opts);
+  let call = null, cur = null, curId = null, awaitingId = false, next = 1, held = new Map(), heldLegacy = [], gapSince = null;
+  let dead = new Set(), killed = new Set(), seen = new Set(), parked = new Map(), shown = new Set(), got = new Set(), holes = new Set(), endedReqs = new Set(), uncleanReqs = new Set();
+  const emit = (r, info) => {
+    const m = r.meta || {}, s = m.seq;
+    const key = m.req && Number.isInteger(s) && s >= 1 && s < 1000 ? m.req + ":" + s : null;
+    if (shown.has(r.id) || (key && got.has(key))) return;
+    shown.add(r.id); if (key) got.add(key);
+    if (m.kind === "end" && m.req) (m.failed || m.stopped || m.cancelled || m.limited || m.recovered ? uncleanReqs : endedReqs).add(m.req);   // only a CLEAN end means "answered"
+    o.deliver(r, info || { stale: false });
+  };
+  const drain = () => {
+    while (held.has(next)) { const r = held.get(next); held.delete(next); next++; emit(r, { stale: false }); }
+    gapSince = held.size ? (gapSince != null ? gapSince : o.now()) : null;
+  };
+  const ordered = r => {
+    const s = (r.meta || {}).seq;
+    if (!(Number.isInteger(s) && s >= 1 && s < 1000)) return emit(r, { stale: false });   // no seq (old worker) or >=1000 (recovery): out of band
+    if (s < next) { if (holes.has(s)) { holes.delete(s); emit(r, { stale: false, late: true }); } return; }   // a skipped hole filling in late is SHOWN
+    held.set(s, r); drain();
+  };
+  const route = r => {
+    const m = r.meta || {}, k = m.kind;
+    if (k === "ready" || k === "update") return emit(r, { stale: false });
+    if (m.pid && (k === "handoff" || k === "error")) return emit(r, { stale: false });   // outcome of a Confirm tap: not tied to the current turn
+    if (k === "confirm") return emit(r, { stale: !(m.req && m.req === cur) });   // a pending proposal is never hidden, only not spoken when stale
+    if (m.req) {
+      if (killed.has(m.req)) return;   // interrupted by the user: final, nothing of it ever shows (Codex final 12-12 #8)
+      if (m.req !== cur) { if (parked.has(m.req)) parked.get(m.req).set(r.id, r); return; }   // parked = the send failed but may have landed: keep the answer
+      return ordered(r);
+    }
+    if (m.reply_to == null) return emit(r, { stale: false });
+    if (cur == null) return;
+    if (awaitingId) { heldLegacy.push(r); return; }
+    if (m.reply_to !== curId) return;
+    ordered(r);
+  };
+  const clearCur = () => { cur = null; curId = null; awaitingId = false; held = new Map(); heldLegacy = []; gapSince = null; };
+  return {
+    reset(c) { call = c || null; clearCur(); next = 1; dead = new Set(); killed = new Set(); seen = new Set(); parked = new Map(); shown = new Set(); got = new Set(); holes = new Set(); endedReqs = new Set(); uncleanReqs = new Set(); },
+    begin(req) {
+      if (killed.has(req)) return false;   // an interrupted request id is never reused: the caller sends a NEW request instead
+      if (cur && cur !== req) dead.add(cur);
+      dead.delete(req); cur = req; curId = null; awaitingId = true; next = 1; held = new Map(); heldLegacy = []; gapSince = null; holes = new Set();
+      while (got.has(req + ":" + next)) next++;   // a retry: the sequences already shown are not waited for again
+      const pk = parked.get(req); parked.delete(req);   // a retry of a failed send: its answer is already here
+      if (pk) [...pk.values()].sort((a, b) => a.id - b.id).forEach(route);
+      return true;
+    },
+    setServerId(req, id) { if (req !== cur) return; curId = id; awaitingId = false; const hl = heldLegacy; heldLegacy = []; hl.forEach(route); },
+    /* final: the user interrupted it, nothing of it may ever show */
+    kill(req) { if (req) { dead.add(req); killed.add(req); parked.delete(req); } if (req === cur) clearCur(); },
+    /* the send FAILED: the request may still have landed, so keep its rows (also those already waiting for an earlier seq) */
+    hold(req) {
+      if (!req || killed.has(req)) return;   // a late send failure never resurrects an interrupted request
+      const pk = parked.get(req) || new Map(); parked.set(req, pk); dead.delete(req);
+      if (req === cur) { held.forEach(r => pk.set(r.id, r)); heldLegacy.forEach(r => pk.set(r.id, r)); clearCur(); }
+    },
+    /* rows of the CURRENT request loaded from the table (Retry): everything not yet shown is shown, nothing twice */
+    replay(rows) { (rows || []).forEach(r => { if (r && r.role === "line" && (r.meta || {}).req && (r.meta || {}).req === cur && !killed.has(cur)) { seen.add(r.id); route(r); } }); },
+    ended: req => endedReqs.has(req),                                     // the request got its answer (clean end)
+    endedUnclean: req => uncleanReqs.has(req) && !endedReqs.has(req),     // it ended WITHOUT an answer (failed / stopped / limited / restarted)
+    push(row) { if (!row || row.role !== "line" || seen.has(row.id)) return false; if (row.call_id && call && row.call_id !== call) return false; seen.add(row.id); route(row); return true; },
+    tick(now) {
+      if (held.size && gapSince != null && (now == null ? o.now() : now) - gapSince >= o.gapSkipMs) {
+        const first = Math.min(...held.keys()); for (let i = next; i < first; i++) holes.add(i);   // remember what was skipped
+        next = first; drain(); return true;
+      }
+      return false;
+    },
+    pending: () => held.size > 0 || heldLegacy.length > 0, current: () => cur, isDead: req => dead.has(req) || killed.has(req), isKilled: req => killed.has(req), seenCount: () => seen.size, holeCount: () => holes.size,
+  };
+}
+
+/* v3.1: ONE voice. English = always the Mac clip (never the phone's own voice); every other language = the phone's voice. */
+function voicePlan(lng) { const en = String(lng || "en").toLowerCase().startsWith("en"); return { clip: en, device: !en }; }
+
+/* The phone's voices for a language, best first: a female voice before any other (SpeechSynthesisVoice has no gender field, so this is a
+   name list; a voice with a known male name is last), then Premium > Enhanced > normal > Compact, then the exact locale. */
+const FEMALE = /\b(ona|female|moteris|samantha|karen|moira|tessa|serena|fiona|kate|susan|allison|ava|victoria|zoe|nicky|amelie|anna|alva|laila|milena|ioana|zosia|paulina|monica|sara|helena|kyoko|yelda|catherine|joana|luciana|marie|lekha|ting-ting|sin-ji|mei-jia)\b/i;
+const MALE = /\b(male|vyras|daniel|arthur|oliver|fred|alex|tom|aaron|gordon|rishi|thomas|jorge|diego|luca|yuri|nikolai|reed|eddy|rocko|grandpa|ralph|albert|bruce|junior)\b/i;
+const voiceQuality = v => { const s = ((v.voiceURI || "") + " " + (v.name || "")).toLowerCase(); return /premium/.test(s) ? 3 : /enhanced/.test(s) ? 2 : /compact/.test(s) ? 0 : 1; };
+const voiceGender = v => { const s = (v.name || "") + " " + (v.voiceURI || ""); return MALE.test(s) ? -1 : FEMALE.test(s) ? 1 : 0; };
+function rankVoices(voices, lng) {
+  const L = String(lng || "en-US").replace("_", "-"), l = L.slice(0, 2).toLowerCase();
+  return (voices || []).filter(v => String(v.lang || "").replace("_", "-").toLowerCase().startsWith(l))
+    .sort((a, b) => voiceGender(b) - voiceGender(a) || voiceQuality(b) - voiceQuality(a) || ((b.lang === L) - (a.lang === L)) || String(a.name).localeCompare(String(b.name)));
+}
+
+const gen = () => { let g = 0; return { get: () => g, bump: () => ++g, ok: x => x === g }; };
+/* Final Codex v3.1 #8: explicit stop / cancel words may cut the Line off even when they are ONE word, but only conservatively: the WHOLE utterance
+   is a stop phrase, the recognizer says it is FINAL, and the word is not one the Line is saying right now (that could be its own echo). */
+const STOP_PHRASES = new Set(["stop", "cancel", "no", "nope", "never mind", "nevermind", "ne", "atsauk", "atšauk", "atsaukti", "sustok", "nereikia"]);
+function normWords(s) { return (String(s || "").toLowerCase().match(/[a-ząčęėįšųūž0-9']+/g) || []); }
+function isStopCommand(text, isFinal, spokenNow) {
+  if (isFinal !== true) return false;
+  const w = normWords(text);
+  if (!w.length || w.length > 2 || !STOP_PHRASES.has(w.join(" "))) return false;
+  const said = new Set(normWords(spokenNow));
+  return !w.some(x => said.has(x));
+}
+/* what the page tells the worker about a spoken turn (meta of the say row) */
+function asrMeta(i) {
+  i = i || {};
+  const m = { final: i.final === true, card: i.card || null, after_play: !!(i.card && !i.bad), play_gap_ms: typeof i.gap === "number" ? i.gap : null };
+  if (typeof i.conf === "number") m.conf = i.conf;
+  return m;
+}
+const Core = { STR, tr, langKey, merge, createListener, combineInfo, isStopCommand, asrMeta, createPoller, createRouter, gen, voicePlan, rankVoices, voiceGender };
+if (typeof module === "object" && module.exports) module.exports = Core;
+if (typeof document === "undefined" || typeof window === "undefined") return;
+root.BEJU_LINE_CORE = Core;
+
+/* ======================= UI ======================= */
 const sb = () => window.BEJU_CRM_SB;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TTS = window.speechSynthesis;
-const SILENCE_MS = 1500;          // pause that ends a spoken turn (own timer: iOS isFinal is unreliable). SIMAS 12-11: ~1.5 s
-const AFTER_SPEECH_MS = 300;      // wait after the phone stops talking before the mic opens (no echo of its own tail)
-const IDLE_LISTEN_MS = 90000;     // hands-free: stop listening after 90 s of nothing heard (battery); Talk starts again
-const CLIP_WAIT_MS = 1500;        // a clip that is not here by then → the iPhone voice speaks that sentence
-const MAC_VOICES = [["af_heart", "Heart · US, warm (Mac)"], ["am_michael", "Michael · US, calm (Mac)"], ["bf_emma", "Emma · UK (Mac)"], ["bm_george", "George · UK (Mac)"]];
+const SILENCE_MS = 1500, AFTER_SPEECH_MS = 300, IDLE_LISTEN_MS = 90000;
+const CLIP_WAIT_MS = 8000;           // v3.1: English waits this long for the Mac clip, then shows the text silently (the worker gives up at ~4 s)
+const NEXT_CLIP_WAIT_MS = 40;        // after the first late clip of an answer, the next sentences are not waited for again
+const EN_VOICE = "bf_emma";          // the one voice (the worker ignores what the page sends for English; an old worker obeys it)
 const LS = k => "bejuLine." + k;
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); }));
 
-let P = null;                     // panel elements
-let call = null;                  // current call uuid
-let chan = null, pollT = null, lastId = 0;
-const seen = new Set();
-let state = "idle";               // idle | listening | thinking | speaking
-let turnId = 0;                   // id of the 'simas' row we are waiting on (older replies are ignored)
-let awaiting = false;
-let handsFree = localStorage.getItem(LS("hf")) !== "0";
-let barge = localStorage.getItem(LS("barge")) === "1";   // off by default (half-duplex): the phone can hear itself; best with earphones
-let recFails = 0;
+let P = null;                       // panel elements
+let call = null, callUser = null;   // current call uuid + the founder who opened it
+const G = gen();                    // call generation: bumped by start, End, sign-out, user change
+const HG = gen();                   // history generation: bumped by End, sign-out, user change, navigation (13)
+let authUid = null;                 // the signed-in user as last reported by auth
+let chan = null, pollT = null, gapT = null;
+let state = "idle", awaiting = false, curReq = null;
+const heard = new Set();            // request ids that already got an event back: their "no reply" watchdog must not be (re)armed (Codex final 12-12 #10)
+let readyHeard = false;             // the worker's 'ready' for the current call arrived
+const handsFree = true, barge = true;   // v3.1: no switches. The call listens by itself; speaking over the Line cuts it off.
 let lang = localStorage.getItem(LS("lang")) || "en-US";
-let voicePick = localStorage.getItem(LS("voice")) || "af_heart";   // a Mac voice id, or "dev:<voiceURI>" for an iPhone voice
-let rec = null, heard = "", kept = "", silT = null, recWanted = false, liveEl = null, listenSince = 0, lastHeardAt = 0;
-const sayQ = []; let speakingNow = false; let lastSpoken = ""; let playTok = 0;
-let player = null, playerURL = null;
-let wake = null;
-let bubble = null, bubbleFor = 0;
-let rtOK = false, dogT = null, idleT = null;       // Realtime subscribed? / dead-air watchdog / hands-free idle stop
-let tEnd = 0, measured = false;   // end of Simas's speech (last word heard) → first sound, shown in the status line
+let recFails = 0, rec = null, recWanted = false, liveEl = null, listenSince = 0, lastHeardAt = 0, listenGen = 0;
+let interruptOK = true, warnedNoVoice = {};
+const turnCfg = new Map();          // req -> {lang, voice}: bound to the utterance (v3.1: the language decides Mac clip vs phone voice)
+const voiceMiss = new Set();        // reqs whose Mac clip was late: shown silently, the "voice unavailable" note is written once per answer
+const cards = new Map();            // pid -> card controller
+const failed = new Map();           // text -> {req, el}
+const sayQ = []; let speakingNow = false, lastSpoken = "", playTok = 0, playGen = 0, player = null, playerURL = null, wake = null, wakeGen = 0;
+let epoch = null, pendingPr = null, epochGen = 0;   // final Codex v3.1 #5: the listening session that began AFTER a spoken prompt had been played to its end
+const EPOCH_SETTLE_MS = 400;   // quiet gap between the end of the prompt and the start of that session (the worker also requires >= 300 ms)
+let bubble = null, bubbleReq = null, dogT = null, idleT = null, lvlT = null, rtOK = false, tEnd = 0, measured = false;
 const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
-(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261211gl1"; document.head.append(l); })();
+const T = (key, ...a) => tr(lang, key, ...a);
+(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261212v31"; document.head.append(l); })();
+
+const listener = createListener({ silenceMs: SILENCE_MS, onSubmit: (t, inf) => { if (!call || !G.ok(listenGen)) return;   /* a late recognizer result never opens a call (Codex final 12-12 #7) */ stopRec(); recWanted = false; if (liveEl) { liveEl.remove(); liveEl = null; } stopSpeaking(); tEnd = lastHeardAt || performance.now(); submit(t, undefined, false, undefined, inf); }, onLive: t => showLive(t) });
+const poller = createPoller();
+const router = createRouter({ deliver: (r, info) => onEvent(r, info), gapSkipMs: 6000 });
 
 /* ---------------- button in the CRM top bar ---------------- */
+function micIcon() {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+  const r = document.createElementNS(NS, "rect"); [["x", 9], ["y", 3], ["width", 6], ["height", 11], ["rx", 3]].forEach(([k, v]) => r.setAttribute(k, v));
+  const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M5 11a7 7 0 0 0 14 0M12 18v3");
+  s.append(r, p); return s;
+}
 function mountButton() {
   if (document.getElementById("line-btn")) return true;
   const tools = document.querySelector(".top-tools"); if (!tools || !sb()) return false;
   const b = $("button", "line-btn"); b.id = "line-btn"; b.type = "button"; b.hidden = true;
   b.setAttribute("aria-label", "Talk to the BEJÚ Line"); b.title = "Talk (BEJÚ Line)";
-  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  b.append($("span", "", "Talk"));
+  b.append(micIcon(), $("span", "", "Talk"));
   b.addEventListener("click", openPanel);
   tools.prepend(b);
   const check = async () => {   // shows only for a founder on the Line allow-list (same rule as the table's RLS)
     try {
-      const { data: { session } } = await sb().auth.getSession();   // no session (login screen) = no RPC, no 401s
+      const { data: { session } } = await sb().auth.getSession();
+      authUid = session && session.user ? session.user.id : null;
       if (!session) { b.hidden = true; return; }
       const { data } = await sb().rpc("line_ok"); b.hidden = data !== true;
     } catch { b.hidden = true; }
   };
-  check(); sb().auth.onAuthStateChange(() => setTimeout(check, 0));
+  check();
+  sb().auth.onAuthStateChange((evt, session) => {
+    // finding 6: the call belongs to the user who opened it. Sign-out or another user closes it, mic and all.
+    const uid = session && session.user ? session.user.id : null;
+    if (uid !== authUid) HG.bump();   // any history load that started for the previous login is void (13)
+    authUid = uid;
+    if (call && (!session || !session.user || (callUser && session.user.id !== callUser))) closePanel({ noEnd: !session, why: "signedOut" });
+    else if (session) flushEnds();
+    setTimeout(check, 0);
+  });
   return true;
 }
 const mt = setInterval(() => { if (mountButton()) clearInterval(mt); }, 800);
@@ -68,30 +315,28 @@ const mt = setInterval(() => { if (mountButton()) clearInterval(mt); }, 800);
 function build() {
   const root = $("section", "line-panel"); root.id = "line-panel"; root.hidden = true;
   root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "BEJÚ Line");
-  const bgl = $("div", "line-bg"); bgl.setAttribute("aria-hidden", "true");   // gl1: living colour background (CSS only)
+  const bgl = $("div", "line-bg"); bgl.setAttribute("aria-hidden", "true");
   ["b1", "b2", "b3", "b4"].forEach(b => bgl.append($("i", "line-blob " + b)));
   const top = $("header", "line-top"), h = $("h2"); h.append("BEJÚ ", $("em", "", "Line"));
-  const status = $("div", "line-status", "Ready"); status.setAttribute("aria-live", "polite");
-  const histBtn = $("button", "line-hist-btn", "History"); histBtn.type = "button";
-  const x = $("button", "line-x", "End"); x.type = "button";
+  const status = $("div", "line-status", T("ready")); status.setAttribute("aria-live", "polite");
+  const histBtn = $("button", "line-hist-btn", T("history")); histBtn.type = "button";
+  const x = $("button", "line-x", T("end")); x.type = "button";
   const title = $("div", "line-title"); title.append(h, status);
   top.append(title, histBtn, x);
   const log = $("div", "line-log"); log.setAttribute("aria-live", "polite");
   const hist = $("div", "line-hist"); hist.hidden = true;
   const foot = $("footer", "line-foot");
-  const stateEl = $("div", "line-state", "Tap Talk"); stateEl.setAttribute("aria-hidden", "true");
-  const talk = $("button", "line-talk", "Talk"); talk.type = "button"; talk.setAttribute("aria-label", "Talk");
+  const stateEl = $("div", "line-state", T("tapTalk")); stateEl.setAttribute("aria-hidden", "true");
+  const talk = $("button", "line-talk", ""); talk.type = "button"; talk.setAttribute("aria-label", T("tapToTalk"));
   const opts = $("div", "line-opts");
-  const hf = $("label"), hfc = $("input"); hfc.type = "checkbox"; hfc.checked = handsFree; hf.append(hfc, "Hands-free");
-  const bg = $("label"), bgc = $("input"); bgc.type = "checkbox"; bgc.checked = barge; bg.append(bgc, "Voice barge-in");
   const lg = $("select"); [["en-US", "English"], ["en-GB", "English UK"], ["lt-LT", "Lietuvių"]].forEach(([v, t]) => { const o = $("option", "", t); o.value = v; lg.append(o); });
-  lg.value = lang; lg.setAttribute("aria-label", "Language");
-  const vs = $("select", "line-voice"); vs.setAttribute("aria-label", "Voice");
-  opts.append(hf, bg, lg, vs);
-  const type = $("form", "line-type"), inp = $("input"); inp.type = "text"; inp.placeholder = "…or type here"; inp.maxLength = 1500;
-  inp.setAttribute("aria-label", "Type a message"); inp.autocomplete = "off";
-  const send = $("button", "", "Send"); send.type = "submit"; type.append(inp, send);
-  const orb = $("div", "line-orb"), rings = $("div", "line-rings");   // gl1: glass orb = colour core + rings behind the real button
+  lg.value = lang; lg.setAttribute("aria-label", T("language"));
+  const kbd = $("button", "line-kbd", ""); kbd.type = "button"; kbd.setAttribute("aria-label", T("typeToggle")); kbd.setAttribute("aria-expanded", "false");
+  opts.append(lg, kbd);
+  const type = $("form", "line-type"), inp = $("input"); inp.type = "text"; inp.placeholder = T("typeHere"); inp.maxLength = 1500;
+  inp.setAttribute("aria-label", "Type a message"); inp.autocomplete = "off"; type.hidden = true;
+  const send = $("button", "", T("send")); send.type = "submit"; type.append(inp, send);
+  const orb = $("div", "line-orb"), rings = $("div", "line-rings");
   rings.setAttribute("aria-hidden", "true"); rings.append($("i", "line-ring r1"), $("i", "line-ring r2"), $("i", "line-ring r3"));
   const core = $("i", "line-core"); core.setAttribute("aria-hidden", "true");
   orb.append(rings, core, talk);
@@ -101,256 +346,398 @@ function build() {
   document.body.append(root);
 
   talk.addEventListener("click", onTalk);
-  x.addEventListener("click", closePanel);
+  x.addEventListener("click", () => closePanel({}));
   histBtn.addEventListener("click", toggleHistory);
-  hfc.addEventListener("change", () => { handsFree = hfc.checked; localStorage.setItem(LS("hf"), handsFree ? "1" : "0"); });
-  bgc.addEventListener("change", () => { barge = bgc.checked; localStorage.setItem(LS("barge"), barge ? "1" : "0"); });
-  lg.addEventListener("change", () => { lang = lg.value; localStorage.setItem(LS("lang"), lang); fillVoices(); });
-  vs.addEventListener("change", () => { voicePick = vs.value; localStorage.setItem(LS("voice"), voicePick); unlockAudio(); preview(); });
-  type.addEventListener("submit", e => { e.preventDefault(); const t = inp.value.trim(); if (t) { inp.value = ""; unlockAudio(); stopSpeaking(); stopListening(); tEnd = performance.now(); sendTurn(t); } });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) closePanel(); });
+  lg.addEventListener("change", () => { lang = lg.value; localStorage.setItem(LS("lang"), lang); relabel(); });
+  kbd.addEventListener("click", () => { type.hidden = !type.hidden; kbd.setAttribute("aria-expanded", String(!type.hidden)); if (!type.hidden) inp.focus(); });
+  type.addEventListener("submit", async e => {
+    e.preventDefault(); const t = inp.value.trim(); if (!t) return;
+    unlockAudio(); stopSpeaking(); stopListening(); tEnd = performance.now();
+    const ok = await submit(t, null, true);   // the draft stays in the box until the send really worked
+    if (ok && inp.value.trim() === t) inp.value = "";
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) closePanel({}); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && call && !wake) lockScreen(); });
-  P = { root, status, log, hist, talk, histBtn, inp, vs, stateEl, orb };
-  fillVoices();
-  if (TTS && "onvoiceschanged" in TTS) TTS.addEventListener("voiceschanged", fillVoices);
+  P = { root, status, log, hist, talk, histBtn, inp, stateEl, orb, x, send, type, kbd, lg };
 }
-
+function relabel() {
+  if (!P) return;
+  P.x.textContent = T("end"); P.send.textContent = T("send"); P.inp.placeholder = T("typeHere"); P.talk.setAttribute("aria-label", T("tapToTalk"));
+  P.kbd.setAttribute("aria-label", T("typeToggle")); P.lg.setAttribute("aria-label", T("language"));
+  P.histBtn.textContent = P.hist.hidden ? T("history") : T("back"); setState(state);
+}
 function setStatus(t) { if (P) P.status.textContent = t; }
 function setState(s) {
   state = s; if (!P) return;
   P.talk.className = "line-talk " + s; P.root.dataset.state = s;
-  P.talk.textContent = { idle: "Talk", listening: "Send", thinking: "Talk", speaking: "Stop" }[s] || "Talk";
   P.stateEl.className = "line-state " + s;
-  P.stateEl.textContent = { idle: "Tap Talk", listening: "Listening…", thinking: "Thinking…", speaking: "Speaking" }[s] || "";
-  setStatus({ idle: handsFree ? "Tap Talk to start" : "Tap Talk and speak", listening: "Listening… pause to send", thinking: "Thinking…", speaking: "Speaking (tap Stop to cut in)" }[s]);
+  P.stateEl.textContent = { idle: T("tapTalk"), listening: T("listening"), thinking: T("thinking"), speaking: T("speaking") }[s] || "";
+  setStatus({ idle: handsFree ? T("stIdleHf") : T("stIdle"), listening: T("stListen"), thinking: T("thinking"), speaking: T("stSpeak") }[s]);
 }
-let lvlT = null;
-function level() {   // gl1: the orb rings swell with each word the recognizer hears (no extra mic stream: iOS gives it to speech)
-  if (!P) return; P.orb.style.setProperty("--lvl", "1");
-  clearTimeout(lvlT); lvlT = setTimeout(() => P.orb.style.setProperty("--lvl", "0"), 170);
-}
-function audible(on) { if (P) P.root.dataset.audio = on ? "on" : ""; }   // gl1: speaking rings run faster while sound plays
+function level() { if (!P) return; P.orb.style.setProperty("--lvl", "1"); clearTimeout(lvlT); lvlT = setTimeout(() => P && P.orb.style.setProperty("--lvl", "0"), 170); }
+function audible(on) { if (P) P.root.dataset.audio = on ? "on" : ""; }
 function add(cls, text) { const e = $("div", cls, text); P.log.append(e); P.log.scrollTop = P.log.scrollHeight; return e; }
 function note(text, kind) { return add("line-note" + (kind ? " " + kind : ""), text); }
 
 async function openPanel() {
+  HG.bump();
   if (!P) build();
-  P.root.hidden = false; P.hist.hidden = true; P.log.hidden = false; P.histBtn.textContent = "History";
-  unlockAudio(); fillVoices();
-  lockScreen();
-  if (!call) await startCall();
-  setState("idle");
-  if (!SR) note("This browser has no speech recognition. Use Safari on iPhone (Dictation on), or type below.", "err");
+  P.root.hidden = false; P.hist.hidden = true; P.log.hidden = false; relabel();
+  unlockAudio(); flushEnds();
+  // v3.1: nothing to tap after Talk. The recognizer is started INSIDE this tap (iOS only allows it from a user gesture): startCall() runs
+  // synchronously up to its first await (it takes the call generation), so listen() below belongs to the new call.
+  const starting = call ? null : startCall();
+  lockScreen();   // after startCall took the call generation: the wake lock belongs to THIS call (final Codex v3.1 #14)
+  if (SR) listen(); else { setState("idle"); note(T("noSpeechApi"), "err"); }
+  if (starting) await starting;
+  if (state !== "listening" && !speakingNow) setState("idle");
 }
-async function closePanel() {
-  stopListening(); stopSpeaking();
-  fed();
-  if (call) { insertRow({ kind: "end" }, "", call).catch(() => {}); }
-  if (chan) { try { sb().removeChannel(chan); } catch {} chan = null; }
-  clearTimeout(pollT); pollT = null; call = null; awaiting = false; turnId = 0;
-  if (wake) { try { wake.release(); } catch {} wake = null; }
-  if (P) { P.root.hidden = true; P.log.textContent = ""; }
-}
-async function lockScreen() { try { if ("wakeLock" in navigator) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); } } catch {} }
 
-/* ---------------- dead-air watchdog: the Mac may be asleep or the worker down ---------------- */
+/* ---------------- ending a call: always tried, retried, remembered ---------------- */
+const endsKey = LS("ends");
+const END_MIN_MS = 1000, END_MAX_MS = 30000, END_KEEP_MS = 24 * 3600 * 1000;
+const readEnds = () => { try { return JSON.parse(localStorage.getItem(endsKey) || "[]").filter(e => e && e.call && e.req && !(e.at && Date.now() - e.at > END_KEEP_MS)).slice(-20); } catch { return []; } };
+const writeEnds = l => { try { localStorage.setItem(endsKey, JSON.stringify(l.slice(-20))); } catch {} };
+let endT = null, endDelay = 0, flushingEnds = false, flushAgain = false;
+async function sendEnd(c, req, user) {   // ONE attempt; flushEnds() owns the retrying
+  try { await rawInsert({ call_id: c, role: "simas", text: "", meta: { kind: "end", req }, ...(user ? { user_id: user } : {}) }); writeEnds(readEnds().filter(e => e.req !== req)); return true; }
+  catch (e) { return false; }
+}
+/* Codex final 12-12 #9: every remembered End is retried with bounded backoff (1 s, 2 s ... 30 s) for as long as the page is open, and at
+   once when the network comes back or a login happens, until the server has acknowledged it. Entries of a DIFFERENT signed-in user
+   wait (RLS would refuse them) and are dropped after 24 h. */
+async function flushEnds() {
+  if (flushingEnds) { flushAgain = true; return; } flushingEnds = true;
+  try { for (const e of readEnds()) { if (authUid && e.user && e.user !== authUid) continue; await sendEnd(e.call, e.req, e.user); } }
+  finally { flushingEnds = false; }
+  clearTimeout(endT); endT = null;
+  if (flushAgain) { flushAgain = false; return flushEnds(); }   // an End was remembered while this round was running
+  const left = readEnds().filter(e => !(authUid && e.user && e.user !== authUid));
+  if (!left.length) { endDelay = 0; return; }
+  endDelay = Math.min(END_MAX_MS, endDelay ? endDelay * 2 : END_MIN_MS);
+  endT = setTimeout(flushEnds, endDelay);
+}
+window.addEventListener("online", () => { endDelay = 0; flushEnds(); });
+async function closePanel(o) {
+  o = o || {};
+  const c = call, user = callUser, g = G.bump(); HG.bump();   // every pending continuation of this call (and any history load) is now stale
+  stopListening(); stopSpeaking(); fed();
+  clearTimeout(pollT); pollT = null; clearTimeout(gapT); gapT = null; clearTimeout(idleT); idleT = null;
+  if (chan) { try { sb().removeChannel(chan); } catch {} chan = null; }
+  wakeGen++; if (wake) { try { wake.release(); } catch {} wake = null; }   // a lock still being acquired is discarded when it arrives (lockScreen)
+  call = null; callUser = null; awaiting = false; curReq = null; bubble = null; rtOK = false; heard.clear(); readyHeard = false;
+  router.reset(null); poller.reset(); cards.clear(); failed.clear(); turnCfg.clear(); voiceMiss.clear();
+  if (P) { P.root.hidden = true; P.log.textContent = ""; P.hist.textContent = ""; P.hist.hidden = true; P.log.hidden = false; }
+  if (c && !o.noEnd) {
+    const l = readEnds(); l.push({ call: c, req: uuid(), user, at: Date.now() }); writeEnds(l);   // remembered until the server has it
+    endDelay = 0; flushEnds();
+  } else if (c && o.noEnd) { const l = readEnds(); l.push({ call: c, req: uuid(), user, at: Date.now() }); writeEnds(l); }   // no session: sent after the next login
+}
+/* Final Codex v3.1 #14: the acquisition belongs to the call (and to the latest request): a lock that arrives after End, or after a newer request,
+   is released at once; and a handle's own 'release' clears `wake` only while that handle is still the current one. */
+async function lockScreen() {
+  const my = ++wakeGen, g = G.get(), c = call;
+  try {
+    if (!("wakeLock" in navigator)) return;
+    const h = await navigator.wakeLock.request("screen");
+    if (my !== wakeGen || !G.ok(g) || !call || call !== c) { try { h.release(); } catch {} return; }
+    if (wake && wake !== h) { try { wake.release(); } catch {} }
+    wake = h;
+    h.addEventListener("release", () => { if (wake === h) wake = null; });
+  } catch {}
+}
+
+/* ---------------- dead-air watchdog ---------------- */
 function watch(ms, what) {
-  clearTimeout(dogT);
+  clearTimeout(dogT); const g = G.get();
   dogT = setTimeout(() => {
-    const t = "No answer from the Mac (" + what + "). Is it awake and is the Line running?";
-    note(t, "err"); speak({ text: "No answer from the Mac." });
+    if (!G.ok(g)) return;
+    const t = T("noAnswer", what);
+    note(t, "err"); speak({ text: T("noAnswerSpoken"), lang });
     awaiting = false; if (!speakingNow) setState("idle");
   }, ms);
 }
 function fed() { clearTimeout(dogT); dogT = null; }
 
-/* ---------------- rows ---------------- */
-function voiceMeta() { return { voice: voicePick.startsWith("dev:") ? "device" : voicePick, lang }; }
-async function insertRow(meta, text, c = call) {   // c is taken BEFORE any await (closePanel clears call)
-  if (!c) throw new Error("no call");
-  const { data: u } = await sb().auth.getUser();
-  const { data, error } = await sb().from("line_turns").insert({ call_id: c, user_id: u.user.id, role: "simas", text: text || "", meta }).select("id").single();
+/* ---------------- rows out ---------------- */
+const voiceMeta = () => ({ voice: voicePlan(lang).clip ? EN_VOICE : "device", lang });   // old workers obey this; the v3.1 worker ignores it for English
+async function rawInsert(row) {
+  const { data, error } = await sb().from("line_turns").insert(row).select("id").single();
   if (error) throw error;
   return data.id;
 }
+function insertRow(meta, text, c, req) {   // user_id is the database default (auth.uid()); no extra await before the insert
+  if (!c) return Promise.reject(new Error("no call"));
+  return rawInsert({ call_id: c, role: "simas", text: text || "", meta: { ...meta, req: req || uuid() }, ...(callUser ? { user_id: callUser } : {}) });
+}
 async function startCall() {
-  call = crypto.randomUUID(); lastId = 0; seen.clear();
-  note("Call started. Everything is saved in the CRM (History).");
+  const g = G.bump(); const c = uuid(); call = c;
+  poller.reset(); router.reset(c); cards.clear(); failed.clear(); turnCfg.clear(); voiceMiss.clear(); bubble = null; curReq = null;
+  let u = null;   // Codex final 12-12 #11: resolve into a LOCAL, check this call is still the current one, THEN assign
+  try { const { data: { session } } = await sb().auth.getSession(); u = session && session.user ? session.user.id : null; } catch { u = null; }
+  if (!G.ok(g) || call !== c) return;
+  callUser = u;
+  note(T("callStarted"));
   try {
-    chan = sb().channel("line-" + call)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "call_id=eq." + call }, p => onRow(p.new, "rt"))
-      .subscribe(st => { rtOK = st === "SUBSCRIBED"; });
+    chan = sb().channel("line-" + c)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "call_id=eq." + c }, p => { if (G.ok(g)) router.push(p.new); })   // Realtime only feeds the router; it never moves the poll cursor
+      .subscribe(st => { if (G.ok(g)) rtOK = st === "SUBSCRIBED"; });
   } catch { chan = null; }
-  if (STANDALONE) note("Tip: speech works best in the Safari tab, not the home-screen app.", "err");
-  try { await insertRow({ kind: "start", ...voiceMeta() }, ""); watch(10000, "no ready signal"); }
-  catch (e) { note("The Line is not open for this login (" + (e.message || "error") + ").", "err"); }
-  poll();
+  if (STANDALONE) note(T("safariTip"), "err");
+  readyHeard = false;
+  try { await insertRow({ kind: "start", ...voiceMeta() }, "", c); if (!G.ok(g)) return; if (!readyHeard) watch(10000, "no ready signal"); }
+  catch (e) { if (G.ok(g)) note(T("notOpen", e.message || "error"), "err"); }
+  if (G.ok(g)) pollLoop(g);
 }
-async function poll() {   // fallback for Realtime: fast while a reply is coming, slow otherwise
-  clearTimeout(pollT); const c = call; if (!c) return;
+async function pollOnce(g) {
+  const c = call; if (!c) return;
   try {
-    const { data } = await sb().from("line_turns").select("id,call_id,role,text,meta,created_at,audio").eq("call_id", c).eq("role", "line").gt("id", lastId).order("id").limit(50);
-    if (c !== call) return;   // the call changed or ended while we waited
-    (data || []).forEach(r => onRow(r, "poll"));
+    const { data } = await sb().from("line_turns").select("id,call_id,role,text,meta,created_at,audio").eq("call_id", c).eq("role", "line").gt("id", poller.since()).order("id").limit(poller.limit);
+    if (!G.ok(g) || c !== call) return;
+    const more = poller.ingest(data || []);   // the cursor moves here and ONLY here
+    (data || []).forEach(r => router.push(r));
+    router.tick();
+    if (more) return pollOnce(g);
   } catch {}
-  pollT = setTimeout(poll, awaiting ? (rtOK ? 1200 : 500) : 5000);
 }
-async function fetchClip(id) {   // Realtime may leave a big column out: read the clip by id
+function pollLoop(g) {
+  clearTimeout(pollT);
+  if (!G.ok(g)) return;
+  pollOnce(g).then(() => { if (G.ok(g)) pollT = setTimeout(() => pollLoop(g), awaiting || router.pending() ? (rtOK ? 700 : 400) : 4000); });
+}
+function kick() { if (call) { const g = G.get(); clearTimeout(pollT); pollLoop(g); } }
+async function fetchClip(id) {
   try { const { data } = await sb().from("line_turns").select("audio").eq("id", id).single(); return (data && data.audio) || null; }
   catch { return null; }
 }
-function clipOf(r, via) {   // via = how the row came (rt | poll): kept on the panel for the test + debugging
-  const m = r.meta || {}; if (P && m.audio) P.root.dataset.clipVia = r.audio ? via : "fetch";
-  if (r.audio) return Promise.resolve(r.audio); return m.audio ? fetchClip(r.id) : null;
-}
-function onRow(r, via) {
-  if (!r || r.role !== "line" || seen.has(r.id) || (r.call_id && r.call_id !== call)) return;
-  seen.add(r.id); lastId = Math.max(lastId, r.id);
-  const m = r.meta || {}, k = m.kind;
-  if (k === "ready" || (m.reply_to && m.reply_to === turnId)) fed();
-  if (awaiting && m.reply_to === turnId && k !== "end") watch(30000, "reply stopped");
-  const old = m.reply_to && m.reply_to !== turnId;   // answer to a turn Simas already talked over
-  if (k === "say") {
-    if (old) return;
-    if (bubble && bubbleFor === m.reply_to) { bubble.textContent += " " + r.text; P.log.scrollTop = P.log.scrollHeight; }
-    else { bubble = add("line-msg line-it", r.text); bubbleFor = m.reply_to; }
-    speak({ text: r.text, clip: clipOf(r, via) });
-  }
-  else if (k === "tool") { if (!old && !speakingNow) setStatus("Checking…"); }
-  else if (k === "ready") setStatus("Line ready");
-  else if (k === "confirm") { confirmCard(m, r.text); speak({ text: r.text, clip: clipOf(r, via) }); }
-  else if (k === "handoff") { note(r.text, "ok"); }
-  else if (k === "update") { note(r.text, "ok"); speak({ text: r.text, clip: clipOf(r, via) }); }
-  else if (k === "error") { note(r.text, "err"); if (!old) speak({ text: r.text, clip: clipOf(r, via) }); }
-  else if (k === "end") { if (!old) { awaiting = false; if (!speakingNow && !sayQ.length) afterSpeech(); } }
-}
-function confirmCard(m, text) {
-  const c = $("div", "line-card");
-  c.append($("b", "", "Needs your tap → " + (m.to || "main")), $("p", "", m.body || text));
-  if (m.said) c.append($("p", "line-said", "You said: “" + m.said + "”"));
-  const row = $("div", "line-row"), yes = $("button", "line-yes", "Confirm"), no = $("button", "line-no", "Cancel");
-  yes.type = no.type = "button"; row.append(yes, no); c.append(row);
-  const act = async kind => {
-    c.classList.add("line-done"); yes.disabled = no.disabled = true;
-    try { await insertRow({ kind, pid: String(m.pid || "") }, ""); setTimeout(poll, 800); }
-    catch (e) { c.classList.remove("line-done"); yes.disabled = no.disabled = false; note("Could not send the tap: " + (e.message || "error"), "err"); }
-  };
-  yes.addEventListener("click", () => act("confirm")); no.addEventListener("click", () => act("cancel"));
-  P.log.append(c); P.log.scrollTop = P.log.scrollHeight;
+async function waitAudio(id, ms, g) {   // the clip is attached to the same row after the text: look a few times, then give up (iPhone voice)
+  const end = Date.now() + ms;
+  let d = 250;   // look quickly at first, then less often: a late clip must not turn into dozens of requests
+  while (Date.now() < end && G.ok(g)) { const a = await fetchClip(id); if (a) return a; await new Promise(r => setTimeout(r, d)); d = Math.min(1000, Math.round(d * 1.6)); }
+  return null;
 }
 
-/* ---------------- a spoken turn ---------------- */
-async function sendTurn(text) {
+/* ---------------- rows in (ordered, current turn only) ---------------- */
+function onEvent(r, info) {
+  const m = r.meta || {}, k = m.kind, stale = info && info.stale, g = G.get();
+  const cfg = turnCfg.get(m.req) || { lang: m.lang || lang, voice: voicePlan(m.lang || lang).clip ? EN_VOICE : "device" };
+  const itemLang = m.lang || cfg.lang;
+  const clip = () => r.audio ? r.audio : (m.ap ? waitAudio(r.id, CLIP_WAIT_MS, g) : null);
+  if (k === "ready") { readyHeard = true; fed(); setStatus(T("lineReady")); return; }
+  if (info && info.late && k === "end") return;   // a recovered hole: show its words, never re-run the turn's ending
+  if (m.req && m.req === curReq) { heard.add(m.req); fed(); }
+  if (awaiting && m.req === curReq && k !== "end") watch(30000, "reply stopped");
+  if (k === "say") {
+    if (bubble && bubbleReq === m.req) { bubble.textContent += " " + r.text; P.log.scrollTop = P.log.scrollHeight; }
+    else { bubble = add("line-msg line-it", r.text); bubbleReq = m.req; }
+    speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req, pr: m.pr });
+  }
+  else if (k === "tool") { if (!speakingNow) setStatus(T("checking")); }
+  else if (k === "confirm") { confirmCard(m, r.text); if (!stale || m.reread) speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req, pr: m.pr }); }
+  else if (k === "handoff") { outcome(m, r.text, "ok"); if (!m.dup && !m.inprogress) speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }   // "Done, I've asked main…" / "Cancelled." are SAID (v3.1)
+  else if (k === "update") { note(r.text, "ok"); speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }
+  else if (k === "error") { outcome(m, r.text, "err"); speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req, pr: m.pr }); if (!m.pid) { awaiting = false; if (!speakingNow && !sayQ.length) afterSpeech(); } }
+  else if (k === "end") { if (m.req === curReq || !m.req) { awaiting = false; fed(); if (!speakingNow && !sayQ.length) afterSpeech(); } }
+}
+
+/* ---------------- Confirm cards: TEXT ONLY. The Line reads the request out loud; the founder's next words ("yes" / "no") answer it ---------------- */
+function confirmCard(m, text) {
+  const pid = String(m.pid || ""); if (!pid) return;
+  if (cards.has(pid)) { const have = cards.get(pid); if (m.tap && !have.tap) addTap(have, pid); return; }   // a re-read of a card already on screen: it is spoken again (onEvent), nothing is drawn twice
+  const c = $("div", "line-card");
+  c.append($("b", "", T("needsTap", m.to || "main")), $("p", "", m.body || text));
+  if (m.said) c.append($("p", "line-said", T("youSaid", m.said)));
+  if (m.cut) c.append($("p", "line-warn", T("cardCut")));
+  if (m.outside || (m.tainted && m.outside == null)) c.append($("p", "line-warn", T("tainted")));
+  const msg = $("p", "line-card-msg", ""); msg.hidden = true; c.append(msg);
+  const ctl = { el: c, msg, timer: null, final: false,
+    say(text) { msg.hidden = !text; msg.textContent = text || ""; },
+    finish(text) { ctl.final = true; clearTimeout(ctl.timer); c.classList.add("line-done"); msg.hidden = false; msg.textContent = text; } };
+  cards.set(pid, ctl);
+  if (m.tap) addTap(ctl, pid);
+  P.log.append(c); P.log.scrollTop = P.log.scrollHeight;
+}
+/* Final Codex v3.1 #9: a tiny tap fallback, ONLY on a card the worker flagged meta.tap (its voice state was lost in a restart). Never otherwise. */
+function addTap(ctl, pid) {
+  const b = $("button", "line-tap", T("tapConfirm")); b.type = "button"; ctl.tap = b; ctl.el.append(b);
+  b.addEventListener("click", async () => {
+    const c = call, g = G.get(); if (!c || ctl.final) return;
+    b.disabled = true; const req = uuid();
+    router.begin(req); curReq = req; awaiting = true; turnCfg.set(req, voiceMeta()); setState("thinking");
+    try { const id = await insertRow({ kind: "confirm", pid, ...voiceMeta() }, "", c, req); if (!G.ok(g)) return; router.setServerId(req, id); }
+    catch { if (G.ok(g)) { b.disabled = false; awaiting = false; setState("idle"); } }
+  });
+}
+function outcome(m, text, cls) {
+  const ctl = m.pid ? cards.get(String(m.pid)) : null;
+  if (!ctl) { note(text, cls); return; }
+  if (m.kind === "handoff" && m.inprogress) { ctl.say(T("cardFiling")); return; }   // being filed right now: not cancelled, not done
+  if (m.kind === "handoff") { ctl.finish(m.cancelled ? T("cardCancelled") : T("cardSent", m.to || "main")); return; }
+  if (m.retryable) { ctl.say(T("cardRetry")); return; }   // the worker could not file it: it is still waiting for a yes
+  ctl.finish(T("cardInvalid"));
+}
+
+/* ---------------- sending a turn ---------------- */
+function addMe(text) { return add("line-msg line-me", text); }
+function markFailed(el, text, req) {   // v3.1: no Retry button. Saying (or typing) the same words again is the same request (idempotent).
+  el.classList.add("line-failed");
+  failed.set(text, { req, el });
+}
+async function fetchReqEvents(c, req) {   // everything the worker already wrote for one request (Retry after a lost send response)
+  const { data, error } = await sb().from("line_turns").select("id,call_id,role,text,meta,created_at,audio").eq("call_id", c).eq("role", "line").eq("meta->>req", req).order("id");
+  if (error) throw error;
+  return data || [];
+}
+async function submit(text, reqIn, typed, elIn, asr) {
+  let f = failed.get(text);
+  if (!reqIn && f) { reqIn = f.req; elIn = f.el; }   // same words again after a failure = the same request (idempotent)
+  if (reqIn && router.isKilled(reqIn)) reqIn = null;   // interrupted = final (Codex final 12-12 #8): an explicit resend is a NEW request id
   if (!call) await startCall();
-  add("line-msg line-me", text);
-  setState("thinking"); awaiting = true; measured = false;
-  try { turnId = await insertRow({ kind: "say", ...voiceMeta() }, text.slice(0, 1500)); watch(25000, "no reply"); poll(); }
-  catch (e) { awaiting = false; note("Not sent: " + (e.message || "error"), "err"); setState("idle"); }
+  const g = G.get(), c = call; if (!c) return false;
+  let req = reqIn || uuid(); const retry = !!reqIn;
+  const el = elIn || addMe(text);
+  el.classList.remove("line-failed"); el.classList.add("line-sending");
+  const prior = retry ? turnCfg.get(req) : null;   // a retry keeps the language (so the voice) of the ORIGINAL utterance (17)
+  const cfg = prior ? { voice: voicePlan(prior.lang).clip ? EN_VOICE : "device", lang: prior.lang } : voiceMeta();
+  if (!prior) turnCfg.set(req, { lang: cfg.lang, voice: cfg.voice });
+  router.begin(req); curReq = req; setState("thinking"); awaiting = true; measured = false; if (!retry) bubble = null;
+  if (retry) {   // the first attempt may have been stored and answered while its response was lost: show that answer, do not lose it
+    try {
+      const rows = await fetchReqEvents(c, req);
+      if (!G.ok(g) || curReq !== req) return false;
+      router.replay(rows);
+      if (router.ended(req)) {   // already answered completely: nothing to send again
+        failed.delete(text); el.classList.remove("line-sending"); if (P && P.inp.value.trim() === text) P.inp.value = "";
+        awaiting = false; fed(); if (!speakingNow && !sayQ.length) afterSpeech();
+        return true;
+      }
+      if (router.endedUnclean(req)) {   // the earlier attempt ended without an answer: send the words as a NEW request (the old id would be deduplicated away)
+        const old = req; req = uuid(); turnCfg.set(req, turnCfg.get(old)); router.begin(req); curReq = req; awaiting = true;
+      }
+    } catch (e) { if (!G.ok(g) || curReq !== req) return false; }   // could not look: send again (same request id: safe)
+  }
+  try {
+    const id = await insertRow({ kind: "say", ...cfg, ...(asr ? asrMeta(asr) : {}) }, text.slice(0, 1500), c, req);   // asr = what the recognizer knew (spoken turns only; typed text never confirms)
+    if (!G.ok(g)) return false;
+    router.setServerId(req, id); failed.delete(text); el.classList.remove("line-sending");
+    if (P && P.inp.value.trim() === text) P.inp.value = "";   // the draft is cleared only when the send really worked (also after Retry)
+    if (curReq === req && awaiting && !heard.has(req)) watch(25000, "no reply");   // only the CURRENT request, and only while nothing came back yet (12)
+    kick();
+    return true;
+  } catch (e) {
+    if (!G.ok(g)) return false;
+    el.classList.remove("line-sending");
+    const wasDead = router.isKilled(req);   // interrupted while the insert was in flight: its answer is never shown or replayed
+    router.hold(req);   // the send may have landed: its answer is kept for Retry (no-op for a dead request)
+    markFailed(el, text, wasDead ? null : req);
+    note(T("notSent"), "err");
+    if (curReq === req) {   // a late failure of an OLDER request must not touch the newer request's state (12)
+      awaiting = false; curReq = null; setState("idle"); speak({ text: T("notSent"), lang });
+    }
+    return false;
+  }
+}
+
+/* ---------------- tap / interrupt ---------------- */
+function interruptTurn() {
+  const dead = curReq;
+  stopSpeaking();   // the playback generation moves NOW: nothing queued or arriving for the old answer can start
+  if (dead) { router.kill(dead); curReq = null; awaiting = false; fed(); }
+  if (call && dead && interruptOK) {
+    const c = call, g = G.get();
+    insertRow({ kind: "interrupt", of: dead }, "", c).catch(e => {
+      if (!G.ok(g)) return;
+      if (/row-level security|policy|42501|permission/i.test((e && (e.message || e.code)) || "")) { if (interruptOK) { interruptOK = false; note(T("interruptOff")); } }
+    });
+  }
 }
 function onTalk() {
   unlockAudio();
-  if (state === "speaking") { stopSpeaking(); listen(); return; }   // the reliable barge-in: tap
-  if (state === "listening") { finishListening(true); return; }
-  if (state === "thinking") { listen(); return; }                    // talk over a slow answer
+  if (state === "speaking") { interruptTurn(); listen(); return; }
+  if (state === "listening") { if (!listener.send()) { stopListening(); setState("idle"); pump(); } return; }
+  if (state === "thinking") { interruptTurn(); listen(); return; }
   listen();
 }
 
-/* ---------------- speech → text ---------------- */
+/* ---------------- speech -> text ---------------- */
 function listen() {
-  if (!SR) { setStatus("No speech recognition: type below"); return; }
-  stopRec();
-  heard = ""; kept = ""; recWanted = true; listenSince = Date.now();
+  if (!SR) { setStatus(T("noSpeechApi")); return; }
+  stopRec(); listener.reset(); recWanted = true; listenSince = Date.now();
   startRec();
 }
-function startRec() {   // one recognition session; iOS ends them on its own, so this is called again with `kept` intact
-  const r = new SR(); rec = r; let base = 0;   // results before base were the phone's own voice
+function startRec(ep) {   // one recognition session; iOS ends them by itself and the transcript is kept (finding 16)
+  const r = new SR(); rec = r; let base = 0; const g = listenGen = G.get();   // every callback below is valid only for THIS recognizer in THIS call
+  r.ep = ep || null; r.t0 = performance.now();   // the listening session (epoch) this recognizer belongs to, and when it started
+  const live = () => rec === r && G.ok(g);
   r.lang = lang; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
   r.onresult = e => {
-    let t = ""; for (let i = base; i < e.results.length; i++) t += e.results[i][0].transcript + " ";
+    if (!live()) return;
+    let t = "", fin = true; const confs = [];
+    for (let i = base; i < e.results.length; i++) {
+      const it = e.results[i]; t += it[0].transcript + " ";
+      if (it.isFinal !== true) fin = false;   // an interim result is shown, but it is never a confirmation (final Codex v3.1 #6)
+      if (typeof it[0].confidence === "number" && it[0].confidence > 0) confs.push(it[0].confidence);   // 0 = the browser gave none
+    }
     t = t.replace(/\s+/g, " ").trim(); if (!t) return;
-    if (speakingNow) {   // voice barge-in: ignore the phone hearing its own voice
-      if (!barge || isEcho(t)) { base = e.results.length; return; }
-      stopSpeaking();
+    if (speakingNow) {
+      if (!barge) { base = e.results.length; return; }
+      // a one-word stop/cancel/no may cut in (final Codex v3.1 #8); any other short utterance is probably the Line's own echo
+      if (!isStopCommand(t, fin, lastSpoken) && isEcho(t)) { base = e.results.length; return; }
+      interruptTurn();
     }
     if (state !== "listening") setState("listening");
-    heard = (kept + " " + t).trim(); showLive(heard); recFails = 0; lastHeardAt = performance.now(); level();
-    clearTimeout(silT); silT = setTimeout(() => finishListening(false), SILENCE_MS);
+    recFails = 0; lastHeardAt = performance.now(); level();
+    const inf = { final: fin, conf: confs.length ? Math.min(...confs) : null, card: null, gap: null, bad: true };
+    if (r.ep && r.ep === epoch) { inf.card = r.ep.pr; inf.gap = Math.round(r.t0 - r.ep.playEnd); inf.bad = false; }   // recognised in the session that began after the prompt ended
+    listener.result(t, inf);   // re-arms the silence deadline; nothing is sent here
   };
   r.onerror = e => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") { recWanted = false; note("Microphone blocked. iPhone: Settings > Safari > Microphone > Allow, and Dictation on.", "err"); setState("idle"); return; }
+    if (!live()) return;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { recWanted = false; note(T("micBlocked"), "err"); setState("idle"); return; }
     if (e.error !== "no-speech" && e.error !== "aborted") recFails++;
-    if (recFails >= 4) { recWanted = false; recFails = 0; note("Speech recognition keeps failing (" + e.error + "). Tap Talk to try again, or type.", "err"); setState("idle"); }
+    if (recFails >= 4) { recWanted = false; recFails = 0; note(T("recFails", e.error), "err"); setState("idle"); }
   };
-  r.onend = () => {   // iOS ends recognition by itself (pauses, ~1 min cap): keep what was heard and listen on
-    if (rec !== r) return;
-    rec = null; kept = heard;
+  r.onend = () => {   // NOT a turn boundary: keep the words, keep the silence timer, listen on
+    if (!live()) return;
+    rec = null; listener.sessionEnd();
     if (!recWanted) return;
-    if (!heard && handsFree && Date.now() - listenSince > IDLE_LISTEN_MS) { recWanted = false; setState("idle"); setStatus("Paused listening. Tap Talk to speak."); return; }
-    if (state === "listening" || speakingNow || heard) setTimeout(() => { if (recWanted && !rec) startRec(); }, 150 + recFails * 600);
+    if (!listener.hasText() && handsFree && Date.now() - listenSince > IDLE_LISTEN_MS) { recWanted = false; setState("idle"); setStatus(T("pausedListen")); return; }
+    if (state === "listening" || speakingNow || listener.hasText()) setTimeout(() => { if (G.ok(g) && recWanted && !rec && call) startRec(r.ep && r.ep === epoch ? r.ep : null); }, 150 + recFails * 600);
   };
   try { r.start(); if (!speakingNow) setState("listening"); }
-  catch { rec = null; setState("idle"); setStatus("Tap Talk to speak"); }
+  catch { rec = null; setState("idle"); setStatus(T("stIdle")); }
 }
-function finishListening(byTap) {
-  clearTimeout(silT);
-  const t = heard.trim(); heard = ""; kept = "";
-  recWanted = false; stopRec();
-  if (liveEl) { liveEl.remove(); liveEl = null; }
-  if (t.length > 1) { stopSpeaking(); tEnd = lastHeardAt || performance.now(); sendTurn(t); }
-  else if (byTap) { setState("idle"); pump(); }
+/* Final Codex v3.1 #5: after a spoken prompt (a read-back, 'which one?', 'did you say yes?') has been played TO ITS END, drop whatever the microphone
+   caught meanwhile, stay quiet for EPOCH_SETTLE_MS and only then open a NEW recognizer session tagged with the prompt id. Only results of that
+   session can answer the prompt, so a late echo of the Line's own voice (in a session that was open while it spoke) can never confirm it. */
+function startEpoch(pr) {
+  if (!SR || !call) return;
+  const my = ++epochGen, g = G.get(), ep = { pr, playEnd: performance.now() };
+  epoch = null; recWanted = false; stopRec(); listener.reset();
+  setTimeout(() => {
+    if (my !== epochGen || !G.ok(g) || !call || speakingNow || sayQ.length) return;   // a newer prompt, End, or new speech: this window is void
+    epoch = ep; recWanted = true; listenSince = Date.now(); startRec(ep);
+  }, EPOCH_SETTLE_MS);
 }
-function stopListening() { recWanted = false; clearTimeout(silT); stopRec(); if (liveEl) { liveEl.remove(); liveEl = null; } heard = ""; kept = ""; }
-function stopRec() { const r = rec; rec = null; if (r) { try { r.onend = null; r.abort(); } catch {} } }
-function showLive(t) { if (!liveEl) liveEl = add("line-msg line-me line-live", ""); liveEl.textContent = t; P.log.scrollTop = P.log.scrollHeight; }
+function stopListening() { recWanted = false; stopRec(); listener.reset(); if (liveEl) { liveEl.remove(); liveEl = null; } }
+function stopRec() { const r = rec; rec = null; if (r) { try { r.onresult = r.onerror = r.onend = null; r.abort(); } catch {} } }   // detach ALL callbacks first
+function showLive(t) { if (!P) return; if (!liveEl) liveEl = add("line-msg line-me line-live", ""); liveEl.textContent = t; P.log.scrollTop = P.log.scrollHeight; }
 function words(s) { return (s.toLowerCase().match(/[a-ząčęėįšųūž0-9']+/g) || []); }
-function isEcho(t) {   // most heard words are in what the phone is saying → it is the speaker, not Simas
+function isEcho(t) {
   const w = words(t); if (w.length < 2) return true;
   const said = new Set(words(lastSpoken)); return w.filter(x => said.has(x)).length / w.length > 0.5;
 }
 
-/* ---------------- voices ---------------- */
-function quality(v) {   // iOS: voiceURI com.apple.voice.premium.* / .enhanced.* / .compact.*; Siri voices are not listed to web pages
-  const s = ((v.voiceURI || "") + " " + v.name).toLowerCase();
-  return /premium/.test(s) ? 3 : /enhanced/.test(s) ? 2 : /compact/.test(s) ? 0 : 1;
-}
-function deviceVoices() {
-  const l = lang.slice(0, 2);
-  return (TTS ? TTS.getVoices() || [] : []).filter(v => (v.lang || "").replace("_", "-").startsWith(l))
-    .sort((a, b) => quality(b) - quality(a) || (b.lang === lang) - (a.lang === lang) || a.name.localeCompare(b.name));
-}
-function fillVoices() {
-  if (!P) return;
-  const vs = P.vs; vs.textContent = "";
-  const g1 = $("optgroup"); g1.label = "Natural (from the Mac)";
-  MAC_VOICES.forEach(([v, t]) => { const o = $("option", "", t); o.value = v; g1.append(o); });
-  const g2 = $("optgroup"); g2.label = "This iPhone";
-  const label = { 3: " (Premium)", 2: " (Enhanced)", 1: "", 0: " (basic)" };
-  deviceVoices().forEach(v => { const o = $("option", "", v.name.replace(/\s*\((premium|enhanced)\)/i, "") + label[quality(v)]); o.value = "dev:" + v.voiceURI; g2.append(o); });
-  if (lang.startsWith("en")) vs.append(g1);
-  if (g2.children.length) vs.append(g2);
-  const vals = [...vs.querySelectorAll("option")].map(o => o.value);
-  vs.value = vals.includes(voicePick) ? voicePick : (lang.startsWith("en") ? "af_heart" : (vals[0] || ""));
-  if (!lang.startsWith("en") && !voicePick.startsWith("dev:")) voicePick = vs.value;
-}
-function fallbackVoice() {   // the chosen iPhone voice, else the best installed one (never a basic one if a better exists)
-  const vs = deviceVoices();
-  return (voicePick.startsWith("dev:") && vs.find(v => "dev:" + v.voiceURI === voicePick)) || vs[0] || null;
-}
-function preview() {
-  if (!call || state === "listening") return;
-  const v = voicePick;
-  if (v.startsWith("dev:")) { stopSpeaking(); speak({ text: "This is the voice you picked." }); }
-  else note("Mac voice picked. The next answer uses it.", "ok");
-}
+/* ---------------- voices: English = the Mac clip only; Lithuanian (and any other language) = a phone voice, a female one first ---------------- */
+const deviceVoices = forLang => rankVoices(TTS ? TTS.getVoices() || [] : [], forLang || lang);
+function fallbackVoice(forLang) { return deviceVoices(forLang)[0] || null; }
 
-/* ---------------- text → speech: Mac clips in order, iPhone voice as the fallback ---------------- */
-function unlockAudio() {   // iOS lets a page play sound only after a tap: play a silent clip on the one reused element
+/* ---------------- text -> speech: Mac clips in order, iPhone voice as the fallback ---------------- */
+function unlockAudio() {
   try {
     if (!player) { player = new Audio(); player.preload = "auto"; player.setAttribute("playsinline", "");
       player.addEventListener("playing", () => audible(true)); ["pause", "ended", "error"].forEach(e => player.addEventListener(e, () => audible(false))); }
-    if (!player.dataset.unlocked) {
-      player.src = URL.createObjectURL(silentWav()); player.play().then(() => { player.dataset.unlocked = "1"; }).catch(() => {});
-    }
+    if (!player.dataset.unlocked) { player.src = URL.createObjectURL(silentWav()); player.play().then(() => { player.dataset.unlocked = "1"; }).catch(() => {}); }
   } catch {}
   if (TTS) { try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; TTS.speak(u); } catch {} }
 }
@@ -363,37 +750,48 @@ function silentWav() {
 function b64blob(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: "audio/mpeg" }); }
 function speak(item) {
   if (!item || !item.text) return;
-  if (voicePick.startsWith("dev:") || !lang.startsWith("en")) item.clip = null;   // he picked an iPhone voice
+  item.gen = playGen;   // the playback generation this sentence belongs to: stopSpeaking() makes it stale
+  item.lang = item.lang || lang;   // the language of THIS utterance (never re-read later): it decides Mac clip (English) or phone voice
+  if (!voicePlan(item.lang).clip) item.clip = null;   // Lithuanian etc.: no Mac clip exists
   sayQ.push(item); pump();
 }
-function waitClip(p, ms) { return p ? Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]) : Promise.resolve(null); }
+const waitClip = (p, ms) => p ? Promise.race([Promise.resolve(p), new Promise(r => setTimeout(() => r(null), ms))]) : Promise.resolve(null);
 async function pump() {
   if (speakingNow || !sayQ.length) return;
-  if (state === "listening" && heard) return;   // he is talking over a slow answer: his new turn replaces it
-  const item = sayQ.shift(), tok = ++playTok;
+  if (state === "listening" && listener.hasText()) return;
+  const item = sayQ.shift();
+  if (item.gen !== playGen) return pump();   // belonged to an interrupted playback generation
+  const tok = ++playTok;
+  epoch = null; pendingPr = null; epochGen++;   // a new playback voids any earlier listening session and a pending one
   speakingNow = true; setState("speaking");
   lastSpoken = (lastSpoken + " " + item.text).slice(-400);
-  if (handsFree && barge && SR && !rec) { recWanted = true; listenSince = Date.now(); startRec(); }   // listen while speaking, for voice barge-in
-  else if (!barge) { recWanted = false; stopRec(); }                                                  // never hear itself
-  const clip = await waitClip(item.clip, CLIP_WAIT_MS);
-  if (tok !== playTok) return;   // stopped while waiting
-  const done = () => { if (tok !== playTok) return; playTok++; speakingNow = false; if (sayQ.length) pump(); else afterSpeech(); };
-  if (clip && player && await playClip(clip, tok, done)) return;
+  if (handsFree && barge && SR && !rec) { recWanted = true; listenSince = Date.now(); startRec(); }   // barge-in: the microphone stays open while the Line talks
+  const plan = voicePlan(item.lang), expected = plan.clip && !!item.clip, missed = !!(item.req && voiceMiss.has(item.req));
+  const clip = plan.clip ? await waitClip(item.clip, missed ? NEXT_CLIP_WAIT_MS : CLIP_WAIT_MS) : null;
   if (tok !== playTok) return;
-  speakDevice(item.text, tok, done);
+  let full = false;   // set only when the audio REALLY played to its natural end (not a missing clip, an error or a safety timeout)
+  const done = () => { if (tok !== playTok) return; playTok++; speakingNow = false; if (full && item.pr) pendingPr = item.pr; if (sayQ.length) pump(); else afterSpeech(); };
+  const ended = () => { if (tok === playTok) full = true; };
+  if (clip && player && await playClip(clip, tok, done, ended)) return;
+  if (tok !== playTok) return;
+  if (plan.clip) {   // ENGLISH: never the phone's own voice. A clip that was promised but did not come = text only + one small note per answer
+    if (expected && !(item.req && voiceMiss.has(item.req))) { if (item.req) voiceMiss.add(item.req); note(T("voiceOff"), "err"); }
+    done(); return;
+  }
+  speakDevice(item.text, item.lang, tok, done, ended);
 }
 function firstSound() {
   if (measured || !tEnd) return; measured = true;
   const s = ((performance.now() - tEnd) / 1000).toFixed(1);
-  setStatus("Speaking · first sound " + s + " s after you stopped"); P.root.dataset.firstSound = s;
+  setStatus(T("speaking") + " · " + s + " s"); P.root.dataset.firstSound = s;
 }
-function playClip(b64, tok, done) {   // resolves true once it plays, false if it cannot (→ iPhone voice)
+function playClip(b64, tok, done, ended) {
   return new Promise(res => {
     let ok = false;
     try {
       if (playerURL) URL.revokeObjectURL(playerURL);
       playerURL = URL.createObjectURL(b64blob(b64));
-      player.onended = () => done();
+      player.onended = () => { if (ended) ended(); done(); };
       player.onerror = () => { if (!ok) res(false); else done(); };
       player.onplaying = () => { ok = true; P.root.dataset.voicePath = "mac"; firstSound(); res(true); };
       player.src = playerURL;
@@ -402,48 +800,106 @@ function playClip(b64, tok, done) {   // resolves true once it plays, false if i
     } catch { res(false); }
   });
 }
-function speakDevice(text, tok, done) {
+function speakDevice(text, itemLang, tok, done, ended) {
   if (!TTS) { done(); return; }
-  const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 1.0; const v = fallbackVoice(); if (v) u.voice = v;
+  const u = new SpeechSynthesisUtterance(text); u.lang = itemLang; u.rate = 1.0;
+  const v = fallbackVoice(itemLang); if (v) u.voice = v;
+  else if (!itemLang.startsWith("en") && !warnedNoVoice[itemLang] && TTS.getVoices && TTS.getVoices().length) { warnedNoVoice[itemLang] = 1; note(T("noVoice", itemLang.slice(0, 2).toUpperCase()), "err"); }
   u.onstart = () => { P.root.dataset.voicePath = "iphone"; firstSound(); };
-  u.onend = done; u.onerror = done;
+  u.onend = () => { if (ended) ended(); done(); }; u.onerror = done;
   u.addEventListener("start", () => audible(true)); u.addEventListener("end", () => audible(false)); u.addEventListener("error", () => audible(false));
-  setTimeout(() => { if (tok === playTok) done(); }, 4000 + text.split(/\s+/).length * 600);   // iOS may never fire onend: do not hang
+  setTimeout(() => { if (tok === playTok) done(); }, 4000 + text.split(/\s+/).length * 600);
   TTS.speak(u);
 }
 function stopSpeaking() {
-  sayQ.length = 0; playTok++; speakingNow = false;
+  sayQ.length = 0; playGen++; playTok++; speakingNow = false; pendingPr = null; epoch = null; epochGen++;   // the generation moves at once: queued or in-flight sentences of the old answer never play
   if (player) { try { player.pause(); player.onended = player.onerror = player.onplaying = null; } catch {} }
   if (TTS) { try { TTS.cancel(); } catch {} }
   audible(false);
 }
 function afterSpeech() {
   if (speakingNow || sayQ.length) return;
+  if (pendingPr && call && P && !P.root.hidden) { const pr = pendingPr; pendingPr = null; startEpoch(pr); return; }   // a prompt was played in full: listen afresh for its answer
   if (awaiting) { if (state !== "listening") setState("thinking"); return; }
   if (state === "listening" && rec) return;
-  if (handsFree && call && !P.root.hidden) { clearTimeout(idleT); idleT = setTimeout(() => { if (!speakingNow && !sayQ.length && !awaiting && call) listen(); }, AFTER_SPEECH_MS); }
+  const g = G.get();
+  if (handsFree && call && P && !P.root.hidden) { clearTimeout(idleT); idleT = setTimeout(() => { if (G.ok(g) && !speakingNow && !sayQ.length && !awaiting && call) listen(); }, AFTER_SPEECH_MS); }
   else { stopRec(); setState("idle"); }
 }
 
-/* ---------------- history (all saved calls) ---------------- */
+/* ---------------- history: paginated calls, complete events, confirmation text, who spoke ---------------- */
+const CALLS_PER_PAGE = 15, EVENTS_PER_PAGE = 200;
+const HIST_KINDS = ["say", "confirm", "cancel", "handoff", "update", "error"];
+let histOffset = 0;
+async function selfName() {
+  try { const { data: { session } } = await sb().auth.getSession(); const u = session && session.user; const md = (u && u.user_metadata) || {}; return md.full_name || md.name || (u && u.email ? u.email.split("@")[0] : "") || T("you"); }
+  catch { return T("you"); }
+}
 async function toggleHistory() {
-  const show = P.hist.hidden; P.hist.hidden = !show; P.log.hidden = show; P.histBtn.textContent = show ? "Back" : "History";
+  const show = P.hist.hidden, hg = HG.bump();   // navigating either way voids every history load still in flight
+  P.hist.hidden = !show; P.log.hidden = show; P.histBtn.textContent = show ? T("back") : T("history");
   if (!show) return;
-  P.hist.textContent = ""; P.hist.append($("h3", "", "Loading…"));
-  const { data, error } = await sb().from("line_turns").select("call_id,role,text,meta,created_at").in("meta->>kind", ["say", "confirm", "handoff", "update"]).order("id", { ascending: false }).limit(400);
+  P.hist.textContent = ""; histOffset = 0;
+  P.hist.append($("h3", "", T("loading")));
+  const me = await selfName();
+  if (!HG.ok(hg)) return;
   P.hist.textContent = "";
-  if (error) { P.hist.append($("h3", "", "Could not load: " + error.message)); return; }
-  const calls = new Map();
-  (data || []).forEach(r => { if (!calls.has(r.call_id)) calls.set(r.call_id, []); calls.get(r.call_id).push(r); });
-  P.hist.append($("h3", "", calls.size ? `Last ${calls.size} calls` : "No calls yet"));
-  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  calls.forEach(rows => {
-    rows.reverse();
-    const d = $("details", "line-call"), s = $("summary"), first = rows.find(r => r.role === "simas" && r.text);
-    s.append($("small", "", fmt.format(new Date(rows[0].created_at))), first ? first.text.slice(0, 80) : "(no words)");
-    const body = $("div");
-    rows.forEach(r => { if (!r.text) return; const p = $("p"); p.append($("b", "", r.role === "simas" ? "Simas: " : "Line: "), r.text); body.append(p); });
-    d.append(s, body); P.hist.append(d);
+  P.hist.append($("h3", "", T("lastCalls")));
+  await loadCalls(me, hg);
+}
+async function loadCalls(me, hg) {
+  const more = P.hist.querySelector(".line-more"); if (more) more.remove();
+  const { data, error } = await sb().from("line_turns").select("id,call_id,created_at,meta").eq("role", "simas").eq("meta->>kind", "start").order("id", { ascending: false }).range(histOffset, histOffset + CALLS_PER_PAGE - 1);
+  if (!HG.ok(hg)) return;   // End, sign-out, another user or navigation happened while this was loading
+  if (error) { P.hist.append($("p", "line-note err", T("couldNotLoad", error.message))); return; }
+  if (!histOffset && !(data || []).length) { P.hist.append($("p", "line-note", T("noCalls"))); return; }
+  histOffset += (data || []).length;
+  const fmt = new Intl.DateTimeFormat(langKey(lang) === "lt" ? "lt-LT" : "en-GB", { timeZone: (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  (data || []).forEach(cr => {
+    const d = $("details", "line-call"), s = $("summary"); s.append($("small", "", fmt.format(new Date(cr.created_at))), $("span", "", "…"));
+    const body = $("div"); d.append(s, body); let loaded = false;
+    d.addEventListener("toggle", async () => {
+      if (!d.open || loaded || !HG.ok(hg)) return; loaded = true; body.append($("p", "line-note", T("loading")));
+      const rows = await loadEvents(cr.call_id, body, hg);
+      if (!HG.ok(hg)) return;
+      body.textContent = "";
+      const first = rows.find(r => r.role === "simas" && r.meta && r.meta.kind === "say" && r.text);
+      s.lastChild.textContent = first ? first.text.slice(0, 80) : T("noWords");
+      renderEvents(rows, body, me);
+    });
+    P.hist.append(d);
+  });
+  if ((data || []).length === CALLS_PER_PAGE) { const b = $("button", "line-more", T("olderCalls")); b.type = "button"; b.addEventListener("click", () => { if (!HG.ok(hg)) return; b.disabled = true; loadCalls(me, hg); }); P.hist.append(b); }
+}
+async function loadEvents(callId, body, hg) {
+  const out = []; let off = 0;
+  for (;;) {
+    const { data, error } = await sb().from("line_turns").select("id,role,text,meta,created_at").eq("call_id", callId).in("meta->>kind", HIST_KINDS).order("id", { ascending: true }).range(off, off + EVENTS_PER_PAGE - 1);
+    if (!HG.ok(hg)) return out;   // pagination stops the moment the view is no longer valid
+    if (error) { body.append($("p", "line-note err", T("couldNotLoad", error.message))); break; }
+    out.push(...(data || [])); if ((data || []).length < EVENTS_PER_PAGE) break; off += EVENTS_PER_PAGE;
+  }
+  return out;
+}
+function renderEvents(rows, body, me) {
+  if (!rows.length) { body.append($("p", "line-note", T("nothingHere"))); return; }
+  const pids = new Map();   // pid -> outcome text
+  rows.forEach(r => { const m = r.meta || {}; if (r.role === "line" && m.pid && m.kind === "handoff") { if (m.inprogress) { if (!pids.has(m.pid)) pids.set(m.pid, T("cardFiling")); } else pids.set(m.pid, m.cancelled ? T("cardCancelled") : T("cardSent", m.to || "main")); } });
+  rows.forEach(r => {
+    const m = r.meta || {}, k = m.kind, p = $("p");
+    if (r.role === "simas") {
+      if (k === "say") { if (!r.text) return; p.append($("b", "", me + ": "), r.text); }
+      else if (k === "confirm" || k === "cancel") p.append($("b", "", me + ": "), k === "confirm" ? T("tappedConfirm") : T("tappedCancel"));
+      else return;
+    } else if (k === "confirm") {
+      p.append($("b", "", T("needsTap", m.to || "main") + ": "), m.body || r.text);
+      if (m.said) p.append($("br"), $("i", "", T("youSaid", m.said)));
+      if (m.pid && pids.has(m.pid)) p.append($("br"), $("i", "", "→ " + pids.get(m.pid)));
+    } else {
+      if (!r.text) return;
+      p.append($("b", "", T("lineWho") + ": "), r.text);
+    }
+    body.append(p);
   });
 }
-})();
+})(typeof self !== "undefined" ? self : globalThis);
