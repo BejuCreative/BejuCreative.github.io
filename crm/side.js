@@ -61,7 +61,7 @@ function toast(t) { const box = $("#toasts"); if (!box) return; const el = docum
 /* ---------------- rail: expanded / collapsed ---------------- */
 const wide = () => { const s = store.get(K_NAV); return s ? s === "x" : innerWidth >= 1300; };   // no choice saved yet: collapsed under 1300 px
 function applyRail() {
-  if (!ON) { HTML.classList.remove("sn-x", "sn-m", "paged"); return; }
+  if (!ON) { HTML.classList.remove("sn-x", "sn-m", "paged"); delete HTML.dataset.pg; return; }
   const x = wide(); HTML.classList.toggle("sn-x", x); HTML.classList.toggle("sn-m", !x);
   TOG.setAttribute("aria-expanded", x ? "true" : "false"); TOG.setAttribute("aria-label", x ? "Collapse the menu" : "Expand the menu"); TOG.title = (x ? "Collapse" : "Expand") + "  ( [ )";
   hideTip();
@@ -114,7 +114,8 @@ document.addEventListener("click", ev => { if (ON && PAGE !== "dashboard" && ev.
 function show(p) {
   const was = PAGE; PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
   $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === p && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  HTML.classList.toggle("paged", p !== "dashboard"); PAGE_EL.hidden = p === "dashboard";
+  HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
+  PAGE_EL.hidden = p === "dashboard";
   document.title = (document.title.match(/^\(\d+\+?\) /) || [""])[0] + (p === "dashboard" ? BASE_TITLE : `${PAGES[p]} · BEJÚ`);   // keeps the bell's unread count in front
   if (p !== "dashboard") { renderPage(); startTimer(); } else { stopTimer(); PAGE_EL.innerHTML = ""; }
   slackLive(p === "slack");
@@ -151,7 +152,9 @@ async function me() {
 }
 
 /* ---------------- pages ---------------- */
-const LOAD = { expenses: loadExpenses, email: loadEmail, clients: loadClients, weekly: loadWeekly, todos: loadTodos, slack: loadSlack };
+/* 12-13 speed: these pages use files that load on first use (lazy.js): need() waits for them (a failed file = the page's own "Try again") */
+const need = id => window.BEJU_LAZY ? window.BEJU_LAZY.need(id) : Promise.resolve();
+const LOAD = { expenses: async () => { await need("expenses"); return loadExpenses(); }, email: loadEmail, clients: async () => { await need("clients"); return loadClients(); }, weekly: loadWeekly, todos: loadTodos, slack: loadSlack };
 const VIEW = { expenses: viewExpenses, email: viewEmail, clients: viewClients, weekly: viewWeekly, todos: viewTodos, slack: viewSlack };
 const HEAD = {
   expenses: ["Expenses <em class=\"sf\">&amp; profit</em>", "Tick what's paid this month and see the profit that's left."],
@@ -165,9 +168,16 @@ const HEAD = {
 const SUB_HTML = { todos: "Founder to-dos only. <span class=\"sd-dr\">Drag a card to move it, click it to open it.</span><span class=\"sd-tp\">Tap a card to open it.</span> You both see changes live." };
 /* 11-21: a page can live in its own file (contacts.js). It sets window.BEJU_SIDE_PAGES[id] = { title, head: [h1 html, subline], src(d),
    load(api), view(d, api), wire(api) } and loads before this file; side.js gives it the shared client and helpers (API). */
-const EXT = window.BEJU_SIDE_PAGES || {};
+const EXT = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 const API = { sb, me, all, toast, esc, ic, lc, dayOf, dLabel, usd, initials, get el() { return PAGE_EL; } };
 Object.entries(EXT).forEach(([id, x]) => { PAGES[id] = x.title; HEAD[id] = x.head; LOAD[id] = () => x.load(API); VIEW[id] = d => x.view(d, API); });
+/* 12-13 speed: samples.js, funnel.js and perf.js load on first use (lazy.js), so the menu, ?p= and the page header know them from here. The title / head copies must match each file (a test checks). */
+const LAZYP = {
+  samples: { title: "Samples", head: ["Free <em class=\"sf\">samples</em>", "Every free Short from the yes to the payment. Cards move on their own when the Samples sheet syncs."] },
+  funnel: { title: "Funnel", head: ["Funnel", "What we promised each funnel client, what we're doing now, and what's due next. Click a client to open the board."] },
+  perf: { title: "Client performance", head: ["Client <em class=\"sf\">performance</em>", ""] },
+};
+Object.entries(LAZYP).forEach(([id, x]) => { if (EXT[id]) return; PAGES[id] = x.title; HEAD[id] = x.head; LOAD[id] = async () => { await need(id); return EXT[id].load(API); }; VIEW[id] = d => EXT[id].view(d, API); });
 function srcOf(p, d) {
   if (EXT[p]) return EXT[p].src ? EXT[p].src(d) : null;
   if (p === "expenses") { if (!d) return null; const M = window.BEJU_METRICS, f = M.freshest([[d.updated_at, M.INTERVAL_MIN.metrics]].concat(d.sfin && d.sfin.updated_at ? [[d.sfin.updated_at, M.INTERVAL_MIN.finance]] : [])); return ["Beju Finance sheet + Stripe", f.at ? new Date(f.at).toISOString() : d.updated_at, f.stale, "Older than 2 times its sync interval (15 min): the carried-over bills and numbers may be out of date"]; }
@@ -1683,7 +1693,7 @@ function dragStart(ev) {
 function liftUp(D) {
   D.on = true; D.card = $(`#sd-board [data-card="${D.id}"]`) || D.card;   // the board may have been redrawn since the press
   D.lift = D.card.cloneNode(true); D.lift.classList.add("sd-ghost"); D.lift.classList.remove("sel"); D.lift.removeAttribute("data-card"); D.lift.removeAttribute("tabindex"); D.lift.setAttribute("aria-hidden", "true");
-  D.lift.style.setProperty("--w", D.w + "px"); D.lift.style.setProperty("--x", D.lx - D.dx + "px"); D.lift.style.setProperty("--y", D.ly - D.dy + "px"); document.body.append(D.lift);
+  D.lift.style.setProperty("--w", D.w + "px"); D.lift.style.setProperty("--x", D.lx - D.dx + "px"); D.lift.style.setProperty("--y", D.ly - D.dy + "px"); document.body.append(D.lift); HTML.classList.add("sd-grab");   // 12-13 speed: replaces html:has(.sd-ghost)
   if (!calm() && D.lift.animate) D.lift.animate([{ transform: "none" }, {}], { duration: 160, easing: "cubic-bezier(.2,.8,.2,1)" });
   D.ph = document.createElement("div"); D.ph.className = "sd-ph"; D.ph.style.setProperty("--h", D.h + "px");
   D.card.after(D.ph); D.card.hidden = true;
@@ -1731,7 +1741,7 @@ function dragEnd(ev) {
   const D = cleanup(); if (!D.on) return;
   JUSTDRAG = Date.now();
   GHOST_FROM = { id: D.id, rect: D.lift.getBoundingClientRect() };
-  D.lift.remove(); D.ph.remove(); D.card.hidden = false;
+  D.lift.remove(); HTML.classList.remove("sd-grab"); D.ph.remove(); D.card.hidden = false;
   $$("#sd-board .sd-col").forEach(c => c.classList.remove("drop"));
   if (ev.type === "pointercancel" || !D.col) return renderTodos();
   dropCard(D.id, D.col, D.prevId, D.nextId);

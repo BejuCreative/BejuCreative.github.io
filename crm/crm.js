@@ -24,6 +24,30 @@ const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
 const lc = s => String(s || "").toLowerCase().trim();
 const cut = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+/* ---------------- saved view (12-13 speed, SIMAS "the whole CRM loads very slow") ----------------
+   Home waits for ~45 database reads. After each good load the rows are saved in this browser (IndexedDB); the next open paints Home
+   from them at once, marked "Saved", while the real load runs, and the live rows replace them. Safe because:
+   - only for the SAME founder (user id), a login that already passed 2-step (the saved token says aal2), the same calendar day (Vilnius)
+     and under 8 hours old, and only for the SAME build of this file (its ?v= key): a deploy never paints old rows into new code
+   - the normal sign-in checks (founder row, 2-step) still run right behind it; if they fail the saved rows are wiped and the login shows
+   - sign-out, a failed check, or a different build wipes them; localStorage "beju-crm-nosnap" = "1" switches the whole thing off
+   The rows are the same ones the page already holds in memory; nothing is written to the database. */
+const BUILD = (() => { try { return new URL(document.currentScript.src).searchParams.get("v") || ""; } catch { return ""; } })();
+const SNAP_OK = !!BUILD && !!window.indexedDB && store.get("beju-crm-nosnap") !== "1";
+let SNAP_UP = false;   // Home is on screen from saved rows and the real load has not finished
+const snapDb = () => new Promise((ok, no) => { const r = indexedDB.open("beju-crm", 1); r.onupgradeneeded = () => r.result.createObjectStore("snap"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const snapTx = async (mode, f) => { const db = await snapDb(); try { return await new Promise((ok, no) => { const q = f(db.transaction("snap", mode).objectStore("snap")); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); } finally { db.close(); } };
+const snapGet = () => SNAP_OK ? snapTx("readonly", st => st.get("raw")).catch(() => null) : Promise.resolve(null);
+const snapDel = () => { try { return window.indexedDB ? snapTx("readwrite", st => st.delete("raw")).catch(() => {}) : Promise.resolve(); } catch { return Promise.resolve(); } };
+let SNAP_T = null;
+function snapSave() {   // after a good load with every read working (rows saved after a failed read would reopen as a clean 0), when the browser is idle (copying the rows costs a few ms; it must not hit a tap)
+  if (!SNAP_OK || !RAW || !ME) return; clearTimeout(SNAP_T);
+  SNAP_T = setTimeout(() => (window.requestIdleCallback || (f => f()))(() => { if (RAW && ME && !SNAP_UP && !Object.keys(FAIL).length) snapTx("readwrite", st => st.put({ v: BUILD, uid: ME.id, me: { id: ME.id, name: ME.name, email: ME.email, is_admin: true }, at: LAST_OK, raw: RAW }, "raw")).catch(() => {}); }, { timeout: 8000 }), 1500);
+}
+const aalOf = tok => { try { return JSON.parse(atob(String(tok).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch { return null; } };
+const snapUsable = (snap, ses) => !!(snap && ses && ses.user && snap.v === BUILD && snap.uid === ses.user.id && snap.me && snap.raw && aalOf(ses.access_token) === "aal2"
+  && Date.now() - snap.at < 8 * 36e5 && Date.now() - snap.at >= 0 && dayOf(snap.at) === today());
+function scrub() { SNAP_UP = false; RAW = D = null; try { $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; } catch {} snapDel(); }
 const ON_SITE = /(^|\.)bejucreative\.digital$/i.test(location.hostname);
 const SITE = ON_SITE ? "/" : "https://bejucreative.digital/", PORTAL_HOME = ON_SITE ? "/portal/" : "https://bejucreative.digital/portal/", PORTAL = PORTAL_HOME + "?view=portal";   // ?view=portal: the portal sends a founder to /crm/ unless the founder asks for the portal
 const PORTAL_ON = false;   // 11-21 (founders): client portal hidden in the CRM (top bar, account menu, ⌘K, wait screen); code kept, true brings the links back
@@ -34,7 +58,8 @@ const motionFull = () => document.documentElement.dataset.motion !== "calm";
 
 /* ---------------- dates (all in CFG.timezone) ---------------- */
 const fParts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
-const parts = t => Object.fromEntries(fParts.formatToParts(new Date(t)).map(p => [p.type, p.value]));
+const PARTS_C = new Map();   // 12-13 speed: a timestamp always formats the same, and one load formats thousands (formatToParts was ~10% of the load). Read-only result.
+const parts = t => { let r = PARTS_C.get(t); if (r) return r; r = Object.fromEntries(fParts.formatToParts(new Date(t)).map(p => [p.type, p.value])); if (PARTS_C.size > 20000) PARTS_C.clear(); PARTS_C.set(t, r); return r; };
 const dayOf = t => { if (!t) return ""; const p = parts(t); return `${p.year}-${p.month}-${p.day}`; };   // timestamp -> YYYY-MM-DD
 const timeOf = t => { const p = parts(t); return `${p.hour === "24" ? "00" : p.hour}:${p.minute}`; };
 const hourOf = t => +parts(t).hour % 24;
@@ -1379,7 +1404,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) fres
 const IO = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("inview", e.isIntersecting)), { rootMargin: "60px" });   // ambient loops run only on cards in view
 function build() {
   const g1 = $("#grid"), g2 = $("#grid2"); g1.innerHTML = g2.innerHTML = ""; IO.disconnect();
-  const ro = new ResizeObserver(es => es.forEach(e => fit(e.target)));
+  const ro = new ResizeObserver(es => fitAll(es.map(e => e.target)));
   CARDS.forEach((c, i) => {
     const el = document.createElement("section"); el.id = "c-" + c.id; el.className = "card " + (c.cls || ""); el.dataset.tab = TABOF[c.id] || "home"; el.style.setProperty("--i", c.grid === 2 ? i - 30 : i); el.setAttribute("aria-label", c.title || c.id);
     el.style.setProperty("--j", i % 8); c.sh = document.createElement("i"); c.sh.className = "sheen"; c.sh.setAttribute("aria-hidden", "true");
@@ -1388,7 +1413,9 @@ function build() {
   });
   [...TABS.home].forEach(id => { const c = byId(id); if (c && c.el) g1.appendChild(c.el); });   // 11-22: the bento reads Work, Money, Leads, Outreach
 }
-function fit(el) { el.style.gridRowEnd = "span " + Math.ceil(el.offsetHeight + 16); }   // 12-08: 1px rows (crm.css .grid), so the gap under every card is the same 16px, not 16-19
+/* 12-13 speed: read every height first, then write every row span: one layout instead of one per card (fit() alone read after each write) */
+function fitAll(els) { const h = els.map(e => e.offsetHeight); els.forEach((e, i) => { e.style.gridRowEnd = "span " + Math.ceil(h[i] + 16); }); }
+const fitCards = () => fitAll(CARDS.filter(c => c.el).map(c => c.el));
 function renderAll(fromData) {
   D = derive(); REV++;   // REV = the data revision: any render (full load, realtime, owner switch) bumps it, so other pages can tell their cache is old
   CARDS.forEach(c => {
@@ -1403,6 +1430,7 @@ function renderAll(fromData) {
 }
 function paintStatus() {
   const t = $("#stat-t"); if (!t || !D) return;
+  if (SNAP_UP) { t.textContent = "Saved"; $("#stat-s").textContent = `from ${ago(LAST_OK)} · updating`; $("#stat").title = "Saved view: these rows were saved on this device when you last had the page open. The live numbers are loading now."; $("#stat-p").classList.add("off"); return; }
   t.textContent = RT === "live" ? "Live" : "Polling"; $("#stat-s").textContent = D.syncAt ? `synced ${ago(D.syncAt)}` : "";
   $("#stat").title = RT === "live" ? "Live: changes arrive the moment they happen. A full refresh also runs every minute." : "Polling: the page refreshes every minute. The live connection is not up.";
   $("#stat-p").classList.toggle("off", RT !== "live" || !D.syncOk);
@@ -1432,7 +1460,7 @@ function setTab(t, quiet) {
   $$("#tabs button").forEach(b => { const on = b.dataset.t === t; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
   setTimeout(tabMark, 0);   // after side.js's own click handler marked the page
   if (!quiet) scrollTo(0, 0);
-  requestAnimationFrame(() => { CARDS.forEach(c => { if (c.el) fit(c.el); }); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); });
+  requestAnimationFrame(() => { fitCards(); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); });
 }
 function setPeriod(p) { STATE.period = p; STATE.range = p === "30d" || p === "all" ? 30 : p === "month" ? clamp(+today().slice(8, 10), 7, 30) : 7; renderAll(); }
 
@@ -2153,7 +2181,7 @@ async function changePw() {   // own account only
 
 /* ---------------- command palette ---------------- */
 let PAL = null;
-function toggleWall() { document.documentElement.classList.toggle("wall"); requestAnimationFrame(() => CARDS.forEach(c => fit(c.el))); }
+function toggleWall() { document.documentElement.classList.toggle("wall"); requestAnimationFrame(fitCards); }
 function palItems(q) {
   q = lc(q); const cmd = (label, hint, icon, run) => ({ g: "Actions", label, hint, icon, run });
   const cmds = [cmd("Refresh now", "", "refresh", () => refresh(true)), ...THEMES.map(t => cmd(`Look: ${t[1]}`, t[4] + (t[0] === lookOf()[0] ? " · on now" : ""), "sun", () => setTheme(t[0], true))), cmd(motionFull() ? "Motion: switch to Calm" : "Motion: switch to Full", "ambient motion", "bolt", () => setMotion(motionFull() ? "calm" : "full", true)), cmd("Pick a look", "all five", "sun", () => openDrill("look", "")),
@@ -2198,8 +2226,8 @@ function celebrateNew(prev) {
 }
 async function refresh(manual) {
   const btns = $$('[data-act="refresh"]'); if (manual) btns.forEach(b => b.classList.add("spinning"));
-  const first = !RAW, prevPay = RAW ? new Set(RAW.payments.map(x => x.id)) : null;
-  try { RAW = await fetchAll(); LAST_OK = Date.now(); offline(false); renderAll(!first); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
+  const first = !RAW || SNAP_UP, prevPay = RAW && !SNAP_UP ? new Set(RAW.payments.map(x => x.id)) : null;   // saved rows on screen = still the first load
+  try { RAW = await fetchAll(); LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
   catch (e) { if (!RAW) throw e; offline(true); }
   finally { setTimeout(() => btns.forEach(b => b.classList.remove("spinning")), 500); }
 }
@@ -2356,7 +2384,7 @@ function order() {   // --n = a pane's place in reading order (top to bottom, th
 function intro() {
   if (RM) return; const h = document.documentElement;
   let seen = false; try { seen = sessionStorage.getItem(INTRO) === "1"; sessionStorage.setItem(INTRO, "1"); } catch {}
-  CARDS.forEach(c => { if (c.el) fit(c.el); }); order();
+  fitCards(); order();
   const k = seen ? "soft" : "intro"; h.classList.add(k); setTimeout(() => h.classList.remove(k), seen ? 700 : 1600);
   if (!seen) requestAnimationFrame(() => {   // the loading screen's BEJÚ mark flies into the menu's logo (phones: it blooms away)
     const boot = $("#boot"), mk = $(".skl-mark", boot), lg = $("#snav .sn-logo"); if (!mk || !lg || PHONE.matches || !inView(lg) || !boot.classList.contains("out")) return;
@@ -2628,6 +2656,13 @@ $("#gate-form").addEventListener("submit", async ev => {
     msg(/invalid login/i.test(m) ? "Wrong email or password." : /already registered/i.test(m) ? "That email already has a login. Use Log in." : /fetch|network/i.test(m) ? "No connection. Try again." : cut(m, 140));
   } finally { go.disabled = false; }
 });
+async function enterFast(snap, user) {   // Home from the saved rows; enter() runs right after and replaces them
+  ME = { ...snap.me, email: user.email || snap.me.email };
+  $("#nav-site").href = $("#nav-web").href = SITE; $("#nav-portal").href = PORTAL; $("#nav-portal").hidden = !PORTAL_ON;
+  show("boot"); build(); mountHero();
+  RAW = snap.raw; LAST_OK = snap.at; SNAP_UP = true;
+  renderAll(false); show("app"); paintFresh(D); intro(); requestAnimationFrame(fitCards); measureFx();
+}
 async function enter(user) {
   let p = null;
   for (let i = 0; i < 3 && !p; i++) {   // the profile row is created by a trigger right after sign-up
@@ -2635,19 +2670,20 @@ async function enter(user) {
     if (!p) await new Promise(r => setTimeout(r, 500));
   }
   if (!p || p.is_admin !== true) {   // not a founder: fetch nothing else
-    ME = null; RAW = null; stopLoop(); stopRealtime();
+    ME = null; RAW = null; scrub(); stopLoop(); stopRealtime();
     if (!JUST_UP) { show("boot"); location.replace(PORTAL_HOME); return; }   // a client login belongs in the portal; only someone who just asked for a founder login waits here
     $("#wait-email").textContent = user.email || ""; show("wait"); return; }
   ME = { ...p, email: user.email || p.email };
   try { if (!(await mfaGate())) return; }   // 2-step login before any founder data loads
-  catch (e) { ME = null; show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
+  catch (e) { ME = null; scrub(); show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
   $("#nav-site").href = $("#nav-web").href = SITE; $("#nav-portal").href = PORTAL; $("#nav-portal").hidden = !PORTAL_ON;
-  show("boot"); build(); mountHero();
-  try { await refresh(); show("app"); intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(() => CARDS.forEach(c => fit(c.el))); measureFx();
+  const up = SNAP_UP;   // Home is already on screen from the saved rows: do not rebuild it or play the opening again
+  if (!up) { show("boot"); build(); mountHero(); }
+  try { await refresh(); show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
     if (FIRST_LOOK && !store.get("beju-crm-look")) { store.set("beju-crm-look", lookOf()[0]); openDrill("look", "first"); } }
-  catch (e) { show("gate"); msg("Couldn't load the CRM data. Check your connection and log in again."); }
+  catch (e) { scrub(); show("gate"); msg("Couldn't load the CRM data. Check your connection and log in again."); }
 }
-async function signOut() { stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
+async function signOut() { stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
 $("#wait-out").addEventListener("click", signOut); $("#wait-portal").href = PORTAL_HOME; $("#wait-portal").hidden = !PORTAL_ON;
 $("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enter(data.session.user).catch(() => {}); else show("gate"); });
 
@@ -2657,7 +2693,15 @@ $("#wait-check").addEventListener("click", async () => { const { data } = await 
   sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   window.BEJU_CRM_SB = sb;   // 11-19: the sidebar (side.js) shares this one client, so there is one session and one token refresh
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && ME) setTimeout(signOut, 0); });   // no Supabase calls inside this callback
-  try { const { data } = await sb.auth.getSession(); if (data.session) await enter(data.session.user); else show("gate"); }
-  catch (e) { show("gate"); }
+  const snapP = snapGet();   // read the saved rows while the session is read
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data.session) {
+      const snap = await snapP;
+      if (snapUsable(snap, data.session)) { try { await enterFast(snap, data.session.user); } catch (e) { scrub(); } }
+      await enter(data.session.user);
+    } else { snapDel(); show("gate"); }
+  }
+  catch (e) { scrub(); show("gate"); }
 })();
 })();

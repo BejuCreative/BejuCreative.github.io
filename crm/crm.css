@@ -1131,13 +1131,13 @@ button.fx-more{display:block;margin-top:4px;padding:4px 0;font-size:12.5px;text-
 }
 .snav>:not(.sn-sp){flex-shrink:0}   /* a short screen scrolls the menu instead of squeezing the logo and the toggle under the first item */
 /* Clients page: the delivery cards (On hold, In production) sit on top of it, above the page itself */
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #app{display:flex;flex-direction:column}
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #app>.top{margin-left:0;margin-right:0}
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #app>#grid{display:grid!important;order:1}
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #app>#spage{order:2}
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid>.card{display:none}
-html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid>.card[data-tab="clients"]:not([hidden]){display:block}
-@media (min-width:601px){ html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid{--cols:2} }
+html.paged[data-pg="clients"] #app{display:flex;flex-direction:column}
+html.paged[data-pg="clients"] #app>.top{margin-left:0;margin-right:0}
+html.paged[data-pg="clients"] #app>#grid{display:grid!important;order:1}
+html.paged[data-pg="clients"] #app>#spage{order:2}
+html.paged[data-pg="clients"] #grid>.card{display:none}
+html.paged[data-pg="clients"] #grid>.card[data-tab="clients"]:not([hidden]){display:block}
+@media (min-width:601px){ html.paged[data-pg="clients"] #grid{--cols:2} }
 /* Waiting for approval: the draft sheet */
 .draft-body{white-space:pre-wrap;font-size:14px;line-height:1.5}
 .dft-to{margin-bottom:8px} .dft-to small{display:inline;margin:0 6px 0 0} .dft-to small:not(:first-child){margin-left:14px}
@@ -1170,9 +1170,9 @@ html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) #grid>.card[dat
   /* on a side page no dashboard tab is "on"; the Clients tab is on while the Clients page is open */
   html.paged .tabs button.on{color:var(--mute);background:none}
   html.paged:root .tabs button.on svg{stroke:currentColor}
-  html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) .tabs [data-p="clients"]{color:var(--ink);background:var(--panel)}
-  html.paged:has(#snav a[data-nav="clients"][aria-current="page"]) .tabs [data-p="clients"] svg{stroke:var(--key)}
-  :root[data-mode="light"].paged:has(#snav a[data-nav="clients"][aria-current="page"]) .tabs [data-p="clients"] svg{stroke:var(--blue)}
+  html.paged[data-pg="clients"] .tabs [data-p="clients"]{color:var(--ink);background:var(--panel)}
+  html.paged[data-pg="clients"] .tabs [data-p="clients"] svg{stroke:var(--key)}
+  :root[data-mode="light"].paged[data-pg="clients"] .tabs [data-p="clients"] svg{stroke:var(--blue)}
 }
 
 /* lead drawer on phones: full-height sheet, fixed top (name + stage + close), scrolling body, actions in a footer the thumb reaches */
@@ -1329,9 +1329,9 @@ html:not([data-tab="home"]):not([data-tab="more"]) .asof{display:none}
 @media (max-width:820px){.mtiles{grid-template-columns:1fr}.mt .big{font-size:24px}}
 @media (max-width:600px){.mtiles.sumrow{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
-  html.paged:has(#snav a[data-nav="todos"][aria-current="page"]) .tabs [data-p="todos"]{color:var(--ink);background:var(--panel)}
-  html.paged:has(#snav a[data-nav="todos"][aria-current="page"]) .tabs [data-p="todos"] svg{stroke:var(--key)}
-  :root[data-mode="light"].paged:has(#snav a[data-nav="todos"][aria-current="page"]) .tabs [data-p="todos"] svg{stroke:var(--blue)}}
+  html.paged[data-pg="todos"] .tabs [data-p="todos"]{color:var(--ink);background:var(--panel)}
+  html.paged[data-pg="todos"] .tabs [data-p="todos"] svg{stroke:var(--key)}
+  :root[data-mode="light"].paged[data-pg="todos"] .tabs [data-p="todos"] svg{stroke:var(--blue)}}
 /* Do next: the held people, once, under the list */
 .hold-line{margin-top:8px}
 .hold-line .row-main b{white-space:normal}
