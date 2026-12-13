@@ -58,6 +58,8 @@ const STR = {
     tapConfirm: "Tap to confirm",
     voiceOff: "Voice unavailable. Showing text only.", typeToggle: "Type a message", tapToTalk: "Tap to talk or to interrupt", language: "Language",
     micOn: "Mic on", micOff: "Mic off", micOffTry: "Mic off, reconnecting…", micPaused: "Mic paused. Tap the circle",
+    bnFinished: "{0} finished: {1}", bnBlocked: "{0} is blocked: {1}", bnReplied: "{0} replied: {1}", bnRead: "Read it to me", bnDismiss: "Dismiss", bnMore: "{0} more",
+    pendOpen: "not picked up yet", pendTaken: "working on it", pendSent: "sent, waiting for a reply", minShort: "{0} min", bnLabel: "BEJÚ Line updates",
   },
   lt: {
     send: "Siųsti", end: "Baigti", history: "Istorija", back: "Atgal",
@@ -80,6 +82,8 @@ const STR = {
     tapConfirm: "Spausti, kad patvirtintumėte",
     voiceOff: "Balsas neprieinamas. Rodomas tik tekstas.", typeToggle: "Rašyti žinutę", tapToTalk: "Spauskite, kad kalbėtumėte arba pertrauktumėte", language: "Kalba",
     micOn: "Mikrofonas įjungtas", micOff: "Mikrofonas išjungtas", micOffTry: "Mikrofonas išjungtas, jungiu iš naujo…", micPaused: "Mikrofonas pristabdytas. Spauskite apskritimą",
+    bnFinished: "{0} baigė: {1}", bnBlocked: "{0} užstrigo: {1}", bnReplied: "{0} atsakė: {1}", bnRead: "Perskaityk man", bnDismiss: "Paslėpti", bnMore: "dar {0}",
+    pendOpen: "dar nepaimta", pendTaken: "dirba", pendSent: "išsiųsta, laukiama atsakymo", minShort: "{0} min.", bnLabel: "BEJÚ Linijos naujienos",
   },
 };
 const langKey = l => String(l || "").toLowerCase().startsWith("lt") ? "lt" : "en";
@@ -279,7 +283,7 @@ const EPOCH_SETTLE_MS = 400;   // quiet gap between the end of the prompt and th
 let bubble = null, bubbleReq = null, dogT = null, lvlT = null, rtOK = false, tEnd = 0, measured = false;
 const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
 const T = (key, ...a) => tr(lang, key, ...a);
-(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261212v32"; document.head.append(l); })();
+(() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "line.css?v=20261213v33"; document.head.append(l); })();
 
 const listener = createListener({ silenceMs: SILENCE_MS, onSubmit: (t, inf) => { if (!call || !G.ok(listenGen)) return;   /* a late recognizer result never opens a call (Codex final 12-12 #7) */ if (rec) rec.base = rec.n || 0; epoch = null; if (liveEl) { liveEl.remove(); liveEl = null; } stopSpeaking(); tEnd = lastHeardAt || performance.now(); submit(t, undefined, false, undefined, inf); }, onLive: t => showLive(t) });
 const poller = createPoller();
@@ -305,15 +309,16 @@ function mountButton() {
     try {
       const { data: { session } } = await sb().auth.getSession();
       authUid = session && session.user ? session.user.id : null;
-      if (!session) { b.hidden = true; return; }
+      if (!session) { b.hidden = true; bnStop(); return; }
       const { data } = await sb().rpc("line_ok"); b.hidden = data !== true;
-    } catch { b.hidden = true; }
+      if (data === true) bnStart(session.user.id); else bnStop();
+    } catch { b.hidden = true; bnStop(); }
   };
   check();
   sb().auth.onAuthStateChange((evt, session) => {
     // finding 6: the call belongs to the user who opened it. Sign-out or another user closes it, mic and all.
     const uid = session && session.user ? session.user.id : null;
-    if (uid !== authUid) HG.bump();   // any history load that started for the previous login is void (13)
+    if (uid !== authUid) { HG.bump(); bnStop(); }   // any history load that started for the previous login is void (13); the previous user's banners go too
     authUid = uid;
     if (call && (!session || !session.user || (callUser && session.user.id !== callUser))) closePanel({ noEnd: !session, why: "signedOut" });
     else if (session) flushEnds();
@@ -322,6 +327,123 @@ function mountButton() {
   return true;
 }
 const mt = setInterval(() => { if (mountButton()) clearInterval(mt); }, 800);
+
+
+/* ---------------- v3.3: banners + the visible wait state ----------------
+   Source of truth = the 'update' and 'pending' rows the Mac worker writes into line_turns (role 'line', meta.id = the job). They are NOT tied to a
+   call: the page reads them by user (RLS: user_id = auth.uid()), so a result that arrives while no call is open is still there when he looks.
+   Dismissed / already-spoken ids live in localStorage per user. Text only via textContent. Cap 3 visible, "N more".
+   (A dismissal is per device: another device shows the same banner until it is dismissed there too.) */
+const BN_MAX_AGE_MS = 24 * 3600 * 1000, BN_POLL_MS = 30000, BN_TICK_MS = 10000, BN_SHOW = 3, BN_KEEP = 200;
+const feed = { uid: null, upd: new Map(), pend: new Map(), cursor: 0, chan: null, pollT: null, tickT: null, box: null, all: false, readNext: [] };
+const bnKey = () => LS("dismissed." + (feed.uid || "?"));
+const bnDismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(bnKey()) || "[]")); } catch { return new Set(); } };
+function bnMark(id) { if (!id) return; try { const s = [...bnDismissed().add(String(id))].slice(-BN_KEEP); localStorage.setItem(bnKey(), JSON.stringify(s)); } catch {} }
+function bnStart(uid) {
+  if (!uid || feed.uid === uid) return;
+  bnStop(); feed.uid = uid; const my = uid;
+  bnPoll(true);
+  try {
+    feed.chan = sb().channel("line-bn-" + uid)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "line_turns", filter: "user_id=eq." + uid }, p => { if (feed.uid === my && p && p.new) bnIngest(p.new); })
+      .subscribe();
+  } catch { feed.chan = null; }
+  feed.pollT = setInterval(() => bnPoll(false), BN_POLL_MS);
+  feed.tickT = setInterval(bnRender, BN_TICK_MS);
+}
+function bnStop() {
+  clearInterval(feed.pollT); clearInterval(feed.tickT); feed.pollT = feed.tickT = null;
+  if (feed.chan) { try { sb().removeChannel(feed.chan); } catch {} feed.chan = null; }
+  feed.uid = null; feed.upd.clear(); feed.pend.clear(); feed.cursor = 0; feed.all = false; feed.readNext = [];
+  if (feed.box) { feed.box.remove(); feed.box = null; }
+}
+async function bnPoll(first) {
+  const my = feed.uid; if (!my) return;
+  try {
+    let q = sb().from("line_turns").select("id,text,meta,created_at,user_id").eq("user_id", my).eq("role", "line").in("meta->>kind", ["update", "pending"]);
+    q = first ? q.gt("created_at", new Date(Date.now() - BN_MAX_AGE_MS).toISOString()).order("id", { ascending: false }).limit(40)
+              : q.gt("id", feed.cursor).order("id", { ascending: true }).limit(40);
+    const { data } = await q;
+    if (feed.uid !== my) return;
+    (data || []).slice().sort((a, b) => a.id - b.id).forEach(r => bnIngest(r, true));   // only polled rows move the poll cursor
+  } catch {}
+  bnRender();
+}
+function bnIngest(r, polled) {   // polled = true only from bnPoll: a Realtime row (maybe 103 while 101-102 were missed) must never move the cursor
+  const m = r && r.meta || {}, id = typeof m.id === "string" ? m.id : null;
+  if (!r || (m.kind !== "update" && m.kind !== "pending") || !id || id.length > 120) return;
+  if (r.created_at && Date.now() - Date.parse(r.created_at) > BN_MAX_AGE_MS) return;
+  if (polled && typeof r.id === "number" && r.id > feed.cursor) feed.cursor = r.id;
+  if (m.kind === "update") {
+    if (m.wait) return;   // a spoken 5/15 minute notice: heard in the call, not a result
+    feed.pend.delete(id);
+    if (!feed.upd.has(id)) { feed.upd.set(id, { id, text: String(r.text || ""), m }); if (feed.upd.size > 60) feed.upd.delete(feed.upd.keys().next().value); }
+  } else {
+    if (feed.upd.has(id)) return;
+    const old = feed.pend.get(id) || {};
+    const rank = { open: 1, sent: 1, taken: 2 };
+    const stage = m.warn ? (old.stage || m.stage) : ((rank[m.stage] || 0) >= (rank[old.stage] || 0) ? m.stage : old.stage);
+    const moved = !m.warn && stage !== old.stage;   // pickup (open -> taken) answers the 'nobody has picked it up' notice: it goes
+    feed.pend.set(id, { id, tab: String(m.tab || old.tab || "main"), stage, since: Number(m.since) || old.since || Date.now(),
+                        warn: m.warn || (moved ? 0 : old.warn) || 0, note: m.note || (moved ? "" : old.note) || "" });
+  }
+  bnRender();
+}
+function bnLocalPending(id, to) {   // the call's own 'Sent to ...' row: the strip starts at once; the worker's row (same id) replaces it
+  if (!id || feed.upd.has(String(id)) || feed.pend.has(String(id))) return;
+  const hq = String(to).toLowerCase() === "hq";
+  feed.pend.set(String(id), { id: String(id), tab: hq ? "HQ" : String(to || "main").replace(/^./, c => c.toUpperCase()), stage: hq ? "sent" : "open", since: Date.now(), warn: 0, note: "" });
+  bnRender();
+}
+function bnText(u) {
+  const m = u.m, tab = m.tab || "Main", sum = String(m.sum || u.text).replace(/^Update:\s*\S+\s+(finished|replied)\.?\s*/i, "");
+  return T(m.hq ? "bnReplied" : m.blocked ? "bnBlocked" : "bnFinished", tab, sum);
+}
+const bnMin = p => Math.max(0, Math.floor((Date.now() - p.since) / 60000));
+const bnPendText = p => `${p.tab}: ${T({ open: "pendOpen", taken: "pendTaken", sent: "pendSent" }[p.stage] || "pendOpen")} · ${T("minShort", bnMin(p))}`;
+function bnRead(u) { feed.readNext = [u.id]; openPanel(); }   // the banner stays until the start row (with the read list) is really inserted: see startCall()
+function bnDismiss(u) { bnMark(u.id); feed.upd.delete(u.id); bnRender(); }
+function bnResEl(u, inCall) {   // inside a call the text itself is the result (no 'Read it to me': the call is already open)
+  const b = $("div", "line-bn res" + (u.m.blocked ? " blocked" : "")); b.dataset.id = u.id;
+  const x = $("button", "line-bn-x", T("bnDismiss")); x.type = "button"; x.addEventListener("click", () => bnDismiss(u));
+  b.append($("span", "line-bn-text", bnText(u)));
+  if (!inCall) { const rd = $("button", "line-bn-read", T("bnRead")); rd.type = "button"; rd.addEventListener("click", () => bnRead(u)); b.append(rd); }
+  b.append(x); return b;
+}
+function bnRender() {
+  const seen = bnDismissed();
+  const res = [...feed.upd.values()].filter(u => !seen.has(u.id)).reverse();   // newest first
+  const pend = [...feed.pend.values()].filter(p => !seen.has(p.id) && !feed.upd.has(p.id) && Date.now() - p.since < BN_MAX_AGE_MS);
+  if (P && P.pend) {   // inside the call: the same strip, under the title
+    P.pend.textContent = "";
+    pend.slice(0, BN_SHOW).forEach(p => P.pend.append(pendEl(p)));
+    res.slice(0, BN_SHOW).forEach(u => P.pend.append(bnResEl(u, true)));   // an unread result is never hidden by opening a call: it shows here until read or dismissed
+    P.pend.hidden = !pend.length && !res.length;
+  }
+  if (!feed.uid || (!res.length && !pend.length)) { if (feed.box) { feed.box.hidden = true; feed.box.textContent = ""; } return; }
+  if (!feed.box) { feed.box = $("section", "line-banners"); feed.box.id = "line-banners"; feed.box.setAttribute("aria-label", T("bnLabel")); document.body.append(feed.box); }
+  feed.box.hidden = !!call;   // while a call is open the call itself shows everything
+  bnPlace();
+  feed.box.textContent = "";
+  const shown = feed.all ? res : res.slice(0, BN_SHOW);
+  shown.forEach(u => feed.box.append(bnResEl(u, false)));
+  if (res.length > shown.length) { const mo = $("button", "line-bn-more", T("bnMore", res.length - shown.length)); mo.type = "button"; mo.addEventListener("click", () => { feed.all = true; bnRender(); }); feed.box.append(mo); }
+  pend.slice(0, BN_SHOW).forEach(p => feed.box.append(pendEl(p)));
+}
+/* The banner sits directly under the CRM's own top bar (the one that holds the Talk button), never over it. */
+function bnPlace() {
+  if (!feed.box) return;
+  let bar = document.querySelector(".top-tools");
+  while (bar && bar.parentElement && bar.parentElement !== document.body && bar.parentElement.getBoundingClientRect().height < 150) bar = bar.parentElement;
+  feed.box.style.top = (bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0) + "px";
+}
+window.addEventListener("resize", bnPlace); window.addEventListener("scroll", bnPlace, { passive: true });
+function pendEl(p) {
+  const e = $("div", "line-bn pend" + (p.warn ? " warn" : ""), ""); e.dataset.id = p.id; e.dataset.stage = p.stage;
+  e.append($("span", "line-bn-text", bnPendText(p)));
+  if (p.warn && p.note) e.append($("span", "line-bn-note", p.note));
+  return e;
+}
 
 /* ---------------- panel ---------------- */
 function build() {
@@ -337,6 +459,7 @@ function build() {
   top.append(title, histBtn, x);
   const log = $("div", "line-log"); log.setAttribute("aria-live", "polite");
   const hist = $("div", "line-hist"); hist.hidden = true;
+  const pend = $("div", "line-pend"); pend.hidden = true; pend.setAttribute("aria-live", "polite");   // v3.3: what is still waiting (the same strip as the banner)
   const foot = $("footer", "line-foot");
   const stateEl = $("div", "line-state", T("tapTalk")); stateEl.setAttribute("aria-hidden", "true");
   const mic = $("div", "line-mic", T("micOff")); mic.setAttribute("aria-live", "polite");   // v3.2: SEE whether the microphone is open
@@ -355,7 +478,7 @@ function build() {
   orb.append(rings, core, talk);
   const dock = $("div", "line-dock"); dock.append(opts, type);
   foot.append(stateEl, mic, orb, dock);
-  root.append(bgl, top, log, hist, foot);
+  root.append(bgl, top, pend, log, hist, foot);
   document.body.append(root);
 
   talk.addEventListener("click", onTalk);
@@ -371,7 +494,7 @@ function build() {
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !root.hidden) closePanel({}); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && call) { if (!wake) lockScreen(); if (rec && !listener.hasText()) { stopRec(); recTries = 0; kickMic(); } else kickMic(); } });   // iOS may have killed the session in the background
-  P = { root, status, log, hist, talk, histBtn, inp, stateEl, mic, orb, x, send, type, kbd, lg };
+  P = { root, status, pend, log, hist, talk, histBtn, inp, stateEl, mic, orb, x, send, type, kbd, lg };
 }
 function relabel() {
   if (!P) return;
@@ -408,6 +531,7 @@ async function openPanel() {
   userPaused = false; micBlocked = false; recTries = 0; recFailNoted = false;
   clearInterval(micDogT); micDogT = setInterval(micWatchdog, WATCHDOG_MS);   // v3.2: whatever else happens, the open call gets its microphone back
   const starting = call ? null : startCall();
+  bnRender();
   lockScreen();   // after startCall took the call generation: the wake lock belongs to THIS call (final Codex v3.1 #14)
   if (SR) listen(); else { setState("idle"); note(T("noSpeechApi"), "err"); }
   if (starting) await starting;
@@ -447,7 +571,7 @@ async function closePanel(o) {
   clearTimeout(pollT); pollT = null; clearTimeout(gapT); gapT = null;
   if (chan) { try { sb().removeChannel(chan); } catch {} chan = null; }
   wakeGen++; if (wake) { try { wake.release(); } catch {} wake = null; }   // a lock still being acquired is discarded when it arrives (lockScreen)
-  call = null; callUser = null; awaiting = false; curReq = null; bubble = null; rtOK = false; heard.clear(); readyHeard = false;
+  call = null; callUser = null; awaiting = false; curReq = null; bubble = null; rtOK = false; heard.clear(); readyHeard = false; setTimeout(bnRender, 0);
   router.reset(null); poller.reset(); cards.clear(); failed.clear(); turnCfg.clear(); voiceMiss.clear();
   if (P) { P.root.hidden = true; P.log.textContent = ""; P.hist.textContent = ""; P.hist.hidden = true; P.log.hidden = false; }
   if (c && !o.noEnd) {
@@ -507,7 +631,8 @@ async function startCall() {
   } catch { chan = null; }
   if (STANDALONE) note(T("safariTip"), "err");
   readyHeard = false;
-  try { await insertRow({ kind: "start", ...voiceMeta() }, "", c); if (!G.ok(g)) return; if (!readyHeard) watch(10000, "no ready signal"); }
+  const rd = feed.readNext.splice(0);   // 'Read it to me' from a banner: the worker speaks these stored updates in this new call
+  try { await insertRow({ kind: "start", ...voiceMeta(), ...(rd.length ? { read: rd } : {}) }, "", c); rd.forEach(id => { bnMark(id); feed.upd.delete(id); }); bnRender(); if (!G.ok(g)) return; if (!readyHeard) watch(10000, "no ready signal"); }
   catch (e) { if (G.ok(g)) note(T("notOpen", e.message || "error"), "err"); }
   if (G.ok(g)) pollLoop(g);
 }
@@ -556,8 +681,9 @@ function onEvent(r, info) {
   }
   else if (k === "tool") { if (!speakingNow) setStatus(T("checking")); }
   else if (k === "confirm") { confirmCard(m, r.text); if (!stale || m.reread) speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req, pr: m.pr }); }
-  else if (k === "handoff") { outcome(m, r.text, "ok"); if (!m.dup && !m.inprogress) speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }   // "Done, I've asked main…" / "Cancelled." are SAID (v3.1)
-  else if (k === "update") { note(r.text, "ok"); speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }
+  else if (k === "handoff") { if (m.id && !m.cancelled && !m.dup && !m.inprogress && !m.nudge) bnLocalPending(m.id, m.to); outcome(m, r.text, "ok"); if (!m.dup && !m.inprogress) speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }   // "Done, I've asked main…" / "Cancelled." are SAID (v3.1)
+  else if (k === "pending") bnIngest(r);
+  else if (k === "update") { if (m.id && !m.wait) { bnMark(m.id); feed.upd.delete(String(m.id)); feed.pend.delete(String(m.id)); bnRender(); } note(r.text, "ok"); speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req }); }
   else if (k === "error") { outcome(m, r.text, "err"); speak({ text: r.text, clip: clip(), lang: itemLang, voice: cfg.voice, req: m.req, pr: m.pr }); if (!m.pid) { awaiting = false; if (!speakingNow && !sayQ.length) afterSpeech(); } }
   else if (k === "end") { if (m.req === curReq || !m.req) { awaiting = false; fed(); if (!speakingNow && !sayQ.length) afterSpeech(); } }
 }
