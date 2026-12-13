@@ -4,25 +4,42 @@
    That tag is the one place the file name and its ?v= key live, so update.js still sees a new version (it reads every link[href]).
    BEJU_LAZY.need("clients") resolves when the files of that group have run, and REJECTS if one cannot be fetched: the page shows its own
    "Couldn't load this page" + Try again, and the next need() fetches the missing file again (a failed file is never remembered).
-   After Home has shown its data, the rest loads one file at a time while the browser is idle, so a page opens at once later.
+   Home warms the Talk button. Other groups start on navigation intent or first use.
    Order inside a group does not matter: the files only read each other's globals when a page opens, never while loading. */
 (() => {
 "use strict";
 const GROUPS = {
-  clients: ["clientboard", "cycles", "health"],
-  samples: ["samples"],
-  funnel: ["clientboard", "funnel"],
-  perf: ["report", "clientboard", "perf"],
+  clients: ["clientboard", "cycles", "health", "cycles-style", "samples-style"],
+  samples: ["samples", "samples-style"],
+  funnel: ["clientboard", "funnel", "samples-style", "funnel-style"],
+  perf: ["report", "clientboard", "perf", "report-style", "samples-style", "perf-style"],
   expenses: ["expcarry"],
   line: ["line"],
 };
-const IDLE = ["line", "clientboard", "cycles", "health", "samples", "report", "perf", "funnel", "expcarry"];   // the Talk button first: it sits on Home
+const IDLE = ["line"];   // the Talk button first: it sits on Home
 const WAIT = 25000;
 const P = Object.create(null);
-const hrefOf = id => { const l = document.querySelector('link[rel="lazy"][data-lz="' + id + '"]'); return l ? l.getAttribute("href") : null; };
 function one(id) {
   if (P[id]) return P[id];
-  const href = hrefOf(id);
+  const link = document.querySelector('link[data-lz="' + id + '"]');
+  const href = link?.getAttribute("href");
+  // Activate CSS in place so the original cascade and update.js manifest stay intact.
+  if (href && id.endsWith("-style")) {
+    return P[id] = new Promise((ok, no) => {
+      const finish = loaded => {
+        clearTimeout(timer);
+        link.onload = link.onerror = null;
+        if (loaded) return ok();
+        link.rel = "lazy";
+        delete P[id];
+        no(new Error("Could not load " + id + ". Check your connection."));
+      };
+      const timer = setTimeout(() => finish(false), WAIT);
+      link.onload = () => finish(true);
+      link.onerror = () => finish(false);
+      link.rel = "stylesheet";
+    });
+  }
   if (!href) return Promise.reject(new Error("No script is listed for " + id + "."));
   return (P[id] = new Promise((ok, no) => {
     const s = document.createElement("script"), fail = why => { clearTimeout(t); s.remove(); delete P[id]; no(new Error(why)); };
@@ -34,6 +51,12 @@ function one(id) {
   }));
 }
 const need = group => Promise.all((GROUPS[group] || [group]).map(one)).then(() => undefined);
+function anticipate(event) {
+  const group = event.target.closest?.("a[data-nav]")?.dataset.nav;
+  if (group && Object.hasOwn(GROUPS, group)) need(group).catch(() => {});
+}
+document.addEventListener("pointerover", anticipate);
+document.addEventListener("focusin", anticipate);
 /* tell the service worker (sw.js) which files this visit used, so the next visit reads them from its cache instead of asking the network */
 function remember() {
   try {

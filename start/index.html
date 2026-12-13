@@ -346,6 +346,7 @@ footer a{color:rgba(247,245,236,.8)}
     <p class="hint">Anything we should know, or anything to avoid.</p>
     <textarea id="notes" name="notes"></textarea>
    </div>
+   <p id="status" role="alert" hidden></p>
    <div class="send"><button class="btn dark" type="submit" style="border:0;cursor:pointer">Send to the team</button><span class="note">Takes about two minutes.</span></div>
   </form>
   <div class="done" id="done">
@@ -359,19 +360,32 @@ footer a{color:rgba(247,245,236,.8)}
 
 <footer><div class="wrap"><img src="/assets/beju-mark-640.png" alt="Beju Creative" width="34" height="20"><span>Questions? Just reply to our email.</span><span><a href="/">bejucreative.digital</a> · <a href="/terms.html">Terms</a></span></div></footer>
 
+<script src="/client-forms.js?v=20261213b"></script>
 <script>
+if (!window.BejuForms) {
+  document.getElementById('f').onsubmit = e => e.preventDefault();
+  const alert = document.getElementById('status');
+  alert.hidden = false;
+  alert.textContent = "The form couldn't load. Refresh to retry or email team@bejucreative.com.";
+  throw new Error('Missing form helper');
+}
 const FORM="https://docs.google.com/forms/d/e/1FAIpQLScOegVXAfBlqOSpvVpj5YGWC0LwJ96nfvs3yTLYxA4Cw2_fKQ/formResponse", ENTRY={"name": "536609973", "email": "477819847", "client": "829587851", "start_from": "1337965485", "pick_for_us": "67656165", "brand_assets": "184209080", "viewers_go": "390998072", "to_source": "1243651291", "short_you_love": "1626368581", "schedule": "781432150", "phone": "1183941985", "notes": "492690107"};
 const q=new URLSearchParams(location.search), f=document.getElementById("f");
 const n=(q.get("n")||"").trim();
-if(n){document.getElementById("hi").textContent=n+".";document.getElementById("hi2").textContent=n+".";f.name.value=n}
-if(q.get("e"))f.email.value=q.get("e");
-if(q.get("c"))f.client.value=q.get("c");
-f.addEventListener("submit",async ev=>{
+if(n){document.getElementById("hi").textContent=n+".";document.getElementById("hi2").textContent=n+".";f.elements.name.value=n}
+if(q.get("e"))f.elements.email.value=q.get("e");
+if(q.get("c"))f.elements.client.value=q.get("c");
+const submitStart = BejuForms.publicForm(f, 'start', f.querySelector('[type=submit]'), document.getElementById('status'), q.get('e') || '', { crm: false });   // paid client onboarding: Google Form only, never a new-brief ping
+f.addEventListener('submit', async ev => {
   ev.preventDefault();
-  const body=new FormData();
-  for(const k in ENTRY){const el=f.elements[k];if(!el||!ENTRY[k])continue;
-    const v=el.type==="checkbox"?(el.checked?"Yes":"No"):el.value.trim(); if(v)body.append("entry."+ENTRY[k],v)}
-  try{if(FORM)await fetch(FORM,{method:"POST",mode:"no-cors",body})}catch(e){}
+  if (!f.reportValidity()) return;
+  const body = new FormData(), a = {};
+  for (const k in ENTRY) {
+    const el = f.elements[k];
+    a[k] = el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim();
+    if (a[k]) body.append('entry.' + ENTRY[k], a[k]);
+  }
+  if (!await submitStart(a, FORM, body)) return;
   f.classList.add("hide");document.getElementById("done").classList.add("show");scrollTo({top:0,behavior:"smooth"});
 });
 </script>

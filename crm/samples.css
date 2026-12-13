@@ -3,7 +3,7 @@
    Type: 13 (captions, chips, meta) · 14-15 (names, body) · 30 (panel title) · numbers clamp(40-56). Colour = meaning: blue = live / open,
    green = paid, red = late, orange = hot. Motion: transform + opacity only (the streak's blur is static; only its opacity and scale move);
    all of it off under prefers-reduced-motion (crm.css makes every animation instant) and the Calm look setting (below). No inline styles. */
-.sm{display:grid;gap:16px;min-width:0}
+.sm:where(#sm){display:grid;gap:16px;min-width:0}
 
 /* ---------- the three tiles ---------- */
 .sm-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;min-width:0}
@@ -147,11 +147,11 @@ html.fx-lite .sm-col{-webkit-backdrop-filter:none;backdrop-filter:none;backgroun
 @keyframes sm-streak{0%{opacity:0;transform:translateX(calc(var(--dir,-1) * 6%)) scaleX(1)}22%{opacity:.95;transform:translateX(calc(var(--dir,-1) * 34%)) scaleX(1.55)}60%{opacity:.5;transform:translateX(calc(var(--dir,-1) * 16%)) scaleX(1.2)}100%{opacity:0;transform:none}}
 
 /* ---------- entrance (first paint of a visit only): tiles rise, then the cards ripple in column by column ---------- */
-.sm.sm-in .sm-tile{animation:a-fade .35s ease-out backwards,a-up .55s var(--out) backwards}
-.sm.sm-in .sm-tile:nth-child(2){animation-delay:.05s}.sm.sm-in .sm-tile:nth-child(3){animation-delay:.1s}
-.sm.sm-in .sm-col{animation:a-fade .35s ease-out backwards,sm-rise .6s var(--out) backwards}
-.sm.sm-in .sm-col:nth-child(2){animation-delay:.04s}.sm.sm-in .sm-col:nth-child(3){animation-delay:.08s}.sm.sm-in .sm-col:nth-child(4){animation-delay:.12s}.sm.sm-in .sm-col:nth-child(5){animation-delay:.16s}.sm.sm-in .sm-col:nth-child(6){animation-delay:.2s}
-.sm.sm-in .sm-card{animation:a-fade .3s ease-out backwards,sm-pop .6s var(--out) backwards;animation-delay:calc(.16s + var(--n,0) * 24ms)}
+.sm:where(#sm).sm-in .sm-tile{animation:a-fade .35s ease-out backwards,a-up .55s var(--out) backwards}
+.sm:where(#sm).sm-in .sm-tile:nth-child(2){animation-delay:.05s}.sm:where(#sm).sm-in .sm-tile:nth-child(3){animation-delay:.1s}
+.sm:where(#sm).sm-in .sm-col{animation:a-fade .35s ease-out backwards,sm-rise .6s var(--out) backwards}
+.sm:where(#sm).sm-in .sm-col:nth-child(2){animation-delay:.04s}.sm:where(#sm).sm-in .sm-col:nth-child(3){animation-delay:.08s}.sm:where(#sm).sm-in .sm-col:nth-child(4){animation-delay:.12s}.sm:where(#sm).sm-in .sm-col:nth-child(5){animation-delay:.16s}.sm:where(#sm).sm-in .sm-col:nth-child(6){animation-delay:.2s}
+.sm:where(#sm).sm-in .sm-card{animation:a-fade .3s ease-out backwards,sm-pop .6s var(--out) backwards;animation-delay:calc(.16s + var(--n,0) * 24ms)}
 @keyframes sm-rise{from{transform:translateY(18px)}}
 @keyframes sm-pop{from{transform:translateY(14px) scale(.965)}}
 
@@ -213,7 +213,7 @@ html.sm-locked{overflow:hidden}
 .sm-tabs{display:none}
 @media (max-width:1100px){ .sm-tiles{gap:12px} .sm-tile{padding:18px 18px} }
 @media (max-width:600px){
-  .sm{gap:14px;margin:0 4px}   /* the CRM's phone gutter is 12 px: 4 more = the 16 px gutter, in line with the page title */
+  .sm:where(#sm){gap:14px;margin:0 4px}   /* the CRM's phone gutter is 12 px: 4 more = the 16 px gutter, in line with the page title */
   .sm-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .sm-tile{padding:14px 16px}
   .sm-tile-c{grid-column:1/-1;order:-1}
@@ -247,7 +247,7 @@ html.sm-locked{overflow:hidden}
 }
 
 /* ---------- Calm motion: no entrance, glide, streak or glow (prefers-reduced-motion is handled by crm.css for every animation) ---------- */
-html[data-motion="calm"] .sm .sm-card,html[data-motion="calm"] .sm .sm-tile,html[data-motion="calm"] .sm .sm-col,html[data-motion="calm"] .sm-card::before,html[data-motion="calm"] .sm-card::after,html[data-motion="calm"] .sm-meter i,html[data-motion="calm"] .sm-spark i{animation:none!important;transition:none!important}
+html[data-motion="calm"] .sm:where(#sm) .sm-card,html[data-motion="calm"] .sm:where(#sm) .sm-tile,html[data-motion="calm"] .sm:where(#sm) .sm-col,html[data-motion="calm"] .sm-card::before,html[data-motion="calm"] .sm-card::after,html[data-motion="calm"] .sm-meter i,html[data-motion="calm"] .sm-spark i{animation:none!important;transition:none!important}
 html[data-motion="calm"] .sm-pan,html[data-motion="calm"] .sm-scrim{transition:none}
 @media (prefers-reduced-motion:reduce){ .sm-card,.sm-pan,.sm-scrim,.sm-meter i,.sm-spark i{transition:none!important} .sm-card:hover{transform:none} }
 

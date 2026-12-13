@@ -2,8 +2,8 @@
    sparklines. Colour: ONE data colour (--key) + neutrals; green / red only for state (fresh, old data, needs attention).
    Phone-first details at the end: tiles 2×2, the client list scrolls sideways, video grid 2 columns, taps >= 44 px, no page scroll sideways.
    wr-* = the weekly report (Report tab), styled by ../report/report.css inside .wr-frame. */
-.spage:has(.pf)>.sp-h{display:none}   /* the title lives in the overview card, like the dashboard hero */
-.pf{display:grid;gap:16px;min-width:0}
+.spage:has(.pf:where(#pf))>.sp-h{display:none}   /* the title lives in the overview card, like the dashboard hero */
+.pf:where(#pf){display:grid;gap:16px;min-width:0}
 
 /* ---- shared small parts ---- */
 .pf-pd{display:inline-block;position:relative;width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}
@@ -35,7 +35,7 @@
 .pv-err{color:var(--red);font-size:13px;margin:0}
 .chip.pf-proof{background:var(--orange-soft);color:#8f4a05}
 :root[data-mode="dark"] .chip.pf-proof{color:var(--orange)}
-.pf .chip .ic{width:12px;height:12px}
+.pf:where(#pf) .chip .ic{width:12px;height:12px}
 
 /* ---- stat tile (overview + client) ---- */
 .pf-t{position:relative;display:grid;align-content:start;gap:8px;min-width:0;padding:16px 18px;border-radius:20px;background:var(--tile);border:1px solid var(--line);color:inherit;text-decoration:none}
@@ -234,8 +234,8 @@ a.pf-fc:hover small{color:var(--ink)}
 .pf-hero .pf-t,.pf-main.pf-in .pf-t,.pf-main.pf-in .pf-v{animation:rise .55s var(--ease) backwards}
 .pf-t:nth-child(2){animation-delay:.05s} .pf-t:nth-child(3){animation-delay:.1s} .pf-t:nth-child(4){animation-delay:.15s}
 .pf-v:nth-child(2){animation-delay:.04s} .pf-v:nth-child(3){animation-delay:.08s} .pf-v:nth-child(4){animation-delay:.12s} .pf-v:nth-child(n+5){animation-delay:.16s}
-html[data-motion="calm"] .pf *{animation:none!important;transition:none!important}
-@media (prefers-reduced-motion:reduce){.pf *{animation:none!important;transition:none!important} .pf-v:hover,a.pf-t-b:hover{transform:none}}
+html[data-motion="calm"] .pf:where(#pf) *{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){.pf:where(#pf) *{animation:none!important;transition:none!important} .pf-v:hover,a.pf-t-b:hover{transform:none}}
 
 /* ---- narrower ---- */
 @media (max-width:1250px){.pf-tiles,.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))} .pf-charts{grid-template-columns:minmax(0,1fr)}}
@@ -250,7 +250,7 @@ html[data-motion="calm"] .pf *{animation:none!important;transition:none!importan
   .pf-main{scroll-margin-top:calc(76px + env(safe-area-inset-top))}
 }
 @media (max-width:600px){
-  .pf{gap:12px}
+  .pf:where(#pf){gap:12px}
   .card.sp-card.pf-hero{padding:16px 14px;border-radius:22px}
   .pf-hh{margin-bottom:12px} .pf-hh h1{font-size:24px}
   .pf-sync{font-size:13px}
@@ -292,7 +292,7 @@ html[data-motion="calm"] .pf *{animation:none!important;transition:none!importan
 .pf-wrap.rail .pf-item .grow{display:none}
 .pf-wrap.rail .pf-item>.pf-pd{position:absolute;right:5px;top:5px}
 /* tighter blocks */
-.pf{gap:14px}
+.pf:where(#pf){gap:14px}
 .card.sp-card.pf-hero{padding:16px 18px 18px;border-radius:26px}
 .pf-hh{margin:0 2px 12px} .pf-hh h1{font-size:26px}
 .pf-tiles{gap:12px}

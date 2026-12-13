@@ -38,7 +38,7 @@
   var ok = /^[0-9a-f]{24}$/.test(k) && ASK.hasOwnProperty(c);
   if (!ok) {   // a broken link records nothing; the calendar still opens on a press
     if (c === "call") { h.textContent = ASK.call[0]; m.textContent = ASK.call[1]; yes.textContent = ASK.call[2]; yes.hidden = false; yes.onclick = function () { location.href = CAL; }; }
-    else { h.textContent = "Thank you!"; m.textContent = "Just reply to our email and we will take it from there."; mk.innerHTML = "&#10003;"; }
+    else { h.textContent = "This link isn't valid."; m.textContent = "Please reply to our email or contact team@bejucreative.com."; }
     return;
   }
   h.textContent = ASK[c][0]; m.textContent = ASK[c][1]; yes.textContent = ASK[c][2]; yes.hidden = false;
@@ -56,15 +56,34 @@
       ? "That means a lot to us. " + owner + " will reply in your inbox shortly with what comes next."
       : owner + " will send our prices to your inbox shortly.";
   }
-  yes.addEventListener("click", function (e) {
-    // Only a real person's press counts: no auto-submit, no scripted click, not in the first moment after load.
-    if (sent || !e.isTrusted || Date.now() - t0 < 600) return;
+  // email-tap resolves the lead from the original link. Store only the
+  // choice on this device, never the private link or a guessed address.
+  var pending = "beju:pending:email-tap:" + c;
+  function failed() {
+    sent = false;
+    yes.disabled = false;
+    yes.textContent = "Tap to retry";
+    m.setAttribute("role", "alert");
+    m.innerHTML = 'That didn’t send. Tap to retry or email <a href="mailto:team@bejucreative.com">team@bejucreative.com</a>.';
+    if (c === "call") s.innerHTML = '<a href="' + CAL + '">Open the calendar directly</a>';
+  }
+  yes.addEventListener("click", async function (e) {
+    if (sent || !e.isTrusted) return;
+    if (Date.now() - t0 < 600) return failed();
     sent = true; yes.disabled = true; yes.textContent = c === "call" ? "Opening…" : "Sending…";
-    var done = false;
-    function go(r) { if (!done) { done = true; thanks(r); } }
-    fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ t: k, c: c }) })
-      .then(function (r) { return r.ok ? r.json() : {}; }).then(go, function () { go({}); });
-    setTimeout(function () { go({}); }, 4000);   // never leave them waiting on a slow network
+    try { localStorage.setItem(pending, c); } catch {}
+    var controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      var res = await fetch(API, { method: "POST", headers: { "content-type": "application/json" },
+        signal: controller.signal, redirect: "error", body: JSON.stringify({ t: k, c: c, form_type: "email-tap" }) });
+      if (!res.ok) return failed();
+      var receipt = await res.json();
+      // The endpoint returns first and owner only after its email_taps upsert.
+      if (!receipt || receipt.error || !Object.hasOwn(receipt, "owner") || !Object.hasOwn(receipt, "first")) return failed();
+      try { localStorage.removeItem(pending); } catch {}
+      thanks(receipt);
+    } catch { failed(); }
+    finally { clearTimeout(timer); }
   });
 })();
 </script></body></html>

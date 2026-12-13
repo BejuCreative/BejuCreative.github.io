@@ -123,19 +123,54 @@ async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per ca
   const out = [];
   for (let i = 0; ; i += 1000) { let q = sb.from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return out; }
 }
-/* 11-21 (SIMAS: "a square that says action … a payment, a new instantly reply, changes to the CRM"): the extra rows behind the Activity feed.
-   Read-only. Every read fails soft, so a missing grant leaves a kind out instead of blanking the page. The small lookup tables
-   (founder_tasks, desk_items, promises, opportunities) are read whole: audit_log update rows carry only the changed fields, not the title. */
+// Keep lifetime conversation metrics complete. Use the first page's count to
+// overlap up to three later pages; preserve chronological order regardless of latency.
+async function threadHistory() {
+  const page = (i, options) => sb.from("threads").select("lead_email,at,direction", options)
+    .order("at").order("msg_id").range(i, i + 999);
+  const { data, error, count } = await page(0, { count: "exact" });
+  if (error) throw error;
+  if (data.length < 1000) return data;
+  if (count == null) {
+    for (let i = 1000; ; i += 1000) {
+      const rows = await must(page(i));
+      data.push(...rows);
+      if (rows.length < 1000) return data;
+    }
+  }
+  for (let i = 1000; i < count; i += 3000) {
+    const offsets = [i, i + 1000, i + 2000].filter(x => x < count);
+    const pages = await Promise.all(offsets.map(x => must(page(x))));
+    for (const rows of pages) data.push(...rows);
+  }
+  if (data.length < count) throw new Error("Incomplete thread history");
+  return data;
+}
+
+// Only updates in the activity feed need a lookup for unchanged fields.
+// Keep the lookups independent so a missing grant still affects just one kind.
 function feedX() {
   const soft = q => must(q).catch(() => []), d14 = new Date(Date.now() - 14 * 864e5).toISOString();
   return Promise.all([
     soft(sb.from("audit_log").select("id,at,table_name,row_key,op,actor,changed").gte("at", d14).neq("table_name", "api_keys").order("at", { ascending: false }).limit(300)),
-    soft(sb.from("founder_tasks").select("id,title")), soft(sb.from("desk_items").select("id,kind,client,title")),
-    soft(sb.from("promises").select("id,lead_email,promise")), soft(sb.from("opportunities").select("id,client,email")),
     soft(sb.from("touches").select("id,lead_email,at,actor,call_uid").not("call_uid", "is", null).order("at", { ascending: false }).limit(100)),
     soft(sb.from("call_tasks").select("id,lead_email,text,done_at,done_by").not("done_at", "is", null).order("done_at", { ascending: false }).limit(100)),
     soft(sb.from("pack_overrides").select("client_id,order_name,status,set_by,set_at").not("set_at", "is", null)),
-  ]).then(([audit, ft, desk, prom, opps, cnotes, ctasks, packs]) => ({ audit, ft, desk, prom, opps, cnotes, ctasks, packs }));
+  ]).then(async ([audit, cnotes, ctasks, packs]) => {
+    const lookup = (table, cols) => {
+      const ids = [...new Set(audit.filter(r => r.table_name === table && r.row_key &&
+        (r.op === "update" || (table === "founder_tasks" && !r.changed?.title))).map(r => r.row_key))];
+      // Bound the URL length even when all 300 updates are UUIDs.
+      const pages = [];
+      for (let i = 0; i < ids.length; i += 60) pages.push(soft(sb.from(table).select(cols).in("id", ids.slice(i, i + 60))));
+      return Promise.all(pages).then(rows => rows.flat());
+    };
+    const [ft, desk, prom, opps] = await Promise.all([
+      lookup("founder_tasks", "id,title"), lookup("desk_items", "id,kind,client,title"),
+      lookup("promises", "id,lead_email,promise"), lookup("opportunities", "id,client,email")
+    ]);
+    return { audit, ft, desk, prom, opps, cnotes, ctasks, packs };
+  });
 }
 /* 11-23 (founder request 11-23): the reads the live updates repeat on their own (see "live: samples, deliveries, brief forms") */
 const PIPE_READ = () => all("pipeline", "*", q => q.order("email"));
@@ -172,7 +207,7 @@ async function fetchAll() {
     all("purchases", "id,user_id,pack_id,videos,amount,created_at,expires_at"),
     all("video_notes", "id,video_id,user_id,at,text,created_at,round,done_at,parent_id,author_role,author_name", q => q.order("created_at", { ascending: false })),
     all("lead_adds", "day,tab,n", q => q.gte("day", addDays(t, -21))),
-    softView("tlite", all("threads", "lead_email,at,direction", q => q.order("at").order("msg_id"))),   // light copy of every message: counts per lead + speed to reply
+    softView("tlite", threadHistory()),   // light copy of every message: counts per lead + speed to reply
     softRd("interested", all("interested_leads", "*", q => q.order("email")), []),   // 11-12: every lead Instantly marks Interested = hot
     all("client_notes", "lead_email,kind,note,noted_at,created_at").catch(() => []),   // 11-16: docs/clients/*.md notes (Paid clients + Hot leads pages)
     all("founder_tasks", "*", q => q.is("done_at", null).order("due_at", { ascending: true })).catch(() => []),   // 11-16: only what a founder must do (Do next)
@@ -359,7 +394,17 @@ function derive() {
   /* 11-22 (truth pass: ONE "replies waiting" number): the hero, the Leads badge, Needs attention and Do next all read this one list.
      Real, unanswered, not answered by a later email of ours, not dismissed, not a hard pass or an auto-reply, lead not lost / snoozed / gone. */
   const ms = x => x ? +new Date(x) : 0;
-  const outAt = {}; R.tlite.forEach(m => { if (m.direction === "out") { const k = lc(m.lead_email), x = ms(m.at); if (!(outAt[k] >= x)) outAt[k] = x; } });
+  const byLead = {}, outAt = {}, outBy = {}, lastAt = d.lastAt = {};
+  R.tlite.forEach(m => {
+    const k = lc(m.lead_email);
+    (byLead[k] ||= []).push(m);
+    lastAt[k] = m.at;
+    if (m.direction === "out") {
+      const x = ms(m.at);
+      if (!(outAt[k] >= x)) outAt[k] = x;
+      (outBy[k] ||= []).push(+new Date(m.at));
+    }
+  });
   const dsm = {}; (R.dismiss || []).forEach(x => { const k = lc(x.lead_email), v = ms(x.received_at); if (!(dsm[k] >= v)) dsm[k] = v; });   // a mark covers its reply even when stamped to the minute
   const replyWaitAll = R.attention.filter(a => a.kind === "reply").map(a => ({ email: a.lead_email, name: a.name || a.lead_email, detail: a.detail, due: a.due_at, owner: a.owner }))
     .filter(x => { const w = ownWords(x.detail), at = ms(x.due), k = lc(x.email); return !(outAt[k] > at) && !(dsm[k] >= at - 6e4) && !flagged.has(k) && !gone.has(k) && !HARD_PASS.test(w) && !autoText(w); });
@@ -579,7 +624,6 @@ function derive() {
   d.clock = { h: hrsN, max: Math.max(1, ...hrsN), total: sum(hrsN, x => x), peak: hrsN.indexOf(Math.max(...hrsN)) };
 
   /* ---- v2: conversations (message counts) + speed to reply (an estimate: threads do not say which inbound mails are auto-replies, the reply queue does for the last 60 days) ---- */
-  const byLead = {}; R.tlite.forEach(m => { (byLead[lc(m.lead_email)] || (byLead[lc(m.lead_email)] = [])).push(m); });
   d.tc = Object.fromEntries(Object.entries(byLead).map(([k, v]) => [k, v.length]));
   d.cEmails = Object.fromEntries(R.clients.map(c => [c.id, (c.emails || []).map(lc)]));
   d.emailsOf = p => [...new Set([lc(p.email), ...((p.client_id && d.cEmails[p.client_id]) || [])].filter(Boolean))];
@@ -588,7 +632,13 @@ function derive() {
   const gaps = []; Object.entries(byLead).forEach(([e, ms]) => { let wait = null; ms.forEach(m => { if (m.direction !== "out") { if (wait == null && !autoK.has(e + "|" + minute(m.at))) wait = +new Date(m.at); } else if (wait != null) { const g = (+new Date(m.at) - wait) / 6e4; if (g >= 0 && g < 14 * 1440) gaps.push({ t: wait, g, e }); wait = null; } }); });
   const w7 = Date.now() - 7 * 864e5, w14 = Date.now() - 14 * 864e5;
   d.speed = { gaps, n: gaps.length, all: med(gaps.map(x => x.g)), w: med(gaps.filter(x => x.t >= w7).map(x => x.g)), pw: med(gaps.filter(x => x.t >= w14 && x.t < w7).map(x => x.g)), h1: gaps.length ? gaps.filter(x => x.g <= 60).length / gaps.length * 100 : null, max: gaps.length ? Math.max(...gaps.map(x => x.g)) : null, weeks: [] };
-  for (let w = 7; w >= 0; w--) { const s = addDays(wk, -7 * w), e = addDays(s, 7), g = gaps.filter(x => { const dd = dayOf(x.t); return dd >= s && dd < e; }); d.speed.weeks.push({ s, n: g.length, med: med(g.map(x => x.g)) }); }
+  const weeklyGaps = Array.from({ length: 8 }, () => []);
+  const firstDay = Date.parse(hs);
+  for (const gap of gaps) {
+    const bucket = Math.floor((Date.parse(dayOf(gap.t)) - firstDay) / (7 * 864e5));
+    weeklyGaps[bucket]?.push(gap.g);
+  }
+  d.speed.weeks = weeklyGaps.map((g, i) => ({ s: addDays(hs, 7 * i), n: g.length, med: med(g) }));
   d.hot.forEach(h => { h.msgs = d.tc[lc(h.p.email)] || 0; });
 
   /* ---- v2: top clients, deliverability, sample turnaround, per-inbox bars, period deltas ---- */
@@ -609,7 +659,6 @@ function derive() {
   if (isAll) { P.dNw = P.dRep = P.dSamples = null; }   // nothing before all time to compare with
 
   /* ---- 11-16: Paid clients page (Simas: "all of our paid clients, what are the next steps and important info") ---- */
-  const lastAt = d.lastAt = {}; R.tlite.forEach(m => { lastAt[lc(m.lead_email)] = m.at; });   // tlite is oldest first, so the newest wins
   const notesBy = d.notesBy = {}, nKey = n => (n.noted_at || dayOf(n.created_at)) + (n.created_at || "");
   (R.cnotes || []).forEach(n => { (notesBy[lc(n.lead_email)] || (notesBy[lc(n.lead_email)] = [])).push(n); }); Object.values(notesBy).forEach(a => a.sort((x, y) => nKey(y).localeCompare(nKey(x))));
   const freeMail = /@(gmail|googlemail|hotmail|outlook|yahoo|icloud|me|aol|live|msn|proton|protonmail)\./i, domOf = e => freeMail.test(e) ? "" : e.split("@")[1] || "";
@@ -644,7 +693,6 @@ function derive() {
   }).sort((x, y) => x.rank - y.rank || y.at.localeCompare(x.at) || x.name.localeCompare(y.name));
   /* 11-16 (Simas): "how many emails do we need to send to the client to close them": our sent emails to any of the client's
      addresses before their FIRST payment (Stripe paid_at, else the Paid at cell). Clients with no email trail (IG DMs) are left out. */
-  const outBy = {}; R.tlite.forEach(m => { if (m.direction === "out") (outBy[lc(m.lead_email)] || (outBy[lc(m.lead_email)] = [])).push(+new Date(m.at)); });
   d.paidC.forEach(c => { const pa = /^\d{4}-\d\d-\d\d( \d\d:\d\d)?/.exec(c.p.paid || ""), cell = pa ? +new Date(pa[0].length > 10 ? pa[0].replace(" ", "T") : pa[0] + "T23:59") : null;
     const first = c.pays.length ? Math.min(...c.pays.map(x => +new Date(x.paid_at))) : cell, outs = [...c.emails].flatMap(e => outBy[e] || []);
     c.firstPaid = first; c.toClose = first && outs.length ? outs.filter(t => t <= first).length || null : null; });
@@ -1417,13 +1465,18 @@ function build() {
 function fitAll(els) { const h = els.map(e => e.offsetHeight); els.forEach((e, i) => { e.style.gridRowEnd = "span " + Math.ceil(h[i] + 16); }); }
 const fitCards = () => fitAll(CARDS.filter(c => c.el).map(c => c.el));
 function renderAll(fromData) {
+  const changedCards = [];
   D = derive(); REV++;   // REV = the data revision: any render (full load, realtime, owner switch) bumps it, so other pages can tell their cache is old
   CARDS.forEach(c => {
     if (c.render) { const html = c.render(D); if (html !== c.last) { c.last = html; c.el.innerHTML = html; c.el.hidden = !html; c.el.append(c.sh, c.lf); const t = (c.page || c.focus) && /^(home|more)$/.test(TABOF[c.id]) ? $(".ch .ct", c.el) : null; if (t) t.outerHTML = `<button type="button" class="${t.className} go" ${c.page ? `data-act="page" data-p="${c.page}" title="Open the ${PAGE_L[c.page]} page"` : `data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" title="Open the full list"`}>${t.innerHTML}${ic("chev")}</button>`;
         else if (c.focus) { const h = $(".ch", c.el); if (h) h.insertAdjacentHTML("beforeend", `<button type="button" class="xp" data-act="drill" data-k="${c.focus[0]}" data-a="${c.focus[1]}" aria-label="Expand ${esc(c.title)}" title="Expand">${ic("expand")}</button>`); } countUp(c); applyVars(c.el);
-        const sig = $$(".n[data-n]", c.el).map(x => x.dataset.n).join("|"); if (fromData && c.sig !== undefined && c.sig !== sig && !RM) { c.el.classList.remove("chg"); void c.el.offsetWidth; c.el.classList.add("chg"); } c.sig = sig; } }
+        const sig = $$(".n[data-n]", c.el).map(x => x.dataset.n).join("|"); if (fromData && c.sig !== undefined && c.sig !== sig && !RM) { c.el.classList.remove("chg"); changedCards.push(c.el); } c.sig = sig; } }
     if (c.update) c.update(D);
   });
+  if (changedCards.length) {
+    void changedCards[0].offsetWidth; // restart all changed animations with one layout
+    changedCards.forEach(el => el.classList.add("chg"));
+  }
   renderWof(D);   // 11-23 (BENAS): "Waiting on a founder" under the hero
   updateHero(D); updateTiles(D); paintFresh(D); paintStatus(); syncChrome(); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); refreshDrill(); dispatchEvent(new Event("beju-crm:data"));   // replies.js: the Replies page + its menu badge
   $("#zone-sub").textContent = D.pOpen ? `${D.pOpen} open request${D.pOpen === 1 ? "" : "s"} · what you do here shows in the client's portal at once` : "What you do here shows in the client's portal at once.";
@@ -1432,7 +1485,7 @@ function paintStatus() {
   const t = $("#stat-t"); if (!t || !D) return;
   if (SNAP_UP) { t.textContent = "Saved"; $("#stat-s").textContent = `from ${ago(LAST_OK)} · updating`; $("#stat").title = "Saved view: these rows were saved on this device when you last had the page open. The live numbers are loading now."; $("#stat-p").classList.add("off"); return; }
   t.textContent = RT === "live" ? "Live" : "Polling"; $("#stat-s").textContent = D.syncAt ? `synced ${ago(D.syncAt)}` : "";
-  $("#stat").title = RT === "live" ? "Live: changes arrive the moment they happen. A full refresh also runs every minute." : "Polling: the page refreshes every minute. The live connection is not up.";
+  $("#stat").title = RT === "live" ? "Live: changes arrive the moment they happen. A full refresh also runs every five minutes." : "Polling: live changes are checked every minute. A full refresh runs every five minutes. The live connection is not up.";
   $("#stat-p").classList.toggle("off", RT !== "live" || !D.syncOk);
 }
 function jump(id) {
@@ -2224,7 +2277,21 @@ function celebrateNew(prev) {
   toast(fresh.length === 1 ? `+${usd(one.amount)} from ${one.payer_name || one.email || "a client"}` : `+${usd(tot)} from ${fresh.length} payments`, "cash", "c-green", prev ? (PACK[one.package] || "New payment") : "since your last visit");
   confetti();
 }
-async function refresh(manual) {
+// Merge repeated clicks, timer ticks and tab wake-ups. A completed write
+// during a read needs one more pass because the first may predate the change.
+let refreshing = null, afterWrite = null;
+function refresh(manual) {
+  if (refreshing) {
+    if (manual !== undefined) return refreshing;
+    return afterWrite ||= refreshing.finally(() => {
+      afterWrite = null;
+      if (ME) return refresh(false);
+    });
+  }
+  refreshing = refreshOnce(manual).finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function refreshOnce(manual) {
   const btns = $$('[data-act="refresh"]'); if (manual) btns.forEach(b => b.classList.add("spinning"));
   const first = !RAW || SNAP_UP, prevPay = RAW && !SNAP_UP ? new Set(RAW.payments.map(x => x.id)) : null;   // saved rows on screen = still the first load
   try { RAW = await fetchAll(); LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
@@ -2235,9 +2302,9 @@ async function refresh(manual) {
    Cold start: read once after the first load, then drop it from the address bar. App already open: push.js calls BEJU_CRM_LEAD. */
 function leadFromUrl() { let em = ""; try { const u = new URL(location.href); em = u.searchParams.get("lead") || ""; if (em) { u.searchParams.delete("lead"); history.replaceState(history.state, "", u); } } catch {} if (em) openLead(em); }
 window.BEJU_CRM_LEAD = em => { if (RAW && em) { closeDrill(); openLead(em); } };
-function startLoop() { stopLoop(); TIMER = setInterval(() => { if (!document.hidden && Date.now() - LAST_OK >= 295000) refresh().catch(() => {}); }, 300000); }   // 11-22 bug hunt: every 5 min (was 60 s); one full read = ~45 requests incl. 1-2 s views on the free-plan database   // 11-22 (prod DB overload): skip a tick when a realtime refresh just ran
+function startLoop() { stopLoop(); TIMER = setInterval(() => { if (!document.hidden && Date.now() - LAST_OK >= 295000) refresh(false).catch(() => {}); }, 300000); }   // 11-22 bug hunt: every 5 min (was 60 s); one full read = ~45 requests incl. 1-2 s views on the free-plan database   // 11-22 (prod DB overload): skip a tick when a realtime refresh just ran
 function stopLoop() { if (TIMER) clearInterval(TIMER); TIMER = null; }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && RAW && Date.now() - LAST_OK > 300000) refresh().catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && RAW && Date.now() - LAST_OK > 300000) refresh(false).catch(() => {}); });
 function startRealtime() {
   stopRealtime();
   try { CH = sb.channel("crm-live");
@@ -2261,7 +2328,7 @@ function onChange(tb, p) {
   /* 11-22 (prod DB overload): one full read is ~45 requests, so realtime events no longer each force one. They coalesce into at most one
      full refresh per 60 s (the toasts above stay instant); only a new payment refreshes at once. */
   const soon = tb === "payments" && ins, wait = soon ? 1500 : Math.max(1500, 300000 - (Date.now() - LAST_OK));
-  if (RT_T && !soon) return; clearTimeout(RT_T); RT_T = setTimeout(() => { RT_T = null; refresh().catch(() => {}); }, wait);
+  if (RT_T && !soon) return; clearTimeout(RT_T); RT_T = setTimeout(() => { RT_T = null; if (soon || Date.now() - LAST_OK >= 295000) refresh(soon ? undefined : false).catch(() => {}); }, wait);
 }
 
 /* ---------------- live: samples, deliveries, brief forms (founder request 11-23: "appear instantly") ----------------
@@ -2305,7 +2372,7 @@ function liveSub(tb) {
   } catch { L.ch = null; }
 }
 async function livePoll() {
-  if (document.hidden || !RAW || Date.now() - Math.max(LAST_OK, LIVE_LAST) < POLL_MS * 0.9) return;   // a full read or a poll just ran: nothing to ask yet
+  if (document.hidden || refreshing || !RAW || Date.now() - Math.max(LAST_OK, LIVE_LAST) < POLL_MS * 0.9) return;   // a full read or a poll just ran: nothing to ask yet
   LIVE_LAST = Date.now(); const now = Date.now(), go = tb => now - LIVE[tb].ev >= 300000 && now >= LIVE[tb].err && !LIVE[tb].busy;
   const P = go("pipeline") && RAW.pipeline, B = go("briefs") && RAW.briefs ? newest(RAW.briefs, "submitted_at") : "";   // briefs null = not readable here: no poll
   const pc = P ? newest(RAW.pipeline, "updated_at") : "";

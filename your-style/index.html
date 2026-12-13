@@ -176,7 +176,15 @@ footer{margin-top:28px;font-size:.85rem;color:var(--muted)}
   <footer>BEJÚ Creative · bejucreative.digital · We only use your answers to make your video.</footer>
 </div>
 
+<script src="/client-forms.js?v=20261213b"></script>
 <script>
+if (!window.BejuForms) {
+  document.getElementById('f').onsubmit = e => e.preventDefault();
+  const alert = document.getElementById('status');
+  alert.hidden = false;
+  alert.textContent = "The form couldn't load. Refresh to retry or email team@bejucreative.com.";
+  throw new Error('Missing form helper');
+}
 const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSc-K_EOzSqUhp1LTLyuppUm-vBA6iLhGjQW8FS0xcktRXr1Gw/formResponse';
 const ENTRY = { video: 'entry.2069245241', timestamp: 'entry.1215761112', name: 'entry.1199884014', email: 'entry.650170257', updates: 'entry.1480759237',
   goal: 'entry.420780976', captions: 'entry.1387353753', graphics: 'entry.1246142521', brand: 'entry.426765624', reference: 'entry.1622671538',
@@ -195,11 +203,12 @@ if (known.video) {
   s.innerHTML = '<b>We\'re working from:</b> ';
   s.append(known.video + (known.timestamp ? ' · the part at ' + known.timestamp : ''));
 }
+if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(known.email)) known.email = '';
+const submitStyle = BejuForms.publicForm(form, 'your-style', send, status, JSON.stringify(known));
 if (!known.email) document.getElementById('who').hidden = false;
 const val = n => { const el = form.elements[n]; return el ? (el.value || '').trim() : ''; };
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  if (val('website_url')) return;                                   // bot trap
   const a = { ...known, goal: val('goal'), captions: val('captions'), graphics: val('graphics'), brand: val('brand'),
     reference: val('reference'), sells: val('sells'), cadence: val('cadence'), need: val('need'), phone: val('phone'),   /* founder request 11-23: the Google Form requires a phone and rejected every answer without one, while this page showed "thank you"; blank = "not given" so no answer is lost */
     source: 'Email from BEJÚ' };
@@ -210,18 +219,9 @@ form.addEventListener('submit', async e => {
   const body = new URLSearchParams();
   Object.keys(a).forEach(k => a[k] && ENTRY[k] && body.append(ENTRY[k], a[k]));
   if (form.elements.updates.checked) body.append(ENTRY.updates, 'Yes');
-  send.disabled = true; send.textContent = 'Sending…';
-  try {
-    /* SIMAS 11-23: the answers also go straight into the CRM (brief-intake), so the founders see them within seconds even when
-       the sheet sync is off; the sheet copy merges into that row later. Never blocks the thank-you. */
-    fetch('https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/brief-intake', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...a, updates: form.elements.updates.checked ? 'Yes' : '' }) }).catch(() => {});
-    await fetch(FORM, { method: 'POST', mode: 'no-cors', body });
-    form.hidden = true; document.getElementById('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });
-  } catch (err) {
-    send.disabled = false; send.textContent = 'Send my answers';
-    say('That didn\'t go through. Please check your connection and try again.');
-  }
+  a.updates = form.elements.updates.checked ? 'Yes' : '';
+  if (!await submitStyle(a, FORM, body)) return;
+  form.hidden = true; document.getElementById('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 form.addEventListener('input', () => { if (!status.hidden) say(''); });
 </script>

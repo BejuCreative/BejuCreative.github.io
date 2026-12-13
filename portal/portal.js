@@ -186,7 +186,7 @@ function sheet({ title, body, ok = "Confirm", cancel = "Cancel", danger = false 
   if (i > 0) history.replaceState(null, "", location.pathname + location.search + "#" + frag);
 })();
 
-if (!window.supabase || !CFG) {
+if (!window.supabase || !window.BejuForms || !CFG) {
   view.innerHTML = `<p class="lede">We couldn't load the portal. Check your connection and refresh the page.</p>`;
   return;
 }
@@ -466,6 +466,38 @@ function resetView(hasSession) {
   };
 }
 
+// Portal writes carry the signed-in email in Supabase auth. The table, user_id
+// (profiles.id for edits) and parent_id identify the form without adding columns.
+// dup = toast for a unique-key clash (23505): the request already exists, so show it instead of an error.
+function portalForm(form, type, scope = "", dup = "That was already sent. Here it is.") {
+  const btn = $("button[type=submit]", form), box = $(".err", form);
+  if (!btn.dataset.orig) btn.dataset.orig = btn.textContent;   // set once: busy() reuses data-label for its own state
+  const draft = BejuForms.draft(form, type, ME.id + ":" + scope, { email: ME.email });
+  if (draft.restored) BejuForms.failure(box, btn, true);
+  async function save(query, meta = {}) {
+    if (btn.disabled) return;
+    const saved = draft.save(meta);
+    busy(btn, true, "Saving…");
+    formErr(form, "");
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 20000);
+    let failed = true;
+    try {
+      const row = await must(query.select("id").abortSignal(controller.signal).single());
+      if (row?.id == null) throw new Error("Missing receipt");
+      draft.clear();
+      failed = false;
+      return row;
+    } catch (err) {
+      if (err?.code === "23505") { failed = false; draft.clear(); toast(dup); render(); return; }
+      BejuForms.failure(box, btn, saved);
+    } finally {
+      clearTimeout(timer); busy(btn, false);
+      btn.textContent = failed ? "Tap to retry" : btn.dataset.orig;
+    }
+  }
+  return { save, restored: draft.restored };
+}
+
 /* ---------------- onboarding (until the profile has a channel) ---------------- */
 function onboarding() {
   const withName = !String(ME.name || "").trim();
@@ -477,18 +509,15 @@ function onboarding() {
     </form>
     <p class="foot">Not you? <button class="linkish" type="button" data-out>Sign out</button></p>`;
   const form = $("#ob");
+  const { save } = portalForm(form, "onboarding");
   form.onsubmit = async e => {
     e.preventDefault();
     const vals = readProfile(form, withName);
     if (!vals) return;
-    const btn = $("button[type=submit]", form);
-    busy(btn, true, "Saving…");
-    try {
-      await must(sb.from("profiles").update(vals).eq("id", ME.id));
-      Object.assign(ME, vals);
-      toast("Thanks. You're all set.");
-      go("#/");
-    } catch (err) { busy(btn, false); formErr(form, friendly(err)); }
+    if (!await save(sb.from("profiles").update(vals).eq("id", ME.id))) return;
+    Object.assign(ME, vals);
+    toast("Thanks. You're all set.");
+    go("#/");
   };
 }
 
@@ -688,19 +717,17 @@ function sampleForm() {
   const paintLevel = () => { out.textContent = `${lvl.value} of 5`; lvl.style.setProperty("--v", `${(lvl.value - 1) * 25}%`); };
   lvl.oninput = paintLevel; paintLevel();
   const form = $("#sf");
+  const { save } = portalForm(form, "sample", "", "You've already asked for your free sample. Here it is.");
+  paintLevel();
   form.onsubmit = async e => {
     e.preventDefault();
     const url = normUrl($("#s-url").value);
     if (!url || url.length > 500) return formErr(form, "Paste the full link to your video, starting with https://", $("#s-url"));
     const cap = (form.querySelector("[name=captions]:checked") || {}).value;
     const style = [cap ? `Captions: ${cap}` : "", `On screen: ${lvl.value} of 5`].filter(Boolean).join(" · ");
-    const btn = $("button[type=submit]", form);
-    formErr(form, ""); busy(btn, true, "Sending…");
-    const { error } = await sb.from("sample_requests").insert({
+    if (!await save(sb.from("sample_requests").insert({
       user_id: ME.id, video_url: url, moment: $("#s-moment").value.trim() || null, style, goal: $("#s-goal").value.trim() || null,
-    });
-    if (error && error.code === "23505") { toast("You've already asked for your free sample. Here it is."); return render(); }
-    if (error) { busy(btn, false); return formErr(form, friendly(error)); }
+    }))) return;
     toast("Request sent. We'll be in touch.");
     render();
   };
@@ -763,6 +790,7 @@ function newPage(D) {
       <p class="err" role="alert"></p>
     </form>`;
   const form = $("#nf");
+  const { save } = portalForm(form, "video");
   form.onsubmit = async e => {
     e.preventDefault();
     const title = $("#n-title").value.trim();
@@ -772,15 +800,12 @@ function newPage(D) {
     if (!raw.length) return formErr(form, "Paste at least one link to your footage.", $("#n-links"));
     const bad = raw.find((r, i) => !links[i]);
     if (bad) return formErr(form, `This doesn't look like a link: ${bad.slice(0, 60)}`, $("#n-links"));
-    const btn = $("button[type=submit]", form);
-    formErr(form, ""); busy(btn, true, "Sending…");
-    try {
-      const v = await must(sb.from("videos").insert({
-        user_id: ME.id, purchase_id: w.next.id, title, notes: $("#n-notes").value.trim() || null, footage: links.join("\n"),
-      }).select("id").single());
-      toast("Got it. We're on it.");
-      go(`#/v/${v.id}`);
-    } catch (err) { busy(btn, false); formErr(form, friendly(err)); }
+    const v = await save(sb.from("videos").insert({
+      user_id: ME.id, purchase_id: w.next.id, title, notes: $("#n-notes").value.trim() || null, footage: links.join("\n"),
+    }));
+    if (!v) return;
+    toast("Got it. We're on it.");
+    go(`#/v/${v.id}`);
   };
 }
 
@@ -1000,17 +1025,16 @@ function wireComposer(v) {
   const txt = $("#c-text"), gen = $("#c-gen");
   txt.addEventListener("focus", () => { if (ROOM.noteAt == null || !txt.value) ROOM.noteAt = ROOM.at; const p = mainPlayer(); if (p && !p.paused) p.pause(); if (!ROOM.gen) $("#c-at").textContent = fmtTime(ROOM.noteAt); });
   gen.onchange = () => { ROOM.gen = gen.checked; $("#c-at").textContent = gen.checked ? "General" : fmtTime(ROOM.noteAt || ROOM.at); $("#c-at").classList.toggle("gen", gen.checked); };
+  const { save, restored } = portalForm(form, "note", v.id + ":" + ROOM.ver);
+  if (restored) { ROOM.noteAt = restored.at; gen.onchange(); }
   txt.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); } });
   form.onsubmit = async e => {
     e.preventDefault();
     const text = txt.value.trim(); if (!text) return formErr(form, "Write what should change.", txt);
-    const btn = $("button[type=submit]", form); formErr(form, ""); busy(btn, true, "Adding…");
     const at = ROOM.gen ? 0 : Math.floor((ROOM.noteAt ?? ROOM.at) * 10) / 10;   // floor: the saved time shows the same second as the chip
-    try {
-      await must(sb.from("video_notes").insert({ video_id: v.id, user_id: ME.id, at, text }));   // the database sets the round and author
-      txt.value = ""; ROOM.noteAt = null; busy(btn, false); toast(at ? `Note added at ${fmtTime(at)}` : "Note added");
-      await refreshRoom(v.id);
-    } catch (err) { busy(btn, false); formErr(form, friendly(err)); }
+    if (!await save(sb.from("video_notes").insert({ video_id: v.id, user_id: ME.id, at, text }), { at })) return;
+    txt.value = ""; ROOM.noteAt = null; toast(at ? `Note added at ${fmtTime(at)}` : "Note added");
+    await refreshRoom(v.id).catch(() => toast("Note saved. Refresh to see it."));
   };
 }
 function replyBox(v, cid, btn) {
@@ -1019,11 +1043,12 @@ function replyBox(v, cid, btn) {
     <div class="row end"><button class="btn glass sm" type="button" data-x>Cancel</button><button class="btn primary sm" type="submit">Reply</button></div><p class="err" role="alert"></p></form>`);
   const f = $(`#rb-${CSS.escape(cid)}`), t = $("textarea", f); t.focus();
   $("[data-x]", f).onclick = () => f.remove();
+  const { save } = portalForm(f, "reply", cid);
   f.onsubmit = async e => {
     e.preventDefault(); const text = t.value.trim(); if (!text) return formErr(f, "Write your reply.", t);
-    const b = $("button[type=submit]", f); busy(b, true, "Sending…");
-    try { await must(sb.from("video_notes").insert({ video_id: v.id, user_id: ME.id, parent_id: cid, at: 0, text })); toast("Reply added"); await refreshRoom(v.id); }
-    catch (err) { busy(b, false); formErr(f, friendly(err)); }
+    if (!await save(sb.from("video_notes").insert({ video_id: v.id, user_id: ME.id, parent_id: cid, at: 0, text }))) return;
+    f.remove(); toast("Reply added");
+    await refreshRoom(v.id).catch(() => toast("Reply saved. Refresh to see it."));
   };
 }
 async function approve(v, ver) {
@@ -1117,14 +1142,14 @@ function account() {
         <p class="hint"><a class="link" href="/privacy.html">Read the full privacy policy</a></p></section>
     </div></div>`;
   const form = $("#acc");
+  const { save } = portalForm(form, "profile");
   form.onsubmit = async e => {
     e.preventDefault();
     const vals = readProfile(form, true);
     if (!vals) return;
-    const btn = $("button[type=submit]", form);
-    busy(btn, true, "Saving…");
-    try { await must(sb.from("profiles").update(vals).eq("id", ME.id)); Object.assign(ME, vals); busy(btn, false); toast("Saved."); }
-    catch (err) { busy(btn, false); formErr(form, friendly(err)); }
+    if (!await save(sb.from("profiles").update(vals).eq("id", ME.id))) return;
+    Object.assign(ME, vals);
+    toast("Saved.");
   };
   const pw = $("#pw");
   pw.onsubmit = async e => {

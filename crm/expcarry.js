@@ -30,23 +30,59 @@ function assignIds(list) {
 }
 function uniqIds(list) { const seen = {}; list.forEach(i => { seen[i.id] = (seen[i.id] || 0) + 1; if (seen[i.id] > 1) i.id += "~d" + seen[i.id]; }); }
 
-/* ctx = { rows, subs, entries (unsynced only), status (expense_status rows or null), catOf, fx, first (first tracked month) } */
+// A paid tick identifies a bill but contains no price. Resolve it by bill identity,
+// never by vendor alone (the two founders have separate Claude plans).
+function price(row, fx) {
+  const amount = +row.amount, currency = row.currency;
+  const eur = +row.eur || +row.eur_charge || (currency === "EUR" ? amount : currency === "USD" ? amount * fx : 0);
+  return currency && amount > 0 && eur > 0 && Number.isFinite(amount + eur)
+    ? { amount, currency, eur: Math.round(eur * 100) / 100 } : null;
+}
+const monthly = bill => !yearlyLike(bill) && !oneTimeLike(bill);
+function fallback(ctx, vendor, item, MO) {
+  const id = idBase(vendor, item);
+  const matches = x => idBase(x.vendor, x.item) === id && monthly(x.cadence || x.billing) && price(x, ctx.fx);
+  const bill = (ctx.bills || []).find(matches);
+  if (bill) return bill;
+  return (ctx.rows || []).filter(r => matches(r) && r.date?.slice(0, 7) <= MO)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+}
+
+/* ctx = { rows, subs, bills (finance snapshot), entries, status, catOf, fx, first } */
 function baseItems(ctx, MO) {
   const subs = (ctx.subs || []).filter(s => !/^cancel/i.test(s.status || "")), items = [], dim = dimOf(MO), catOf = ctx.catOf || {};
   const pool = (ctx.rows || []).filter(e => (e.date || "").startsWith(MO)).map(e => ({ ...e, used: false }));
   if (MO >= ctx.first) subs.forEach(s => {
-    const yearly = /year/i.test(s.cadence); if (yearly && !(s.next_due && s.next_due.slice(5, 7) === MO.slice(5, 7))) return;
-    const day = yearly ? +s.next_due.slice(8, 10) : Math.min(dim, parseInt(s.due_day, 10) || 1);
-    const hit = pool.find(e => !e.used && e.vendor === s.vendor && e.currency === s.currency && tolOk(e.amount, s.amount)); if (hit) hit.used = true;
-    items.push({ key: `sub:${s.vendor}|${s.item}`, src: "sub", vendor: s.vendor, item: s.item, eur: hit ? hit.eur : s.eur_charge, amount: s.amount, currency: s.currency, due: `${MO}-${pad(day)}`, payer: s.payer, kind: yearly ? "yearly" : "monthly", logged: !!hit, cat: catOf[s.vendor] || "Other", bill: s.cadence });
+    const yearly = yearlyLike(s.cadence); if (yearly && !(s.next_due && s.next_due.slice(5, 7) === MO.slice(5, 7))) return;
+    const day = Math.min(dim, yearly ? +s.next_due.slice(8, 10) : parseInt(s.due_day, 10) || 1);
+    const eligible = e => !e.used && e.vendor === s.vendor && price(e, ctx.fx) && yearlyLike(e.billing) === yearly && !oneTimeLike(e.billing);
+    const named = e => eligible(e) && norm(e.item) === norm(s.item);
+    const samePrice = e => e.currency === s.currency && tolOk(e.amount, s.amount);
+    // Do not consume the other founder's receipt just because both plans cost the same.
+    const reserved = e => subs.some(other => other !== s && other.vendor === e.vendor && norm(other.item) === norm(e.item));
+    const hit = pool.find(e => named(e) && samePrice(e)) || pool.find(named)
+      || pool.find(e => eligible(e) && samePrice(e) && !reserved(e));
+    if (hit) hit.used = true;
+    const cost = price(hit || s, ctx.fx) || (!yearly && price(fallback(ctx, s.vendor, s.item, MO) || {}, ctx.fx));
+    items.push({ key: `sub:${s.vendor}|${s.item}`, src: "sub", vendor: s.vendor, item: s.item, ...cost, due: `${MO}-${pad(day)}`, payer: s.payer, kind: yearly ? "yearly" : "monthly", logged: !!hit, cat: catOf[s.vendor] || "Other", bill: s.cadence });
   });
-  pool.filter(e => !e.used).forEach(e => items.push({ key: `exp:${e.date}|${e.vendor}|${e.item}`, src: "real", vendor: e.vendor, item: e.item, eur: e.eur, amount: e.amount, currency: e.currency, due: e.date, payer: e.paid_by, kind: "one-off", logged: true, cat: e.category || "Other", bill: e.billing }));
-  (ctx.entries || []).filter(e => !e.synced_at && String(e.day).startsWith(MO)).forEach(e => items.push({ key: `ent:${e.id}`, src: "entry", vendor: e.vendor, item: e.item || "", eur: e.currency === "EUR" ? +e.amount : +e.amount * (ctx.fx || 1), amount: +e.amount, currency: e.currency, due: e.day, payer: e.paid_by, kind: "new", logged: true, cat: e.category, bill: e.recurring }));
-  /* a tick for a subscription that is no longer in the sheet (the Claude plans): kept as an item with NO amount, never an invented one */
+  pool.filter(e => !e.used).forEach(e => items.push({ key: `exp:${e.date}|${e.vendor}|${e.item}`, src: "real", vendor: e.vendor, item: e.item, ...(price(e, ctx.fx) || { eur: e.eur, amount: e.amount, currency: e.currency }), due: e.date, payer: e.paid_by, kind: "one-off", logged: true, cat: e.category || "Other", bill: e.billing }));
+  (ctx.entries || []).filter(e => !e.synced_at && String(e.day).startsWith(MO)).forEach(e => items.push({ key: `ent:${e.id}`, src: "entry", vendor: e.vendor, item: e.item || "", amount: +e.amount, currency: e.currency, ...price(e, ctx.fx), due: e.day, payer: e.paid_by, kind: "new", logged: true, cat: e.category, bill: e.recurring }));
+  // Keep the original sub key for paid history and car:<id> in later months.
   const have = new Set(items.map(i => i.key));
   (ctx.status || []).filter(r => r.month === MO && /^sub:/.test(r.key) && !have.has(r.key)).forEach(r => {
     const k = r.key.slice(4), p = k.indexOf("|"), vendor = p < 0 ? k : k.slice(0, p), item = p < 0 ? "" : k.slice(p + 1);
-    items.push({ key: r.key, src: "orphan", vendor, item, eur: 0, amount: null, currency: "", due: r.paid_at && /^\d{4}-\d{2}-\d{2}/.test(r.paid_at) ? MO + "-" + r.paid_at.slice(8, 10) : MO + "-01", payer: null, kind: "orphan", logged: false, cat: catOf[vendor] || "Other", bill: "Monthly" });
+    const same = i => idBase(i.vendor, i.item) === idBase(vendor, item) && monthly(i.bill);
+    // Same bill under its current name (a receipt first, then e.g. the Claude plans' new Subscriptions rows): the tick moves onto it, no second tile.
+    const free = i => same(i) && price(i, ctx.fx) && !rowFor(ctx.status, MO, i.key);
+    const receipt = items.find(i => i.logged && free(i)) || items.find(free);
+    if (receipt) { receipt.key = r.key; return; }
+    if (items.some(i => same(i) && price(i, ctx.fx))) return;
+    const source = fallback(ctx, vendor, item, MO) || {};
+    const day = parseInt((source.due || r.paid_at || source.date || "").slice(8, 10), 10) || 1;
+    items.push({ key: r.key, src: "orphan", vendor, item, eur: 0, amount: null, currency: "", ...price(source, ctx.fx),
+      due: MO + "-" + pad(Math.min(dim, day)), payer: source.payer || source.paid_by || null,
+      kind: "orphan", logged: false, cat: catOf[vendor] || "Other", bill: "Monthly" });
   });
   dedupeKeys(items); assignIds(items);
   return items;
@@ -66,7 +102,7 @@ function stopped(status, id, ym) {
    A matched current item takes over its twin's id, so stops and later months keep pointing at the same bill. */
 function carry(prev, cur, status, MO) {
   const pym = ymAdd(MO, -1), cand = prev.filter(i => carryable(i) && !stopped(status, i.id, pym)), used = new Set(), out = [], matchedCur = new Set();
-  const pairs = []; cur.forEach((b, bi) => cand.forEach((c, ci) => { if (idBase(c.vendor, c.item) === idBase(b.vendor, b.item)) pairs.push({ b, c, d: Math.abs((+b.eur || 0) - (+c.eur || 0)), bi, ci }); }));
+  const pairs = []; cur.forEach((b, bi) => cand.forEach((c, ci) => { if (monthly(b.bill) && (b.src === "sub" || carryable(b)) && idBase(c.vendor, c.item) === idBase(b.vendor, b.item)) pairs.push({ b, c, d: Math.abs((+b.eur || 0) - (+c.eur || 0)), bi, ci }); }));
   pairs.sort((x, y) => x.d - y.d || x.bi - y.bi || x.ci - y.ci).forEach(p => { if (matchedCur.has(p.b) || used.has(p.c)) return; matchedCur.add(p.b); used.add(p.c); p.b.id = p.c.id; });
   const dim = dimOf(MO);
   cand.forEach(c => { if (used.has(c)) return; const d0 = c.day0 || parseInt(String(c.due).slice(8, 10), 10) || 1;
@@ -79,14 +115,45 @@ function effective(ctx, MO) {
   const base = baseItems(ctx, MO);
   let r = base;
   if (MO >= start && MO > ctx.first) { const prev = effective(ctx, ymAdd(MO, -1)); const car = carry(prev, base, ctx.status, MO); dedupeKeys(car); r = base.concat(car); uniqIds(r); }
+  // Subscriptions are regenerated every month. Suppress future projections
+  // after a stop, but never hide a real receipt or an existing paid tick.
+  if (MO >= start) {
+    const previous = ymAdd(MO, -1);
+    r = r.filter(i => i.logged || !monthly(i.bill) || !stopped(ctx.status, i.id, previous) || rowFor(ctx.status, MO, i.key)?.paid);
+  }
+  // A tick on a carried copy ("car:<id>") follows the bill when that bill comes back as its own item (a Subscriptions row or a receipt).
+  const keys = new Set(r.map(i => i.key));
+  (ctx.status || []).filter(s => s.month === MO && /^car:/.test(s.key) && !keys.has(s.key)).forEach(s => {
+    const it = r.find(i => i.id === s.key.slice(4) && !rowFor(ctx.status, MO, i.key));
+    if (it) { it.key = s.key; keys.add(s.key); }
+  });
   return (memo[MO] = r);
 }
 /* paid is per (month, key): the tick row of THIS month decides. No tick: carried or no-amount bills start UNPAID; a bill with a receipt in the sheet starts paid */
 const paidDefault = (i, row) => i.fixed ? true : row ? !!row.paid : (i.carried || i.src === "orphan") ? false : !!i.logged;
 const rowFor = (status, MO, key) => (status || []).find(r => r.month === MO && r.key === key) || null;
 /* what the tile needs: can the user stop it, and is it already stopped (it stays this month, not the next ones) */
-function stopInfo(ctx, i, MO) { const can = carryable(i) && MO >= (ctx.carryStart || CARRY_START); return { can, stopped: can && stopped(ctx.status, i.id, MO) }; }
+function stopInfo(ctx, i, MO, includeSchedule = false) {
+  const scheduled = includeSchedule && i.src === "sub" && monthly(i.bill);
+  const can = (scheduled || carryable(i)) && MO >= ymAdd(ctx.carryStart || CARRY_START, -1);
+  return { can, stopped: can && stopped(ctx.status, i.id, MO) };
+}
 
-const api = { CARRY_START, ymAdd, dimOf, norm, idBase, baseItems, carryable, carry, effective, stopped, stopInfo, paidDefault, rowFor };
+// The board includes both carried rows and the sheet's own recurring schedule.
+// A bill with no price stays a tile (tick it, stop it) with eur 0 and unpriced: true: out of the totals, named in "missing".
+function monthBoard(ctx, MO) {
+  const items = [], missing = [];
+  for (const i of effective(ctx, MO)) {
+    const credit = i.src === "real" && i.amount < 0 && i.eur < 0 && i.currency;
+    const unpriced = !credit && !price(i, ctx.fx);
+    if (unpriced && i.src === "real" && i.amount === 0) continue;   // zero-amount trials: nothing to pay
+    if (unpriced) missing.push([i.vendor, i.item].filter(Boolean).join(" · "));
+    const info = stopInfo(ctx, i, MO, true);
+    items.push({ ...i, ...(unpriced ? { eur: 0, unpriced: true } : {}), canStop: info.can, stopped: info.stopped });
+  }
+  return { items, missing };
+}
+
+const api = { monthBoard, CARRY_START, ymAdd, dimOf, norm, idBase, baseItems, carryable, carry, effective, stopped, stopInfo, paidDefault, rowFor };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.BEJU_EXPCARRY = api;
 })(typeof window !== "undefined" ? window : globalThis);

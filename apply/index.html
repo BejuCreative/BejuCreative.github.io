@@ -172,7 +172,15 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
 <script src="/logo-data.js"></script>
 <script src="/base.js"></script>
+<script src="/client-forms.js?v=20261213b"></script>
 <script>
+if (!window.BejuForms) {
+  document.getElementById('f').onsubmit = e => e.preventDefault();
+  const alert = document.getElementById('status');
+  alert.hidden = false;
+  alert.textContent = "The form couldn't load. Refresh to retry or email team@bejucreative.com.";
+  throw new Error('Missing form helper');
+}
 document.getElementById('mark').src = window.BEJU_LOGO;
 // The application posts straight into the studio's "Your Short brief" form, so every answer lands in the same sheet
 // as briefs from our emails. Field ids are that form's entry ids.
@@ -180,14 +188,13 @@ const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSc-K_EOzSqUhp1LTLyuppUm-v
 const ENTRY = { video: 'entry.2069245241', timestamp: 'entry.1215761112', name: 'entry.1199884014', email: 'entry.650170257', updates: 'entry.1480759237',
   goal: 'entry.420780976', captions: 'entry.1387353753', graphics: 'entry.1246142521', brand: 'entry.426765624', reference: 'entry.1622671538',
   phone: 'entry.1810977715', channel_url: 'entry.571129894', sells: 'entry.354942050', cadence: 'entry.684852766', need: 'entry.330572004', source: 'entry.312196233' };
-const MAIL = 'hello@bejucreative.digital';
 const REFER = 'https://docs.google.com/forms/d/e/1FAIpQLSe2L0fH0JCwVRn_ZoQvVM5eDLU_bzRkYToGI0Z9sVSNOfsA6w/formResponse';
 const form = document.getElementById('f'), steps = [...document.querySelectorAll('.step')], bar = document.getElementById('bar'), where = document.getElementById('where'),
   back = document.getElementById('back'), next = document.getElementById('next'), actions = document.getElementById('actions'), status = document.getElementById('status');
 const refer = location.hash === '#refer', rstep = document.getElementById('refer-step');
 if (refer) { steps.forEach(s => s !== rstep && !s.classList.contains('done') && s.remove()); document.querySelector('.step.done').before(rstep); { const h2 = rstep.querySelector('h2'), top = document.createElement('h1'); top.innerHTML = h2.innerHTML; h2.replaceWith(top); } document.title = 'Refer a Creator or a Brand | Beju Creative'; const d = document.querySelector('.step.done'); d.querySelector('h2').textContent = 'Thank you for the introduction.'; d.querySelector('.lede').textContent = "We'll take it from there and keep you posted."; } else rstep.remove();
 const live = [...document.querySelectorAll('.step')];
-let i = 0; const last = live.length - 2, t0 = Date.now();
+let i = 0; const last = live.length - 2;
 const val = n => { const el = form.elements[n]; return el && typeof el.value === 'string' ? el.value.trim() : ''; };
 const picked = n => [...form.querySelectorAll(`input[name="${n}"]:checked`)].map(e => e.value);
 const say = html => { status.innerHTML = html; status.hidden = !html; };
@@ -200,34 +207,34 @@ const valid = () => {
   const bad = [...live[i].querySelectorAll('[required]')].find(el => !el.checkValidity()); if (bad) { bad.focus(); bad.reportValidity(); return false; }
   const sells = live[i].querySelector('input[name="sells"]'); if (sells && !picked('sells').length) { say('Please choose what you sell. Pick "Nothing yet" if that fits.'); return false; }
   return true; };
-const mailto = lines => `mailto:${MAIL}?subject=${encodeURIComponent(refer ? 'Referral' : 'Free sample application')}&body=${encodeURIComponent(lines.join('\n'))}`;
 const send = async () => {
-  if (val('website_url') || Date.now() - t0 < 4000) return show(last + 1);   // bots: look successful, send nothing
-  if (refer) {   // referrals post into the studio's "Referral" form
-    const r = new URLSearchParams({ 'entry.403792346': val('ref_name'), 'entry.625583341': val('ref_email'), 'entry.223110442': val('ref_who') });
-    if (val('ref_note')) r.append('entry.1577155939', val('ref_note'));
-    next.setAttribute('aria-busy', 'true'); next.textContent = 'Sending…';
-    try { await fetch(REFER, { method: 'POST', mode: 'no-cors', body: r }); show(last + 1); }
-    catch (e) { next.textContent = 'Send my referral';
-      say(`That didn't send. Your answers are still here. Try again, or <a href="${mailto(['Referral from: ' + val('ref_name') + ' <' + val('ref_email') + '>', 'Referring: ' + val('ref_who'), 'Notes: ' + val('ref_note')])}">send it by email instead</a>.`); }
-    next.removeAttribute('aria-busy'); return;
+  if (refer) {
+    const a = { ref_name: val('ref_name'), ref_email: val('ref_email'), ref_who: val('ref_who'), ref_note: val('ref_note') };
+    const r = new URLSearchParams({ 'entry.403792346': a.ref_name, 'entry.625583341': a.ref_email, 'entry.223110442': a.ref_who });
+    if (a.ref_note) r.append('entry.1577155939', a.ref_note);
+    if (await submitApply(a, REFER, r)) show(last + 1);
+    return;
   }
   const a = { video: url(val('video')), timestamp: val('timestamp'), name: val('name'), email: val('email'), goal: val('goal'), captions: picked('captions')[0] || '', graphics: val('graphics'),
     brand: val('brand'), reference: url(val('reference')), phone: val('phone'), channel_url: url(val('channel_url')), sells: picked('sells').join(', '), cadence: picked('cadence')[0] || '', need: picked('need')[0] || '' };
   a.source = 'Website';
   const body = new URLSearchParams(); Object.keys(a).forEach(k => a[k] && body.append(ENTRY[k], a[k])); if (form.elements.updates.checked) body.append(ENTRY.updates, 'Yes');
-  next.setAttribute('aria-busy', 'true'); next.textContent = 'Sending…';
-  try { await fetch(FORM, { method: 'POST', mode: 'no-cors', body }); show(last + 1); }
-  catch (e) { next.textContent = 'Send my application';
-    say(`That didn't send. Your connection may have dropped, and your answers are still here. Try again, or <a href="${mailto(Object.keys(a).map(k => k + ': ' + a[k]))}">send them by email instead</a>.`); }
-  next.removeAttribute('aria-busy');
+  a.updates = form.elements.updates.checked ? 'Yes' : '';
+  if (await submitApply(a, FORM, body)) show(last + 1);
 };
 next.addEventListener('click', () => { if (!valid()) return; i === last ? send() : show(i + 1); });
 back.addEventListener('click', () => show(i - 1));
 form.addEventListener('submit', e => e.preventDefault());
 form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'range') { e.preventDefault(); next.click(); } });
 form.addEventListener('input', () => { if (!status.hidden) say(''); });
+const prefill = new URLSearchParams(location.search);
+for (const [k, field] of Object.entries(refer ? { n: 'ref_name', e: 'ref_email' } : { n: 'name', e: 'email', v: 'video', t: 'timestamp', c: 'channel_url' })) {
+  if (prefill.get(k)) form.elements[field].value = prefill.get(k);
+}
 show(0);
+// Referrals stay Google-Form-only (as before): a referrer is not a new brief lead and must not ping the CRM.
+const submitApply = BejuForms.publicForm(form, refer ? 'referral' : 'apply', next, status, prefill.get('e') || '', { crm: !refer });
+if (!status.hidden && last) next.textContent = 'Continue';
 document.querySelectorAll('input[type=range]').forEach(r => { const set = () => r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); r.addEventListener('input', set); set(); });
 </script>
 </body>
