@@ -205,7 +205,7 @@
 <!-- founder navigation sidebar (SIMAS 11-19 15:0x redesign): floating glass rail, always on screen; each item opens its own page (?p=) -->
 <nav id="snav" class="snav" aria-label="Founder CRM" hidden>
   <div class="sn-top">
-    <a class="sn-brand" href="./" data-nav="dashboard" data-act="tab" data-t="home" aria-label="BEJÚ Founder CRM, Dashboard"><span class="sn-logo"><img src="icon-64.png?v=20261119i1" alt="" width="34" height="34"></span><span class="sn-lbl"><b>BEJÚ Creative</b><small>Control centre</small></span></a>
+    <a class="sn-brand" href="?p=overview" data-nav="overview" aria-label="BEJÚ Founder CRM, Today"><span class="sn-logo"><img src="icon-64.png?v=20261119i1" alt="" width="34" height="34"></span><span class="sn-lbl"><b>BEJÚ Creative</b><small>Control centre</small></span></a>
     <button type="button" class="sn-tog" id="sn-tog" aria-label="Collapse the menu" aria-expanded="true" title="Collapse  ( [ )"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
   </div>
   <!-- 12-19 round 2 (SIMAS, the "Halden Build" reel; docs/CRM-GLOSSARY.md): Workspace · People · Business · AI ops · System. Every old ?p= page keeps
@@ -247,20 +247,7 @@
     <li><a href="?p=activity" data-nav="activity" data-tip="Activity log"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="sn-lbl">Activity log</span></a></li>
     <li class="sn-in2"><a href="?p=integrations" data-nav="integrations" data-tip="Integrations"><svg aria-hidden="true"><use href="#i-link"/></svg><span class="sn-lbl">Integrations</span></a></li>
   </ul>
-  <details class="sn-more" id="sn-more">
-    <summary class="sn-cap"><span class="sn-lbl">Classic pages</span></summary>
-    <ul class="sn-list">
-      <li class="sn-sub"><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Classic home"><span class="sn-lbl">Classic home</span></a></li>
-      <li class="sn-sub"><a href="?p=active" data-nav="active" data-tip="Active now"><span class="sn-lbl">Active now</span></a></li>
-      <li class="sn-sub"><a href="?p=weekly" data-nav="weekly" data-tip="Reports"><span class="sn-lbl">Reports</span></a></li>
-      <li class="sn-sub"><a href="?p=perf" data-nav="perf" data-tip="Client performance"><span class="sn-lbl">Client performance</span></a></li>
-      <li class="sn-sub"><a href="?p=email" data-nav="email" data-tip="Email campaigns"><span class="sn-lbl">Email campaigns</span></a></li>
-      <li class="sn-sub"><a href="?p=clients" data-nav="clients" data-tip="Client board"><span class="sn-lbl">Client board</span></a></li>
-      <li class="sn-sub"><a href="?p=funnel" data-nav="funnel" data-tip="Funnel"><span class="sn-lbl">Funnel</span></a></li>
-      <li class="sn-sub"><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><span class="sn-lbl">GHL inbox</span></a></li>
-      <li class="sn-sub"><a href="?p=slack" data-nav="slack" data-tip="Slack"><span class="sn-lbl">Slack</span></a></li>
-    </ul>
-  </details>
+  <!-- 12-19 SIMAS: Classic pages removed from the menu. Each now lives in a second sidebar (Clients, Contacts, Outreach, AI ops); every old ?p= link still works. -->
   <div class="sn-sp"></div>
   <div class="rl-meter" id="rl-meter" hidden></div>
   <ul class="sn-list sn-foot">
