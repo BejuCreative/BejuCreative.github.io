@@ -387,3 +387,11 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .spage .hb-more{margin-top:var(--rl-s4);padding:var(--rl-s4) var(--rl-s5);border-radius:var(--rl-r-card);background:var(--rl-card);box-shadow:var(--rl-sh-card);font-size:var(--rl-fs-sm);color:var(--rl-ink-2)}
 .spage .hb-more summary{cursor:pointer;font-weight:600;color:var(--rl-mute)}
 @media (max-width:600px){ .rl-kpis.rl-top4 .rl-imp{grid-column:1 / -1} }
+
+/* 12-19 Today: Running now (Simas | Benas) */
+.rl-runc{margin-bottom:var(--rl-s5)}
+.rl-run{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rl-s5)}
+.rl-runcol h3{font-size:var(--rl-fs-sm);font-weight:600;color:var(--rl-mute);margin:0 0 var(--rl-s2);text-transform:uppercase;letter-spacing:.04em}
+.rl-st{font-style:normal;font-size:var(--rl-fs-xs);font-weight:500;color:var(--rl-mute);margin-left:var(--rl-s1)}
+.rl-st.g{color:var(--rl-green)} .rl-st.r{color:var(--rl-red)}
+@media (max-width:600px){ .rl-run{grid-template-columns:minmax(0,1fr)} }

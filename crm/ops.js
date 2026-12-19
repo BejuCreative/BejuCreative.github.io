@@ -146,6 +146,7 @@ function viewToday(S, A) {
   return `<div class="rl-wrap">
     <div class="rl-hello"><p>${esc(dayName(now))}</p>${primary}</div>
     <div class="rl-kpis rl-k4 rl-top4">${t1}${t2}${t3}${t4}</div>
+    ${runCard(A)}
     <div class="rl-two">
       <div class="rl-col2">${replies}${hotCard}</div>
       <div class="rl-col2">${goalCard(o)}${prodCard}</div>
@@ -161,6 +162,38 @@ function goalCard(o) {
 /* 12-19: the whole email, not the 60-char preview. The quoted older mail under "On ... wrote:" is cut, since it is already in the list. */
 const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/g, ""); const q = b.search(/\n\s*(On .{4,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
   return (q > 0 ? b.slice(0, q) : b).split("\n").filter(l => !/^\s*>/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim() || "(empty)"; };
+/* 12-19 Simas: "a square to see what is running right now", per founder: HQ, middleman, autopilot, video editor, scraper.
+   Reads ai_jobs (the table every AI tab writes its status to, the same one Supervisor reads). Refreshes every 30 s while Today is open.
+   No row for a tab = "Nothing reported", never a guess. */
+const RUN_LANES = { simas: ["hub", "middleman", "autopilot", "video", "scraper", "build"], benas: ["hq", "middleman", "autopilot", "video"] };
+const RUN_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tabs" };
+let RUN_T = 0;
+function runCard(A) {
+  clearTimeout(RUN_T); setTimeout(() => runPaint(A), 0);
+  return card(`Running now`, `<div class="rl-run" id="rl-run"><p class="rl-empty">Reading what the AIs are doing…</p></div>`, `<span class="rl-kc" id="rl-run-at"></span>`, "rl-runc");
+}
+async function runPaint(A) {
+  const box = document.getElementById("rl-run"); if (!box) return;
+  const since = new Date(Date.now() - DAY).toISOString();
+  let rows;
+  try { const r = await A.sb().from("ai_jobs").select("side,lane,title,status,updated_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(300); rows = must(r); }
+  catch (e) { if (document.getElementById("rl-run")) box.innerHTML = empty("Could not read the AI status just now. Trying again in 30 s."); rows = null; }
+  if (rows) {
+    const now = Date.now(), lane = (side, l) => rows.filter(j => (j.side || "simas") === side && (j.lane || "other") === l);
+    const col = side => { const ls = RUN_LANES[side].concat([...new Set(rows.filter(j => (j.side || "simas") === side).map(j => j.lane || "other"))].filter(l => !RUN_LANES[side].includes(l)));
+      return `<div class="rl-runcol"><h3>${side === "simas" ? "Simas" : "Benas"}</h3><ul class="rl-rows">${ls.map(l => {
+        const js = lane(side, l), live = js.filter(j => j.status === "running"), run = live.filter(j => (now - ms(j.updated_at)) / 36e5 <= 2), quiet = live.filter(j => !run.includes(j)), q = js.filter(j => j.status === "queued"), bad = js.filter(j => j.status === "failed"), last = js[0];
+        const st = run.length ? ["Working", "g"] : quiet.length ? [`Quiet ${ago(quiet[0].updated_at).replace(" ago", "")}`, ""] : bad.length && last && last.status === "failed" ? ["Failed", "r"] : q.length ? ["Queued", ""] : ["Idle", ""];
+        const nm = j => j.title && j.title !== RUN_NAME[l] && j.title.toLowerCase() !== l ? j.title : "";
+        const what = run.length ? run.map(nm).filter(Boolean).join(", ") : quiet.length ? `Started, no update since: ${quiet.map(nm).filter(Boolean).join(", ") || RUN_NAME[l] || l}` : q.length ? `${q.length} waiting: ${q.slice(0, 3).map(j => j.title).join(", ")}` : last ? `Last: ${last.title} (${last.status})` : "Nothing reported in 24 h";
+        const sub = run[0] && run[0].last_line && !/\/Users\/|transcript:|\.jsonl|https?:\/\//i.test(run[0].last_line) ? run[0].last_line : "";
+        return `<li class="rl-row"><span class="rl-rb"><b>${esc(RUN_NAME[l] || l)} <i class="rl-st ${st[1]}">${st[0]}</i></b>${what ? `<small>${esc(cut(what, 140))}</small>` : ""}${sub ? `<small>${esc(cut(sub, 140))}</small>` : ""}</span><span class="rl-when">${last ? esc(ago(last.updated_at)) : ""}</span></li>`; }).join("")}</ul></div>`; };
+    const b2 = document.getElementById("rl-run"); if (!b2) return;
+    b2.innerHTML = col("simas") + col("benas");
+    const at = document.getElementById("rl-run-at"); if (at) at.textContent = "updated " + hm(now) + " · every 30 s";
+  }
+  clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000);
+}
 const cname = (o, id) => { const c = (o.S.clients || []).find(x => x.id === id); return c ? c.name : "Client"; };
 
 /* ================= Jobs ================= */
