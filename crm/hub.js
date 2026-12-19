@@ -67,6 +67,22 @@ const sq = (n, t) => `<span class="rl-sq t-${t}"><svg class="ic" aria-hidden="tr
 const FSRC = ["founder_tasks", "board", "deferred", "manual"];   // the founder board's sources (side.js); Claude's own tasks are not on it
 const laneName = (side, lane) => (side === "simas" ? "" : (SIDE[side] || side) + " · ") + ((LANES[lane] || [lane])[0] || lane);
 const byId = id => { const m = /^(simas|benas)-([a-z]+)/.exec(id || ""); return m ? laneName(m[1], m[2]) : id || "Claude"; };
+/* 12-19 (SIMAS "I can't understand half of it"): plain words for a founder. No ids, step keys, cron names, paths or JSON on screen. */
+const DOES = { hub: "planning and building the business", autopilot: "answering lead emails and running the daily jobs", video: "making client and sample videos",
+  scraper: "finding and checking new leads", build: "doing one-off build jobs", hq: "Benas's main AI, running his side" };
+const aiName = (side, lane) => (side === "benas" ? "Benas's " : "") + ((LANES[lane] || [lane])[0] || lane);
+const plain = s => String(s || "")
+  .replace(/^\s*OPS ALERT:\s*send dispatching for (\d+) min:\s*\S*\s*to\s+([^\s(]+?)[.,]?\s.*$/i, "Alert: the email to $2 has been stuck sending for $1 min")
+  .replace(/^\s*OPS ALERT:\s*/i, "Alert: ").replace(/\bPAYMENT WITHOUT PLAN\b/g, "Payment with no plan set:").replace(/::/g, ":")
+  .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b(:\d+)*/gi, "")
+  .replace(/\b(?:fu|ch|cs|py|pi|in|ho|job)[:_][A-Za-z0-9:_-]{5,}/g, "")
+  .replace(/\((?:[^()]*@[^()]*)\)/g, "")
+  .replace(/(?:~|\.)?(?:\/[\w.@-]+){2,}\/?/g, "")
+  .replace(/\b(?:handoff|hand-off|card|job|item|approval)\s*#\d+/gi, "").replace(/#\d+/g, "")
+  .replace(/(?<![\w.@-])[a-z]+(?:_[a-z0-9]+)+(?![\w@])/g, m => m.replace(/_/g, " "))
+  .replace(/\s{2,}/g, " ").replace(/\s+([:,.;)])/g, "$1").replace(/[:;,\s]+$/, "").trim();
+const NAMES = () => { const m = {}, r = R() && R().raw; if (r) { (r.pipeline || []).forEach(p => { if (p.email && p.name) m[String(p.email).toLowerCase()] = p.name; }); (r.clients || []).forEach(c => (c.emails || []).forEach(e => { m[String(e).toLowerCase()] = c.name; })); } return m; };
+const firstName = n => { const w = String(n || "").trim().split(/\s+/)[0]; return w && !w.includes("@") ? w : n; };
 const inboxSide = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Email · Simas side" : /^(ben|benas)/.test(l) ? "Email · Benas side" : "Email · team inbox"; };
 
 /* ================= Overview ================= */
@@ -180,38 +196,37 @@ function viewSupervisor(d) {
   const Q = window.BEJU_APPROVALS && d.ap ? window.BEJU_APPROVALS.queue({ approvals: d.ap, drafts: d.dr, pipeline: (R() && R().raw && R().raw.pipeline) || [] }) : null;
   const wk = d.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY), ok = wk.filter(j => j.status === "done").length, bad = wk.filter(j => j.status === "failed").length;
   const openH = d.hand.filter(h => h.status !== "done" && h.status !== "cancelled");
-  const working = A.filter(a => a.working).length;
   const ds = d.cron && d.cron.find(c => c.jobname === "draft-sender");
-  const center = `<section class="hb-card hb-sup">
-    <div class="hb-sup-h"><span class="hb-orb${working ? " on" : ""}" aria-hidden="true"></span><div><h2>Supervisor</h2><p>${working ? `${working} agent${working > 1 ? "s" : ""} working now` : "No agent reported work in the last 2 h"}</p></div></div>
-    <div class="hb-sup-n">
-      <div><b>${openH.length}</b><small>open hand-offs</small></div>
-      <div><b>${Q && d.dr !== null ? Q.count : "—"}</b><small>waiting for a founder</small></div>
-      <div><b>${ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—"}</b><small>jobs OK, 7 d (${ok + bad})</small></div>
-    </div>
-    <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("draft-sender cron: active", "g")} it sends reply drafts whose auto-send time has come (${esc(ds.schedule)})` : `${chip("draft-sender cron: paused", "r")} no draft sends itself`) : chip("draft-sender cron: not readable")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
-  </section>`;
-  const agentCard = a => { const wk7 = a.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY && (j.status === "done" || j.status === "failed")), ok7 = wk7.filter(j => j.status === "done").length, li = LANE_IC[a.lane] || ["star", "blue"];
-    return `<article class="hb-agent">
-    <header>${sq(li[0], li[1])}<b>${esc(laneName(a.side, a.lane))}</b>${chip(a.st[0], a.st[1])}</header>
-    <p class="hb-what">${esc((LANES[a.lane] || ["", "Reports through ai_jobs."])[1])}</p>
-    ${a.run[0] ? `<p class="hb-now"><small>Current job</small>${esc(cut(a.run[0].title, 90))}${a.run[0].last_line ? `<span>${esc(cut(a.run[0].last_line, 140))}</span>` : ""}</p>` : ""}
-    ${a.blocked.map(h => `<p class="hb-now r"><small>Blocked hand-off #${esc(h.id)}</small>${esc(cut(h.title, 90))}${h.result ? `<span>${esc(cut(h.result, 140))}</span>` : ""}</p>`).join("")}
-    ${a.failed[0] ? `<p class="hb-now r"><small>Failed ${esc(ago(a.failed[0].updated_at))}</small>${esc(cut(a.failed[0].title, 90))}</p>` : ""}
-    <span class="hb-aprog ${wk7.length ? (a.st[1] || "g") : "n"}"><i class="hb-w${wk7.length ? Math.round(20 * ok7 / wk7.length) * 5 : 0}"></i></span>
-    <footer><span>${wk7.length ? `${ok7} of ${wk7.length} jobs OK, 7 d` : "No finished job in 7 days"}</span><span>${a.last ? `Last ${esc(ago(a.last.updated_at))}` : ""}</span></footer>
-  </article>`; };
-  const okRow = x => `<li class="hb-ok"><span>${x.urgency === "money" ? chip("Money", "r") : x.urgency === "client" ? chip("Client", "o") : chip("Routine")}</span><span class="hb-okb"><b>${esc(cut(x.title, 110))}</b><small>${esc(x.requester)} · ${esc(ago(x.at))}${x.status === "held" ? " · on hold" : ""}</small></span>${go("approvals", "Review", "id=" + encodeURIComponent(x.link))}</li>`;
-  const cardRow = t => `<li class="hb-ok"><span>${chip(t.owner || "Both")}</span><span class="hb-okb"><b>${esc(cut(t.title, 110))}</b><small>Big card · ${esc(t.status)} · ${esc(ago(t.created_at))}</small></span>${go("todos", "Open", "t=" + t.id)}</li>`;
+  /* one status word per AI: Waiting for you (stuck on a founder) · Down (a job failed in 24 h and nothing ran since) · Working · Idle */
+  const word = a => a.blocked.length ? ["Waiting for you", "o"] : a.failed.length && !a.fresh.length ? ["Down", "r"] : a.fresh.length ? ["Working", "g"] : ["Idle", ""];
+  const aiRow = a => { const w = word(a), li = LANE_IC[a.lane] || ["star", "blue"], last = a.run[0] || a.last;
+    return `<li class="hb-ai">${sq(li[0], li[1])}<span class="hb-aib"><b>${esc(aiName(a.side, a.lane))}: ${esc(DOES[a.lane] || "an AI helper")}.</b>
+      <small>${last ? `${a.run[0] ? "Doing now" : "Last did"}: ${esc(cut(plain(last.title), 90) || "a job")}, ${esc(ago(last.updated_at))}.` : "Nothing reported this week."}</small></span>${chip(w[0], w[1])}</li>`; };
+  /* needs you: every item has ONE action */
+  const need = [];
+  if (Q) Q.items.forEach(x => need.push({ t: `Approve or change: ${plain(x.title)}`, s: `asked by ${x.requester}, ${ago(x.at)}${x.status === "held" ? " · on hold" : ""}`, a: go("approvals", "Review", "id=" + encodeURIComponent(x.link)), at: ms(x.at) }));
+  A.forEach(a => a.blocked.forEach(h => need.push({ t: `${aiName(a.side, a.lane)} is stuck: ${plain(h.title)}`, s: `waiting since ${ago(h.updated_at || h.created_at)}`, a: go("ai", "Answer"), at: ms(h.updated_at) })));
+  A.forEach(a => { if (a.failed.length && !a.fresh.length) need.push({ t: `${aiName(a.side, a.lane)} could not finish: ${plain(a.failed[0].title)}`, s: ago(a.failed[0].updated_at), a: go("ai", "See what broke"), at: ms(a.failed[0].updated_at) }); });
+  d.cards.forEach(t => need.push({ t: plain(t.title), s: `big to-do for ${t.owner || "both"} · ${ago(t.created_at)}`, a: go("todos", "Open", "t=" + t.id), at: ms(t.created_at) }));
+  const needRow = x => `<li class="hb-ok"><span class="hb-okb"><b>${esc(cut(x.t, 120))}</b><small>${esc(x.s)}</small></span>${x.a}</li>`;
+  /* tasks for the AIs (ai_handoffs): who asked, what for, status in words. The body text is never shown. */
+  const HS = { open: "Waiting to start", claimed: "In progress", blocked: "Stuck: needs you", done: "Done", cancelled: "Cancelled" };
+  const asker = h => h.from_side === "simas" || h.from_side === "benas" ? `${SIDE[h.from_side]}'s AI` : "A founder";
+  const doer = h => h.claimed_by ? byId(h.claimed_by) : `${SIDE[h.to_side] || "the other"}'s AI`;
+  const handRow = h => `<li class="hb-ok"><span class="hb-okb"><b>${esc(cut(plain(h.title), 120) || "A task")}</b><small>${esc(asker(h))} asked ${esc(doer(h))} · ${esc(ago(h.created_at))}</small></span>${chip(HS[h.status] || h.status, h.status === "blocked" ? "r" : h.status === "claimed" ? "g" : h.status === "done" ? "" : "o")}</li>`;
+  const recentH = d.hand.slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || ms(b.updated_at) - ms(a.updated_at));
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
-  const url = rules && safe(rules.url);
   return `<div class="hb-wrap">
-    <div class="hb-suprow">${center}<div class="hb-agents">${A.map(agentCard).join("")}</div></div>
+    ${card("Your AIs", `<ul class="hb-ais">${A.map(aiRow).join("")}</ul>`, `<span class="hb-sub">${A.filter(a => word(a)[0] === "Working").length} working now</span>`)}
     <div class="hb-two">
-      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (d.dr === null ? `<p class="hb-note r">Drafts could not be read: reply drafts that wait for a founder may be missing here. Open Approvals.</p>` : "") + (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : d.dr === null ? "" : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Big cards on the founder board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Approvals"))}
-      ${card("Rules it <em class=\"sf\">follows</em>", rules ? `<ol class="hb-rules">${rules.lines.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.text)}</li>`).join("")}</ol><p class="hb-foot">Read-only copy of ${esc(rules.source || "BRAIN.md")}, copied ${esc(rules.copied || "")}. Change the rules in the brain, not here.</p>` : empty("The rules copy could not be read."), url ? `<a class="act" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open BRAIN.md</a>` : "")}
+      ${card("Needs you", need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="hb-foot">${need.length - 12} more in Approvals and Tasks.</p>` : ""}` : empty("Nothing waits for you."))}
+      ${card("Tasks for the AIs", recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>` : empty("No tasks between the AIs this week."), `<span class="hb-sub">${openH.length} open</span>`)}
     </div>
-    <p class="hb-foot">Status comes from ai_jobs (Working = a running job updated in the last ${QUIET_H} h) and ai_handoffs (Needs you = a blocked hand-off or a failed job in 24 h). Read ${esc(ago(d.at))}.</p>
+    <details class="hb-more"><summary>Details</summary>
+      <p>This week ${ok} AI jobs worked and ${bad} failed${ok + bad ? ` (${Math.round(100 * ok / (ok + bad))}% worked)` : ""}.</p>
+      <p>${ds ? (ds.active ? "Reply drafts send themselves when their send time comes." : "Reply drafts do not send themselves right now: each waits for a founder.") : "Could not read whether reply drafts send themselves."} Offers of $1,000 or more, custom offers and new terms always wait for a founder.</p>
+      ${rules ? `<h3 class="hb-h3">Rules the AIs follow</h3><ol class="hb-rules">${rules.lines.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.text)}</li>`).join("")}</ol>` : ""}
+    </details>
   </div>`;
 }
 
@@ -302,7 +317,9 @@ function wireAutomations(A) {
 /* ================= Activity log ================= */
 const RANGES = { "24h": 1, "7d": 7, "30d": 30 };
 let ACT_RANGE = "7d", ACT_KIND = "all", ACT_Q = "";
-const KINDS = { send: "Sends", handoff: "Hand-offs", payment: "Payments", delivery: "Deliveries", obligation: "Obligations", job: "Agent jobs" };
+const KINDS = { send: "Emails", payment: "Payments", delivery: "Videos and samples", obligation: "Client promises", handoff: "Tasks for the AIs", job: "AI jobs" };
+const WHO = { all: "Everyone", Simas: "Simas", Benas: "Benas", AI: "The AIs", Clients: "Clients" };
+let ACT_WHO = "all";
 async function loadActivity(A) {
   const since = new Date(Date.now() - RANGES[ACT_RANGE] * DAY).toISOString();
   const [thr, hand, pay, del, obd, obm, jobs] = await Promise.all([
@@ -314,18 +331,22 @@ async function loadActivity(A) {
     A.all("obligations", "id,kind,title,due_at,owner,clients(name)", q => q.eq("status", "missed").gte("due_at", since)),
     A.all("ai_jobs", "id,side,lane,title,status,updated_at,last_line", q => q.in("status", ["done", "failed"]).gte("updated_at", since)),
   ]);
-  const ev = [];
-  thr.forEach(t => ev.push({ k: "send", at: t.at, who: inboxSide(t.inbox), txt: `Email to ${t.lead_email}`, sub: t.subject }));
-  hand.forEach(h => { if (ms(h.created_at) >= ms(since)) ev.push({ k: "handoff", at: h.created_at, who: `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Asked ${SIDE[h.to_side] || h.to_side}'s side: ${h.title}` }); if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", at: h.done_at, who: h.claimed_by ? byId(h.claimed_by) : "Claude", txt: `Done: ${h.title}`, cls: "g" }); });
-  pay.forEach(p => ev.push({ k: "payment", at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${money(p)} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
-  del.forEach(p => ev.push({ k: "delivery", at: p.delivered_at, who: "Samples", txt: `Free sample delivered to ${p.name || p.email}`, sub: p.owner ? p.owner + "'s lead" : "" }));
-  obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", at: o.done_at, who: "Obligations", txt: `Done: ${o.title}`, sub: o.clients && o.clients.name, cls: "g" }));
-  obm.forEach(o => ev.push({ k: "obligation", at: o.due_at, who: "Obligations", txt: `Missed: ${o.title}`, sub: o.clients && o.clients.name, cls: "r" }));
-  jobs.forEach(j => ev.push({ k: "job", at: j.updated_at, who: laneName(j.side, j.lane), txt: `${j.status === "failed" ? "Failed" : "Finished"}: ${j.title || j.id}`, sub: j.last_line, cls: j.status === "failed" ? "r" : "" }));
+  const ev = [], N = NAMES(), nm = e => N[String(e || "").toLowerCase()] || e || "a lead";
+  const sideOf = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Team"; };
+  thr.forEach(t => { const sd = sideOf(t.inbox), re = /^\s*re:/i.test(t.subject || "");
+    ev.push({ k: "send", p: sd === "Team" ? "AI" : sd, at: t.at, who: sd === "Team" ? "Team inbox" : sd, txt: `${re ? "Replied to" : "Emailed"} ${firstName(nm(t.lead_email))}${t.subject ? ` (“${cut(t.subject.replace(/^\s*re:\s*/i, ""), 60)}”)` : ""}` }); });
+  hand.forEach(h => { const from = h.from_side === "simas" || h.from_side === "benas" ? `${SIDE[h.from_side]}'s AI` : "A founder";
+    if (ms(h.created_at) >= ms(since)) ev.push({ k: "handoff", p: "AI", at: h.created_at, who: "AI task", txt: `${from}${h.from_side === h.to_side ? " made itself a task" : ` asked ${SIDE[h.to_side] || "the other"}'s AI`}: ${cut(plain(h.title), 110) || "a task"}` });
+    if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", p: "AI", at: h.done_at, who: "AI task", txt: `${h.claimed_by ? byId(h.claimed_by) : "An AI"} finished: ${cut(plain(h.title), 110) || "a task"}`, cls: "g" }); });
+  pay.forEach(p => ev.push({ k: "payment", p: "Clients", at: p.paid_at, who: /^manual_/.test(p.id) ? "Payment" : "Stripe", txt: `${p.payer_name || nm(p.email) || "A client"} ${p.refunded ? "was refunded" : "paid"} ${money(p)}${p.package ? ` (${p.package})` : ""}`, cls: p.refunded ? "r" : "g" }));
+  del.forEach(p => ev.push({ k: "delivery", p: p.owner === "Benas" ? "Benas" : p.owner === "Simas" ? "Simas" : "AI", at: p.delivered_at, who: "Sample", txt: `Free sample sent to ${p.name || p.email}` }));
+  obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", p: "AI", at: o.done_at, who: o.kind === "video" ? "Video" : "Promise kept", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "g" }));
+  obm.forEach(o => ev.push({ k: "obligation", p: "AI", at: o.due_at, who: "Promise missed", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "r" }));
+  jobs.forEach(j => ev.push({ k: "job", p: "AI", at: j.updated_at, who: aiName(j.side, j.lane), txt: `${j.status === "failed" ? "Could not finish" : "Finished"}: ${cut(plain(j.title), 110) || "a job"}`, cls: j.status === "failed" ? "r" : "" }));
   return { ev: ev.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)), since, at: new Date().toISOString() };
 }
 function actList(d) {
-  const q = ACT_Q.toLowerCase(), L = d.ev.filter(x => (ACT_KIND === "all" || x.k === ACT_KIND) && (!q || (x.who + " " + x.txt + " " + (x.sub || "")).toLowerCase().includes(q)));
+  const q = ACT_Q.toLowerCase(), L = d.ev.filter(x => (ACT_KIND === "all" || x.k === ACT_KIND) && (ACT_WHO === "all" || x.p === ACT_WHO) && (!q || (x.who + " " + x.txt + " " + (x.sub || "")).toLowerCase().includes(q)));
   let day = "";
   return L.length ? `<ol class="hb-feed hb-log">${L.slice(0, 400).map(x => { const dd = vDate(x.at), head = dd !== day ? `<li class="hb-day">${esc(dd === today() ? "Today" : new Date(x.at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }))}</li>` : ""; day = dd; return head + feedRow(x); }).join("")}</ol>${L.length > 400 ? `<p class="hb-foot">Showing the newest 400 of ${L.length}. Narrow the filter to see older ones.</p>` : ""}` : empty("Nothing in this range.");
 }
@@ -334,16 +355,18 @@ function viewActivity(d) {
   return `<div class="hb-wrap">
     <div class="hb-tools">
       <div class="hb-fchips" role="group" aria-label="Type">${["all"].concat(Object.keys(KINDS)).map(k => `<button type="button" class="hb-fchip" data-hb-kind="${k}" aria-pressed="${k === ACT_KIND}">${esc(k === "all" ? "All" : KINDS[k])} <small>${n(k)}</small></button>`).join("")}</div>
+      <div class="hb-fchips" role="group" aria-label="Who">${Object.keys(WHO).map(k => `<button type="button" class="hb-fchip" data-hb-who="${k}" aria-pressed="${k === ACT_WHO}">${esc(WHO[k])}</button>`).join("")}</div>
       <div class="hb-fchips" role="group" aria-label="Range">${Object.keys(RANGES).map(r => `<button type="button" class="hb-fchip" data-hb-range="${r}" aria-pressed="${r === ACT_RANGE}">${r === "24h" ? "24 h" : r === "7d" ? "7 days" : "30 days"}</button>`).join("")}</div>
       <label class="hb-find"><span class="sr">Filter the log</span><input type="search" id="hb-act-q" placeholder="Filter: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
     </div>
     <section class="hb-card" id="hb-act-list">${actList(d)}</section>
-    <p class="hb-foot">Sources: threads (emails out), ai_handoffs, payments, pipeline (sample deliveries), obligations (done and missed), ai_jobs. Read ${esc(ago(d.at))}.</p>
+    <p class="hb-foot">Emails we sent, payments, samples and videos sent, client promises kept or missed, and what the AIs did. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 function wireActivity(A) {
   const root = A.el, d = CUR.activity, list = () => root.querySelector("#hb-act-list");
   root.querySelectorAll("[data-hb-kind]").forEach(b => b.addEventListener("click", () => { ACT_KIND = b.dataset.hbKind; root.querySelectorAll("[data-hb-kind]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
+  root.querySelectorAll("[data-hb-who]").forEach(b => b.addEventListener("click", () => { ACT_WHO = b.dataset.hbWho; root.querySelectorAll("[data-hb-who]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
   root.querySelectorAll("[data-hb-range]").forEach(b => b.addEventListener("click", () => { if (ACT_RANGE === b.dataset.hbRange) return; ACT_RANGE = b.dataset.hbRange; window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("activity"); }));
   const inp = root.querySelector("#hb-act-q"); let t = 0;
   if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); const l = list(); if (l && l.isConnected) l.innerHTML = actList(d); }, 150); });
@@ -403,9 +426,9 @@ document.addEventListener("click", ev => {
 });
 const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "CRM database");
-P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What each Claude tab is doing, what waits for you, and the rules they follow."], loadSupervisor, viewSupervisor, null, "ai_jobs + ai_handoffs + approvals");
+P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What is each AI doing, and what does it need from you?"], loadSupervisor, viewSupervisor, null, "AI reports");
 P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Every scheduled job: what it does, how often it ran this month, and how often it worked."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
-P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "Every send, hand-off, payment, delivery and obligation in one timeline, newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
+P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "What happened, and who did it? Newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
 P.obligations = page("obligations", "Obligations", ["Obli<em class=\"sf\">gations</em>", "Everything we owe a client, with a date. Late first."], loadObligations, viewObligations, null, "obligations");
 P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "When each sync last ran and whether it worked."], loadIntegrations, viewIntegrations, null, "sync_status");
 

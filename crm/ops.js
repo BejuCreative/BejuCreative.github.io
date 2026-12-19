@@ -9,7 +9,11 @@
      ?p=calendar            Calendar    calls, posting slots and delivery dates, next 14 days
    ONE snapshot (snap) is read once a minute and ONE function (BEJU_METRICS.ops in metrics.js) turns it into every number, so the same
    number is the same everywhere. Each number carries data-m="key"; tests/crm-numbers.check.cjs fails if two screens disagree.
-   READ-ONLY: nothing here writes or sends. No inline styles (CSP): bar widths are hb-wNN classes. Loads after hub.js, before side.js. */
+   EDITS (12-19, SIMAS "CRUD"): founders create / edit / archive real rows inline (small Edit / Save links, no pop-ups). Writes go through
+   RLS (clients, tasks) or the crm_* RPCs (payments, orders, obligations, leads), which re-check founder + 2-step and validate on the
+   server (Beju Dashboard sql/crm_crud_1219.sql). Every founder write lands in audit_log (Activity log). "Archive" / "Void" / "Cancel" are
+   soft and come with Undo; nothing is hard-deleted. Nothing here sends anything to anyone.
+   No inline styles (CSP): bar widths are hb-wNN classes. Loads after hub.js, before side.js. */
 (() => {
 "use strict";
 const CFG = window.BEJU_CRM || {}, TZ = CFG.timezone || "Europe/Vilnius", GOAL = +CFG.monthlyGoal || 10000, DAY = 864e5;
@@ -58,24 +62,26 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts] = await Promise.all([
-    A.all("clients", "id,name,emails,show,drive_folder"),
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, inboxDay, addsDay] = await Promise.all([
+    A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
-    A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded"),
+    A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
     A.all("retainers", "id,email,name,amount,currency,interval,status,started_at,current_period_end,cancel_at_period_end,invoices_paid"),
     A.all("scopes", "slug,client,email,offer,amount,currency,monthly,sent_at,paid_at,status,url"),
-    A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note", q => q.eq("status", "open")),
-    A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note", q => q.in("status", ["done", "missed"]).gte("updated_at", d30)),
+    A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.eq("status", "open")),
+    A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.in("status", ["done", "missed", "waived"]).gte("updated_at", d30)),
     A.all("calls", "uid,name,email,title,start_at,end_at,status,meet_url", q => q.gte("start_at", from)),
     A.all("lead_stage", "email,name,owner,stage,stage_since,last_contact_at", q => q.in("stage", ["replied", "engaged", "proposal", "committed"])),
-    A.all("pipeline", "email,name,show,owner,status,yes_at,delivered_at,stage_changed_at,updated_at,drive_link"),
+    A.all("pipeline", "email,name,show,owner,status,yes_at,delivered_at,stage_changed_at,updated_at,drive_link,fu_stage"),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     A.all("drafts_waiting", "*").catch(() => null),
+    A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
+    A.all("lead_adds", "day,tab,n", q => q.eq("day", vDate(now))).catch(() => null),
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients, orders, payments, retainers, scopes, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, addsDay, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -94,38 +100,55 @@ window.BEJU_OPS = { snap, model, readSnap };   // the check script and the menu 
 
 /* ================= Today ================= */
 function viewToday(S, A) {
-  const o = model(S), now = Date.now();
-
-  /* the ONE thing to click: the oldest reply waiting, else the oldest late item, else the board */
+  const o = model(S), now = Date.now(), t0 = vDate(now), endToday = vStart(addD(t0, 1)), D = (window.BEJU_CRM_REPLIES || {}).d || null;
   const firstReply = o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due))[0];
   const primary = firstReply ? pillGo("job", `Answer ${cut(firstReply.name || firstReply.email, 24)}`, "reply", "id=" + encodeURIComponent("lead:" + lc(firstReply.email)))
     : o.late.length ? pillGo("obligations", "Open what is late", "alert") : pillGo("jobs", "Open the jobs board", "board");
-  const mrrPct = o.money.mrr != null ? 100 * o.money.mrr / GOAL : null;
-  const tiles = [
-    kpi("reply", "blue", "replies.waiting", o.repliesKnown ? nf.format(o.n["replies.waiting"]) : "—", o.repliesKnown ? (o.waiting.length ? `replies waiting · oldest ${esc(age(ms(firstReply.due)))}` : "replies waiting on us") : "replies not read yet", kpiLink("jobs")),
-    kpi("video", "orange", "due.videos", nf.format(o.n["due.videos"]), `videos due today${o.videosDue.some(x => ms(x.due_at) < now) ? ` · ${o.videosDue.filter(x => ms(x.due_at) < now).length} late` : ""}`, kpiLink("calendar")),
-    kpi("send", "violet", "due.posts", nf.format(o.n["due.posts"]), `posts due today${o.postsDue.some(x => ms(x.due_at) < now) ? ` · ${o.postsDue.filter(x => ms(x.due_at) < now).length} late` : ""}`, kpiLink("calendar")),
-    kpi("check", "teal", "goes.waiting", o.goesKnown ? nf.format(o.n["goes.waiting"]) : "—", o.goesKnown ? "approvals waiting" : "approvals not readable", kpiLink("approvals")),
-    kpi("refresh", "n", "renewals.due", nf.format(o.n["renewals.due"]), "renewals in 14 days", kpiLink("money")),
-    kpi("flag", "amber", "obligations.late", nf.format(o.n["obligations.late"]), "obligations late", kpiLink("obligations")),
-  ].join("");
-  /* Do now: one list, oldest first, each row opens its own page */
-  const rows = [];
-  o.waiting.forEach(r => rows.push({ at: ms(r.due), icon: "reply", tone: "blue", t: `Reply to ${r.name || r.email}`, s: cut(r.detail, 110), when: `waiting ${age(ms(r.due))}`, late: true, link: go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(r.email))) }));
-  o.late.forEach(x => rows.push({ at: ms(x.due_at), icon: x.kind === "video" ? "video" : x.kind === "posting_day" ? "send" : "flag", tone: "red", t: `${cname(o, x.client_id)}: ${x.title}`, s: x.kind.replace(/_/g, " ") + (x.owner ? " · " + x.owner : ""), when: `late ${age(ms(x.due_at))}`, late: true, link: x.client_id ? go("client", "Open", "c=" + x.client_id) : go("obligations", "Open") }));
-  o.videosDue.concat(o.postsDue).filter(x => ms(x.due_at) >= now).forEach(x => rows.push({ at: ms(x.due_at), icon: x.kind === "video" ? "video" : "send", tone: x.kind === "video" ? "orange" : "violet", t: `${cname(o, x.client_id)}: ${x.title}`, s: x.kind === "video" ? "video due" : "post due", when: `today ${hm(x.due_at)}`, link: x.client_id ? go("client", "Open", "c=" + x.client_id) : go("calendar", "Open") }));
-  o.goes.forEach(g => rows.push({ at: ms(g.at), icon: "check", tone: "teal", t: g.title, s: `approval · asked by ${g.requester}`, when: `waiting ${age(ms(g.at))}`, link: go("approvals", "Open", "id=" + encodeURIComponent(g.link)) }));
-  o.renewals.forEach(c => { const due = ms(c.due_at), late = due < now; rows.push({ at: due, icon: "refresh", tone: late ? "red" : "n", t: `${cname(o, c.client_id)}: renewal`, s: cut(c.title, 90), when: late ? `late ${age(due)}` : `in ${age(due)}`, late, link: go("job", "Open", "id=" + encodeURIComponent("obl:" + c.id)) }); });
-  const calls = o.cal.filter(c => c.kind === "call" && c.at < vStart(addD(vDate(now), 1)) && c.end > now);
-  calls.forEach(c => rows.push({ at: c.at, icon: "phone", tone: "green", t: `Call: ${c.title}`, s: cut(c.sub, 90), when: `today ${hm(c.at)}`, link: go("calendar", "Open") }));
-  rows.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
-  const row = r => `<li class="rl-row"><span class="rl-sq t-${r.tone}">${ic(r.icon)}</span><span class="rl-rb"><b>${esc(cut(r.t, 120))}</b>${r.s ? `<small>${esc(r.s)}</small>` : ""}</span><span class="rl-when${r.late ? " late" : ""}">${esc(r.when)}</span>${r.link}</li>`;
+
+  /* 1. leads emailed today: Instantly's per-inbox count of NEW leads emailed today, split by the inbox's side (simas@/simon@ vs ben@/benas@) */
+  const side = e => { const l = lc(e).split("@")[0]; return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Other"; };
+  const byS = { Simas: 0, Benas: 0, Other: 0 }; (S.inboxDay || []).forEach(r => { byS[side(r.email)] += +r.new_leads || 0; });
+  const emailed = byS.Simas + byS.Benas + byS.Other;
+  const t1 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("send")}</span><small class="rl-kl">Leads emailed today</small>${S.inboxDay ? num("out.today", nf.format(emailed)) : num("out.today", "—")}
+    <small class="rl-kc">Simas ${nf.format(byS.Simas)} · Benas ${nf.format(byS.Benas)}${byS.Other ? ` · other inboxes ${nf.format(byS.Other)}` : ""}</small>${D && D.goOut != null ? `<small class="rl-kc">Planned today: ${nf.format(D.goOut)}${D.target ? ` of ${nf.format(D.target)}` : ""}</small>` : ""}</div>`;
+  /* 2. new leads: pushed into campaigns today (lead_adds), and every lead loaded so far (campaign totals, same as the old home) */
+  const added = (S.addsDay || []).reduce((a, r) => a + (+r.n || 0), 0);
+  const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", S.addsDay ? nf.format(added) : "—")}
+    <small class="rl-kc">New leads total: <b data-m="leads.total">${D && D.loaded != null ? nf.format(D.loaded) : "—"}</b></small><small class="rl-kc">Both founders, scraped, checked and pushed</small></div>`;
+  /* 3. calls today, each opens the lead */
+  const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
+  const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
+    ${callsToday.length ? `<ul class="rl-mini">${callsToday.slice(0, 4).map(c => `<li>${c.email ? go("job", `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`, "id=" + encodeURIComponent("lead:" + lc(c.email)), "rl-link") : `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`}</li>`).join("")}</ul>` : `<small class="rl-kc">No calls today</small>`}</div>`;
+  /* 4. important today: one line each, most urgent first */
+  const imp = [];
+  o.late.forEach(x => imp.push({ at: ms(x.due_at), late: true, t: `${cname(o, x.client_id)}: ${x.title}`, w: `late ${age(ms(x.due_at))}`, id: "obl:" + x.id }));
+  o.videosDue.concat(o.postsDue).filter(x => ms(x.due_at) >= now).forEach(x => imp.push({ at: ms(x.due_at), t: `${cname(o, x.client_id)}: ${x.title}`, w: `today ${hm(x.due_at)}`, id: "obl:" + x.id }));
+  o.renewals.filter(c => ms(c.due_at) < now + 7 * DAY).forEach(c => { const due = ms(c.due_at); imp.push({ at: due, late: due < now, t: `${cname(o, c.client_id)} renews`, w: due < now ? `late ${age(due)}` : `in ${age(due)}`, id: "obl:" + c.id }); });
+  o.money.pastDue.forEach(r => imp.push({ at: ms(r.current_period_end) || now - DAY, late: true, t: `${r.name || r.email}: retainer charge failed`, w: usd(M().monthlyOf(r)), p: "money" }));
+  o.money.unpaid.forEach(sc => imp.push({ at: ms(sc.sent_at), late: now - ms(sc.sent_at) > 7 * DAY, t: `${sc.client || sc.email}: offer not paid`, w: `${money(sc)} · ${age(ms(sc.sent_at))}`, id: sc.email ? "lead:" + lc(sc.email) : "", p: sc.email ? "" : "money" }));
+  if (o.goes.length) imp.push({ at: Math.min(...o.goes.map(g => ms(g.at))), late: true, t: `${o.goes.length} approval${o.goes.length === 1 ? "" : "s"} waiting for a founder`, w: `oldest ${age(Math.min(...o.goes.map(g => ms(g.at))))}`, p: "approvals", key: "goes.waiting", n: o.goes.length });
+  if (D && D.sampDue && D.sampDue.n) imp.push({ at: now - DAY, late: !!D.sampDue.late, t: `${D.sampDue.n} free sample${D.sampDue.n === 1 ? "" : "s"} to send`, w: D.sampDue.late ? `${D.sampDue.late} over a day old` : "today", p: "samples" });
+  imp.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
+  const impLine = r => `<li class="${r.late ? "late" : ""}">${r.id ? `<a href="?p=job&amp;id=${esc(encodeURIComponent(r.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(r.id))}">` : `<a href="?p=${esc(r.p)}" data-hb-p="${esc(r.p)}">`}<b>${esc(cut(r.t, 60))}</b><em>${esc(r.w)}</em></a></li>`;
+  const t4 = `<div class="rl-kpi rl-big rl-imp"><span class="rl-ico t-${imp.some(r => r.late) ? "red" : "n"}">${ic("alert")}</span><small class="rl-kl">Important today</small>
+    ${imp.length ? `<ul class="rl-mini">${imp.slice(0, 6).map(impLine).join("")}</ul>${imp.length > 6 ? `<small class="rl-kc">${imp.length - 6} more on ${go("calendar", "Calendar", "", "rl-link")}</small>` : ""}` : `<small class="rl-kc">Nothing urgent today.</small>`}</div>`;
+
+  /* below: replies waiting, hot leads + follow-ups, in production, money */
+  const leadRow = (email, name, sub, when, late) => `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(name || email, 60))}</b>${sub ? `<small>${esc(cut(sub, 110))}</small>` : ""}</span><span class="rl-when${late ? " late" : ""}">${esc(when)}</span>${go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(email)))}</li>`;
+  const replies = card(`Replies waiting on us <i class="rl-cnt" data-m="replies.waiting">${o.repliesKnown ? o.n["replies.waiting"] : "—"}</i>`, !o.repliesKnown ? empty("Replies not read yet.")
+    : o.waiting.length ? `<ul class="rl-rows">${o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due)).slice(0, 8).map(r => leadRow(r.email, r.name, r.detail, `waiting ${age(ms(r.due))}`, true)).join("")}</ul>` : empty("Nobody is waiting for a reply."));
+  const hot = D && Array.isArray(D.hot) ? D.hot : null, fu = D && D.att ? D.att.overdue || [] : null;
+  const hotCard = card(`Hot leads <i class="rl-cnt" data-m="leads.hot">${hot ? hot.length : "—"}</i>`, !hot ? empty("Not read yet.")
+    : `${hot.length ? `<ul class="rl-rows">${hot.slice(0, 5).map(h => { const p = h.p || h; return leadRow(p.email, p.name, [p.status && p.status.toLowerCase(), p.owner].filter(Boolean).join(" · "), p.last_reply_at ? ago(p.last_reply_at) : ""); }).join("")}</ul>` : empty("No hot leads.")}
+      ${fu ? `<p class="rl-foot"><b data-m="fu.overdue">${nf.format(fu.length)}</b> follow-ups are past their date.${D.close && D.close.med ? ` A deal takes about ${nf.format(D.close.med)} emails to close.` : ""} ${go("contacts", "All leads", "", "rl-link")}</p>` : ""}`, go("jobs", "Jobs board", "", "rl-link"));
+  const prod = o.byStage.production || [];
+  const prodCard = card(`In production <i class="rl-cnt" data-m="jobs.production">${prod.length}</i>`, prod.length ? `<ul class="rl-rows">${prod.slice(0, 6).map(c => `<li class="rl-row"><span class="rl-rb"><b>${esc(c.title)}</b><small>${nf.format(c.delivered || 0)}${c.bought != null ? " of " + nf.format(c.bought) : ""} delivered${c.behind ? ` · ${c.behind} behind` : ""}</small>${c.bought ? `<span class="rl-bar"><i class="${w5(100 * (c.delivered || 0) / c.bought)}"></i></span>` : ""}</span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No order in production."), go("jobs", "All jobs", "stage=production", "rl-link"));
   return `<div class="rl-wrap">
     <div class="rl-hello"><p>${esc(dayName(now))}</p>${primary}</div>
-    <div class="rl-kpis rl-k3">${tiles}</div>
+    <div class="rl-kpis rl-k4 rl-top4">${t1}${t2}${t3}${t4}</div>
     <div class="rl-two">
-      ${card("Do now", rows.length ? `<ul class="rl-rows">${rows.slice(0, 40).map(row).join("")}</ul>${rows.length > 40 ? `<p class="rl-foot">${rows.length - 40} more: open Jobs or Obligations.</p>` : ""}` : empty("Nothing waits on you right now."), go("jobs", "All jobs", "", "rl-link"))}
-      ${goalCard(o)}
+      <div class="rl-col2">${replies}${hotCard}</div>
+      <div class="rl-col2">${goalCard(o)}${prodCard}</div>
     </div>
   </div>`;
 }
@@ -154,6 +177,9 @@ function viewJobs(S) {
       ${!one && L.length > CAP ? go("jobs", `All ${L.length}`, "stage=" + k, "rl-link") : ""}</div></section>`; };
   return `<div class="rl-wrap">${one ? `<div class="rl-bk">${back("jobs", "All stages")}</div>` : ""}
     <div class="rl-board${one ? " one" : ""}">${ST.map(col).join("")}</div>
+    ${one ? "" : `<section class="rl-card rl-addlead"><header class="rl-ch"><h2>Add a lead by hand</h2>${edLink("leadnew", "Add a lead")}</header>${edForm("leadnew", "leadNew", {}, fld("Email", inp("email", "", "type=email data-req autocomplete=off")) + fld("Name", inp("name", "", "data-req maxlength=200 autocomplete=off"))
+      + fld("Show / channel", inp("show", "", "maxlength=300")) + fld("Owner", sel("owner", [["", "Nobody yet"], ["Simas", "Simas"], ["Benas", "Benas"]], "")) + fld("Note", area("note", "", "maxlength=2000"), true)
+      + `<p class="rl-kc wide">A hand-added lead starts with no sample and no follow-ups: nothing is sent until you set its stage.</p>`, "Add lead")}</section>`}
     <p class="rl-foot">A lead sits in its furthest stage; a client's order is its own card. Leads quiet for 30 days and orders delivered more than 30 days ago leave the board. Read ${esc(ago(o.at))}.</p>
   </div>`;
 }
@@ -213,7 +239,10 @@ function viewClients(S) {
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
     ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}</a>`;
   const late = o.clients.filter(c => c.late), active = o.clients.filter(c => !c.late && (c.orders || c.monthly || (c.next && ms(c.next.due_at)))), rest = o.clients.filter(c => !late.includes(c) && !active.includes(c));
+  const arch = S.archived || [];
   return `<div class="rl-wrap">
+    <div class="rl-hello"><p>${nf.format(o.clients.length)} clients</p><button type="button" class="rl-pill" data-ed-open="clnew">${ic("plus")}New client</button></div>
+    ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
     <div class="rl-kpis rl-k3">
       ${kpi("flag", "red", "clients.late", nf.format(o.n["clients.late"]), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
       ${kpi("film", "teal", "clients.left", nf.format(o.n["clients.left"]), "videos left on open orders")}
@@ -223,6 +252,7 @@ function viewClients(S) {
     ${late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
     ${card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
     ${rest.length ? card("Past clients", `<div class="rl-clist">${rest.map(row).join("")}</div>`) : ""}
+    ${arch.length ? card("Archived", `<ul class="rl-rows">${arch.map(c => `<li class="rl-row dim"><span class="rl-rb"><b>${esc(c.name)}</b><small>archived ${esc(dmy(c.archived_at))}</small></span><button type="button" class="rl-link" data-ed-now="clientRestore" data-id="${esc(c.id)}">Restore</button></li>`).join("")}</ul>`) : ""}
     <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders. ${go("clients", "Classic client board", "", "rl-link")}</p>
   </div>`;
 }
@@ -253,6 +283,8 @@ function viewClient(x) {
   const job = r => o.cards.find(k => k.id === "order:" + r.id);
   return `<div class="rl-wrap">${head}
     <div class="rl-hello"><div class="rl-who"><span class="rl-av big">${esc(initials(c.name))}</span><div><h2>${esc(x.c.show || "Client")}</h2><p>${esc(c.emails.join(" · "))}</p></div></div>${drive ? pill(drive, "Open Drive folder", "link", true) : ""}</div>
+    ${card("Details", `<dl class="rl-dl" data-ed-view="cl"><div><dt>Plan</dt><dd>${esc(x.c.plan || "—")}</dd></div><div><dt>Drive folder</dt><dd>${esc(x.c.drive_folder || "—")}</dd></div><div><dt>GHL contact</dt><dd>${esc(x.c.ghl_contact_id || "—")}</dd></div><div class="wide"><dt>Notes</dt><dd>${esc(x.c.notes || "—")}</dd></div></dl>${edForm("cl", "clientEdit", { id: x.id }, clientFields(x.c))}`,
+      `<span class="rl-acts">${edLink("cl")}${sure("clientArchive", { id: x.id }, "Archive", "Archive this client?")}</span>`)}
     <div class="rl-kpis rl-k4">
       ${kpi("film", "teal", "client.left", nf.format(c.left), "videos left on open orders")}
       ${kpi("flag", "red", "client.late", nf.format(c.late), "obligations late")}
@@ -261,13 +293,16 @@ function viewClient(x) {
     </div>
     <div class="rl-two">
       <div class="rl-col2">
-        ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}</small></span>${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) : chip(k.status, k.status === "missed" ? "r" : "g")}</li>`).join("")}</ul>` : empty("No obligations."))}
+        ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}${k.note ? " · " + esc(cut(k.note, 80)) : ""}</small>${k.status === "open" ? oblForm(k) : ""}</span><span class="rl-acts">${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) + edLink("obl" + k.id, "Close") : chip(k.status, k.status === "missed" ? "r" : "g")}</span></li>`).join("")}</ul>` : empty("No obligations."))}
         ${card("Emails", x.thr.length ? `<ol class="rl-thread">${x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(cut(t.snippet, 220))}</p></li>`).join("")}</ol>` : empty("No emails stored for this client."))}
       </div>
       <div class="rl-col2">
-        ${card("Open orders", ords.length ? `<ul class="rl-rows">${ords.map(r => { const j = job(r); return `<li class="rl-row"><span class="rl-rb"><b>${esc(r.kind || "order")}${r.status === "paused" ? " · paused" : ""}</b><small>${nf.format(+r.delivered || 0)}${r.bought != null ? " / " + nf.format(r.bought) : ""} delivered · ends ${esc(dmy(r.period_end))}</small>${r.bought ? `<span class="rl-bar"><i class="${w5(100 * (+r.delivered || 0) / r.bought)}"></i></span>` : ""}</span>${j ? go("job", "Open", "id=" + encodeURIComponent(j.id)) : ""}</li>`; }).join("")}</ul>` : empty("No open orders."))}
+        ${card("Open orders", `${ords.length ? `<ul class="rl-rows">${ords.map(r => `<li class="rl-row"><span class="rl-rb"><b>${esc(r.kind || "order")}${r.status === "paused" ? " · paused" : ""}</b><small>${nf.format(+r.delivered || 0)}${r.bought != null ? " / " + nf.format(r.bought) : ""} delivered · ends ${esc(dmy(r.period_end))}</small>${r.bought ? `<span class="rl-bar"><i class="${w5(100 * (+r.delivered || 0) / r.bought)}"></i></span>` : ""}</span>${go("job", "Open", "id=" + encodeURIComponent("order:" + r.id))}</li>`).join("")}</ul>` : empty("No open orders.")}
+          ${edForm("ordnew", "orderNew", { client: x.id }, fld("Kind", sel("kind", [["pack", "Pack"], ["monthly", "Monthly"], ["long", "Long form"], ["custom", "Custom"], ["referral", "Referral"]], "pack"))
+            + fld("Videos bought", inp("shorts", "", "type=number min=0 max=1000 inputmode=numeric")) + fld("Period ends", inp("period_end", addD(vDate(Date.now()), 30), "type=date")) + fld("Note", area("note", "", "maxlength=2000"), true), "Add order")}`,
+          edLink("ordnew", "Add order"))}
         ${card("Deliveries", x.dl.length ? `<ul class="rl-rows">${x.dl.map(d => `<li class="rl-row"><span class="rl-when">${esc(dmy(d.delivered_at))}</span><span class="rl-rb"><b>${esc(cut(d.title || "Video", 70))}</b><small>${esc(d.kind || "")}</small></span>${safe(d.link) ? `<a class="rl-open" href="${esc(safe(d.link))}" target="_blank" rel="noopener noreferrer">Watch</a>` : ""}</li>`).join("")}</ul>` : empty("No deliveries logged."))}
-        ${card("Payments", pays.length ? `<ul class="rl-rows">${pays.map(p => `<li class="rl-row${p.refunded ? " dim" : ""}"><span class="rl-when">${esc(dmy(p.paid_at))}</span><span class="rl-rb"><b>${esc(money(p))}</b><small>${esc(p.package || "")}</small></span>${p.refunded ? chip("refunded", "r") : ""}</li>`).join("")}</ul>` : empty("No payments."))}
+        ${card("Payments", `${pays.length ? `<ul class="rl-rows">${pays.map(payRow).join("")}</ul>` : empty("No payments.")}${payForm(x.S, x.id)}`, edLink("paynew", "Add a bank / PayPal payment"))}
       </div>
     </div>
   </div>`;
@@ -295,14 +330,14 @@ function viewMoney(S) {
       <div class="rl-col2">
         ${card("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid."))}
         ${card("Renewals in 14 days", o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b><small>${esc(c.what || "")}</small></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), `<i class="rl-cnt" data-m="renewals.due">${o.renewals.length}</i>`)}
-        ${card("Paid in the last 30 days", m.recent.length ? `<ul class="rl-rows">${m.recent.map(p => `<li class="rl-row"><span class="rl-when">${esc(dmy(p.paid_at))}</span><span class="rl-rb"><b>${esc(p.payer_name || p.email)} · ${esc(money(p))}</b><small>${esc(p.package || "")}</small></span>${p.client_id ? go("client", "Open", "c=" + p.client_id) : ""}</li>`).join("")}</ul>` : empty("No payments in 30 days."))}
+        ${card("Paid in the last 30 days", `${m.recent.length ? `<ul class="rl-rows">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add a bank / PayPal payment"))}
       </div>
       <div class="rl-col2">
         ${card("Live retainers", m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="rl-foot">Ending at period end (not in MRR): ${m.ending.map(r => esc(r.name || r.email)).join(", ")}.</p>` : ""}` : empty("No live retainers."))}
         ${card("Stripe links", `<ul class="rl-rows">${LINKS.map(([n, p, u]) => `<li class="rl-row"><span class="rl-rb"><b>${esc(n)}</b><small>${esc(p)}</small></span><a class="rl-open" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Link</a></li>`).join("")}</ul><p class="rl-foot">One link per offer. Bigger and custom plans: make the link with make_plan_link.py.</p>`)}
       </div>
     </div>
-    <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>
+    <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>
   </div>`;
 }
 
@@ -343,10 +378,150 @@ function viewCalendar(S) {
   </div>`;
 }
 
+/* ================= edits (create / edit / archive, inline) ================= */
+/* An edit block = a read view [data-ed-view=K] + a hidden form [data-ed=ACTION][data-ed-k=K]. "Edit" shows the form (and marks it
+   data-keep so the 60 s refresh never wipes a half-typed form), "Cancel" hides it, Save runs ACT[ACTION] and re-reads the page.
+   Destructive links (Archive, Void, Cancel order) ask once inline ("Archive? Yes / No") and then offer Undo in a toast. */
+const FU = [["", "No follow-up stage"], ["sample_sent", "Sample sent, no reply"], ["thinking", "Thinking / not now"], ["asked_price", "Price sent, quiet"],
+  ["said_yes", "Said yes, not paid yet"], ["parked", "Cadence finished (parked)"], ["none", "Stop follow-ups"]];
+const LOST = [["", "Not lost"], ["price", "Price"], ["timing", "Timing"], ["no_budget", "No budget"], ["not_a_fit", "Not a fit"], ["has_editor", "Has an editor"],
+  ["no_reply", "No reply"], ["hard_no", "Hard no"], ["went_elsewhere", "Went elsewhere"], ["other", "Other"]];
+const ORD_ST = [["open", "Open"], ["paused", "Paused"], ["complete", "Complete"], ["canceled", "Canceled"]];
+const opts = (L, v) => L.map(([k, l]) => `<option value="${esc(k)}"${String(v ?? "") === k ? " selected" : ""}>${esc(l)}</option>`).join("");
+const fld = (label, html, wide) => `<label class="rl-f${wide ? " wide" : ""}"><span>${esc(label)}</span>${html}</label>`;
+const inp = (name, v, extra = "") => `<input name="${name}" value="${esc(v ?? "")}" ${extra}>`;
+const area = (name, v, extra = "") => `<textarea name="${name}" rows="3" ${extra}>${esc(v ?? "")}</textarea>`;
+const sel = (name, L, v) => `<select name="${name}">${opts(L, v)}</select>`;
+const edLink = (k, label = "Edit") => `<button type="button" class="rl-link" data-ed-open="${esc(k)}">${esc(label)}</button>`;
+const edForm = (k, action, data, inner, save = "Save") => `<form class="rl-form" data-ed="${esc(action)}" data-ed-k="${esc(k)}"${Object.entries(data).map(([a, v]) => ` data-${a}="${esc(v)}"`).join("")} hidden novalidate>
+  <div class="rl-fg">${inner}</div><p class="rl-fa"><button type="submit" class="rl-link strong">${esc(save)}</button><button type="button" class="rl-link" data-ed-close="${esc(k)}">Cancel</button><span class="rl-ferr" role="alert" hidden></span></p></form>`;
+const sure = (action, data, label, ask) => `<span class="rl-sure"><button type="button" class="rl-link" data-sure>${esc(label)}</button><span hidden>${esc(ask)} <button type="button" class="rl-link strong" data-ed-now="${esc(action)}"${Object.entries(data).map(([a, v]) => ` data-${a}="${esc(v)}"`).join("")}>Yes</button><button type="button" class="rl-link" data-sure-no>No</button></span></span>`;
+const dIn = t => t ? vDate(t) : "";                       // a timestamp -> yyyy-mm-dd (Vilnius) for <input type=date>
+const dOut = d => d ? new Date(vStart(d) + 12 * 36e5).toISOString() : null;   // yyyy-mm-dd -> noon Vilnius
+const emailsIn = v => String(v || "").split(/[\s,;]+/).map(lc).filter(Boolean);
+
+let A_ = null;
+const rpc = async (fn, args) => must(await A_.sb().rpc(fn, args));
+const tbl = async q => { const d = must(await q); if (Array.isArray(d) && !d.length) throw new Error("not allowed: sign in again with 2-step"); return d; };
+/* each action: (form data, dataset) -> { msg, undo?: () => Promise } */
+const ACT = {
+  async clientNew(f) {
+    const [r] = await tbl(A_.sb().from("clients").insert({ name: f.name, emails: emailsIn(f.emails), show: f.show || null, plan: f.plan || null, notes: f.notes || null,
+      drive_folder: f.drive_folder || null, ghl_contact_id: f.ghl_contact_id || null, source: "CRM" }).select("id"));
+    return { msg: `Client ${f.name} added`, go: ["client", { c: r.id }] };
+  },
+  async clientEdit(f, d) {
+    await tbl(A_.sb().from("clients").update({ name: f.name, emails: emailsIn(f.emails), show: f.show || null, plan: f.plan || null, notes: f.notes || null,
+      drive_folder: f.drive_folder || null, ghl_contact_id: f.ghl_contact_id || null }).eq("id", d.id).select("id"));
+    return { msg: "Client saved" };
+  },
+  async clientArchive(f, d) {
+    const set = v => tbl(A_.sb().from("clients").update({ archived_at: v }).eq("id", d.id).select("id"));
+    await set(new Date().toISOString());
+    return { msg: "Client archived", go: ["clientlist", {}], undo: async () => { await set(null); return ["client", { c: d.id }]; } };
+  },
+  async clientRestore(f, d) { await tbl(A_.sb().from("clients").update({ archived_at: null }).eq("id", d.id).select("id")); return { msg: "Client restored" }; },
+  async orderNew(f, d) {
+    const r = await rpc("crm_order_add", { p_client: d.client, p_kind: f.kind, p_shorts: f.shorts ? +f.shorts : null, p_period_end: dOut(f.period_end), p_note: f.note || null });
+    return { msg: "Order added", go: ["job", { id: "order:" + r.id }] };
+  },
+  async orderEdit(f, d) {
+    await rpc("crm_order_set", { p_id: +d.id, p_status: f.status || null, p_period_end: dOut(f.period_end), p_shorts: f.shorts ? +f.shorts : null, p_note: f.note ?? null });
+    return { msg: "Order saved" };
+  },
+  async orderCancel(f, d) {
+    await rpc("crm_order_set", { p_id: +d.id, p_status: "canceled" });
+    return { msg: "Order canceled", undo: async () => { await rpc("crm_order_set", { p_id: +d.id, p_status: d.was || "open" }); } };
+  },
+  async oblClose(f, d) {
+    await rpc("crm_obligation_close", { p_id: +d.id, p_status: f.status || null, p_proof: f.proof || null, p_note: f.note || null });
+    return { msg: f.status ? `Obligation ${f.status}` : "Note saved" };
+  },
+  async payNew(f) {
+    await rpc("crm_payment_add", { p_client: f.client, p_amount: +f.amount, p_currency: f.currency, p_method: f.method, p_paid_at: dOut(f.paid_at), p_package: f.package || null, p_note: f.note || null });
+    return { msg: "Payment added" };
+  },
+  async payNote(f, d) { await rpc("crm_payment_note", { p_id: d.id, p_note: f.note || "" }); return { msg: "Note saved" }; },
+  async payVoid(f, d) {
+    await rpc("crm_payment_void", { p_id: d.id, p_undo: false });
+    return { msg: "Payment voided", undo: async () => { await rpc("crm_payment_void", { p_id: d.id, p_undo: true }); } };
+  },
+  async leadEdit(f, d) {
+    const was = d.lost || "";
+    await rpc("crm_lead_set", { p_email: d.email, p_fu_stage: f.fu_stage && f.fu_stage !== d.fu ? f.fu_stage : null,
+      p_lost_reason: f.lost_reason && f.lost_reason !== was ? f.lost_reason : null, p_lost_note: f.lost_note || null, p_note: f.note ?? null, p_clear_lost: !f.lost_reason && !!was });
+    return { msg: "Lead saved" };
+  },
+  async leadNew(f) {
+    await rpc("crm_lead_add", { p_email: f.email, p_name: f.name, p_show: f.show || null, p_owner: f.owner || null, p_note: f.note || null });
+    return { msg: `Lead ${f.name} added`, go: ["job", { id: "lead:" + lc(f.email) }] };
+  },
+};
+const here = () => { const q = new URLSearchParams(location.search); return [q.get("p") || "overview", Object.fromEntries([...q].filter(([k]) => k !== "p"))]; };
+const reload = to => { SNAP = null; const [p, x] = to || here(); window.BEJU_CRM_PAGE ? window.BEJU_CRM_PAGE(p, x) : location.reload(); };
+function undoToast(msg, undo) {
+  const box = document.getElementById("toasts"); if (!box) return;
+  const el = document.createElement("div"); el.className = "toast rl-undo";
+  el.innerHTML = `<div><b>${esc(msg)}</b></div>${undo ? '<button type="button" class="rl-link strong">Undo</button>' : ""}`;
+  if (undo) el.querySelector("button").addEventListener("click", async () => {
+    el.remove();
+    try { const to = await undo(); A_ && A_.toast("Undone"); reload(to); } catch (e) { A_ && A_.toast("Undo failed: " + (e.message || e)); }
+  });
+  box.append(el); setTimeout(() => el.remove(), undo ? 9000 : 4200);
+}
+const errText = e => { const m = String((e && (e.message || e.details)) || e || ""); return /row-level security|permission denied|founders only|not allowed/i.test(m) ? "Only a founder signed in with 2-step can change this." : m.replace(/^.*?ERROR:\s*/, ""); };
+async function run(action, f, d, errEl, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await ACT[action](f, d);
+    undoToast(r.msg, r.undo); reload(r.go);
+  } catch (e) {
+    if (errEl) { errEl.textContent = errText(e); errEl.hidden = false; } else if (A_) A_.toast(errText(e));
+    if (btn) btn.disabled = false;
+  }
+}
+function wireEdits(A) {
+  A_ = A; const el = A.el; if (!el || el.dataset.edWired) return; el.dataset.edWired = "1";   // PAGE_EL is reused: one listener set for every page
+  el.addEventListener("click", ev => {
+    const t = ev.target.closest("button"); if (!t || !el.contains(t)) return;
+    if (t.dataset.edOpen) { const f = el.querySelector(`form[data-ed-k="${CSS.escape(t.dataset.edOpen)}"]`), v = el.querySelector(`[data-ed-view="${CSS.escape(t.dataset.edOpen)}"]`);
+      if (f) { f.hidden = false; f.setAttribute("data-keep", ""); t.hidden = true; if (v) v.hidden = true; const i = f.querySelector("input,select,textarea"); if (i) i.focus(); } return; }
+    if (t.dataset.edClose) { const k = t.dataset.edClose, f = el.querySelector(`form[data-ed-k="${CSS.escape(k)}"]`), v = el.querySelector(`[data-ed-view="${CSS.escape(k)}"]`), o = el.querySelector(`[data-ed-open="${CSS.escape(k)}"]`);
+      if (f) { f.hidden = true; f.removeAttribute("data-keep"); f.reset(); } if (v) v.hidden = false; if (o) o.hidden = false; return; }
+    if (t.hasAttribute("data-sure")) { t.hidden = true; t.nextElementSibling.hidden = false; t.parentElement.setAttribute("data-keep", ""); return; }
+    if (t.hasAttribute("data-sure-no")) { const w = t.closest(".rl-sure"); w.firstElementChild.hidden = false; t.parentElement.hidden = true; w.removeAttribute("data-keep"); return; }
+    if (t.dataset.edNow) { run(t.dataset.edNow, {}, { ...t.dataset }, null, t); }
+  });
+  el.addEventListener("submit", ev => {
+    const f = ev.target.closest("form[data-ed]"); if (!f) return; ev.preventDefault();
+    const data = Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, String(v).trim()])), err = f.querySelector(".rl-ferr");
+    const need = [...f.querySelectorAll("[data-req]")].find(i => !i.value.trim());
+    if (need) { err.textContent = `${need.closest("label").firstElementChild.textContent} is needed.`; err.hidden = false; need.focus(); return; }
+    run(f.dataset.ed, data, { ...f.dataset }, err, f.querySelector("button[type=submit]"));
+  });
+}
+/* the forms */
+const clientFields = c => fld("Name", inp("name", c.name, "data-req maxlength=300 autocomplete=off")) + fld("Show / channel", inp("show", c.show, "maxlength=300"))
+  + fld("Emails (comma between)", inp("emails", (c.emails || []).join(", "), 'type=text inputmode=email autocomplete=off'), true) + fld("Plan", inp("plan", c.plan, 'maxlength=200 placeholder="e.g. 30 Shorts a month"'))
+  + fld("Drive folder", inp("drive_folder", c.drive_folder, "maxlength=300")) + fld("GHL contact id", inp("ghl_contact_id", c.ghl_contact_id, "maxlength=80 autocomplete=off"))
+  + fld("Notes", area("notes", c.notes, "maxlength=8000"), true);
+const oblForm = k => edForm("obl" + k.id, "oblClose", { id: k.id }, fld("Close as", sel("status", [["", "Keep open (note only)"], ...(k.kind === "posting_day" ? [] : [["done", "Done"]]), ["waived", "Waived"], ["missed", "Missed"]], ""))
+  + fld(k.kind === "video" ? "Proof (sent message link or id, not a bare Drive link)" : "Proof (link or message id)", inp("proof", "", "maxlength=500 autocomplete=off"), true)
+  + fld("Note (needed to waive or miss)", area("note", "", "maxlength=1000"), true)
+  + (k.kind === "posting_day" ? `<p class="rl-kc wide">A posting slot closes with its live post link (obligations script or GHL). Here you can waive it or mark it missed.</p>` : ""), "Save");
+const payForm = (S, client) => edForm("paynew", "payNew", {}, fld("Client", `<select name="client" data-req>${client ? "" : '<option value="">Pick a client</option>'}${(S.clients || []).slice().sort((a, b) => a.name.localeCompare(b.name)).filter(c => !client || c.id === client).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>`)
+  + fld("Amount", inp("amount", "", 'type=number min=0.01 step=0.01 inputmode=decimal data-req')) + fld("Currency", sel("currency", [["usd", "USD"], ["eur", "EUR"], ["gbp", "GBP"]], "usd"))
+  + fld("Paid by", sel("method", [["bank", "Bank transfer"], ["paypal", "PayPal"], ["cash", "Cash"], ["other", "Other"]], "bank")) + fld("Paid on", inp("paid_at", vDate(Date.now()), "type=date data-req"))
+  + fld("What for (package)", inp("package", "", 'maxlength=80 placeholder="e.g. 15 Shorts pack"')) + fld("Note", area("note", "", "maxlength=2000"), true), "Add payment");
+const payRow = p => { const manual = /^manual_/.test(p.id);
+  return `<li class="rl-row${p.refunded ? " dim" : ""}"><span class="rl-when">${esc(dmy(p.paid_at))}</span><span class="rl-rb"><b>${esc(p.payer_name || p.email || "")} · ${esc(money(p))}</b><small data-ed-view="pay${esc(p.id)}">${esc([p.package, manual ? (p.source || "manual").replace("manual:", "manual · ") : "Stripe", p.note].filter(Boolean).join(" · "))}</small>${edForm("pay" + p.id, "payNote", { id: p.id }, fld("Note", area("note", p.note, "maxlength=2000"), true))}</span>
+    <span class="rl-acts">${p.voided_at ? chip("voided", "r") : p.refunded ? chip("refunded", "r") : ""}${edLink("pay" + p.id, "Note")}${manual && !p.voided_at ? sure("payVoid", { id: p.id }, "Void", "Void this payment?") : ""}${manual && p.voided_at ? `<button type="button" class="rl-link" data-ed-now="payUnvoid" data-id="${esc(p.id)}">Restore</button>` : ""}</span></li>`; };
+ACT.payUnvoid = async (f, d) => { await rpc("crm_payment_void", { p_id: d.id, p_undo: true }); return { msg: "Payment restored" }; };
+
 /* ================= register ================= */
 let ME = null;
 const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
-const page = (title, head, load, view, wire) => ({ title, head, src: () => null, load: async A => { ME = ME || await A.me().catch(() => null); return load(A); }, view: (d, A) => view(d, A), wire: A => { if (wire) wire(A); } });
+const page = (title, head, load, view, wire) => ({ title, head, src: () => null, load: async A => { ME = ME || await A.me().catch(() => null); return load(A); }, view: (d, A) => view(d, A), wire: A => { wireEdits(A); if (wire) wire(A); } });
 /* Today's title is the greeting (the reel's "Good afternoon, James"); side.js reads head[0] when it draws the header */
 const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()); return `${h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc((ME && ME.name ? ME.name.split(/\s+/)[0] : "") || "founders")}`; };
 P.overview = page("Today", ["Today", "What needs doing now?"], A => snap(A, true), viewToday);
