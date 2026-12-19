@@ -165,7 +165,7 @@ function wireOverview() {
 /* ================= Supervisor ================= */
 async function loadSupervisor(A) {
   const sb = A.sb(), d7 = new Date(Date.now() - 7 * DAY).toISOString();
-  const [jobs, hand, ap, dr, cards, rules, cron] = await Promise.all([
+  const [jobs, hand, ap, dr, cards, rules, cron, health] = await Promise.all([
     sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line,link").or(`status.in.(queued,running),updated_at.gte.${d7}`).order("updated_at", { ascending: false }).limit(500),
     sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,due_at,result,created_at,updated_at").or(`status.in.(open,claimed,blocked),done_at.gte.${d7}`).limit(300),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])),
@@ -173,8 +173,9 @@ async function loadSupervisor(A) {
     sb.from("tasks").select("id,title,owner,status,due_at,created_at,lead_email").in("source", FSRC).eq("big", true).in("status", ["todo", "doing", "waiting", "fixing"]).order("created_at", { ascending: false }).limit(50),
     sb.from("crm_panels").select("data,updated_at").eq("id", "brain_hard_lines").maybeSingle(),
     sb.rpc("admin_cron_stats"),
+    sb.rpc("crm_sync_health"),
   ]);
-  return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, at: new Date().toISOString() };
+  return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, health: health.error ? null : health.data, at: new Date().toISOString() };
 }
 const ORDER = ["hub", "autopilot", "video", "scraper", "build"];
 const rank = a => (a.side === "simas" ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);
@@ -190,6 +191,24 @@ function agents(d) {
     const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - ms(run[0].updated_at)) / 36e5)}`, "o"] : ["Idle", ""];
     return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
   }).sort((x, y) => rank(x) - rank(y));
+}
+/* 12-19 HUB/SIMAS: Sync health. Each shared table, per side: when it was last written and how many rows in 24 h (rpc crm_sync_health).
+   Red = nothing for over 24 h. Threads have no write time, so their cell is the newest message. */
+const SH_ROWS = [["ai_jobs", "AI jobs (tab reports)"], ["push_ledger", "Push ledger"], ["send_reservations", "Send reservations"], ["reply_events", "Reply events"],
+  ["ai_handoffs", "Hand-offs"], ["experiment_assignments", "Experiments"], ["threads · instantly", "Threads · Instantly"], ["threads · gmail", "Threads · Gmail"], ["threads · ghl", "Threads · GHL"]];
+function syncHealth(h) {
+  if (typeof h === "string") try { h = JSON.parse(h); } catch { h = null; }
+  if (!Array.isArray(h)) return card("Sync health", `<p class="hb-foot">Could not read sync health. Sign in again with the 2-step code.</p>`);
+  const at = {}; h.forEach(r => { at[r.tbl + "|" + r.side] = r; });
+  const cell = r => { if (!r) return `<td class="sh-na">—</td>`; const old = Date.now() - ms(r.last_at) > DAY;
+    return `<td class="${old ? "sh-red" : ""}"><b>${esc(ago(r.last_at))}</b><small>${esc(r.n24)} in 24 h</small></td>`; };
+  const extra = new Set(h.map(r => r.tbl)); SH_ROWS.forEach(x => extra.delete(x[0]));
+  const rows = [...SH_ROWS, ...[...extra].map(t => [t, t])].filter(([t]) => h.some(r => r.tbl === t));
+  const red = h.filter(r => (r.side === "simas" || r.side === "benas") && Date.now() - ms(r.last_at) > DAY).length;
+  return card("Sync health", `<div class="sh-scroll"><table class="sh-t"><thead><tr><th>Table</th><th>Simas side</th><th>Benas side</th><th>Other / team</th></tr></thead><tbody>${
+    rows.map(([t, l]) => `<tr><th scope="row">${esc(l)}</th>${cell(at[t + "|simas"])}${cell(at[t + "|benas"])}${cell(at[t + "|other"])}</tr>`).join("")}</tbody></table></div>
+    <p class="hb-foot">Last write and rows written in the last 24 h. Red = nothing for over 24 h. Side comes from the side / actor prefix; threads by inbox, timed by the newest message.</p>`,
+    `<span class="hb-sub">${red ? `${red} side${red === 1 ? "" : "s"} silent over 24 h` : "All sides wrote in 24 h"}</span>`);
 }
 function viewSupervisor(d) {
   const A = agents(d), now = Date.now();
@@ -217,6 +236,7 @@ function viewSupervisor(d) {
   const recentH = d.hand.slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || ms(b.updated_at) - ms(a.updated_at));
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
   return `<div class="hb-wrap">
+    ${syncHealth(d.health)}
     ${card("Your AIs", `<ul class="hb-ais">${A.map(aiRow).join("")}</ul>`, `<span class="hb-sub">${A.filter(a => word(a)[0] === "Working").length} working now</span>`)}
     <div class="hb-two">
       ${card("Needs you", need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="hb-foot">${need.length - 12} more in Approvals and Tasks.</p>` : ""}` : empty("Nothing waits for you."))}

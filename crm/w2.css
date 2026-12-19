@@ -178,4 +178,11 @@
 #spage.has-sub > .sp-main{container-type:inline-size}
 @container (max-width:1000px){ .ib{grid-template-columns:minmax(240px,320px) minmax(0,1fr)} .ib .ib-f{grid-column:1 / -1} .ib .ib-f ul{display:flex;flex-wrap:wrap;gap:4px} }
 @container (max-width:620px){ .ib{grid-template-columns:minmax(0,1fr);height:auto} .ib-list{max-height:60vh} }
+.sh-scroll{overflow-x:auto}
+.sh-t{width:100%;border-collapse:collapse;font-size:var(--rl-fs-sm)}
+.sh-t th,.sh-t td{text-align:left;padding:var(--rl-s2) var(--rl-s3);border-bottom:1px solid var(--rl-line);white-space:nowrap;vertical-align:top}
+.sh-t thead th{color:var(--rl-mute);font-weight:500}
+.sh-t td b{display:block;font-weight:600} .sh-t td small{color:var(--rl-mute)}
+.sh-t td.sh-red{background:color-mix(in srgb,var(--rl-red,#b42318) 10%,transparent)} .sh-t td.sh-red b{color:var(--rl-red,#b42318)}
+.sh-t td.sh-na{color:var(--rl-mute)}
 /* === end lead-1219 === */
