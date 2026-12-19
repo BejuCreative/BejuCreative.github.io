@@ -232,6 +232,10 @@ html.sd-grab,html.sd-grab *{cursor:grabbing!important}
   html.sn-m .sn-lbl{opacity:1;transform:none;pointer-events:auto}
   html.sn-m .sn-list .sn-lbl,html.sn-m .sn-brand .sn-lbl,html.sn-m .sn-cap .sn-lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto;display:block}
   html.sn-m .sn-list a,html.sn-m .sn-list button{padding:0 13px;justify-content:flex-start;width:100%}
+  /* the drawer shows full labels, so the badge is the full count pill again, not the collapsed rail's 9 px dot */
+  html.sn-m .snav .sn-list .sn-badge{position:static;width:auto;min-width:20px;height:20px;padding:0 6px;font-size:var(--rl-fs-xs);box-shadow:none}
+  html.sn-m .snav .sn-list .sn-badge:not(.ap-bad):not(.wof-bad){background:var(--ds-accent-soft);color:var(--ds-accent-2)}
+  html.sn-m .snav .sn-list .sn-badge:is(.ap-bad,.wof-bad){background:var(--ds-risk-soft);color:var(--ds-risk-ink)}
   html.sn-m .sn-top{flex-direction:row}
   .sn-tog{display:none}
   .sp-h h1{font-size:24px}

@@ -1992,7 +1992,11 @@ const KICON = { form: "edit", reply: "mail", hot: "bolt", payment: "cash", booki
 const ntSnoozed = x => !!(x.snoozed_until && new Date(x.snoozed_until) > Date.now());
 const ntShown = x => !x.done_at && !ntSnoozed(x);
 const ntMine = x => !!(ME && x.actor && [lc(ME.name), lc(founderName())].includes(lc(x.actor)));   // what I did myself never counts as unread for me
-const ntUnread = x => ntShown(x) && !x.read_at && x.is_unread !== false && !ntMine(x);
+const ntUnread = x => ntShown(x) && !x.read_at && x.is_unread !== false && !ntMine(x) && x.severity !== "info";   // 12-19 #12: info rows count as read on this page (nothing is written)
+/* 12-19 #12: Slack :shortcodes: in titles and bodies show as emoji; an unknown one is dropped. Times (16:26) and links are left alone. */
+const EMO = { white_check_mark: "✅", red_circle: "🔴", large_green_circle: "🟢", large_yellow_circle: "🟡", large_orange_circle: "🟠", fire: "🔥", sunrise: "🌅", hourglass: "⌛", warning: "⚠️",
+  moneybag: "💰", "e-mail": "📧", email: "📧", globe_with_meridians: "🌐", sparkles: "✨", information_source: "ℹ️", point_right: "👉", studio_microphone: "🎙️", x: "❌", rotating_light: "🚨", tada: "🎉", eyes: "👀" };
+const ntTxt = s => String(s || "").replace(/(^|\s):([a-z][a-z0-9_+-]*):(?=\s|$)/g, (m, pre, k) => EMO[k] ? pre + EMO[k] : /[_-]/.test(k) ? "" : m).replace(/^\s+/, "");
 const ntFind = id => (NT || []).find(r => String(r.id) === String(id)) || TOASTED.get(String(id)) || null;
 const goPage = (pg, extra) => { if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE(pg, extra || {}); };
 async function loadInbox() {
@@ -2018,8 +2022,8 @@ const slackForm = x => `<form class="sform dlg" data-id="${esc(String(x.id))}" n
   <div class="acts">${ntBtn(x, "slack", "Cancel")}<button type="submit" class="act go">${ic("send")}Post</button></div></form>`;
 function ntItem(x) {
   const id = String(x.id), open = NTS.open === id, un = ntUnread(x), canOpen = !!(x.lead_email || webUrl(x.link) || x.kind === "slack");
-  return `<div class="tile nt${un ? "" : " rd"}" data-nt="${esc(id)}"><button type="button" class="row" data-act="nt" data-op="toggle" data-id="${esc(id)}" aria-expanded="${open}"><span class="it ${SEV[x.severity] || SEV.info}"><svg><use href="#i-${KICON[x.kind] || "bell"}"/></svg></span><span class="row-main"><b>${esc(cut(x.title, 120))}</b></span><span class="row-end">${un ? `<i class="nt-dot" aria-label="unread"></i>` : ""}${esc(rel(+new Date(x.at)))}</span></button>
-    ${open ? `<div class="nt-x">${x.body ? `<p class="dr-txt">${esc(cut(x.body, 700))}</p>` : ""}<div class="acts">${canOpen ? ntBtn(x, "open", "Open", "go") : ""}${un ? ntBtn(x, "read", "Mark read", "", "check") : ""}${ntBtn(x, "snooze1", "Snooze 1 h", "", "clock")}${ntBtn(x, "snooze9", "Tomorrow 09:00", "", "clock")}${ntBtn(x, "done", "Done", "", "check")}${SLACK.ok ? ntBtn(x, "slack", "Post to Slack", "", "send") : ""}</div>
+  return `<div class="tile nt${un ? "" : " rd"}" data-nt="${esc(id)}"><button type="button" class="row" data-act="nt" data-op="toggle" data-id="${esc(id)}" aria-expanded="${open}"><span class="it ${SEV[x.severity] || SEV.info}"><svg><use href="#i-${KICON[x.kind] || "bell"}"/></svg></span><span class="row-main"><b>${esc(cut(ntTxt(x.title), 120))}</b></span><span class="row-end">${un ? `<i class="nt-dot" aria-label="unread"></i>` : ""}${esc(rel(+new Date(x.at)))}</span></button>
+    ${open ? `<div class="nt-x">${x.body ? `<p class="dr-txt">${esc(cut(ntTxt(x.body), 700))}</p>` : ""}<div class="acts">${canOpen ? ntBtn(x, "open", "Open", "go") : ""}${un ? ntBtn(x, "read", "Mark read", "", "check") : ""}${ntBtn(x, "snooze1", "Snooze 1 h", "", "clock")}${ntBtn(x, "snooze9", "Tomorrow 09:00", "", "clock")}${ntBtn(x, "done", "Done", "", "check")}${SLACK.ok ? ntBtn(x, "slack", "Post to Slack", "", "send") : ""}</div>
       ${NTS.form === "slack" && SLACK.ok ? slackForm(x) : ""}</div>` : ""}</div>`;
 }
 const deskOk = () => "Notification" in window && window.isSecureContext !== false && !COARSE;   // desktop only: phones can't show these from a page
@@ -2074,7 +2078,7 @@ async function ntOp(op, id, btn) {
   if (op === "open") { if (!x.read_at) ntSet([x], { read_at: nowIso() }); return ntOpen(x); }
   if (op === "read") { await ntSet([x], { read_at: nowIso() }); return ntFocus(x.id); }
   if (op === "snooze1" || op === "snooze9") { const until = op === "snooze1" ? new Date(Date.now() + 36e5).toISOString() : tzAt(addDays(today(), 1), 9);
-    toast(op === "snooze1" ? "Snoozed for 1 hour" : "Snoozed until tomorrow 09:00", "clock", "c-blue", cut(x.title, 70)); return ntSet([x], { snoozed_until: until, read_at: null }); }
+    toast(op === "snooze1" ? "Snoozed for 1 hour" : "Snoozed until tomorrow 09:00", "clock", "c-blue", cut(ntTxt(x.title), 70)); return ntSet([x], { snoozed_until: until, read_at: null }); }
   if (op === "done") return ntSet([x], { done_at: nowIso(), read_at: x.read_at || nowIso() });
   if (op === "slack") { NTS.open = String(x.id); NTS.form = NTS.form === op ? null : op; ntRender(true); const f = $(`#m-body [data-nt="${CSS.escape(String(x.id))}"] textarea`); if (f && NTS.form) f.focus(); else ntFocus(x.id); }
 }
@@ -2084,13 +2088,13 @@ function ntToast(x) {   // hot / money / alert: a toast with Open + Snooze (repl
   TOASTED.set(String(x.id), x);
   const el = document.createElement("div"); el.className = "toast nt-toast"; el.setAttribute("role", "group"); el.setAttribute("aria-label", "New notification");
   el.dataset.key = keys[0]; el.dataset.kind = "k:" + x.kind;
-  el.innerHTML = `<span class="it ${SEV[x.severity] || SEV.info}"><svg><use href="#i-${KICON[x.kind] || "bell"}"/></svg></span><span class="nt-tm"><b>${esc(cut(x.title, 120))}</b><span class="acts"><button type="button" class="act go" data-act="nt" data-op="open" data-id="${id}">Open</button><button type="button" class="act" data-act="nt" data-op="snooze1" data-id="${id}">Snooze 1 h</button></span></span><button type="button" class="nt-tx" aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-x"/></svg></button>`;
+  el.innerHTML = `<span class="it ${SEV[x.severity] || SEV.info}"><svg><use href="#i-${KICON[x.kind] || "bell"}"/></svg></span><span class="nt-tm"><b>${esc(cut(ntTxt(x.title), 120))}</b><span class="acts"><button type="button" class="act go" data-act="nt" data-op="open" data-id="${id}">Open</button><button type="button" class="act" data-act="nt" data-op="snooze1" data-id="${id}">Snooze 1 h</button></span></span><button type="button" class="nt-tx" aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-x"/></svg></button>`;
   const kill = () => { if (!el.isConnected) return; el.classList.add("out"); setTimeout(() => el.remove(), RM ? 0 : 300); };
   $(".nt-tx", el).addEventListener("click", kill); box.appendChild(el); setTimeout(kill, 15000); while (box.children.length > 4) box.firstElementChild.remove();
 }
 function ntDesk(x) {   // only after the founder turned it on, only while this tab is open but not in front
   if (!deskOn() || (!document.hidden && document.hasFocus())) return;
-  try { const n = new Notification(cut(x.title, 120), { body: cut(x.body || "", 180), tag: "beju-" + x.id, icon: "icon-64.png" }); n.onclick = () => { window.focus(); ntOpen(x); if (!x.read_at) ntSet([x], { read_at: nowIso() }); n.close(); }; } catch {}
+  try { const n = new Notification(cut(ntTxt(x.title), 120), { body: cut(ntTxt(x.body), 180), tag: "beju-" + x.id, icon: "icon-64.png" }); n.onclick = () => { window.focus(); ntOpen(x); if (!x.read_at) ntSet([x], { read_at: nowIso() }); n.close(); }; } catch {}
 }
 function ntArrive(n) {   // a new crm_events row by Realtime
   if (!n || n.id == null) return;

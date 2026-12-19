@@ -11,7 +11,8 @@
      (realtime) or null (poll). Every 60 s while visible it also emits { table: "clock" } so "No signal" rules can age.
      Events per table are coalesced: 1.5 s for ai_jobs / ai_handoffs, 5 s for the rest (the last row wins).
    - window.BEJU_LIVE = { on(table, fn) -> off(), state() -> { table: { mode: live|poll|off, at } }, mode() -> live|poll|off }.
-   - A small pulse chip (bottom right, AI ops pages only) shows "Live" / "Checks every 60 s" / "Offline" and blinks on events.
+   - r6: no floating chip any more (it covered row pills and was a third "Live"). On the AI ops pages the top-bar status pill (#stat)
+     gets one extra word only when the AI links are not live: "AI checks every 60 s" / "AI offline". Live = nothing extra.
    Never throws: every read and every channel call sits in a try. Reads nothing else, writes nothing. */
 (() => {
 "use strict";
@@ -31,13 +32,12 @@ const POLL_MS = 60000, HIDE_MS = 30000, BACK0 = 30000, BACK_MAX = 15 * 60000;
 const S = Object.fromEntries(Object.keys(TB).map(t => [t, { ch: null, mode: "off", at: 0, back: BACK0, retry: null, t: null, row: null, sig: null, busy: false }]));
 const FN = {};   // table -> Set of listeners
 let GEN = 0;   // Astra M6: bumped on pause / stop; a read or a queued event from an older run is dropped
-let ON = false, sb = null, POLL = null, CLOCK = null, HIDE_T = null, PAUSED = false, AUTH = null, chip = null, blinkT = null;
+let ON = false, sb = null, POLL = null, CLOCK = null, HIDE_T = null, PAUSED = false, AUTH = null, chip = null;
 
 const emit = (table, row, via) => {
   const at = Date.now(); if (S[table]) S[table].at = at;
   try { dispatchEvent(new CustomEvent("beju:live", { detail: { table, row: row || null, at, via } })); } catch {}
   (FN[table] || []).forEach(f => { try { f({ table, row: row || null, at, via }); } catch {} });
-  if (CORE.includes(table)) blink();
   paint();
 };
 function queue(table, row) {   // coalesce a burst of realtime events into one
@@ -142,7 +142,7 @@ function watchApp() {   // the first render can land before this file runs: also
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchApp); else watchApp();
 
-/* ---- the pulse chip (CSS in live.css; shown on the AI ops pages only) ---- */
+/* ---- the AI live state inside the top-bar status pill (CSS in live.css; shown on the AI ops pages only) ---- */
 function mode() {
   if (!ON || PAUSED) return "off";
   const m = CORE.map(t => S[t].mode);
@@ -152,22 +152,17 @@ function mountChip() {
   if (!document.querySelector('link[href^="live.css"]')) {
     const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "live.css?v=20261219lv1"; document.head.appendChild(l);
   }
-  if (chip || !document.body) return;
-  chip = document.createElement("div"); chip.className = "lv-chip"; chip.setAttribute("role", "status");
-  chip.innerHTML = '<i class="lv-dot" aria-hidden="true"></i><span class="lv-t"></span>';
-  document.body.appendChild(chip);
+  const st = document.getElementById("stat"); if (chip || !st) return;   // crm.js writes #stat-t / #stat-s only, so this span is left alone
+  chip = document.createElement("small"); chip.className = "lv-ai"; st.appendChild(chip);
 }
 const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function paint() {
   if (!chip) return;
   const m = mode(), last = Math.max(0, ...CORE.map(t => S[t].at));
   chip.dataset.m = m;
-  chip.querySelector(".lv-t").textContent = m === "live" ? "Live" : m === "poll" ? "Checks every 60 s" : "Offline";
+  chip.textContent = m === "live" ? "" : m === "poll" ? "AI checks every 60 s" : "AI offline";
   chip.title = (m === "live" ? "AI status updates arrive as they happen." : m === "poll" ? "Some live links are down: those parts are checked every 60 s." : "Live updates are off (signed out, or the tab was hidden).")
     + (last ? ` Last update ${ago(last)}.` : " No update yet.");
-}
-function blink() {
-  if (!chip) return; chip.classList.add("hit"); clearTimeout(blinkT); blinkT = setTimeout(() => chip && chip.classList.remove("hit"), 1200);
 }
 
 window.BEJU_LIVE = {

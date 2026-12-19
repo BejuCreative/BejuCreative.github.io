@@ -373,9 +373,10 @@ html.ds-lock{overflow:hidden}
 .ds-plus{display:grid;grid-template-rows:auto 0fr;border-radius:var(--ds-r);background:var(--ds-card);box-shadow:var(--ds-sh-1);transition:grid-template-rows var(--ds-t-slow) var(--ds-ease-out),box-shadow var(--ds-t)}
 .ds-plus>.ds-plus-btn{display:flex;align-items:center;gap:var(--ds-s2);height:42px;padding:0 var(--ds-s3);border:0;background:none;font:inherit;font-size:var(--ds-fs-sm);font-weight:600;color:var(--ds-accent-2);cursor:pointer;text-align:left}
 .ds-plus>.ds-plus-btn svg{width:18px;height:18px;transition:transform var(--ds-t) var(--ds-spring)}
-.ds-plus>.ds-plus-body{overflow:hidden;min-height:0}
+.ds-plus>.ds-plus-body{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 0s linear var(--ds-t-slow)}   /* closed = not focusable; hides after the close animation */
 .ds-plus>.ds-plus-body>*{padding:0 var(--ds-s3) var(--ds-s3);opacity:0;transform:translateY(-6px);transition:opacity var(--ds-t) var(--ds-ease),transform var(--ds-t) var(--ds-ease)}
 .ds-plus.is-open{grid-template-rows:auto 1fr;box-shadow:var(--ds-sh-2)}
+.ds-plus.is-open>.ds-plus-body{visibility:visible;transition-delay:0s}
 .ds-plus.is-open>.ds-plus-btn svg{transform:rotate(45deg)}
 .ds-plus.is-open>.ds-plus-body>*{opacity:1;transform:none;transition-delay:80ms}
 

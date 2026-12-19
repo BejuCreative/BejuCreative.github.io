@@ -57,7 +57,7 @@ const back = (p, label) => `<a class="rl-back" href="?p=${esc(p)}" data-hb-p="${
 const STAGE_ICON = { new: ["mail", "blue"], replied: ["reply", "violet"], sample: ["video", "orange"], offer: ["send", "amber"], paid: ["cash", "green"], production: ["film", "teal"], delivered: ["check", "green"], renewal: ["refresh", "red"] };
 
 /* ---------- ONE snapshot for every business screen (60 s) ---------- */
-let SNAP = null, SNAP_AT = 0, SNAP_P = null;
+let SNAP = null, SNAP_AT = 0, SNAP_P = null, SNAP_GEN = 0;   // SNAP_GEN: bumped by drop() / reload, so a read started before a change is never reused or cached
 const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d && Array.isArray(r.d.replyWaitAll) ? r : null; };
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
@@ -88,9 +88,10 @@ async function readSnap(A) {
 }
 function snap(A, fresh) {
   if (!fresh && SNAP && Date.now() - SNAP_AT < 60000) return Promise.resolve(SNAP);
-  if (SNAP_P) return SNAP_P;
-  SNAP_P = readSnap(A).then(s => { SNAP = s; SNAP_AT = Date.now(); return s; }).finally(() => { SNAP_P = null; });
-  return SNAP_P;
+  if (SNAP_P && SNAP_P.gen === SNAP_GEN) return SNAP_P;   // a read started since the last drop() is new enough to share
+  const gen = SNAP_GEN, p = readSnap(A).then(s => { if (gen === SNAP_GEN) { SNAP = s; SNAP_AT = Date.now(); } return s; }).finally(() => { if (SNAP_P === p) SNAP_P = null; });
+  p.gen = gen; SNAP_P = p;
+  return p;
 }
 function model(S) {
   const now = Date.now(), t = vDate(now);
@@ -98,11 +99,11 @@ function model(S) {
   o.repliesKnown = Array.isArray(S.replies); o.goesKnown = Array.isArray(S.goes); o.at = S.at; o.S = S;
   return o;
 }
-window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; TD_JAT = 0; } };   // r4 fix: drop() = the next read is fresh (side.js on a forced refresh)   // the check script and the menu meter read the same
+window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; SNAP_GEN++; TD_JAT = 0; } };   // r4 fix: drop() = the next read is fresh (side.js on a forced refresh)   // the check script and the menu meter read the same
 
 /* ================= Today ================= */
 /* r4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md): four headlines and one list, nothing else. Lead funnel numbers live on Outreach.
-   1 Money this month vs the $10k goal (USD payments, Vilnius month: data-m money.month, same as Money)
+   1 Cash in this month (USD payments, Vilnius month: data-m money.month, same as Money); the goal % is MRR vs $10k, same as Money
    2 Calls today (booked + Fathom 'held'; calls agreed on a call but not booked sit apart in an outlined chip, not counted)
    3 Videos due today (video obligations due before tonight, late ones red; data-m due.videos, same as Calendar). Logos = platforms of
      today's GHL scheduled posts, only when GHL says so.
@@ -132,14 +133,17 @@ function tdRisk(J) {
     .map(c => ({ id: c.id, name: c.name, why: c.mood && c.mood.mood === "risk" ? (c.mood.reason || "Marked at risk") : ((c.health_flags || []).find(f => f.level === "red") || {}).text || "" }));
 }
 function tdRiskCard(J) {
-  const R = tdRisk(J), moods = Array.isArray(J) && J.some(c => c.mood);
-  const head = `<span class="ds-hl-label"><i class="ds-ico" data-tone="risk">${tdIcon("alert")}</i><span>Clients at risk</span></span>`;
-  if (J === undefined) return `<section class="ds-card ds-headline td-risk" id="td-risk" aria-busy="true">${head}<span class="ds-skel ds-skel-num"></span><span class="ds-skel ds-skel-line w60"></span></section>`;
-  if (!R) return `<section class="ds-card ds-headline td-risk" id="td-risk">${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
-  const avs = R.map(c => tdAvatar(c.id, c.name, `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
-  const sub = !R.length ? "Nobody flagged red" : R.length === 1 ? cut(`${R[0].name}: ${R[0].why}`, 44) : moods ? "Mood or a red flag" : "No mood scores yet";
-  return `<section class="ds-card ds-headline td-risk" id="td-risk"${R.length ? ' data-tone="risk"' : ' data-tone="ok"'}>${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
-    <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub">${esc(sub)}</span></span></section>`;
+  const R = tdRisk(J);
+  /* the whole card opens Clients > Need attention (a wider set: it also counts amber flags); the avatars still open each client */
+  const head = `<span class="ds-hl-label"><i class="ds-ico" data-tone="risk">${tdIcon("alert")}</i><a class="td-cover" href="?p=clients&amp;s=attn" data-hb-p="clients" data-hb-x="s=attn" title="At-risk mood or a red flag. Need attention on Clients counts any flag.">Clients at risk</a></span>`;
+  const sec = `class="ds-card ds-headline is-link td-risk" id="td-risk"`;
+  if (J === undefined) return `<section ${sec} aria-busy="true">${head}<span class="ds-skel ds-skel-num"></span><span class="ds-skel ds-skel-line w60"></span></section>`;
+  if (!R) return `<section ${sec}>${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
+  const why = c => `${c.name}: ${c.why || "red flag"}`;
+  const avs = R.map(c => tdAvatar(c.id, why(c), `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
+  const sub = !R.length ? "Nobody flagged red" : R.map(c => c.why || "red flag").join(" · ");   /* each client's top reason, in avatar order; one line, cut by CSS */
+  return `<section ${sec}${R.length ? ' data-tone="risk"' : ' data-tone="ok"'}>${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
+    <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub td-why" title="${esc(R.length ? R.map(why).join(" · ") : sub)}">${esc(sub)}</span></span></section>`;
 }
 function tdPaintRisk(A) {
   tdJourney(A).then(J => { const box = document.getElementById("td-risk"); if (!box) return;   // skeleton -> reveal; a background refresh swaps quietly
@@ -149,25 +153,34 @@ function tdPaintRisk(A) {
 function viewToday(D, A) {
   const S = D.S || D, o = model(S), now = Date.now(), t0 = vDate(now), start = vStart(t0), endToday = vStart(addD(t0, 1));
   /* 1. money this month */
-  const m = o.money, pct = Math.max(0, Math.min(100, 100 * m.month / GOAL)), other = (m.monthOther || []).length, anim = !TD_RING; TD_RING = true;
+  /* r6: the goal % is MRR vs the goal, the same number as Money and the menu meter; the big number is cash in this month */
+  const m = o.money, pct = m.mrr != null ? Math.max(0, Math.min(100, 100 * m.mrr / GOAL)) : 0, other = (m.monthOther || []).length, anim = !TD_RING; TD_RING = true;
   const ring = `<svg class="td-ring${anim ? " is-anim" : ""}" viewBox="0 0 42 42" aria-hidden="true"><circle class="td-ring-bg" cx="21" cy="21" r="17" pathLength="100"></circle><circle class="td-ring-fg" cx="21" cy="21" r="17" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="${(100 - pct).toFixed(1)}" transform="rotate(-90 21 21)"></circle></svg>`;
   const c1 = `<a class="ds-card ds-headline td-money" href="?p=money" data-hb-p="money" data-tone="money" data-tilt="3">
-    <span class="ds-hl-label"><i class="ds-ico" data-tone="money">${tdIcon("money")}</i><span>Money this month</span>${ring}</span>
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="money">${tdIcon("money")}</i><span>Cash in this month</span>${ring}</span>
     <b class="ds-hl-num" data-count="td.money" data-m="money.month">${usd(m.month)}</b>
-    <span class="ds-hl-foot"><span class="ds-hl-sub">${Math.round(pct)}% of $${Math.round(GOAL / 1000)}k goal${other ? ` · ${other} non-USD not counted` : ""}</span></span></a>`;
+    <span class="ds-hl-foot"><span class="ds-hl-sub">${m.mrr != null ? `MRR <span data-m="money.mrr">${usd(m.mrr)}</span> · ${Math.round(100 * m.mrr / GOAL)}% of $${Math.round(GOAL / 1000)}k` : "MRR —"}${other ? ` · ${other} non-USD not counted` : ""}</span></span></a>`;
   /* 2. calls today */
   const calls = o.cal.filter(c => c.kind === "call" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
   const agreed = o.cal.filter(c => c.kind === "agreed" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
   const leadX = e => "id=" + encodeURIComponent("lead:" + lc(e));
-  const callAv = calls.map(c => c.email ? tdAvatar(c.email, c.title, `?p=job&id=${encodeURIComponent("lead:" + c.email)}`, "job", leadX(c.email)) : `<span class="ds-avatar" data-c="${tdHash(c.title)}" title="${esc(c.title)}">${esc(initials(c.title))}</span>`);
+  /* r6: a call with a client opens the client panel; anyone else opens their lead job */
+  const cliBy = {}; (o.clients || []).forEach(c => (c.emails || []).forEach(e => { if (e && !cliBy[lc(e)]) cliBy[lc(e)] = c.id; }));
+  const callGo = c => { const id = c.email && cliBy[lc(c.email)];
+    return id ? { href: `?p=clients&c=${encodeURIComponent(id)}`, p: "clients", x: "c=" + encodeURIComponent(id) } : c.email ? { href: `?p=job&id=${encodeURIComponent("lead:" + lc(c.email))}`, p: "job", x: leadX(c.email) } : null; };
+  const callAv = calls.map(c => { const g = callGo(c); return g ? tdAvatar(c.email, c.title, g.href, g.p, g.x) : `<span class="ds-avatar" data-c="${tdHash(c.title)}" title="${esc(c.title)}">${esc(initials(c.title))}</span>`; });
   const nextC = calls.find(c => (c.end || c.at + 30 * 6e4) > now);
-  const c2 = `<section class="ds-card ds-headline td-calls" data-tone="info">
-    <span class="ds-hl-label"><i class="ds-ico" data-tone="info">${tdIcon("phone")}</i><span>Calls today</span></span>
+  const c2 = `<section class="ds-card ds-headline is-link td-calls" data-tone="info">
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="info">${tdIcon("phone")}</i><a class="td-cover" href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda">Calls today</a></span>
     <b class="ds-hl-num" data-count="td.calls" data-m="calls.today">${nf.format(calls.length)}</b>
     <span class="ds-hl-foot">${tdAvatars(callAv)}${agreed.length ? `<a class="ds-pill td-agreed" href="?p=calendar" data-hb-p="calendar" title="Agreed on a call, no invite yet. Not counted."><span data-m="calls.agreed.today">${nf.format(agreed.length)}</span> to book</a>` : ""}<span class="ds-hl-sub">${calls.length ? (nextC ? `Next ${esc(hm(nextC.at))} ${esc(cut(nextC.title, 18))}` : "All done") : "No calls booked"}</span></span></section>`;
   /* 3. videos due today */
+  /* r6: the card lands where the due videos are listed: one late client = their panel; else the Today list below (late first) */
   const vids = o.videosDue, vLate = vids.filter(x => ms(x.due_at) < now).length, plats = tdPlat(D.posts);
-  const c3 = `<a class="ds-card ds-headline td-vids" href="?p=calendar" data-hb-p="calendar"${vLate ? ' data-tone="risk"' : ""} data-tilt="3">
+  const lateC = [...new Set(vids.filter(x => ms(x.due_at) < now && x.client_id).map(x => x.client_id))];
+  const vGo = lateC.length === 1 ? `href="?p=clients&amp;c=${esc(encodeURIComponent(lateC[0]))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(lateC[0]))}"`
+    : vids.length ? `href="#td-list" data-td-jump` : `href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda"`;
+  const c3 = `<a class="ds-card ds-headline td-vids" ${vGo}${vLate ? ' data-tone="risk"' : ""} data-tilt="3">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="${vLate ? "risk" : "pink"}">${tdIcon("video")}</i><span>Videos due</span></span>
     <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span>${vLate ? `<small class="td-late">/ ${nf.format(vLate)} late</small>` : ""}</b>
     <span class="ds-hl-foot">${plats.length ? `<span class="ds-logos">${plats.map(p => tdLogo(p)).join("")}</span>` : ""}<span class="ds-hl-sub"><span data-m="due.posts">${nf.format(o.n["due.posts"])}</span> posts due</span></span></a>`;
@@ -179,8 +192,8 @@ function viewToday(D, A) {
   /* the Today list */
   const rows = [];
   const lateW = at => `late ${age(at)}`;
-  calls.forEach(c => rows.push({ at: c.at, ico: ["phone", "info"], t: c.title, s: c.held ? "Call · Fathom" : "Call", end: hm(c.at), done: (c.end || c.at + 30 * 6e4) < now,
-    href: c.email ? `?p=job&id=${encodeURIComponent("lead:" + c.email)}` : "", p: "job", x: c.email ? leadX(c.email) : "" }));
+  calls.forEach(c => { const g = callGo(c) || { href: "", p: "job", x: "" }; rows.push({ at: c.at, ico: ["phone", "info"], t: c.title, s: c.held ? "Call · Fathom" : "Call", end: hm(c.at), done: (c.end || c.at + 30 * 6e4) < now,
+    href: g.href, p: g.p, x: g.x }); });
   agreed.forEach(c => rows.push({ at: c.at, ico: ["calendar", "watch"], t: c.title, s: "Agreed on a call · book it", end: hm(c.at), book: bookUrl(c) }));
   const group = (list, kind) => { const g = new Map(); list.forEach(x => { const k = x.client_id || "?"; (g.get(k) || g.set(k, []).get(k)).push(x); }); return [...g.entries()].map(([cid, L]) => {
     const late = L.filter(x => ms(x.due_at) < now), first = ms(L[0].due_at), posts = kind === "post" ? (D.posts || []).filter(p => p.client_id === cid) : [];
@@ -198,7 +211,7 @@ function viewToday(D, A) {
   const rowEnd = r => `${r.logos && r.logos.length ? `<span class="ds-logos ds-hide-phone">${r.logos.map(p => tdLogo(p, 15)).join("")}</span>` : ""}${r.book ? `<a class="ds-btn sm" href="${esc(safe(r.book))}" target="_blank" rel="noopener noreferrer">Book</a>` : ""}${r.end ? `<span class="ds-pill" data-tone="${r.late ? "risk" : r.done ? "neutral" : "info"}">${esc(r.end)}</span>` : ""}`;
   const row = r => { const inner = `${lead(r)}<span class="ds-row-main"><span class="ds-row-t">${esc(cut(r.t, 60))}</span>${r.s ? `<span class="ds-row-s">${esc(r.s)}</span>` : ""}</span><span class="ds-row-end">${rowEnd(r)}</span>`;
     return `<li>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}</li>`; };
-  const list = `<section class="ds-card td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
+  const list = `<section class="ds-card td-list" id="td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
     ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
     ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
   return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}</div>`;
@@ -778,7 +791,7 @@ const ACT = {
   },
 };
 const here = () => { const q = new URLSearchParams(location.search); return [q.get("p") || "overview", Object.fromEntries([...q].filter(([k]) => k !== "p"))]; };
-const reload = to => { SNAP = null; const [p, x] = to || here(); window.BEJU_CRM_PAGE ? window.BEJU_CRM_PAGE(p, x) : location.reload(); };
+const reload = to => { SNAP = null; SNAP_GEN++; const [p, x] = to || here(); window.BEJU_CRM_PAGE ? window.BEJU_CRM_PAGE(p, x) : location.reload(); };
 window.BEJU_UNDO = (msg, undo, to) => undoToast(msg, undo && (async () => { await undo(); return to; }));
 function undoToast(msg, undo) {
   const box = document.getElementById("toasts"); if (!box) return;
@@ -845,7 +858,9 @@ const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 const page = (title, head, load, view, wire) => ({ title, head, src: () => null, load: async A => { ME = ME || await A.me().catch(() => null); return load(A); }, view: (d, A) => view(d, A), wire: A => { wireEdits(A); if (wire) wire(A); } });
 /* Today's title is the greeting (the reel's "Good afternoon, James"); side.js reads head[0] when it draws the header */
 const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()); return `${h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc((ME && ME.name ? ME.name.split(/\s+/)[0] : "") || "founders")}`; };
-P.overview = page("Today", ["Today", ""], A => { tdJourney(A); return Promise.all([snap(A, true), tdPosts(A)]).then(([S, posts]) => ({ S, posts })); }, viewToday);
+P.overview = page("Today", ["Today", ""], A => { tdJourney(A); return Promise.all([snap(A, true), tdPosts(A)]).then(([S, posts]) => ({ S, posts })); }, viewToday,
+  () => document.querySelector(".td-vids[data-td-jump]")?.addEventListener("click", ev => { const l = document.getElementById("td-list"); if (!l || ev.metaKey || ev.ctrlKey) return; ev.preventDefault();
+    l.scrollIntoView({ behavior: window.BEJU_MOTION && window.BEJU_MOTION.calm && window.BEJU_MOTION.calm() ? "auto" : "smooth", block: "start" }); }));
 const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); P.overview.head[1] = dayName(Date.now()); return d; };
 P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs);
 P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null; P.job.head[0] = c ? esc(c.title) : ob ? esc(cname(model(x.S), ob.client_id)) : "Job"; return x; }, viewJob);
@@ -916,26 +931,30 @@ function viewInbox(d) {
   </div>`;
 }
 const IB_MAX = 200;
-async function ibOpen(A, email, d) {
+/* r6: on a phone the reader sits under the list (one column) and does not scroll on its own: bring it into view, newest message first */
+const ibStacked = () => { const l = document.querySelector(".ib .ib-list"), b = document.getElementById("ib-conv"); return !!(l && b) && b.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 1; };
+const ibShow = () => { if (ibStacked()) document.getElementById("ib-conv")?.scrollIntoView({ block: "start" }); };
+let IB_SHOWN = "";   // the ?t= already scrolled to: a background repaint of the same thread never moves the page
+async function ibOpen(A, email, d, go) {
   const box = document.getElementById("ib-conv"); if (!box || !email) return;
   box.innerHTML = `<p class="rl-empty">Reading…</p>`; const tok = box.dataset.ib = String(+(box.dataset.ib || 0) + 1);
   /* Astra H6: the NEWEST 200 messages (descending, then shown oldest first), not the oldest 60. M1: a slower earlier click never paints over a newer one. */
   const r = await A.sb().from("threads").select("msg_id,at,direction,subject,snippet,body,inbox").eq("lead_email", email).order("at", { ascending: false }).order("msg_id", { ascending: false }).limit(IB_MAX);
   if (document.getElementById("ib-conv") !== box || box.dataset.ib !== tok) return;
   if (r.error) { box.innerHTML = `<p class="rl-empty">Couldn't read this conversation.</p>`; return; }
-  const c = d && d.list.find(x => x.email === email), M = (r.data || []).slice().reverse();
+  const c = d && d.list.find(x => x.email === email), M = (r.data || []).slice().reverse(), phone = ibStacked(), shown = phone ? M.slice().reverse() : M;
   box.innerHTML = `<header class="ib-ch"><div><h2>${esc(cut((M[M.length - 1] || {}).subject || "(no subject)", 90))}</h2><small>${esc(c ? c.name : email)} · ${esc(email)}${c && c.inbox ? ` · via ${esc(c.inbox)}` : ""}</small></div>
       <div class="rl-acts">${c && c.ok && c.ok.aid ? go("approvals", "Open in Needs your OK", "id=" + c.ok.aid, "rl-pill") : ""}<a class="rl-link" href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + email))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + email))}">Open job</a></div></header>
-    <ol class="ib-msgs">${M.map(m => `<li class="ib-m ${m.direction === "out" ? "out" : "in"}"><div class="ib-mh"><b>${m.direction === "out" ? esc("Us · " + (m.inbox || "")) : esc(c ? c.name : email)}</b><time>${esc(dmy(m.at))} ${esc(hm(ms(m.at)))}</time></div><p>${esc(mailText(m))}</p></li>`).join("") || `<li class="rl-empty">No messages.</li>`}</ol>`;
+    ${phone && M.length > 1 ? `<p class="rl-foot">Newest message first.</p>` : ""}<ol class="ib-msgs">${shown.map(m => `<li class="ib-m ${m.direction === "out" ? "out" : "in"}"><div class="ib-mh"><b>${m.direction === "out" ? esc("Us · " + (m.inbox || "")) : esc(c ? c.name : email)}</b><time>${esc(dmy(m.at))} ${esc(hm(ms(m.at)))}</time></div><p>${esc(mailText(m))}</p></li>`).join("") || `<li class="rl-empty">No messages.</li>`}</ol>`;
   if (M.length >= IB_MAX) box.insertAdjacentHTML("afterbegin", `<p class="rl-foot">Newest ${IB_MAX} messages shown; older ones are in the mailbox.</p>`);
-  box.scrollTop = box.scrollHeight;
+  if (!phone) box.scrollTop = box.scrollHeight; else if (go) ibShow();
 }
 function wireInbox(A) {
   const root = document.querySelector(".ib"); if (!root) return;
-  const d = CACHE_IB; const sel = new URLSearchParams(location.search).get("t"); if (sel) ibOpen(A, lc(sel), d);
+  const d = CACHE_IB; const sel = new URLSearchParams(location.search).get("t"); if (sel) { ibOpen(A, lc(sel), d, IB_SHOWN !== lc(sel)); IB_SHOWN = lc(sel); }
   root.addEventListener("click", ev => { const a = ev.target.closest("a[data-ib]"); if (!a || ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation();
     root.querySelectorAll(".ib-row.on").forEach(x => x.classList.remove("on")); a.classList.add("on");
-    const u = new URL(location.href); u.searchParams.set("t", a.dataset.ib); history.replaceState(history.state, "", u); ibOpen(A, a.dataset.ib, d); });
+    const u = new URL(location.href); u.searchParams.set("t", a.dataset.ib); history.replaceState(history.state, "", u); IB_SHOWN = a.dataset.ib; ibOpen(A, a.dataset.ib, d, true); ibShow(); });
   const q = document.getElementById("ib-q");
   q && q.addEventListener("input", () => { const v = lc(q.value.trim()); root.querySelectorAll("#ib-ul > li").forEach(li => { li.hidden = !!v && !lc(li.textContent).includes(v) && !lc(li.querySelector("[data-ib]")?.dataset.ib || "").includes(v); }); });
 }

@@ -137,7 +137,7 @@ function samplesDue(pipeline, holdEmails, now) {   // first sample row per email
 /* ---------- A1: "money in this month" on the Money page. finance_snapshot buckets Stripe by UTC day; the Dashboard by Vilnius day.
    EUR = sheet income + (Vilnius USD - UTC USD) x rate, so both pages say the same month. ---------- */
 function moneyIn(pays, MO, dayOf, fmIncome, rate) {
-  const ok = (pays || []).filter(p => !p.refunded && (!p.currency || /^usd$/i.test(p.currency))), sum = a => a.reduce((s, p) => s + (+p.amount || 0), 0);
+  const ok = (pays || []).filter(p => !p.refunded && !p.voided_at && (!p.currency || /^usd$/i.test(p.currency))), sum = a => a.reduce((s, p) => s + (+p.amount || 0), 0);
   const usdVilnius = sum(ok.filter(p => dayOf(p.paid_at).startsWith(MO))), usdUtc = sum(ok.filter(p => String(p.paid_at || "").slice(0, 7) === MO));
   const eur = fmIncome != null ? fmIncome + (usdVilnius - usdUtc) * rate : usdVilnius * rate;
   return { usdVilnius, usdUtc, shiftUsd: usdVilnius - usdUtc, eur };
@@ -202,7 +202,7 @@ function ops(S, now, opt) {
   const lc = s => String(s || "").trim().toLowerCase(), t = x => x ? +new Date(x) : 0, sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
   const clients = S.clients || [], byId = {}, byEmail = {};
   clients.forEach(c => { byId[c.id] = c; (c.emails || []).forEach(e => { byEmail[lc(e)] = c; }); });
-  const pays = (S.payments || []).filter(p => !p.refunded), payers = new Set(pays.map(p => lc(p.email)).filter(Boolean));
+  const pays = (S.payments || []).filter(p => !p.refunded && !p.voided_at), payers = new Set(pays.map(p => lc(p.email)).filter(Boolean));
   pays.forEach(p => { const c = p.client_id && byId[p.client_id]; if (c) (c.emails || []).forEach(e => payers.add(lc(e))); });
   const isClient = e => payers.has(lc(e)) || !!byEmail[lc(e)];
   const nameOf = (e, n) => n || (byEmail[lc(e)] || {}).name || e;

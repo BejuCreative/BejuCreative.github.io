@@ -298,11 +298,33 @@
     if ((x = t.closest(".ds-tabs"))) { var box = x; setTimeout(function () { tabs(box); }, 0); }
     D.querySelectorAll("details.ds-drop[open]").forEach(function (d) { if (!d.contains(t) || t.closest(".ds-drop-pop > a, .ds-drop-pop > button")) d.open = false; });
   });
+  /* aria-modal panel: Tab and Shift+Tab stay inside the top open panel and wrap (another dialog on top, e.g. Cmd+K, is left alone) */
+  var OVER = "#pal:not([hidden]), #veil:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden])", TABBED = 0;
+  function topPanel() { var p = STACK[STACK.length - 1]; return p && p.classList.contains("is-open") && !D.querySelector(OVER) ? p : null; }
+  function tabbables(p) {
+    return Array.prototype.filter.call(p.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'), function (el) {
+      return !el.closest("[inert]") && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+    });
+  }
+  function trapTab(e) {
+    var p = topPanel(); if (!p) return;
+    TABBED = e.shiftKey ? -1 : 1; setTimeout(function () { TABBED = 0; }, 0);
+    var l = tabbables(p), a = D.activeElement, i = l.indexOf(a);
+    if (!l.length) { e.preventDefault(); p.focus(); return; }
+    if (i < 0 && p.contains(a) && a !== p) return;                 /* inside but not in the list (e.g. a radio group): let the browser move, focusin catches an escape */
+    if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === l.length - 1)) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
+  }
+  D.addEventListener("focusin", function (e) {
+    if (!TABBED) return;
+    var p = topPanel(); if (!p || p.contains(e.target) || (e.target.closest && e.target.closest('[aria-modal="true"]'))) return;
+    var l = tabbables(p); (l.length ? l[TABBED < 0 ? l.length - 1 : 0] : p).focus();
+  });
   D.addEventListener("keydown", function (e) {
+    if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) { trapTab(e); return; }
     if (e.key !== "Escape") return;
     var d = D.querySelector("details.ds-drop[open]"); if (d) { d.open = false; return; }
     var pl = e.target.closest && e.target.closest(".ds-plus.is-open"); if (pl) { plusToggle(pl, false); return; }
-    if (STACK.length && !D.querySelector("#pal:not([hidden]), #veil:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden])")) { e.stopPropagation(); closePanel(); }
+    if (STACK.length && !D.querySelector(OVER)) { e.stopPropagation(); closePanel(); }
   }, true);
   function orphans() {                      /* a panel removed from the page while open: drop the backdrop and the scroll lock */
     var gone = STACK.filter(function (x) { return !x.isConnected; });

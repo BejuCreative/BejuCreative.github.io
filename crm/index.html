@@ -2,7 +2,7 @@
 <html lang="en" data-theme="frost" data-mode="light" data-motion="full">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/; style-src 'self'; font-src 'self'; img-src 'self' data: https://i.ytimg.com https://drive.google.com https://lh3.googleusercontent.com; frame-src https://drive.google.com; media-src 'self' blob:; connect-src 'self' https://zfnpvcrnujxlycmqukqs.supabase.co wss://zfnpvcrnujxlycmqukqs.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="light dark">
@@ -24,9 +24,9 @@
 <script src="lock.js?v=20261124pa1" defer></script>
 <script src="update.js?v=20261124rv1" defer></script>
 <link rel="stylesheet" href="crm.css?v=20261219r2b">
-<link rel="stylesheet" href="side.css?v=20261213sp1">
+<link rel="stylesheet" href="side.css?v=20261219r5a">
 <link rel="lazy" data-lz="cycles-style" href="cycles.css?v=20261207cy1">
-<link rel="stylesheet" href="contacts.css?v=20261123ph2">
+<link rel="stylesheet" href="contacts.css?v=20261219r5a">
 <link rel="stylesheet" href="replies.css?v=20261123ww1">
 <link rel="lazy" data-lz="samples-style" href="samples.css?v=20261213sc1">
 <link rel="stylesheet" href="clientboard.css?v=20261208z1">
@@ -39,17 +39,17 @@
 <link rel="stylesheet" href="aiwork.css?v=20261219sc1">
 <link rel="stylesheet" href="active.css?v=20261212fx1">
 <link rel="stylesheet" href="anim.css?v=20261208z1">
-<link rel="stylesheet" href="hub.css?v=20261219hb2">
+<link rel="stylesheet" href="hub.css?v=20261219r5a">
 <link rel="stylesheet" href="reel.css?v=20261219r2j">
 <link rel="stylesheet" href="skin.css?v=20261219d1">
-<link rel="stylesheet" href="live.css?v=20261219d1">
+<link rel="stylesheet" href="live.css?v=20261219r5a">
 <link rel="stylesheet" href="w2.css?v=20261219ag1">
-<link rel="stylesheet" href="ds.css?v=20261219r4b">
-<link rel="stylesheet" href="r4-today.css?v=20261219r4b">
-<link rel="stylesheet" href="r4-clients.css?v=20261219r4c">
+<link rel="stylesheet" href="ds.css?v=20261219r5a">
+<link rel="stylesheet" href="r4-today.css?v=20261219r5a">
+<link rel="stylesheet" href="r4-clients.css?v=20261219r5a">
 <link rel="stylesheet" href="r4-cal.css?v=20261219r4b">
-<link rel="stylesheet" href="r4-pages.css?v=20261219r4b">
-<link rel="stylesheet" href="r4-fix.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-pages.css?v=20261219r5a">
+<link rel="stylesheet" href="r4-fix.css?v=20261219r5a">
 <!-- 12-13 speed: files that load on first use (lazy.js). This tag is where each one's ?v= key lives; update.js reads it like a script tag. -->
 <link rel="lazy" data-lz="samples" href="samples.js?v=20261219d1">
 <link rel="lazy" data-lz="clientboard" href="clientboard.js?v=20261219h9">
@@ -231,7 +231,7 @@
     <li class="sn-in2"><a href="?p=inbox" data-nav="inbox" data-tip="Inbox"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Inbox</span></a></li>
     <li><a href="?p=clients" data-nav="clients" data-tip="Clients"><svg aria-hidden="true"><use href="#i-users"/></svg><span class="sn-lbl">Clients</span></a></li>
     <!-- Enquiries = leads + replies: Contacts (everyone we talk to) + the GHL inbox. Replies stays off the menu (BENAS 11-22 "hide it for now"); ?p=replies still works -->
-    <li><a href="?p=inbox" data-nav="contacts" data-go="inbox" data-tip="Contacts"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Contacts</span><i class="sn-badge" id="sn-enq-n" hidden></i></a></li>
+    <li><a href="?p=inbox" data-nav="contacts" data-go="inbox" data-tip="Inbox"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Inbox</span><i class="sn-badge" id="sn-enq-n" hidden></i></a></li>
     <li class="sn-in2"><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span><i class="sn-badge" id="sn-samp-n" hidden></i></a></li>
   </ul>
   <span class="sn-cap"><span class="sn-lbl">Business</span></span>
@@ -287,9 +287,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous" defer></script>
 <script src="config.js?v=20261125pu2" defer></script>
 <script src="logos.js?v=20261219r4b" defer></script>
-<script src="motion.js?v=20261219r4b" defer></script>
-<script src="metrics.js?v=20261219r4b" defer></script>
-<script src="crm.js?v=20261219h9" defer></script>
+<script src="motion.js?v=20261219r5a" defer></script>
+<script src="metrics.js?v=20261219r5a" defer></script>
+<script src="crm.js?v=20261219r5a" defer></script>
 <script src="push.js?v=20261219r4b" defer></script>
 <script src="contacts.js?v=20261219r4b" defer></script>
 <script src="replies.js?v=20261123ww1" defer></script>
@@ -297,13 +297,13 @@
 <script src="ghl.js?v=20261219r4b" defer></script>
 <script src="aiwork.js?v=20261219r4b" defer></script>
 <script src="active.js?v=20261212fx1" defer></script>
-<script src="hub.js?v=20261219r4b" defer></script>
-<script src="ops.js?v=20261219r4b" defer></script>
-<script src="calendar.js?v=20261219r4b" defer></script>
-<script src="clients4.js?v=20261219r4c" defer></script>
+<script src="hub.js?v=20261219r5a" defer></script>
+<script src="ops.js?v=20261219r5a" defer></script>
+<script src="calendar.js?v=20261219r5a" defer></script>
+<script src="clients4.js?v=20261219r5a" defer></script>
 <script src="outreach.js?v=20261219r4b" defer></script>
-<script src="live.js?v=20261219r4b" defer></script>
+<script src="live.js?v=20261219r5a" defer></script>
 <script src="lazy.js?v=20261213sp3" defer></script>
-<script src="side.js?v=20261219r4b" defer></script>
+<script src="side.js?v=20261219r5a" defer></script>
 </body>
 </html>

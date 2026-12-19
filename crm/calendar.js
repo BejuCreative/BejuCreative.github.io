@@ -116,7 +116,7 @@ function events(D) {
       done: !open.length, missed: Lg.some(x => x.missed), late: Lg.some(x => x.late), status: open.length ? "open" : "done" }); });
   live.forEach(r => { const at = ms(r.current_period_end); if (!at) return; const x = byEm.get(lc(r.email));
     out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: "Retainer renews", clientId: x ? x.id : null,
-      amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
+      amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
     out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: t.title || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id }); });
@@ -268,7 +268,7 @@ function evPop(e) {
     rows.push(prow(L("ghl", 18, false), `<ul class="gc-posts">${e.posts.map(g => `<li class="${g.status === "failed" ? "bad" : ""}"><span class="gc-pt">${esc(hm(ms(g.scheduled_at)))}</span>${logos(pord(g.platforms), 14)}<span class="gc-pk">${esc(g.kind || "post")}</span><span class="gc-ptt">${g.status === "failed" ? "<b>Failed.</b> " : ""}${esc(cut(g.title, 90))}</span></li>`).join("")}</ul>`));
     acts.push(go("ghl", `${L("ghl", 16, false)}GHL chats`));
   } else if (e.ret) {
-    rows.push(prow(I("money"), e.amount ? `<b>${esc(`${(e.currency || "usd").toUpperCase()} ${new Intl.NumberFormat("en-US").format(e.amount)}`)}</b> every ${esc(e.interval || "period")}<small>Stripe charges on this day</small>` : `<span class="gc-mute">No amount on this retainer.</span>`));
+    rows.push(prow(I("money"), e.amount ? `<b>${esc(`${(e.currency || "usd").toUpperCase()} ${new Intl.NumberFormat("en-US").format(e.amount)}`)}</b> every ${esc(e.intervalCount > 1 ? `${e.intervalCount} ${e.interval || "period"}s` : e.interval || "period")}<small>Stripe charges on this day</small>` : `<span class="gc-mute">No amount on this retainer.</span>`));
     acts.push(go("money", `${L("stripe", 16, false)}Live retainers`, "s=retainers"));
   } else if (e.kind === "task") {
     rows.push(prow(I("user"), esc(e.owner === "Both" ? "Simas and Benas" : e.owner)));

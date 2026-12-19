@@ -20,6 +20,7 @@ const nf = new Intl.NumberFormat("en-US");
 const money = (v, cur) => v == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: String(cur || "usd").toUpperCase(), maximumFractionDigits: 0 }).format(v);
 const TZ = "Europe/Vilnius";
 const dd = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ }) : "—";
+const vday = t => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ });   // YYYY-MM-DD in Vilnius
 const ago = t => { if (!t) return ""; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
 const days = n => `${nf.format(n)} ${Math.abs(n) === 1 ? "day" : "days"}`;
@@ -104,7 +105,7 @@ async function load(A) {
 const LOGO_LABEL = n => W.BEJU_LOGO && W.BEJU_LOGO.label ? W.BEJU_LOGO.label(n) : String(n || "");
 
 /* ---------- list view ---------- */
-const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due", "Renewal due"], ["attn", "Need attention"], ["lost", "Lost"], ["all", "All"]];
+const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due", "Renewal stage"], ["attn", "Need attention"], ["lost", "Lost"], ["all", "All"]];
 const inStage = (c, f) => f === "all" ? true : f === "active" ? !isLost(c) : f === "attn" ? !isLost(c) && (flagsOf(c).length > 0 || (c.mood && c.mood.mood === "risk")) : c.stage === f;
 const inMood = (c, f) => !f ? true : f === "none" ? !c.mood : !!c.mood && c.mood.mood === f;
 const SORTS = { risk: ["Risk first", (a, b) => riskScore(b) - riskScore(a) || a.name.localeCompare(b.name)], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
@@ -137,7 +138,7 @@ function headlines(L) {
   const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
   const late = act.reduce((s, c) => s + ((c.videos || {}).late || 0), 0);
-  const ren = act.filter(c => c.renewal && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
   const attn = act.filter(c => inStage(c, "attn")).length, scored = L.some(c => c.mood);
   const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
     <b class="ds-hl-num" data-count="${key}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span>`;
@@ -150,7 +151,9 @@ function headlines(L) {
     ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", scored ? "Flags or at-risk mood" : "Mood not scored yet", "attn")}
   </div>`;
 }
+let S_SEEN = null;   // r5: ?p=clients&s=<tab key> (e.g. attn from Today's at-risk card) picks the tab once per link, then clicks rule
 function viewList(d) {
+  const s0 = qs().get("s"); if (s0 !== S_SEEN) { S_SEEN = s0; if (STABS.some(([k]) => k === s0)) STF = s0; }
   const L = d.list, cnt = k => L.filter(c => inStage(c, k)).length;
   const md = MOODF.find(m => m[0] === MDF) || MOODF[0];
   return `<div class="ds-page c4">
@@ -200,7 +203,7 @@ function viewRenewals(d) {
   const L = d.list.filter(c => !isLost(c));
   const subs = L.filter(c => c.renewal).sort((a, b) => a.renewal.days_left - b.renewal.days_left);
   const packs = L.filter(c => !c.renewal && c.stage === "renewal_due").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
-  const in14 = subs.filter(c => c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
   const srow = c => { const r = c.renewal, t = renewOf(c);
     return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
       <span class="c4-cd" data-tone="${t.tone || "info"}"><b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small></span>
@@ -272,6 +275,7 @@ function videosHtml(c) {
     <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Built</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
     ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
       <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
+    ${v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
     ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.period_open ? "" : " (period ended)"}</p>` : ""}
     ${sizeHtml(c)}
   </section>`;
@@ -329,7 +333,7 @@ function panelBody(c) {
     ${videosHtml(c)}
     ${moneyHtml(c)}
     <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="teal">${I("flag")}</i><h3>Next step</h3></header>
-      <p class="c4-next">${c.next_step ? esc(c.next_step) : `<span class="ds-missing">No next step on record</span>`}${c.next_step_due ? `<span class="ds-pill" data-tone="info">${I("clock")}${esc(dd(c.next_step_due))}</span>` : ""}</p>
+      <p class="c4-next">${c.next_step ? esc(c.next_step) : `<span class="ds-missing">No next step on record</span>`}${c.next_step_due ? (vday(c.next_step_due) < vday(Date.now()) ? `<span class="ds-pill" data-tone="risk">${I("clock")}${esc(dd(c.next_step_due))} · late</span>` : `<span class="ds-pill" data-tone="info">${I("clock")}${esc(dd(c.next_step_due))}</span>`) : ""}</p>
       ${c.contact && (c.contact.last_contact_at || c.contact.next_call_at) ? `<p class="c4-note">${c.contact.next_call_at ? `Next call ${esc(dd(c.contact.next_call_at))}. ` : ""}${c.contact.last_contact_at ? `Last contact ${esc(ago(c.contact.last_contact_at))}.` : ""}</p>` : ""}</section>
     <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="info">${I("link")}</i><h3>Links</h3></header><div class="c4-links">${links}</div></section>`;
 }
@@ -386,22 +390,30 @@ async function saveMood(form) {
   const prev = c.mood, mood = pick.dataset.mood, btn = form.querySelector('button[type="submit"]');
   c.mood = { mood, reason: why || null, source: "founder", set_by: "you", at: new Date().toISOString() };   // optimistic
   const paint = () => {
-    const h = p.querySelector("#c4-mood .c4-mood-h"); if (h) h.outerHTML = moodHead(c);
+    const h = p.dataset.c4 === id && p.querySelector("#c4-mood .c4-mood-h"); if (h) h.outerHTML = moodHead(c);   // the panel may show another client by now
     const r = D.querySelector(`#spage [data-c4row="${CSS.escape(id)}"]`); if (r) r.querySelectorAll(".c4-md, .c4-mface").forEach(x => { x.innerHTML = face(c.mood); });
     D.querySelectorAll(`#spage .c4-bc[data-c4="${CSS.escape(id)}"] .c4-face, #spage .c4-rrow[data-c4="${CSS.escape(id)}"] .c4-md`).forEach(x => { if (x.classList.contains("c4-face")) x.outerHTML = face(c.mood); else x.innerHTML = face(c.mood); });
   };
+  /* the list view's headline cards and tab counts depend on mood ("Need attention") */
+  const counts = () => { const root = D.getElementById("spage"), box = root && root.querySelector(".c4"); if (!box || box.dataset.s || !CUR) return;
+    const hr = root.querySelector(".c4-hrow"); if (hr) { const tmp = D.createElement("div"); tmp.innerHTML = headlines(CUR.list); hr.replaceWith(tmp.firstElementChild); }
+    root.querySelectorAll(".c4-tabs [data-c4st]").forEach(b => { const n = b.querySelector(".c4-n"); if (n) n.textContent = nf.format(CUR.list.filter(x => inStage(x, b.dataset.c4st)).length); });
+    if (MDF || STF === "attn") repaintList(root); };
   paint(); btn.disabled = true; msg.textContent = "";
   try {
     const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_mood_set", { p_client: id, p_mood: mood, p_reason: why || null });
     if (r.error) throw r.error;
     const row = r.data && typeof r.data === "object" ? r.data : null;
     if (row && MOOD[row.mood]) c.mood = { mood: row.mood, reason: row.reason ?? (why || null), source: row.source || "founder", set_by: row.set_by || "you", at: row.at || c.mood.at };
-    paint();
+    const c2 = CUR && CUR.list.find(x => x.id === id); if (c2 && c2 !== c) c2.mood = c.mood;   // a live refresh replaced the list during the save
+    paint(); counts();
+    if (p.dataset.c4 !== id) return;
     const plus = form.closest(".ds-plus"); if (plus && MO()) MO().plusToggle(plus, false);
     form.reset(); form.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.mood === c.mood.mood)));
     const h = p.querySelector(".c4-mood-t b"); if (h && MO()) MO().successCheck(h);
   } catch (e) {
-    c.mood = prev; paint();
+    c.mood = prev; paint(); counts();
+    if (p.dataset.c4 !== id) return;
     msg.textContent = `Couldn't save: ${String(e && e.message || e).slice(0, 120)}`;
     MO() && MO().shake(form);
   } finally { btn.disabled = false; }

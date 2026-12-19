@@ -136,7 +136,7 @@ function stopTimer() { if (TIMER) clearInterval(TIMER); TIMER = null; }
 const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes: ["ai_jobs", "ai_handoffs", "sync_status"], ai: ["ai_jobs", "ai_handoffs"], automations: ["job_runs", "launchd_state", "sync_status"], integrations: ["sync_status", "ops_heartbeats", "ops_alerts"], overview: ["ai_jobs"] };
 /* r4 fix: the business pages also repaint within about a minute of a change in a table they show (live.js polls these once a minute) */
 [["overview", ["payments", "obligations", "calls", "orders", "pipeline", "retainers", "client_mood", "ghl_scheduled_posts"]], ["jobs", ["pipeline", "orders", "obligations", "payments", "scopes"]], ["job", ["pipeline", "orders", "obligations", "payments", "scopes", "calls"]],
-  ["clientlist", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries"]], ["client", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]],
+  ["clientlist", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries"]], ["clients", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]], ["client", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]],
   ["money", ["payments", "scopes", "retainers"]], ["calendar", ["calls", "obligations", "retainers", "ghl_scheduled_posts"]], ["obligations", ["obligations"]], ["activity", ["payments", "obligations", "pipeline"]]].forEach(([p, t]) => { LIVE_PG[p] = (LIVE_PG[p] || []).concat(t); });
 let LIVE_LASTPAINT = 0, LIVE_T = null, LIVE_BIZ = false;   // LIVE_BIZ = a business table moved: the shared snapshot is read again too
 addEventListener("beju:live", ev => { const t = ev.detail && ev.detail.table, want = LIVE_PG[PAGE]; if (!want || !want.includes(t)) return;
@@ -249,7 +249,7 @@ let PAINTED = null, UPD = {}, UPD_FAIL = 0, LASTD = {};   // LASTD[p] = the data
 const updAgo = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 10 ? "just now" : s < 60 ? `${s} s ago` : ago(t); };
 function updTxt(p) {   // [label, tooltip]
   const t = UPD[p], tm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(t));
-  return UPD_FAIL ? [`Refresh failed · data from ${tm}`, "The last refresh failed, so this is older data. Click to try again."] : [`Refreshed ${updAgo(t)}`, `This page read the database at ${tm}. Click to refresh now.`];
+  return UPD_FAIL ? [`Refresh failed · data from ${tm}`, "The last refresh failed, so this is older data. Click to try again."] : [`Page reloaded ${updAgo(t)}`, `This page read the database at ${tm}. Click to refresh now.`];
 }
 const updBtn = p => { const [l, t] = updTxt(p); return `<button type="button" class="sp-upd${UPD_FAIL ? " bad" : ""}" title="${esc(t)}">${ic("refresh")}<span>${esc(l)}</span></button>`; };
 function updTick() {
@@ -258,7 +258,11 @@ function updTick() {
 }
 setInterval(() => { if (ON && !document.hidden && PAGE !== "dashboard") updTick(); }, 10000);
 PAGE_EL.addEventListener("click", ev => { const b = ev.target.closest(".sp-upd"); if (!b || b.classList.contains("busy")) return; b.classList.add("busy"); renderPage(true, true).finally(() => b.classList.remove("busy")); });
-const wrapSub = (p, html) => { const sub = subnav(p); PAGE_EL.classList.toggle("has-sub", !!sub); return sub ? `${sub}<div class="sp-main">${html}</div>` : html; };
+const wrapSub = (p, html) => { const sub = subnav(p); PAGE_EL.classList.toggle("has-sub", !!sub); if (sub) requestAnimationFrame(subScroll); return sub ? `${sub}<div class="sp-main">${html}</div>` : html; };
+function subScroll() {   // r6: on a phone the second sidebar is a sideways strip: bring the open tab into view (no-op when nothing overflows)
+  const c = $(".ssub-c", PAGE_EL), a = c && $("a[aria-current]", c); if (!a || c.scrollWidth <= c.clientWidth) return;
+  const cr = c.getBoundingClientRect(), ar = a.getBoundingClientRect(); c.scrollLeft += ar.left - cr.left - (cr.width - ar.width) / 2;
+}
 async function renderPage(quiet, force) {   // force = read again even when the page has cached data
   const p = PAGE; if (p === "dashboard" || !sb()) return;
   const seq = ++SEQ, keep = !!quiet && PAINTED === p;

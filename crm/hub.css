@@ -44,6 +44,11 @@ html.sn-m .hb-search .sn-lbl{display:none}
 /* Supervisor live tag */
 .hb-livetag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:rgba(223,230,247,.55);margin-left:auto}
 .hb-livetag + .sn-badge{margin-left:6px}
+.snav .sn-list a:has(.hb-livetag) .hb-livetag{padding:2px 6px}
+.snav .sn-list a:has(.hb-livetag) .hb-livetag + .sn-badge{margin-left:-6px}
+.snav .sn-list>li{min-width:0}
+.snav .sn-list a{min-width:0;overflow:hidden}
+.snav .sn-list a>.sn-lbl:not(.hb-livetag){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .hb-dot{width:7px;height:7px;border-radius:50%;background:rgba(223,230,247,.35);display:inline-block}
 .hb-dot.on{background:#3ddc84;box-shadow:0 0 0 3px rgba(61,220,132,.2);animation:hbpulse 2s infinite}
 @keyframes hbpulse{50%{box-shadow:0 0 0 6px rgba(61,220,132,0)}}
@@ -151,6 +156,7 @@ html.sn-m .hb-search .sn-lbl{display:none}
 .hb-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .hb-find{flex:1;min-width:200px}
 .hb-find input{width:100%;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--card,var(--solid));color:var(--ink);padding:0 14px;font-size:13px}
+.spage .hb-find.ds-field input{height:100%;padding:0;border:0;border-radius:0;background:none;box-shadow:none}   /* the .ds-field draws the one box and ring */
 .hb-find .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* tables */
 .hb-scroll{overflow-x:auto}

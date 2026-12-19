@@ -26,6 +26,15 @@
 .td-hrow .ds-hl-foot{flex-wrap:nowrap;min-width:0}
 .td-hrow .ds-hl-foot>.ds-avatars,.td-hrow .ds-hl-foot>.ds-logos,.td-hrow .ds-hl-foot>.ds-pill{flex:none}
 
+/* r6: Calls and At risk are <section>s with links inside, so the label link stretches over the whole card; the inner links sit above it */
+.td-cover{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none}
+.td-cover::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.td-cover:focus-visible{outline:none}
+.ds-card:has(>.ds-hl-label .td-cover:focus-visible){outline:2px solid var(--ds-accent);outline-offset:2px}
+.td-hrow .td-avs,.td-hrow .td-agreed{position:relative;z-index:1}
+.td-hrow>.td-risk .ds-hl-foot{flex-wrap:wrap;row-gap:4px}
+.td-hrow .td-why{flex:1 1 100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
 /* the Today list */
 .td-list .ds-card-h{margin-bottom:var(--ds-s2)}
 .td-list .ds-ico.td-lg{background:var(--ds-card-2)}
@@ -39,3 +48,6 @@
 }
 @media (prefers-reduced-motion:reduce){.td-ring.is-anim .td-ring-fg{animation:none}}
 html[data-motion="calm"] .td-ring.is-anim .td-ring-fg{animation:none}
+
+/* r6: the Inbox reader (ops.js; this file loads on every page) and the Today list are scrolled into view below the fixed top bar */
+#ib-conv,#td-list{scroll-margin-top:calc(76px + env(safe-area-inset-top))}

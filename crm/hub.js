@@ -179,7 +179,7 @@ function wireOverview() {
 /* ================= Supervisor ================= */
 async function loadSupervisor(A) {
   const sb = A.sb(), d7 = new Date(Date.now() - 7 * DAY).toISOString();
-  const [jobs, hand, ap, dr, cards, rules, cron, health] = await Promise.all([
+  const [jobs, hand, ap, dr, cards, rules, cron, health, me] = await Promise.all([
     sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line,link").or(`status.in.(queued,running),updated_at.gte.${d7}`).order("updated_at", { ascending: false }).limit(500),
     sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,due_at,result,created_at,updated_at").or(`status.in.(open,claimed,blocked),done_at.gte.${d7}`).limit(300),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])),
@@ -188,20 +188,24 @@ async function loadSupervisor(A) {
     sb.from("crm_panels").select("data,updated_at").eq("id", "brain_hard_lines").maybeSingle(),
     sb.rpc("admin_cron_stats"),
     sb.rpc("crm_sync_health"),
+    A.me ? A.me().catch(() => null) : null,
   ]);
-  return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, health: health.error ? null : health.data, at: new Date().toISOString() };
+  return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), who: (me && me.who) || "Both", rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, health: health.error ? null : health.data, at: new Date().toISOString() };
 }
 const ORDER = ["hub", "autopilot", "video", "scraper", "build"];
 const rank = a => (a.side === "simas" ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);
+/* 12-19 #16: the side, like crm_sync_health: the side column, then the id prefix (simas-hub, benas-hq) */
+const jobSide = j => j.side === "simas" || j.side === "benas" ? j.side : ((/^(simas|benas)[-:]/.exec(j.id || "") || [])[1] || j.side || "simas");
 function agents(d) {
   const now = Date.now(), M = {};
   const get = (side, lane) => M[side + ":" + lane] || (M[side + ":" + lane] = { side, lane, jobs: [], blocked: [] });
   ["hub", "autopilot", "video", "scraper"].forEach(l => get("simas", l));
-  d.jobs.forEach(j => get(j.side || "simas", j.lane || "other").jobs.push(j));
+  d.jobs.forEach(j => get(jobSide(j), j.lane || "other").jobs.push(j));
   d.hand.filter(h => h.status === "blocked" && h.claimed_by).forEach(h => { const m = /^(simas|benas)-([a-z]+)/.exec(h.claimed_by); if (m) get(m[1], m[2]).blocked.push(h); });
   return Object.values(M).map(a => {
     const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - ms(j.updated_at)) / 36e5 <= QUIET_H);
-    const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY), last = a.jobs[0] || null;
+    const okAt = Math.max(0, ...a.jobs.filter(j => j.status === "done").map(j => ms(j.updated_at)));   // 12-19 #15: a later finished job clears older failures
+    const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY && ms(j.updated_at) > okAt), last = a.jobs[0] || null;
     const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - ms(run[0].updated_at)) / 36e5)}`, "o"] : ["Idle", ""];
     return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
   }).sort((x, y) => rank(x) - rank(y));
@@ -239,7 +243,8 @@ function viewSupervisor(d) {
   if (Q) Q.items.forEach(x => need.push({ t: `Approve or change: ${plain(x.title)}`, s: `asked by ${x.requester}, ${ago(x.at)}${x.status === "held" ? " · on hold" : ""}`, a: go("approvals", "Review", "id=" + encodeURIComponent(x.link)), at: ms(x.at) }));
   A.forEach(a => a.blocked.forEach(h => need.push({ t: `${aiName(a.side, a.lane)} is stuck: ${plain(h.title)}`, s: `waiting since ${ago(h.updated_at || h.created_at)}`, a: go("ai", "Answer"), at: ms(h.updated_at) })));
   A.forEach(a => { if (a.failed.length && !a.fresh.length) need.push({ t: `${aiName(a.side, a.lane)} could not finish: ${plain(a.failed[0].title)}`, s: ago(a.failed[0].updated_at), a: go("ai", "See what broke"), at: ms(a.failed[0].updated_at) }); });
-  d.cards.forEach(t => need.push({ t: plain(t.title), s: `big to-do for ${t.owner || "both"} · ${ago(t.created_at)}`, a: go("todos", "Open", "t=" + t.id), at: ms(t.created_at) }));
+  const mine = t => d.who === "Both" || !t.owner || /^both$/i.test(t.owner) || String(t.owner).toLowerCase() === d.who.toLowerCase();   // 12-19 #14: the other founder's big to-dos are not "Needs you"
+  d.cards.filter(mine).forEach(t => need.push({ t: plain(t.title), s: `big to-do for ${t.owner || "both"} · ${ago(t.created_at)}`, a: go("todos", "Open", "t=" + t.id), at: ms(t.created_at) }));
   const needRow = x => `<li class="hb-ok r4-ok"><span class="hb-okb"><b>${esc(cut(x.t, 110))}</b><small>${esc(cut(x.s, 60))}</small></span>${x.a}</li>`;
   /* tasks for the AIs (ai_handoffs): who asked, what for, status in words. The body text is never shown. */
   const HS = { open: "Waiting to start", claimed: "In progress", blocked: "Stuck: needs you", done: "Done", cancelled: "Cancelled" };
@@ -609,7 +614,7 @@ async function palFetch(q, seq) {
   const p = like(q);
   const [cl, tk, ts, te] = await Promise.all([
     sb.from("clients").select("id,name,show").ilike("name", p).limit(5),
-    sb.from("tasks").select("id,title,owner,status").ilike("title", p).in("source", FSRC).neq("status", "dropped").order("created_at", { ascending: false }).limit(6),
+    sb.from("tasks").select("id,title,owner,status").ilike("title", p).in("source", FSRC).or(`status.in.(todo,doing,waiting,fixing),and(status.eq.done,done_at.gte.${new Date(Date.now() - 30 * DAY).toISOString()})`).order("created_at", { ascending: false }).limit(6),
     sb.from("threads").select("lead_email,subject,at").ilike("subject", p).order("at", { ascending: false }).limit(5),
     sb.from("threads").select("lead_email,subject,at").ilike("lead_email", p).order("at", { ascending: false }).limit(5),
   ]);

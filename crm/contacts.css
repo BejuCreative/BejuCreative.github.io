@@ -90,3 +90,9 @@
 #grid .ctc-all{display:inline-block;text-decoration:none}
 #grid .ctc-all:hover{text-decoration:underline;text-underline-offset:3px}
 @media (max-width:600px){ #grid .ctc-s input{height:44px;font-size:16px} #grid .ctc-l{min-height:225px} }
+
+/* r4 QA (12-19): headline numbers shrink with their card so "$12,364" never spills out (phones keep ds.css's own size) */
+@media (min-width:601px){
+  html[data-pg="contacts"] .ds-hrow>.ds-headline{container-type:inline-size}
+  html[data-pg="contacts"] .ds-hrow .ds-hl-num{font-size:min(var(--ds-fs-hero),26cqi)}
+}

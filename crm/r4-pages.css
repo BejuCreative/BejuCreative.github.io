@@ -89,6 +89,8 @@ html[data-pg="money"] #spage .rl-foot{display:none}   /* explanations live behin
 .r4-money .ds-card .rl-rows{margin:0}
 .r4-money .ds-card-h .ds-count{font-weight:600;color:var(--ds-mute)}
 .r4-pg .ds-hl-foot .ds-bar{flex:1 0 100%}
+/* a bar makes its foot 2 lines tall; give every foot in that row the same height so the numbers share one line */
+.r4-pg .ds-hrow:has(.ds-hl-foot .ds-bar) .ds-hl-foot{min-height:36px;align-content:flex-start}
 .r4-money .rl-expk .rl-kv{font-size:var(--ds-fs-lg)}
 .r4-paysrc{display:flex!important;align-items:center;gap:6px;min-width:0}
 .r4-paysrc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
