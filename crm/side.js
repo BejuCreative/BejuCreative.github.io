@@ -202,7 +202,8 @@ const SUBNAV = [
   ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls", "cal.calls"], ["Videos & posts due", "calendar", "s=due", "due"], ["Renewals", "calendar", "s=renewals", "renewals.due"]]],
   ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Replied", "jobs", "stage=replied", "jobs.replied", 1], ["Sample sent", "jobs", "stage=sample", "jobs.sample", 1], ["Offer sent", "jobs", "stage=offer", "jobs.offer", 1],
     ["In production", "jobs", "stage=production", "jobs.production", 1], ["Renewal due", "jobs", "stage=renewal", "jobs.renewal", 1], ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"]]],
-  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Integrations & storage", "integrations", ""]]]];
+  ["Contacts", [["All contacts", "contacts", ""], ["Inbox", "inbox", ""], ["Brief forms", "forms", "", "f.all"], ["Form only", "forms", "s=form", "f.form", 1], ["Sample", "forms", "s=sample", "f.sample", 1], ["Scope sent", "forms", "s=scope", "f.scope", 1], ["Paid", "forms", "s=paid", "f.paid", 1], ["Lost", "forms", "s=lost", "f.lost", 1]]],
+  ["AI ops", [["Supervisor", "supervisor", ""], ["Simas's Claude", "claudes", "s=simas"], ["Benas's Claude", "claudes", "s=benas"], ["Scraper", "claudes", "s=scraper"], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Integrations & storage", "integrations", ""]]]];
 const SUBN = { "m.unpaid": o => o.money.unpaid.length + o.money.pastDue.length, "m.live": o => o.money.live.length, "m.paid": o => o.money.recent.length, due: o => (o.n["due.videos"] || 0) + (o.n["due.posts"] || 0) };
 function subnav(p) {
   const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
@@ -211,10 +212,11 @@ function subnav(p) {
     const on = q === p && (x ? x.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; }) : plain);
     return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
 }
-const SUB_PARENT = { todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
+const SUB_PARENT = { inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
 function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today); "#id" keys copy a main-menu badge
   $$(".ssub-n[data-sn^='#']", PAGE_EL).forEach(el => { const b = $(el.dataset.sn); el.textContent = b && !b.hidden ? b.textContent : ""; });
-  const els = $$(".ssub-n:not([data-sn^='#'])", PAGE_EL); if (!els.length || !window.BEJU_OPS) return;
+  const fr = CACHE.forms && CACHE.forms.rows; if (fr) $$(".ssub-n[data-sn^='f.']", PAGE_EL).forEach(el => { const k = el.dataset.sn.slice(2); el.textContent = String(k === "all" ? fr.length : fr.filter(r => r.stage === k).length); });
+  const els = $$(".ssub-n:not([data-sn^='#']):not([data-sn^='f.'])", PAGE_EL); if (!els.length || !window.BEJU_OPS) return;
   window.BEJU_OPS.snap(API).then(S => { const o = window.BEJU_OPS.model(S);
     els.forEach(el => { const k = el.dataset.sn, v = SUBN[k] ? SUBN[k](o) : o.n[k]; if (v != null) el.textContent = new Intl.NumberFormat("en-US").format(v); }); }).catch(() => {});
 }

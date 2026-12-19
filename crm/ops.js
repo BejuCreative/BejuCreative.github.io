@@ -743,6 +743,69 @@ function wireInbox(A) {
 let CACHE_IB = null;
 P.inbox = page("Inbox", ["Inbox", "Every lead conversation, newest first. Read-only: replies go out through the autopilot and middleman."], async A => (CACHE_IB = await loadInbox(A)), viewInbox, wireInbox);
 
+/* ================= Claude tabs per founder + the scraper (12-19 SIMAS: "see Simas's and Benas's Claudes, what each tab is doing;
+   the scraper is very important, track its progress"). public.ai_jobs: each tab reports itself with
+   scripts/ai_jobs_sync.py set <id> <lane> <status> "title" ["last line"] [--side benas]. No row = "not reporting", never a guess. ================= */
+const AJ_OK = l => l && !/\/Users\/|transcript:|\.jsonl|https?:\/\//i.test(l);
+async function loadClaudes(A) {
+  const sb = A.sb(), since = new Date(Date.now() - 7 * DAY).toISOString();
+  const [j, st, pc] = await Promise.all([
+    sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(500),
+    sb.from("sync_status").select("name,ran_at,ok,detail").in("name", ["new_lead_target", "lead_adds"]).then(r => r, () => ({ data: [] })),
+    sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null)]);
+  return { jobs: must(j), sync: st.data || [], push: pc, at: new Date().toISOString() };
+}
+function viewClaudes(d) {
+  const s = new URLSearchParams(location.search).get("s") || "simas", now = Date.now();
+  const stOf = j => j.status === "running" ? ((now - ms(j.updated_at)) / 36e5 <= 2 ? ["Working", "g"] : ["Quiet " + ago(j.updated_at).replace(" ago", ""), ""]) : j.status === "failed" ? ["Failed", "r"] : j.status === "queued" ? ["Queued", ""] : ["Done", ""];
+  const row = j => { const st = stOf(j); return `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(j.title || j.id, 90))} <i class="rl-st ${st[1]}">${esc(st[0])}</i></b>${AJ_OK(j.last_line) ? `<small>${esc(cut(j.last_line, 180))}</small>` : ""}</span><span class="rl-when">${esc(ago(j.updated_at))}</span></li>`; };
+  const ord = { running: 0, queued: 1, failed: 2, done: 3 };
+  if (s === "scraper") {
+    const J = d.jobs.filter(j => j.lane === "scraper"), live = J.find(j => j.status === "running"), last = J[0];
+    const tgt = d.sync.find(x => x.name === "new_lead_target"), P = d.push;
+    const state = live ? stOf(live)[0] : last ? `Last report ${ago(last.updated_at)}` : "Not reporting";
+    return `<div class="rl-wrap">
+      <div class="rl-hello"><div><h2>Scraper</h2><p>Finds new leads, checks they fit, and hands them over to be pushed into campaigns.</p></div></div>
+      <div class="rl-kpis rl-k4">
+        ${kpi("bolt", live ? "green" : "n", "scraper.state", esc(state), live ? esc(cut(live.title || "", 60)) : "no scraper run is open")}
+        ${kpi("chart", "n", "scraper.progress", AJ_OK((live || last || {}).last_line) ? esc(cut((live || last).last_line, 40)) : "—", "scraped · fit · new, not sent yet (from the scraper's own report)")}
+        ${kpi("users", "n", "leads.today", P ? nf.format(P.today.all) : "—", P ? `pushed into campaigns today · Simas ${P.today.simas ? nf.format(P.today.simas) : "—"} · Benas ${P.today.benas ? nf.format(P.today.benas) : "—"}` : "push ledger not read")}
+        ${kpi("flag", tgt && tgt.ok === false ? "red" : "n", "scraper.target", tgt && /^\d+/.test(String(tgt.detail || "")) ? nf.format(+String(tgt.detail).match(/^\d+/)[0]) : "—", tgt ? `today's lead target (${esc(cut(String(tgt.detail || ""), 60))}) · ${tgt.ok === false ? "last run FAILED" : "OK"} · ${esc(ago(tgt.ran_at))}` : "target job has not run")}
+      </div>
+      ${card("Scraper runs, last 7 days", J.length ? `<ul class="rl-rows">${J.map(row).join("")}</ul>` : empty("The scraper has not reported any run. It reports once its tab calls the job reporter (see below)."))}
+      <p class="rl-foot">Progress comes from the scraper tab itself: it calls scripts/ai_jobs_sync.py set scraper:&lt;run&gt; scraper running "title" "scraped N · fit N · new unsent N" as it goes. Pushed today = the push ledger (same as Today). Nothing here is estimated.</p>
+    </div>`;
+  }
+  const J = d.jobs.filter(j => (j.side || "simas") === s && j.lane !== "scraper"), who = s === "benas" ? "Benas" : "Simas";
+  const lanes = [...new Set(RUN_LANES[s].filter(l => l !== "scraper").concat(J.map(j => j.lane || "other")))];
+  const run = J.filter(j => j.status === "running" && (now - ms(j.updated_at)) / 36e5 <= 2).length, fail = J.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
+  return `<div class="rl-wrap">
+    <div class="rl-hello"><div><h2>${who}'s Claude</h2><p>What each of ${who}'s Claude tabs is doing. Last 7 days, newest first.</p></div></div>
+    <div class="rl-kpis rl-k4">${kpi("bolt", run ? "green" : "n", "ai." + s + ".run", nf.format(run), "working now (update in the last 2 h)")}${kpi("alert", fail ? "red" : "n", "ai." + s + ".fail", nf.format(fail), "failed in 24 h")}${kpi("check", "n", "ai." + s + ".done", nf.format(J.filter(j => j.status === "done").length), "done in 7 days")}${kpi("refresh", "n", "ai." + s + ".q", nf.format(J.filter(j => j.status === "queued").length), "queued")}</div>
+    ${J.length ? lanes.map(l => { const L = J.filter(j => (j.lane || "other") === l).sort((a, b) => ord[a.status] - ord[b.status] || ms(b.updated_at) - ms(a.updated_at));
+      return card(esc(RUN_NAME[l] || l), L.length ? `<ul class="rl-rows">${L.slice(0, 25).map(row).join("")}</ul>${L.length > 25 ? `<p class="rl-foot">${L.length - 25} older not shown.</p>` : ""}` : empty("Nothing reported in 7 days.")); }).join("")
+      : card(`${who}'s tabs`, empty(`${who}'s Claude tabs do not report yet. Each tab needs to call the job reporter when it starts, every few steps, and when it ends (scripts/ai_jobs_sync.py set … --side ${s}).`))}
+    <p class="rl-foot">From public.ai_jobs, read ${esc(ago(d.at))}. A tab with no row is "not reporting", never a guess. Paths and links in status lines are hidden.</p>
+  </div>`;
+}
+P.claudes = page("Claude tabs", ["Claude tabs", "What each founder's Claude tabs and the scraper are doing."], loadClaudes, viewClaudes);
+
+/* ================= Brief forms (12-19 SIMAS: "the forms they fill after a positive reply") =================
+   public.form_leads_v2: one row per brief form, with how far that lead got (form, sample, scope, paid, lost). */
+const FORM_ST = [["form", "Form only"], ["sample", "Sample"], ["scope", "Scope sent"], ["paid", "Paid"], ["lost", "Lost"]];
+async function loadForms(A) { return { rows: await A.all("form_leads_v2", "email,lead_email,submitted_at,name,channel,post_freq,needs,owner,stage,value_usd,verdict,paid_usd,scope_url"), at: new Date().toISOString() }; }
+function viewForms(d) {
+  const s = new URLSearchParams(location.search).get("s") || "", L = d.rows.filter(r => !s || r.stage === s).sort((a, b) => ms(b.submitted_at) - ms(a.submitted_at));
+  const n30 = d.rows.filter(r => Date.now() - ms(r.submitted_at) < 30 * DAY).length, lbl = Object.fromEntries(FORM_ST);
+  const tr = r => { const em = lc(r.lead_email || r.email); return `<tr><td>${esc(dmy(r.submitted_at))}</td><td><a href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + em))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + em))}"><b>${esc(r.name || em)}</b></a><small class="rl-kc">${esc(em)}</small></td><td>${esc(r.owner || "—")}</td><td>${r.channel && safe(r.channel) ? `<a href="${esc(safe(r.channel))}" target="_blank" rel="noopener noreferrer">channel</a>` : esc(cut(r.channel || "—", 30))}</td><td>${esc(cut(r.post_freq || "—", 30))}</td><td><i class="rl-st${r.stage === "paid" ? " g" : r.stage === "lost" ? " r" : ""}">${esc(lbl[r.stage] || r.stage || "—")}</i></td><td>${r.paid_usd ? usd(r.paid_usd) + " paid" : r.value_usd ? usd(r.value_usd) + " a month (est.)" : "—"}</td></tr>`; };
+  return `<div class="rl-wrap">
+    <div class="rl-kpis rl-k4">${kpi("send", "n", "forms.all", nf.format(d.rows.length), "brief forms, all time")}${kpi("refresh", "n", "forms.30", nf.format(n30), "in the last 30 days")}${kpi("cash", "green", "forms.paid", nf.format(d.rows.filter(r => r.stage === "paid").length), "became paying")}${kpi("alert", "amber", "forms.open", nf.format(d.rows.filter(r => r.stage === "form" || r.stage === "sample" || r.stage === "scope").length), "still open: form, sample or scope")}</div>
+    ${card(s ? esc(lbl[s] || s) : "Every brief form", L.length ? `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Sent</th><th>Who</th><th>Owner</th><th>Channel</th><th>Posts</th><th>Where now</th><th>Value</th></tr></thead><tbody>${L.map(tr).join("")}</tbody></table></div>` : empty("No forms here."))}
+    <p class="rl-foot">From public.form_leads_v2 (the brief form a lead fills after a positive reply), read ${esc(ago(d.at))}. Value a month is our price ladder by how often they post, an estimate; paid is real.</p>
+  </div>`;
+}
+P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief after a positive reply, and how far each one got."], loadForms, viewForms);
+
 /* 12-19 SIMAS (CloseCRM right panel): on Jobs and Calendar a click opens the job's details on the right; the page stays.
    Cmd/Ctrl-click or "Open full page" still opens ?p=job&id=… . Edits happen on the full page (forms are hidden in the panel). */
 (() => {
