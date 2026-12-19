@@ -592,14 +592,14 @@ const scrub = () => { const p = scrollY / Math.max(1, document.documentElement.s
   tl.style.setProperty('--p', Math.min(.985, p * .97 + .01)); tc.textContent = `00:00:${two(Math.floor(fr / 24))}:${two(fr % 24)}`; };
 addEventListener('scroll', scrub, { passive: true }); scrub();
 
-// the orb docks: big in the hero, a small glass bead in the corner for the rest of the page
+// the orb docks: big in the hero, a small glass bead in the corner for the rest of the page (docked above the chat button)
 const orb = document.getElementById('orb'), wide = matchMedia('(min-width:901px)');
 let dock = 0;
 (function place() {
   if (wide.matches) {
     const goal = Math.min(1, scrollY / (innerHeight * .8)); dock += (goal - dock) * .09;
     const e = dock * dock * (3 - 2 * dock), r = orb.offsetWidth, x0 = orb.offsetLeft + r / 2, y0 = orb.offsetTop + r / 2, s = 1 - e * (1 - 72 / r);
-    orb.style.transform = `translate3d(${(innerWidth - 52 - x0) * e}px,${(innerHeight - 66 - y0) * e}px,0) scale(${s})`;
+    orb.style.transform = `translate3d(${(innerWidth - 52 - x0) * e}px,${(innerHeight - 160 - y0) * e}px,0) scale(${s})`;
   } else orb.style.transform = '';
   requestAnimationFrame(place);
 })();
