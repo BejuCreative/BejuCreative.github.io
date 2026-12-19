@@ -5,6 +5,8 @@
      public.ai_jobs      one row per agent job: video jobs every 15 min (scripts/ai_jobs_sync.py via crm_panels_sync) + tabs that
                          report themselves (`ai_jobs_sync.py set <id> <lane> <status> "title" "last line"`)
      public.scorecard_weekly  12-19 Astra #5: the weekly 10/10 scorecard (scripts/scorecard.py, hourly), last 4 weeks, g/a/r vs target
+     public.experiment_summary 12-19 Astra #6: view over experiment_assignments (scripts/threads_ingest.py): per arm n, exposed,
+                              paid within 14 d of exposure, conversion, immature until 14 d have passed
      public.obligations       12-19 Astra #4: dated obligations from payments (scripts/obligations_from_payments.py): overdue,
                               missed (14 d) and due in the next 7 days
    READ-ONLY: nothing here writes or sends. Registered with side.js through window.BEJU_SIDE_PAGES (loads before side.js).
@@ -33,7 +35,10 @@ async function load(A) {
       .or(`and(status.eq.missed,due_at.gte.${back}),and(status.eq.open,due_at.lte.${soon})`).order("due_at", { ascending: true }).limit(200),
   ]);
   for (const r of [h, j, sc, ob]) if (r.error) throw r.error;
-  return { handoffs: h.data || [], jobs: j.data || [], score: sc.data || [], oblig: ob.data || [], at: new Date().toISOString() };
+  const ex = await A.sb().from("experiment_summary").select("experiment,arm,n,exposed,paid_14d,rate_pct,immature,mature,paid_14d_mature,first_exposed,arm_mismatch")
+    .order("experiment").order("arm").limit(50);   // optional: the page still loads if the view is missing
+  return { handoffs: h.data || [], jobs: j.data || [], score: sc.data || [], oblig: ob.data || [], exp: ex.error ? null : (ex.data || []),
+    at: new Date().toISOString() };
 }
 
 function view(d, A) {
@@ -88,10 +93,22 @@ function view(d, A) {
       ${weeks.map(w => `<td class="aw-sc">${cell(by[w])}</td>`).join("")}</tr>`; };
   const na = metrics.map(m => d.score.find(r => r.metric === m.metric && r.week_start === cur)).filter(r => r && r.status === "na");
   const reds = metrics.map(m => d.score.find(r => r.metric === m.metric && r.week_start === cur)).filter(r => r && r.status === "r").length;
+  // Live sales experiments (12-19 Astra #6): one row per arm; immature until the 14-day window has closed for every exposed lead
+  const EXP = { FIX1: "FIX1: pay link with sample (Simas side)", BENAS_NOLINK: "Benas-side samples (no link, not in FIX1)",
+    PRICE: "Price test (ARM P2 vs CTRL)", FIX4: "FIX4: warm re-ask (now vs 01-05)" };
+  const exRow = e => `<tr><td><b>${esc(EXP[e.experiment] || e.experiment)}</b></td><td><b>${esc(e.arm)}</b></td><td>${esc(e.n)}</td><td>${esc(e.exposed)}</td>
+    <td>${esc(e.paid_14d)}</td><td>${e.rate_pct == null ? `<span class="mut">—</span>` : esc(e.rate_pct + "%")}</td>
+    <td>${e.immature ? `<span class="chip" title="${esc(`14-day window still open. Mature leads: ${e.mature}, paid among them: ${e.paid_14d_mature}.`)}">immature</span>` : `<span class="chip g">mature</span>`}${e.arm_mismatch ? ` <span class="chip r" title="tag arm differs from the hash arm">${esc(e.arm_mismatch)} mismatch</span>` : ""}</td></tr>`;
+  const expSec = d.exp == null ? `<p class="sp-note">Experiments: view experiment_summary could not be read.</p>`
+    : `<h3 class="aw-h">Live experiments: paid within 14 days of exposure</h3><div class="sp-scroll"><table class="sp-tbl aw-tbl">
+    <thead><tr><th>Experiment</th><th>Arm</th><th>Leads</th><th>Exposed</th><th>Paid 14 d</th><th>Rate</th><th>Status</th></tr></thead>
+    <tbody>${d.exp.map(exRow).join("") || `<tr><td colspan="7" class="mut">No experiment leads yet.</td></tr>`}</tbody></table></div>
+    <p class="sp-note">View experiment_summary over experiment_assignments (scripts/threads_ingest.py, hourly). Exposed = first send carrying the treatment (CRM tag or the pay link in the thread). Paid = a payment (aliases via clients.emails, refunds out) within 14 days of exposure. Rate = paid / exposed. "Immature" until 14 days have passed since the last exposure: do not call a winner.</p>`;
   const scoreSec = `<section class="card sp-card"><h2 class="aw-h">Scorecard: the 10/10 targets, last 4 weeks</h2>
     <div class="sp-scroll"><table class="sp-tbl aw-tbl"><thead><tr><th>Metric</th><th>Target</th>${weeks.map(w => `<th>${esc(wkLabel(w))}${w === cur ? " (this week)" : ""}</th>`).join("")}</tr></thead>
     <tbody>${metrics.map(scRow).join("") || `<tr><td colspan="6" class="mut">No scorecard rows yet (scripts/scorecard.py).</td></tr>`}</tbody></table></div>
     <p class="sp-note">Table scorecard_weekly, rebuilt hourly by scripts/scorecard.py. Weeks start Monday. Green = on target, amber = close, red = off, grey = no target or not judged yet. Hover a value for how it was counted.${reds ? ` This week: ${reds} red.` : ""}</p>
+    ${expSec}
     ${na.length ? `<p class="sp-note">Source missing this week: ${na.map(r => `<b>${esc(r.label)}</b>: ${esc(r.detail || "")}`).join(" · ")}</p>` : ""}</section>`;
   // Obligations (12-19 Astra #4): overdue / missed / due within 7 days
   const oState = o => o.status === "missed" ? `<span class="chip r">missed</span>`
@@ -122,6 +139,6 @@ function view(d, A) {
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ai = {
   title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What every Claude tab and agent job is doing, the weekly scorecard, what we owe clients, and what the two Claudes asked each other."],
-  src: () => ["ai_handoffs, ai_jobs, scorecard_weekly, obligations", null], load, view
+  src: () => ["ai_handoffs, ai_jobs, scorecard_weekly, experiment_summary, obligations", null], load, view
 };
 })();
