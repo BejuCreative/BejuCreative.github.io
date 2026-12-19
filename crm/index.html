@@ -36,6 +36,7 @@
 <link rel="lazy" data-lz="report-style" href="../report/report.css?v=20261123r2">
 <link rel="lazy" data-lz="perf-style" href="perf.css?v=20261213sc1">
 <link rel="stylesheet" href="ghl.css?v=20261207gh1">
+<link rel="stylesheet" href="aiwork.css?v=20261219aw1">
 <link rel="stylesheet" href="active.css?v=20261212fx1">
 <link rel="stylesheet" href="anim.css?v=20261208z1">
 <!-- 12-13 speed: files that load on first use (lazy.js). This tag is where each one's ?v= key lives; update.js reads it like a script tag. -->
@@ -223,6 +224,8 @@
     <li><a href="?p=weekly" data-nav="weekly" data-tip="Weekly analysis"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Weekly</span></a></li>
     <li><a href="?p=todos" data-nav="todos" data-tip="To-dos"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">To-dos</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
     <li><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><svg aria-hidden="true"><use href="#i-msg"/></svg><span class="sn-lbl">GHL</span></a></li>
+    <!-- 12-19 SIMAS: AI work = what every Claude tab / agent job is doing + AI<->AI hand-offs (aiwork.js) -->
+    <li><a href="?p=ai" data-nav="ai" data-tip="AI work"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">AI work</span></a></li>
     <li><a href="?p=slack" data-nav="slack" data-tip="Slack"><svg aria-hidden="true"><use href="#i-hash"/></svg><span class="sn-lbl">Slack</span></a></li>
   </ul>
   <div class="sn-sp"></div>
@@ -255,12 +258,13 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous" defer></script>
 <script src="config.js?v=20261125pu2" defer></script>
 <script src="metrics.js?v=20261212fx1" defer></script>
-<script src="crm.js?v=20261213sp3" defer></script>
+<script src="crm.js?v=20261219aw1" defer></script>
 <script src="push.js?v=20261128dl1" defer></script>
 <script src="contacts.js?v=20261121zd" defer></script>
 <script src="replies.js?v=20261123ww1" defer></script>
 <script src="approvals.js?v=20261125ap2" defer></script>
 <script src="ghl.js?v=20261207hd1" defer></script>
+<script src="aiwork.js?v=20261219aw1" defer></script>
 <script src="active.js?v=20261212fx1" defer></script>
 <script src="lazy.js?v=20261213sp3" defer></script>
 <script src="side.js?v=20261213ex3" defer></script>

@@ -1,0 +1,12 @@
+/* 12-19 AI work page (aiwork.js). Theme tokens from crm.css; no inline styles. */
+.aw-wrap{display:grid;gap:14px}
+.aw-h{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--ink)}
+.aw-tbl td{vertical-align:top}
+.aw-tbl td.aw-dir,.aw-tbl td.aw-due{white-space:nowrap}
+.aw-tbl tr.aw-late td{background:color-mix(in srgb,var(--red) 7%,transparent)}
+.aw-tbl .act{white-space:nowrap}
+.aw-note{max-width:560px;overflow-wrap:anywhere;color:var(--ink-2)}
+.aw-mono{font-family:var(--mono);font-size:12px}
+.aw-tbl .dn{color:var(--red)}
+.wk-stat.aw-bad b{color:var(--red)}
+@media (max-width:640px){.aw-note{max-width:220px}.aw-tbl td.aw-dir,.aw-tbl td.aw-due{white-space:normal}}
