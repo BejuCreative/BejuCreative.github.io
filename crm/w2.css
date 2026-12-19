@@ -186,4 +186,7 @@
 .sh-t td.sh-red{background:color-mix(in srgb,var(--rl-red,#b42318) 10%,transparent)} .sh-t td.sh-red b{color:var(--rl-red,#b42318)}
 .sh-t td.sh-na{color:var(--rl-mute)}
 .rl-fun{display:flex;flex-direction:column;gap:2px} .rl-fun .rl-fun-k{color:var(--rl-mute);font-size:.92em}
+/* agreed on a Fathom call, not booked: outlined, never filled like a booked call */
+.cal .agreed{background:transparent !important;border:1.5px dashed var(--rl-ink);color:var(--rl-ink)}
+.rl-agreed{border-top:1px dashed var(--rl-line);padding-top:4px;margin-top:4px}
 /* === end lead-1219 === */

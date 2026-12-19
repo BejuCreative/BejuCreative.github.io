@@ -237,6 +237,9 @@ function ops(S, now, opt) {
     .sort((a, b) => b.late - a.late || (a.next ? t(a.next.due_at) : Infinity) - (b.next ? t(b.next.due_at) : Infinity) || b.lastPaid - a.lastPaid);
   /* calendar: calls (booked), posting slots, delivery dates (video obligations), renewals; late items first */
   const cal = [];
+  /* 12-19 HUB/SIMAS: status 'agreed' = a time agreed out loud on a Fathom call, no invite yet (scripts: fathom follow-ups). Own kind, so
+     it never counts as a booked call. 'superseded' (the real booking arrived) is not shown. */
+  (S.calls || []).filter(c => c.status === "agreed" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "agreed", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), uid: c.uid }));
   (S.calls || []).filter(c => c.status === "booked" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "call", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
   open.filter(x => x.due_at && (x.kind === "posting_day" || x.kind === "video" || x.kind === "renewal")).forEach(x => cal.push({ kind: x.kind === "posting_day" ? "post" : x.kind === "video" ? "video" : "renewal", at: t(x.due_at), title: (byId[x.client_id] || {}).name || "Client", sub: x.title, clientId: x.client_id, late: t(x.due_at) < now, id: x.id }));
   cal.sort((a, b) => a.at - b.at);

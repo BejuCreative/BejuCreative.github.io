@@ -125,8 +125,12 @@ function viewToday(S, A) {
     ${F ? funnel("today") : P ? `<small class="rl-kc">${split(P.today, "today")}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${F ? funnel("total") : P ? `<small class="rl-kc">${split(P.total, "total")}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
   /* 3. calls today, each opens the lead */
   const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
+  /* 12-19 HUB/SIMAS: calls agreed on a Fathom call but not booked: counted apart, outlined, each with Book (cal.com, prefilled) */
+  const agreedToday = o.cal.filter(c => c.kind === "agreed" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at),
+    agreedNext = o.cal.filter(c => c.kind === "agreed" && c.at >= endToday && c.at < endToday + 7 * DAY).length;
+  const agreedLine = agreedToday.length || agreedNext ? `<small class="rl-kc rl-agreed">Agreed on call, not booked: <b data-m="calls.agreed.today">${nf.format(agreedToday.length)}</b> today${agreedNext ? ` · ${nf.format(agreedNext)} in the next 7 days` : ""}</small>${agreedToday.length ? `<ul class="rl-mini rl-agreed-l">${agreedToday.slice(0, 3).map(c => `<li>${esc(hm(c.at))} ${esc(cut(c.title, 24))} <a class="rl-link" href="${esc(bookUrl(c))}" target="_blank" rel="noopener noreferrer">Book</a></li>`).join("")}</ul>` : ""}` : "";
   const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
-    ${callsToday.length ? `<ul class="rl-mini">${callsToday.slice(0, 4).map(c => `<li>${c.email ? go("job", `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`, "id=" + encodeURIComponent("lead:" + lc(c.email)), "rl-link") : `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`}</li>`).join("")}</ul>` : `<small class="rl-kc">No calls today</small>`}</div>`;
+    ${callsToday.length ? `<ul class="rl-mini">${callsToday.slice(0, 4).map(c => `<li>${c.email ? go("job", `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`, "id=" + encodeURIComponent("lead:" + lc(c.email)), "rl-link") : `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`}</li>`).join("")}</ul>` : `<small class="rl-kc">No calls today</small>`}${agreedLine}</div>`;
   /* 4. important today: one line each, most urgent first */
   const imp = [];
   o.late.filter(x => x.kind !== "renewal").forEach(x => imp.push({ at: ms(x.due_at), late: true, t: `${cname(o, x.client_id)}: ${x.title}`, w: `late ${age(ms(x.due_at))}`, id: "obl:" + x.id }));
@@ -186,6 +190,9 @@ const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/
    Repaints every 30 s while Today is open, and on live.js "beju:live" events for these tables. */
 const FRESH = 15 * 6e4, HOUR = 36e5;
 const seenAt = j => Math.max(ms(j.updated_at), ms(j.seen_at));
+/* cal.com booking link, prefilled with the lead and the agreed day (cal.com reads name, email and date from the URL) */
+const bookUrl = c => { const u = new URL("https://cal.com/beju-creative/15min-call"); if (c.title) u.searchParams.set("name", c.title); if (c.email) u.searchParams.set("email", c.email); u.searchParams.set("date", new Date(c.at).toLocaleDateString("en-CA", { timeZone: "Europe/Vilnius" })); return u.href; };
+window.BEJU_BOOK_URL = bookUrl;
 /* Astra H8: when the job FINISHED (ai_jobs.finished_at, set by a trigger on the status change); seen_at only says the checker looked again */
 const finAt = j => ms(j.finished_at) || ms(j.updated_at);
 const safeLine = s => s && !/\/Users\/|transcript:|\.jsonl|https?:\/\/|token|secret|key=/i.test(s) ? s : "";

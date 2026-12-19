@@ -76,9 +76,10 @@ function events(D) {
   cl.forEach(c => (c.emails || []).forEach(e => byEm.set(lc(e), c)));
   const cn = id => (byId.get(id) || {}).name || "Client";
   (D.calls || []).forEach(c => { const at = ms(c.start_at); if (!at) return; const end = Math.max(ms(c.end_at) || 0, at + 15 * MIN), x = byEm.get(lc(c.email));
-    const cancelled = /^cancel/i.test(c.status || "");
+    if (c.status === "superseded") return;   // an agreed slot whose real booking arrived: the booking shows instead
+    const cancelled = /^cancel/i.test(c.status || ""), agreed = c.status === "agreed", rid = agreed ? (/^fathom-(\d+)/.exec(c.uid || "") || [])[1] || "" : "";
     out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, title: c.name || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
-      cancelled, done: !cancelled && end < now, held: c.status === "held", prep: c.prep_md || "", booked: c.booked_at, organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
+      cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at, organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
   const OK = { posting_day: "post", video: "video", renewal: "renewal" }, renewAt = new Map();
   (S.obligations || []).forEach(o => { const k = OK[o.kind], at = ms(o.due_at); if (!k || !at || o.status === "waived") return;
     const done = o.status === "done", missed = o.status === "missed";
@@ -112,9 +113,9 @@ const visible = D => { const on = shown(); return events(D).filter(e => on.has(e
 const byDay = L => { const m = new Map(); L.forEach(e => { const d = ymd(e.at); (m.get(d) || m.set(d, []).get(d)).push(e); }); return m; };
 
 /* ---------- pieces ---------- */
-const kcls = e => `k-${e.kind}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
+const kcls = e => `k-${e.kind}${e.agreed ? " agreed" : ""}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
 const lab = e => e.kind === "sched" ? `${e.title} · ${e.what.replace(/ scheduled$/, "")}` : e.kind === "post" ? `Post · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.title;
-const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.late ? ". Late" : e.done ? ". Done" : e.cancelled ? ". Cancelled" : ""}`;
+const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.agreed ? ". Agreed on call, not booked yet" : e.late ? ". Late" : e.done ? ". Done" : e.cancelled ? ". Cancelled" : ""}`;
 const chip = e => `<button type="button" class="cal-chip ${kcls(e)}" data-ev="${esc(e.id)}" title="${esc(tip(e))}">${e.timed ? `<span class="cal-ct">${esc(hm(e.at))}</span>` : ""}<span class="cal-cl">${esc(lab(e))}</span></button>`;
 const swatch = k => `<i class="cal-sw k-${k}" aria-hidden="true"></i>`;
 
@@ -194,14 +195,18 @@ function dayList(d, vis) {   // phone
 /* ---------- right panel: details or the add form ---------- */
 function detail(e) {
   const rows = [], row = (k, v) => v ? rows.push(`<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`) : 0;
-  const st = e.cancelled ? "Cancelled" : e.kind === "call" ? (e.held ? "Held (Fathom recording)" : e.done ? "Done" : "Booked") : e.done ? "Done" : e.missed ? "Missed" : e.late ? "Late" : e.ret ? "Live retainer" : e.status === "waiting" ? "Waiting" : "Open";
+  const st = e.cancelled ? "Cancelled" : e.kind === "call" ? (e.agreed ? "Agreed on call, not booked yet" : e.held ? "Held (Fathom recording)" : e.done ? "Done" : "Booked") : e.done ? "Done" : e.missed ? "Missed" : e.late ? "Late" : e.ret ? "Live retainer" : e.status === "waiting" ? "Waiting" : "Open";
   row("When", esc(whenLong(e)) + " <small>(Vilnius)</small>");
   row("Status", `<span class="cal-st${e.late || e.missed ? " r" : e.done ? " g" : ""}">${esc(st)}</span>`);
   const links = [];
   if (e.kind === "call") {
     row("What", esc(e.what)); row("With", esc(e.title) + (e.client ? ` · ${esc(e.client)}` : ""));
     row("Booked", e.booked ? esc(whenLong({ at: ms(e.booked), timed: true, end: 0, kind: "call" })) : ""); row("Organizer", esc(e.organizer));
-    if (!e.held && !e.cancelled) row("Prep", e.prep ? `<span class="cal-prep">${esc(e.prep)}</span>` : "— (written for calls in the next 7 days)");   // 12-19: calls_board.py writes calls.prep_md
+    if (e.agreed) {
+      if (e.fathom) links.push(`<a class="rl-pill" href="${esc(e.fathom)}" target="_blank" rel="noopener noreferrer">${ic("link")}Fathom moment</a>`);
+      links.push(`<a class="rl-pill" href="${esc(window.BEJU_BOOK_URL ? window.BEJU_BOOK_URL({ title: e.title, email: e.email, at: e.at }) : "https://cal.com/beju-creative/15min-call")}" target="_blank" rel="noopener noreferrer">${ic("link")}Book it</a>`);
+    }
+    if (!e.held && !e.cancelled && !e.agreed) row("Prep", e.prep ? `<span class="cal-prep">${esc(e.prep)}</span>` : "— (written for calls in the next 7 days)");   // 12-19: calls_board.py writes calls.prep_md
     if (e.url && !e.cancelled && !e.done) links.push(`<a class="rl-pill" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${ic("link")}Join</a>`);
     if (e.email) links.push(go("job", "Open the lead", "id=" + encodeURIComponent("lead:" + e.email), "cal-btn"));
   } else if (e.ret) {
@@ -314,11 +319,13 @@ function wire(api) {
   load: async api => {
     const O = window.BEJU_OPS; if (!O) throw new Error("The calendar needs ops.js. Reload the page.");
     const since = new Date(Date.now() - 400 * DAY).toISOString();
-    const [S, calls, tasks, sched] = await Promise.all([O.snap(api, true),
+    const [S, calls, tasks, fcalls, sched] = await Promise.all([O.snap(api, true),
       api.all("calls", "uid,name,email,title,start_at,end_at,status,meet_url,booked_at,organizer,prep_md", q => q.gte("start_at", since)).catch(() => null),
       api.all("tasks", TCOLS, q => q.in("source", FSRC).in("status", ["todo", "doing", "waiting", "fixing", "done"]).gte("due_at", since)).catch(() => []),
+      api.all("fathom_calls", "recording_id,share_url,url", q => q.gte("start_at", since)).catch(() => []),
       api.all("ghl_scheduled_posts", "client,client_id,kind,platforms,status,scheduled_at,title", q => q.gte("scheduled_at", new Date(Date.now() - 2 * DAY).toISOString()).order("scheduled_at")).catch(() => [])]);
-    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, at: Date.now() };
+    const fathomUrl = {}; (fcalls || []).forEach(f => { const u = /^https:\/\/fathom\.video\//.test(f.share_url || "") ? f.share_url : /^https:\/\/fathom\.video\//.test(f.url || "") ? f.url : ""; if (u) fathomUrl[String(f.recording_id)] = u; });
+    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, fathomUrl, at: Date.now() };
   },
   view: d => { ST.D = d; return `<div id="cal-root" class="cal${ST.sel || ST.add ? " has-pan" : ""}">${inner(d)}</div>`; },
   wire,
