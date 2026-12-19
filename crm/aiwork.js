@@ -4,6 +4,9 @@
      public.ai_handoffs  AI <-> AI asks between Simas's and Benas's Claudes (scripts/ai_handoff.py): open / claimed / blocked + done in 24 h
      public.ai_jobs      one row per agent job: video jobs every 15 min (scripts/ai_jobs_sync.py via crm_panels_sync) + tabs that
                          report themselves (`ai_jobs_sync.py set <id> <lane> <status> "title" "last line"`)
+     public.scorecard_weekly  12-19 Astra #5: the weekly 10/10 scorecard (scripts/scorecard.py, hourly), last 4 weeks, g/a/r vs target
+     public.obligations       12-19 Astra #4: dated obligations from payments (scripts/obligations_from_payments.py): overdue,
+                              missed (14 d) and due in the next 7 days
    READ-ONLY: nothing here writes or sends. Registered with side.js through window.BEJU_SIDE_PAGES (loads before side.js).
    CSP: no inline styles; look in aiwork.css. */
 (() => {
@@ -17,15 +20,20 @@ const safe = u => /^https:\/\//i.test(u || "") ? u : "";
 
 async function load(A) {
   const since = new Date(Date.now() - DAY).toISOString();
-  const [h, j] = await Promise.all([
+  const wk0 = new Date(Date.now() - 35 * DAY).toISOString().slice(0, 10), soon = new Date(Date.now() + 7 * DAY).toISOString(),
+    back = new Date(Date.now() - 14 * DAY).toISOString();
+  const [h, j, sc, ob] = await Promise.all([
     A.sb().from("ai_handoffs").select("id,from_side,to_side,title,detail,lead_email,client,due_at,status,claimed_by,claim_expires_at,result,link,created_at,updated_at,done_at")
       .or(`status.in.(open,claimed,blocked),done_at.gte.${since}`).order("due_at", { ascending: true, nullsFirst: false }).limit(200),
     A.sb().from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line,link")
       .or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(200),
+    A.sb().from("scorecard_weekly").select("week_start,metric,label,value,display,target,status,detail,source,computed_at")
+      .gte("week_start", wk0).order("week_start", { ascending: true }).limit(200),
+    A.sb().from("obligations").select("id,kind,title,due_at,owner,status,proof,note,handoff_id,clients(name)")
+      .or(`and(status.eq.missed,due_at.gte.${back}),and(status.eq.open,due_at.lte.${soon})`).order("due_at", { ascending: true }).limit(200),
   ]);
-  if (h.error) throw h.error;
-  if (j.error) throw j.error;
-  return { handoffs: h.data || [], jobs: j.data || [], at: new Date().toISOString() };
+  for (const r of [h, j, sc, ob]) if (r.error) throw r.error;
+  return { handoffs: h.data || [], jobs: j.data || [], score: sc.data || [], oblig: ob.data || [], at: new Date().toISOString() };
 }
 
 function view(d, A) {
@@ -62,11 +70,50 @@ function view(d, A) {
   const RANK = { running: 0, queued: 1, failed: 2, done: 3 };
   const jobs = d.jobs.slice().sort((a, b) => RANK[a.status] - RANK[b.status] || String(b.updated_at).localeCompare(String(a.updated_at)));
   const head = `<thead><tr><th>Who</th><th>What</th><th>Status</th><th>When</th><th></th></tr></thead>`;
+  // Scorecard (12-19 Astra #5): metric rows x the last 4 weeks; colour = status vs target, hover = detail
+  const weeks = [...new Set(d.score.map(r => r.week_start))].sort().slice(-4);
+  const ORDER = ["sample_paid_14d", "positive_reply_rate", "reply_20min", "missed_replies", "video_first_pass", "obligations_on_time",
+    "leads_pushed_day", "bounce_rate", "duplicate_sends", "mrr"];
+  const metrics = [...new Map(d.score.map(r => [r.metric, r])).values()]
+    .sort((a, b) => (ORDER.indexOf(a.metric) + 1 || 99) - (ORDER.indexOf(b.metric) + 1 || 99));
+  const SC = { g: "g", a: "o", r: "r" };
+  const cell = r => !r ? `<span class="mut">—</span>`
+    : r.status === "na" ? `<span class="mut" title="${esc(r.detail || "")}">n/a</span>`
+    : `<span class="chip${SC[r.status] ? " " + SC[r.status] : ""}" title="${esc((r.status === "imm" ? "Not judged yet. " : "") + (r.detail || ""))}">${esc(r.display || "")}${r.status === "imm" ? " · open" : ""}</span>`;
+  const wkLabel = w => new Date(w + "T12:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+  const cur = weeks[weeks.length - 1];
+  const scRow = m => { const by = Object.fromEntries(d.score.filter(r => r.metric === m.metric).map(r => [r.week_start, r]));
+    const last = by[cur] || m;
+    return `<tr><td><b>${esc(m.label)}</b><span class="sub">${esc(last.source || "")}</span></td><td class="aw-due">${esc(m.target || "")}</td>
+      ${weeks.map(w => `<td class="aw-sc">${cell(by[w])}</td>`).join("")}</tr>`; };
+  const na = metrics.map(m => d.score.find(r => r.metric === m.metric && r.week_start === cur)).filter(r => r && r.status === "na");
+  const reds = metrics.map(m => d.score.find(r => r.metric === m.metric && r.week_start === cur)).filter(r => r && r.status === "r").length;
+  const scoreSec = `<section class="card sp-card"><h2 class="aw-h">Scorecard: the 10/10 targets, last 4 weeks</h2>
+    <div class="sp-scroll"><table class="sp-tbl aw-tbl"><thead><tr><th>Metric</th><th>Target</th>${weeks.map(w => `<th>${esc(wkLabel(w))}${w === cur ? " (this week)" : ""}</th>`).join("")}</tr></thead>
+    <tbody>${metrics.map(scRow).join("") || `<tr><td colspan="6" class="mut">No scorecard rows yet (scripts/scorecard.py).</td></tr>`}</tbody></table></div>
+    <p class="sp-note">Table scorecard_weekly, rebuilt hourly by scripts/scorecard.py. Weeks start Monday. Green = on target, amber = close, red = off, grey = no target or not judged yet. Hover a value for how it was counted.${reds ? ` This week: ${reds} red.` : ""}</p>
+    ${na.length ? `<p class="sp-note">Source missing this week: ${na.map(r => `<b>${esc(r.label)}</b>: ${esc(r.detail || "")}`).join(" · ")}</p>` : ""}</section>`;
+  // Obligations (12-19 Astra #4): overdue / missed / due within 7 days
+  const oState = o => o.status === "missed" ? `<span class="chip r">missed</span>`
+    : o.due_at && new Date(o.due_at) < now ? `<span class="chip r">overdue${o.handoff_id ? ` · hand-off #${esc(o.handoff_id)}` : ""}</span>`
+    : `<span class="chip">open</span>`;
+  const oRow = o => { const proof = safe(o.proof);
+    return `<tr class="${o.status === "missed" || (o.due_at && new Date(o.due_at) < now) ? "aw-late" : ""}">
+      <td class="aw-dir"><b>${esc((o.clients && o.clients.name) || "?")}</b><span class="sub">${esc(o.kind)} · ${esc(o.owner)}</span></td>
+      <td><b>${esc(o.title)}</b>${o.note ? `<span class="sub aw-note">${esc(o.note)}</span>` : ""}${o.proof && !proof ? `<span class="sub aw-note">${esc(o.proof)}</span>` : ""}</td>
+      <td>${oState(o)}</td><td class="aw-due">${esc(when(o.due_at))}</td>
+      <td>${proof ? `<a class="act" href="${esc(proof)}" target="_blank" rel="noopener noreferrer">Proof</a>` : ""}</td></tr>`; };
+  const obRed = d.oblig.filter(o => o.status === "missed" || (o.due_at && new Date(o.due_at) < now)).length;
+  const obSec = `<section class="card sp-card"><h2 class="aw-h">Obligations from payments: late and next 7 days${obRed ? ` · <span class="dn">${obRed} red</span>` : ""}</h2>
+    <div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${d.oblig.map(oRow).join("") || `<tr><td colspan="5" class="mut">Nothing late, nothing due in 7 days.</td></tr>`}</tbody></table></div>
+    <p class="sp-note">Table obligations, made from each payment's plan by scripts/obligations_from_payments.py (hourly). An overdue item gets one hand-off to its owner's side and stays here until it is done (with proof), missed or waived. Missed items stay 14 days.</p></section>`;
   return `<div class="aw-wrap"><section class="card sp-card"><div class="wk-stats">
       ${stat("Hand-offs open", open.length, `${open.filter(h => h.status === "blocked").length} blocked · ${open.filter(h => h.status === "claimed").length} claimed`, "")}
       ${stat("Overdue", over.length, "hand-offs past their due time", over.length ? "aw-bad" : "")}
       ${stat("Jobs running", run.length, `${queued.length} queued${run.some(quiet) ? ` · ${run.filter(quiet).length} quiet ${QUIET_H} h+` : ""}`, "")}
       ${stat("Last 24 h", fin.length, `jobs done · ${failed.length} failed`, failed.length ? "aw-bad" : "")}</div></section>
+  ${scoreSec}
+  ${obSec}
   <section class="card sp-card"><h2 class="aw-h">Hand-offs between the two Claudes</h2><div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${open.concat(done).map(hRow).join("") || `<tr><td colspan="5" class="mut">No open hand-offs.</td></tr>`}</tbody></table></div>
     <p class="sp-note">Table ai_handoffs. Only the side a hand-off is addressed to claims it. Done ones stay here for 24 h.</p></section>
   <section class="card sp-card"><h2 class="aw-h">Agent jobs: running and last 24 h</h2><div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${jobs.map(jRow).join("") || `<tr><td colspan="5" class="mut">No job ran in the last 24 h.</td></tr>`}</tbody></table></div>
@@ -74,7 +121,7 @@ function view(d, A) {
 }
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ai = {
-  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What every Claude tab and agent job is doing, and what the two Claudes asked each other."],
-  src: () => ["ai_handoffs + ai_jobs tables", null], load, view
+  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What every Claude tab and agent job is doing, the weekly scorecard, what we owe clients, and what the two Claudes asked each other."],
+  src: () => ["ai_handoffs, ai_jobs, scorecard_weekly, obligations", null], load, view
 };
 })();
