@@ -476,7 +476,7 @@ html,body{overflow-x:clip}   /* 'hidden' on both turns body into a scroll box an
 /* PDF: Chrome prints at about 680 px wide, so the phone rules above would apply. Force the desktop grids back. */
 @media print{
   @page{size:A4;margin:14mm 12mm 18mm;
-    @bottom-center{content:"90-day growth plan · Dr. Judy Rosenberg · issued 19 Dec 2026 · BEJÚ Creative · page " counter(page) " of " counter(pages);font-family:Geist,Helvetica,Arial,sans-serif;font-size:8pt;color:#646C5C}}
+    @bottom-center{content:"90-day growth plan · Dr. Judy Rosenberg · BEJÚ Creative · page " counter(page) " of " counter(pages);font-family:Geist,Helvetica,Arial,sans-serif;font-size:8pt;color:#646C5C}}
   body{font-size:10.5pt}
   .facts{grid-template-columns:repeat(3,1fr)!important}
   .facts div+div{border-left:1px solid var(--hair)!important;border-top:0!important}
@@ -585,10 +585,17 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 @media screen and (max-width:760px){.cmp td::before,.tb td[data-l]::before{font-size:13px}}
 @media print{.plans2.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}.keep,.plans2.two .pl{break-inside:avoid}.keep li,.pl ul,.topic p{font-size:9.8pt}.keep{padding:14px 16px}.cmpwrap,.tb.wk,.tb.terms2,.close .card{break-inside:avoid}#add,.tierhead{break-before:page}}
 </style>
+<style id="p90b">/* revision: 3-col deliverables, stage table */
+.topics.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tb.wk tbody th span{display:block;font-weight:400;color:var(--gold-text);font-size:15px;margin-top:2px}
+.tb.wk tbody th{width:22%}
+@media (max-width:900px){.topics.three{grid-template-columns:minmax(0,1fr)}}
+@media print{.topics.three{grid-template-columns:repeat(3,minmax(0,1fr))!important}.topic h4{font-size:11.5pt}.tb.wk tbody th span{font-size:9pt}}
+</style>
 </head>
 
 <body>
-<nav class="nav" aria-label="Scope">
+<nav class="nav" aria-label="Plan">
   <div class="wrap">
     <a class="brand" href="https://bejucreative.digital/" aria-label="BEJÚ Creative"><img src="https://bejucreative.digital/assets/beju-mark-640.png" alt="BEJÚ Creative" width="44" height="26"></a>
     <div class="navbtns noprint">
@@ -600,47 +607,46 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 </nav>
 <header class="hero">
   <div class="wrap">
-    <p class="eyebrow">Scope of work · 90-day growth plan</p>
+    <p class="eyebrow">90-day growth plan</p>
     <h1 style="margin-top:14px">Your next 90 days: <span class="gold">from views to clients.</span></h1>
-    <p class="ans">One plan that turns your videos into bookings for your programs, and turns The Gift House into a second income.</p>
+    <p class="ans">One revenue-focused plan. We turn your videos into bookings for your programs, and The Gift House into a second income.</p>
     <div class="btns noprint"><a class="btn primary" href="#plan">See your plan</a><a class="btn ghost" href="Dr-Judy-90-Day-Plan-BEJU-Creative.pdf" download>Download PDF</a></div>
     <div class="meta">
       <span>Prepared for <b>Dr. Judy Rosenberg, Psychological Healing Center</b></span>
-      <span>Issued <b>19 Dec 2026</b></span>
     </div>
-    <div class="toc noprint"><a href="#call"><span>01</span>Our call</a><a href="#keep"><span>02</span>What keeps running</a><a href="#plan"><span>03</span>Your plan</a><a href="#add"><span>04</span>What we add</a><a href="#road"><span>05</span>Your first 30 days</a><a href="#part"><span>06</span>Your part</a><a href="#privacy"><span>07</span>Privacy</a><a href="#terms"><span>08</span>The terms</a></div>
+    <div class="toc noprint"><a href="#call"><span>01</span>Our call</a><a href="#keep"><span>02</span>What continues</a><a href="#plan"><span>03</span>Your plan</a><a href="#add"><span>04</span>What we deliver</a><a href="#road"><span>05</span>The four stages</a><a href="#part"><span>06</span>Your part</a><a href="#privacy"><span>07</span>Privacy</a><a href="#terms"><span>08</span>The terms</a></div>
   </div>
 </header>
 
 <section style="padding-top:0" aria-label="The plan at a glance">
   <div class="wrap facts">
-    <div><b>90 days</b><span>money first, then The Gift House, then new videos</span></div>
-    <div><b>60 Shorts a month</b><span>posted every day on five channels</span></div>
-    <div><b>A weekly data call</b><span>what worked, what didn't, and what we change</span></div>
+    <div><b>90 Shorts a month</b><span>posted daily on five channels</span></div>
+    <div><b>4 websites</b><span>your three sites plus The Gift House</span></div>
+    <div><b>Weekly revenue reports</b><span>money made, bookings, and what brought them in</span></div>
   </div>
 </section>
 
 <section class="band" id="call" aria-labelledby="call-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">01</span>Call summary</p><h2 id="call-h">Our call on <span class="gold">18 December</span>, in short</h2></div>
-    <p class="purpose"><b>What we agreed</b>You're in on a 90-day plan, and money has to come in first. So this plan starts with the parts that bring in money.</p>
+    <div class="head"><p class="eyebrow"><span class="secno">01</span>Call summary</p><h2 id="call-h">Our call, <span class="gold">in short</span></h2></div>
+    <p class="purpose"><b>What we agreed</b>You are in on a 90-day plan. Revenue comes first, so the plan starts with the parts that bring in money.</p>
     <h3 class="subh">The order of work</h3>
     <div class="take three">
       <div><b>1. The Wound Quiz funnel</b></div>
       <div><b>2. The Gift House</b></div>
-      <div><b>3. The interview and role-play videos</b></div>
+      <div><b>3. Interview and role-play videos</b></div>
     </div>
   </div>
 </section>
 
 <section id="keep" aria-labelledby="keep-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">02</span>What keeps running</p><h2 id="keep-h">Everything you have now <span class="gold">keeps running</span></h2></div>
+    <div class="head"><p class="eyebrow"><span class="secno">02</span>What continues</p><h2 id="keep-h">Your current service <span class="gold">continues in full</span></h2></div>
     <div class="keep"><ul>
-      <li>60 new Shorts a month from your long videos, in your look.</li>
-      <li>Posted every day on Instagram, Facebook, TikTok, YouTube Shorts and LinkedIn, each with its own title, description and hashtags.</li>
-      <li>Your sites (Healing Childhood Wounds, Healing Narcissistic Wounds, Psychological Healing Center) run and adjusted every month, with SEO and GEO.</li>
-      <li>A full report every week.</li>
+      <li>Your Shorts, made from your long videos, in your look. This plan raises them from 60 to 90 a month.</li>
+      <li>Daily posting on Instagram, Facebook, TikTok, YouTube Shorts and LinkedIn. Each post has its own title, description and hashtags.</li>
+      <li>Full management of your three websites (Healing Childhood Wounds, Healing Narcissistic Wounds, Psychological Healing Center), with SEO and GEO every month.</li>
+      <li>A full performance report every week.</li>
     </ul></div>
   </div>
 </section>
@@ -648,13 +654,13 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 <section class="band" id="plan" aria-labelledby="plan-h">
   <div class="wrap">
     <div class="head"><p class="eyebrow"><span class="secno">03</span>Your plan</p><h2 id="plan-h">Your plan, <span class="gold">two ways to start</span></h2>
-      <p class="lede">It replaces your $1,500 plan from 23 December. Your Shorts continue inside it.</p></div>
+      <p class="lede">It replaces your current $1,500 plan. Your Shorts continue inside it.</p></div>
     <div class="plans2 two">
       <div class="pl main">
         <span class="pill">Recommended</span>
         <h3>90-day plan</h3>
         <p class="pr">$2,500 <small>a month for 3 months</small></p>
-        <ul><li>Billed monthly in advance.</li><li>After month 3 it continues month to month at the same price, cancel any time by email.</li></ul>
+        <ul><li>90 Shorts a month, posted daily on 5 channels.</li><li>The Gift House website, Instagram and film.</li><li>The Wound Quiz sales funnel and weekly revenue reports.</li><li>Billed monthly in advance.</li><li>After month 3 it continues month to month at the same price, cancel any time by email.</li></ul>
         <a class="btn primary noprint" href="mailto:team@bejucreative.digital?subject=Start%20the%2090-day%20plan">Start the 90-day plan</a>
       </div>
       <div class="pl quiet">
@@ -666,20 +672,22 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
       </div>
     </div>
     <p class="note">Payment: Zelle or card.</p>
-    <div class="tierhead"><h3>Now and with the 90-day plan, row by row</h3></div>
+    <div class="tierhead"><h3>Current plan and 90-day plan, row by row</h3></div>
     <div class="cmpwrap"><table class="cmp">
-      <thead><tr><th>What you get</th><th>Now · $1,500</th><th class="main">90-day plan · $2,500</th></tr></thead>
+      <thead><tr><th>What you get</th><th>Current · $1,500</th><th class="main">90-day plan · $2,500</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><b>Shorts</b></th><td class="q2" data-l="Now · $1,500"><span class="ok"><span>60 a month</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>60 a month</span></span></td></tr>
-        <tr><th scope="row"><b>Posted daily on 5 channels</b></th><td class="q2" data-l="Now · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Sites run, with SEO and GEO</b></th><td class="q2" data-l="Now · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Weekly report</b></th><td class="q2" data-l="Now · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Wound Quiz funnel</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Keyword funnel and free guide</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Gift House film, tour site and Instagram</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Monthly interview and role-play videos</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Weekly data call</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
-        <tr><th scope="row"><b>Stripe move guidance</b></th><td class="q2" data-l="Now · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Shorts per month</b></th><td class="q2" data-l="Current · $1,500"><span class="ok"><span>60</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>90</span></span></td></tr>
+        <tr><th scope="row"><b>Daily posting on 5 channels</b></th><td class="q2" data-l="Current · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>3 websites run, with SEO and GEO</b></th><td class="q2" data-l="Current · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Weekly performance report</b></th><td class="q2" data-l="Current · $1,500"><span class="ok"><span>Included</span></span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Gift House website (4th site)</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Gift House Instagram, fully managed</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Gift House film</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Wound Quiz sales funnel and email sequences</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Interview and role-play production</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Weekly revenue report</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Weekly data call</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
+        <tr><th scope="row"><b>Stripe migration</b></th><td class="q2" data-l="Current · $1,500"><span class="no" aria-label="Not included">–</span></td><td class="yes" data-l="90-day plan · $2,500"><span class="ok"><span>Included</span></span></td></tr>
       </tbody>
     </table></div>
   </div>
@@ -687,32 +695,35 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 
 <section id="add" aria-labelledby="add-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">04</span>What we add</p><h2 id="add-h">What the 90-day plan <span class="gold">adds</span></h2></div>
-    <div class="topics">
-      <div class="topic"><h4>1. The Wound Quiz funnel</h4><p>An online quiz in your voice that shows people which childhood wound drives them. Good fits are invited to the $295 Mind Map Analysis, which leads into your $7,500 Inner Work program.</p>
-        <p class="do"><b>What we build</b>The quiz, the results page, the follow-up emails and the booking form (a form, not a calendar).</p></div>
-      <div class="topic"><h4>2. Keyword funnel (lead magnet funnel) on your Shorts</h4><p>Viewers comment one word, get a free guide in a private message, give their email, get follow-ups, then book.</p>
-        <p class="do"><b>What you do</b>Approve once.</p></div>
-      <div class="topic"><h4>3. The Gift House as income</h4><ul><li>A short film of the house, made first from your photos, then finished from your walking video.</li><li>A scroll-through tour site built to win film and photo bookings.</li><li>Its own Instagram account, aimed at location scouts and productions.</li></ul>
-        <p class="do"><b>Your OK first</b>Nothing is spent and nothing goes live without your OK.</p></div>
-      <div class="topic"><h4>4. Interview and role-play videos</h4><p>One call a month: we ask, you answer the way you would with anyone, and we cut many Shorts from it.</p>
+    <div class="head"><p class="eyebrow"><span class="secno">04</span>What we deliver</p><h2 id="add-h">What the 90-day plan <span class="gold">delivers</span></h2>
+      <p class="lede">End-to-end. We build it, we operate it, and we report on it every week.</p></div>
+    <div class="topics three">
+      <div class="topic"><h4>1. 90 Shorts a month</h4><p>Your 60 Shorts plus 30 additional, every month. Posted daily on Instagram, Facebook, TikTok, YouTube Shorts and LinkedIn.</p></div>
+      <div class="topic"><h4>2. The Wound Quiz sales funnel</h4><p>A full sales funnel: a quiz in your voice, then the results page, then the $295 Mind Map Analysis, which leads into your $7,500 Inner Work program.</p>
+        <p class="do"><b>We build</b>The quiz, the results page, the follow-up email sequences and the booking form.</p></div>
+      <div class="topic"><h4>3. The Gift House website</h4><p>A fourth website, next to your three. We design, build and run it, engineered to win film, photo and event bookings.</p></div>
+      <div class="topic"><h4>4. The Gift House Instagram</h4><p>Full management: content, posting and growth, aimed at location scouts and productions.</p></div>
+      <div class="topic"><h4>5. The Gift House film</h4><p>A short film of the house. We produce it from your photos first, then finish it from your walking video.</p>
+        <p class="do"><b>Your approval first</b>Nothing is spent and nothing goes live without your OK.</p></div>
+      <div class="topic"><h4>6. Interview and role-play production</h4><p>One interview session a month. We ask, you answer the way you would with anyone, and we cut many Shorts from it.</p>
         <p class="do"><b>Role-plays</b>We also record short role-play sessions, clearly labelled as role-plays, so your clinical work stays protected.</p></div>
-      <div class="topic"><h4>5. A weekly data call</h4><p>20 minutes on what worked, what didn't, and what we change.</p></div>
-      <div class="topic"><h4>6. Payments</h4><p>We guide you through moving your checkout to Stripe. We never need access to your accounts.</p></div>
+      <div class="topic"><h4>7. Weekly revenue reports</h4><p>Every week: money made, bookings, and which content and funnels brought it in.</p></div>
+      <div class="topic"><h4>8. A weekly data call</h4><p>20 minutes every week: what worked, what didn't, and what we change.</p></div>
+      <div class="topic"><h4>9. Payment migration to Stripe</h4><p>We guide the move of your checkout to Stripe. We never need access to your accounts.</p></div>
     </div>
   </div>
 </section>
 
 <section class="band" id="road" aria-labelledby="road-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">05</span>Your first 30 days</p><h2 id="road-h">Your first <span class="gold">30 days</span></h2></div>
+    <div class="head"><p class="eyebrow"><span class="secno">05</span>The four stages</p><h2 id="road-h">Your 90 days, <span class="gold">in four stages</span></h2></div>
     <table class="tb wk">
-      <thead><tr><th>When</th><th>What happens</th></tr></thead>
+      <thead><tr><th>Stage</th><th>What we deliver</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Week 1</th><td data-l="What happens">We plan the quiz with you (one call) and start the Gift House film from your photos. Shorts keep posting.</td></tr>
-        <tr><th scope="row">Week 2</th><td data-l="What happens">The quiz and results page are ready for your review. First interview call.</td></tr>
-        <tr><th scope="row">Week 3</th><td data-l="What happens">The quiz funnel goes live after your OK. The first interview Shorts are posted. The Gift House tour site draft is ready.</td></tr>
-        <tr><th scope="row">Week 4</th><td data-l="What happens">The first numbers from the quiz, the Gift House Instagram starts, and we plan month two on the data call.</td></tr>
+        <tr><th scope="row">Stage 1<span>Foundation</span></th><td data-l="What we deliver">We plan the Wound Quiz with you. We produce the Gift House film from your photos. Your Shorts volume goes up.</td></tr>
+        <tr><th scope="row">Stage 2<span>Build</span></th><td data-l="What we deliver">We build the Wound Quiz funnel and results page for your review. We build the Gift House website. We run the first interview session.</td></tr>
+        <tr><th scope="row">Stage 3<span>Launch</span></th><td data-l="What we deliver">The Wound Quiz funnel goes live after your approval. The Gift House website and Instagram go live. Interview and role-play Shorts start posting.</td></tr>
+        <tr><th scope="row">Stage 4<span>Scale</span></th><td data-l="What we deliver">Revenue review: we double what earns and cut what doesn't. We plan the next 90 days.</td></tr>
       </tbody>
     </table>
   </div>
@@ -720,11 +731,11 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 
 <section id="part" aria-labelledby="part-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">06</span>Your part</p><h2 id="part-h">Your part, <span class="gold">four things</span></h2></div>
+    <div class="head"><p class="eyebrow"><span class="secno">06</span>Your part</p><h2 id="part-h">Your part: <span class="gold">four items</span></h2></div>
     <div class="steps4">
       <div class="card"><span class="num">1</span><p class="small">A steady walking video of the house, plus the retreat photos.</p></div>
       <div class="card"><span class="num">2</span><p class="small">Your direct payment links for the $295 and $497 products.</p></div>
-      <div class="card"><span class="num">3</span><p class="small">One interview call a month.</p></div>
+      <div class="card"><span class="num">3</span><p class="small">One interview session a month.</p></div>
       <div class="card"><span class="num">4</span><p class="small">Approve each new piece once.</p></div>
     </div>
   </div>
@@ -735,7 +746,7 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
     <div class="head"><p class="eyebrow"><span class="secno">07</span>Privacy</p><h2 id="privacy-h">Your clinical work <span class="gold">stays protected</span></h2></div>
     <div class="priv">
       <div><b>Role-plays are labelled</b><span>Role-play sessions are clearly labelled as role-plays, so your clinical work stays protected.</span></div>
-      <div><b>No access to your accounts</b><span>We guide you through the move to Stripe. We never need access to your accounts.</span></div>
+      <div><b>No access to your accounts</b><span>We guide the move to Stripe. We never need access to your accounts.</span></div>
     </div>
   </div>
 </section>
@@ -757,7 +768,7 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
   <div class="wrap">
     <div class="card">
       <p class="eyebrow">Next step</p>
-      <h2 id="ready" style="margin-top:12px">Ready when you are</h2>
+      <h2 id="ready" style="margin-top:12px">Choose your start</h2>
       <div class="btns noprint">
         <a class="btn primary" href="mailto:team@bejucreative.digital?subject=Start%20the%2090-day%20plan">Start the 90-day plan</a>
         <a class="btn ghost" href="mailto:team@bejucreative.digital?subject=Start%20month%20to%20month">Start month to month</a>
