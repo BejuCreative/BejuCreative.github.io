@@ -203,3 +203,6 @@ html[data-motion="calm"] .c4-step.is-cur .c4-dot{animation:none}
   .c4-colm.is-empty{display:none}
   .c4-hrow>:nth-child(3):last-child{grid-column:1/-1}
 }
+
+/* r4b order-size form: success reads green */
+.c4-mmsg.is-ok{color:var(--ds-ok-ink)}

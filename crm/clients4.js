@@ -3,7 +3,7 @@
    ?p=clients&s=board         journey board: one column per stage, the same panel.
    ?p=clients&s=renewals      subscriptions by charge date (countdown) + packs that finished.
    Data: rpc crm_client_journey() (one founder RPC, so every page agrees) + crm_journey_counts() for the pipeline stages.
-   The ONLY write is rpc crm_mood_set (founder mood override). No fake numbers: unknown stays "unknown".
+   Writes: rpc crm_mood_set (founder mood override) and rpc crm_order_set p_shorts (order video count, audited). No fake numbers: unknown stays "unknown".
    Replaces the classic "Client board" at this id (side.js); old ?p=clients&c=<id> links open the same client in the panel.
    Registered through window.BEJU_SIDE_PAGES (loads before side.js). CSP: no inline styles, classes in r4-clients.css. */
 (() => {
@@ -273,7 +273,35 @@ function videosHtml(c) {
     ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
       <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
     ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.period_open ? "" : " (period ended)"}</p>` : ""}
+    ${sizeHtml(c)}
   </section>`;
+}
+/* r4b: founders set an order's video count (rpc crm_order_set p_shorts; the orders audit trigger logs who/old/new). Empty field: never a guess. */
+function sizeHtml(c) {
+  const ord = ((c.videos || {}).order_ids || []).slice(-1)[0];
+  if (!ord) return "";
+  return `<div class="ds-plus c4-sset" data-keep>
+      <button type="button" class="ds-plus-btn" aria-expanded="false">${I("edit")}${c.videos.paid == null ? "Set the video count" : "Fix the video count"}</button>
+      <div class="ds-plus-body"><form class="c4-sform" id="c4-sform" data-ord="${esc(ord)}" novalidate>
+        <label class="ds-field">${I("video")}<input name="n" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="Videos paid on order #${esc(ord)}" aria-label="Videos paid on order ${esc(ord)}"></label>
+        <div class="c4-mform-f"><span class="c4-mmsg" id="c4-smsg" role="status"></span><button type="submit" class="ds-btn is-primary sm">Save</button></div>
+      </form></div>
+    </div>`;
+}
+async function saveSize(form) {
+  const msg = form.querySelector("#c4-smsg"), btn = form.querySelector('button[type="submit"]'), ord = +form.dataset.ord, n = +form.elements.n.value;
+  if (!ord || !Number.isInteger(n) || n < 1 || n > 500) { msg.classList.remove("is-ok"); msg.textContent = "Type a whole number from 1 to 500."; MO() && MO().shake(form); return; }
+  btn.disabled = true; msg.textContent = ""; msg.classList.remove("is-ok");
+  try {
+    const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_order_set", { p_id: ord, p_shorts: n });
+    if (r.error) throw r.error;
+    msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos. Numbers update within a minute.`;
+    MO() && MO().successCheck && MO().successCheck(msg);
+    form.reset();
+  } catch (e) {
+    msg.textContent = `Couldn't save: ${String(e && e.message || e).slice(0, 120)}`;
+    MO() && MO().shake(form);
+  } finally { btn.disabled = false; }
 }
 function moneyHtml(c) {
   const m = c.money || {}, r = c.renewal;
@@ -385,6 +413,7 @@ D.addEventListener("click", ev => {
   const a = t.closest("#c4-panel a[data-hb-p]"); if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) closeSilently();   // hub.js then moves to that page
 });
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-mform"); if (!f) return; ev.preventDefault(); saveMood(f); });
+D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-sform"); if (!f) return; ev.preventDefault(); saveSize(f); });
 
 /* ---------- wire (runs after every paint of this page) ---------- */
 function wire(A) {
