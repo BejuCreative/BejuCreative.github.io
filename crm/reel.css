@@ -395,3 +395,4 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .rl-st{font-style:normal;font-size:var(--rl-fs-xs);font-weight:500;color:var(--rl-mute);margin-left:var(--rl-s1)}
 .rl-st.g{color:var(--rl-green)} .rl-st.r{color:var(--rl-red)}
 @media (max-width:600px){ .rl-run{grid-template-columns:minmax(0,1fr)} }
+.rl-card:has(> form[hidden]:only-child){display:none}

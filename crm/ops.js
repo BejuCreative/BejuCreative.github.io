@@ -121,7 +121,7 @@ function viewToday(S, A) {
     ${callsToday.length ? `<ul class="rl-mini">${callsToday.slice(0, 4).map(c => `<li>${c.email ? go("job", `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`, "id=" + encodeURIComponent("lead:" + lc(c.email)), "rl-link") : `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`}</li>`).join("")}</ul>` : `<small class="rl-kc">No calls today</small>`}</div>`;
   /* 4. important today: one line each, most urgent first */
   const imp = [];
-  o.late.forEach(x => imp.push({ at: ms(x.due_at), late: true, t: `${cname(o, x.client_id)}: ${x.title}`, w: `late ${age(ms(x.due_at))}`, id: "obl:" + x.id }));
+  o.late.filter(x => x.kind !== "renewal").forEach(x => imp.push({ at: ms(x.due_at), late: true, t: `${cname(o, x.client_id)}: ${x.title}`, w: `late ${age(ms(x.due_at))}`, id: "obl:" + x.id }));
   o.videosDue.concat(o.postsDue).filter(x => ms(x.due_at) >= now).forEach(x => imp.push({ at: ms(x.due_at), t: `${cname(o, x.client_id)}: ${x.title}`, w: `today ${hm(x.due_at)}`, id: "obl:" + x.id }));
   o.renewals.filter(c => ms(c.due_at) < now + 7 * DAY).forEach(c => { const due = ms(c.due_at); imp.push({ at: due, late: due < now, t: `${cname(o, c.client_id)} renews`, w: due < now ? `late ${age(due)}` : `in ${age(due)}`, id: "obl:" + c.id }); });
   o.money.pastDue.forEach(r => imp.push({ at: ms(r.current_period_end) || now - DAY, late: true, t: `${r.name || r.email}: retainer charge failed`, w: usd(M().monthlyOf(r)), p: "money" }));
@@ -131,7 +131,7 @@ function viewToday(S, A) {
   imp.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
   const impLine = r => `<li class="${r.late ? "late" : ""}">${r.id ? `<a href="?p=job&amp;id=${esc(encodeURIComponent(r.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(r.id))}">` : `<a href="?p=${esc(r.p)}" data-hb-p="${esc(r.p)}">`}<b>${esc(cut(r.t, 60))}</b><em>${esc(r.w)}</em></a></li>`;
   const t4 = `<div class="rl-kpi rl-big rl-imp"><span class="rl-ico t-${imp.some(r => r.late) ? "red" : "n"}">${ic("alert")}</span><small class="rl-kl">Important today</small>
-    ${imp.length ? `<ul class="rl-mini">${imp.slice(0, 6).map(impLine).join("")}</ul>${imp.length > 6 ? `<small class="rl-kc">${imp.length - 6} more on ${go("calendar", "Calendar", "", "rl-link")}</small>` : ""}` : `<small class="rl-kc">Nothing urgent today.</small>`}</div>`;
+    ${imp.length ? `<ul class="rl-mini">${imp.slice(0, 6).map(impLine).join("")}</ul>${imp.length > 6 ? `<small class="rl-kc">${imp.length - 6} more: ${go("calendar", "Calendar", "", "rl-link")} · ${go("money", "Money", "", "rl-link")} · ${go("samples", "Samples", "", "rl-link")}</small>` : ""}` : `<small class="rl-kc">Nothing urgent today.</small>`}</div>`;
 
   /* below: replies waiting, hot leads + follow-ups, in production, money */
   const leadRow = (email, name, sub, when, late) => `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(name || email, 60))}</b>${sub ? `<small>${esc(cut(sub, 110))}</small>` : ""}</span><span class="rl-when${late ? " late" : ""}">${esc(when)}</span>${go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(email)))}</li>`;
@@ -174,6 +174,7 @@ function runCard(A) {
 }
 async function runPaint(A) {
   const box = document.getElementById("rl-run"); if (!box) return;
+  if (document.hidden) { clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000); return; }
   const since = new Date(Date.now() - DAY).toISOString();
   let rows;
   try { const r = await A.sb().from("ai_jobs").select("side,lane,title,status,updated_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(300); rows = must(r); }
@@ -245,6 +246,13 @@ function viewJob(x) {
   const head = `<div class="rl-bk">${back("jobs", "Jobs")}</div>`;
   const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null;
   if (ob && (!c || ob.status !== "open" || ob.kind !== "renewal")) return viewObligation(x, ob, head);
+  if (!c && x.kind === "lead") {   /* 12-19 review: a client, a quiet lead or a hand-added lead still gets its emails and edit card */
+    const p = (x.S.pipeline || []).find(r => lc(r.email) === x.key);
+    const thr = x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))} ${esc(hm(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(mailText(t))}</p></li>`).join("");
+    return `<div class="rl-wrap">${head}<p class="rl-empty">Not on the Jobs board now (a client, quiet for 30 days, or just added).</p>
+      <div class="rl-two"><div class="rl-col2">${card("Emails", thr ? `<ol class="rl-thread">${thr}</ol>` : empty("No emails stored for this lead."))}</div>
+      <div class="rl-col2">${card("Facts", `<dl class="rl-dl"><div><dt>Email</dt><dd>${esc(x.key)}</dd></div>${p && p.owner ? `<div><dt>Owner</dt><dd>${esc(p.owner)}</dd></div>` : ""}</dl>`)}${leadEditCard(x, p)}</div></div></div>`;
+  }
   if (!c) return `<div class="rl-wrap">${head}${card("Not on the board", empty("This job is not on the board now: it moved on, went quiet for 30 days, or the link is old."))}</div>`;
   const label = M().STAGES.find(s => s[0] === c.stage)[1];
   let body = "", side = "";
@@ -383,11 +391,11 @@ function viewMoney(S) {
   const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>${esc(s.offer || "")}${s.monthly ? " · monthly" : ""} · sent ${esc(age(ms(s.sent_at)))} ago</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
   const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""} · next charge ${esc(dmy(r.current_period_end))}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
   return `<div class="rl-wrap">
-    <div class="rl-hello"><div><h2>${usd(m.mrr || 0)} <span class="rl-of">of ${usd(GOAL)} a month</span></h2><p>MRR from live retainers. ${usd(Math.max(0, GOAL - (m.mrr || 0)))} a month to the goal.</p></div>${pill("https://dashboard.stripe.com/payments", "Open Stripe", "link", true)}</div>
+    <div class="rl-hello"><div><h2>${m.mrr == null ? "—" : usd(m.mrr)} <span class="rl-of">of ${usd(GOAL)} a month</span></h2><p>MRR from live retainers. ${usd(Math.max(0, GOAL - (m.mrr || 0)))} a month to the goal.</p></div>${pill("https://dashboard.stripe.com/payments", "Open Stripe", "link", true)}</div>
     ${monthsChart(o)}
     <div class="rl-kpis rl-k4">
       ${kpi("cash", "green", "money.mrr", m.mrr == null ? "—" : usd(m.mrr), `MRR · ${Math.round(pct)}% of the goal`)}
-      ${kpi("chart", "blue", "money.month", usd(m.month), `paid this month · ${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` · plus ${m.monthOther.map(money).join(", ")}` : ""}`)}
+      ${kpi("chart", "blue", "money.month", usd(m.month), `paid this month · ${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` · plus ${esc(m.monthOther.map(money).join(", "))}` : ""}`)}
       ${kpi("send", "amber", "money.unpaid", usd(m.unpaidUsd), `offers sent, not paid · ${m.unpaid.length}`)}
       ${kpi("alert", "red", "money.overdue", usd(m.overdueUsd + m.pastDueUsd), `overdue · offers older than 7 days${m.pastDue.length ? " + failed retainer charges" : ""}`)}
     </div>
@@ -515,7 +523,7 @@ const ACT = {
   async leadEdit(f, d) {
     const was = d.lost || "";
     await rpc("crm_lead_set", { p_email: d.email, p_fu_stage: f.fu_stage && f.fu_stage !== d.fu ? f.fu_stage : null,
-      p_lost_reason: f.lost_reason && f.lost_reason !== was ? f.lost_reason : null, p_lost_note: f.lost_note || null, p_note: f.note ?? null, p_clear_lost: !f.lost_reason && !!was });
+      p_lost_reason: f.lost_reason || null, p_lost_note: f.lost_note || null, p_note: f.note ?? null, p_clear_lost: !f.lost_reason && !!was });
     return { msg: "Lead saved" };
   },
   async leadNew(f) {

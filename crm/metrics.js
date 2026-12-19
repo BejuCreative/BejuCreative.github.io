@@ -223,7 +223,7 @@ function ops(S, now, opt) {
   const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";
   const overdue = scopesOut.filter(s => now - t(s.sent_at) > OVERDUE_DAYS * DAYMS), pastDue = (S.retainers || []).filter(r => r.status === "past_due");
   const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
-    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut, s => s.amount), overdue, overdueUsd: sum(overdue, s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => monthlyOf(r)),
+    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => monthlyOf(r)),
     recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
   /* per client */
   const per = clients.map(c => { const em = new Set((c.emails || []).map(lc)), mine = x => x.client_id === c.id;
