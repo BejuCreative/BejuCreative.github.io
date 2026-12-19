@@ -20,6 +20,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const ms = t => t ? +new Date(t) : 0;
 const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const usd = v => "$" + nf.format(Math.round(+v || 0));
+const money = p => p.currency && p.currency.toLowerCase() !== "usd" ? p.currency.toUpperCase() + " " + nf.format(+p.amount || 0) : usd(p.amount);
 const hrs = h => h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
 const ago = t => { if (!t) return "never"; const h = (Date.now() - ms(t)) / 36e5; return h < 0 ? "in " + hrs(-h) : h < 0.02 ? "just now" : hrs(h) + " ago"; };
 const when = t => t ? new Date(t).toLocaleString("en-GB", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -59,6 +60,7 @@ const LANES = {
   hq: ["HQ", "Benas's main tab."],
 };
 const SIDE = { simas: "Simas", benas: "Benas" };
+const FSRC = ["founder_tasks", "board", "deferred", "manual"];   // the founder board's sources (side.js); Claude's own tasks are not on it
 const laneName = (side, lane) => (side === "simas" ? "" : (SIDE[side] || side) + " · ") + ((LANES[lane] || [lane])[0] || lane);
 const byId = id => { const m = /^(simas|benas)-([a-z]+)/.exec(id || ""); return m ? laneName(m[1], m[2]) : id || "Claude"; };
 const inboxSide = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Email · Simas side" : /^(ben|benas)/.test(l) ? "Email · Benas side" : "Email · team inbox"; };
@@ -68,30 +70,30 @@ async function loadOverview(A) {
   const sb = A.sb(), now = Date.now(), wk = vStart(weekStart()).toISOString(), soon = new Date(now + 7 * DAY).toISOString(), d7 = new Date(now - 7 * DAY).toISOString();
   const [sc, del, rep, ob, jobs, hand, thr, pay] = await Promise.all([
     sb.from("scorecard_weekly").select("week_start,metric,value,display,detail,computed_at").in("metric", ["mrr", "sample_paid_14d", "reply_20min"]).order("week_start", { ascending: false }).limit(12),
-    sb.from("pipeline").select("email,name,delivered_at").gte("delivered_at", wk).limit(500),
+    A.all("pipeline", "email,name,delivered_at", q => q.gte("delivered_at", wk)),
     A.all("reply_events", "received_at,first_response_at", q => q.eq("actionable", true).gte("received_at", d7)),
-    sb.from("obligations").select("id,kind,title,due_at,owner,status,clients(name)").eq("status", "open").lte("due_at", soon).order("due_at", { ascending: true }).limit(300),
+    A.all("obligations", "id,kind,title,due_at,owner,status,clients(name)", q => q.eq("status", "open").lte("due_at", soon).order("due_at", { ascending: true })),
     sb.from("ai_jobs").select("id,side,lane,title,status,updated_at,last_line").order("updated_at", { ascending: false }).limit(20),
     sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,created_at,updated_at,done_at").order("updated_at", { ascending: false }).limit(20),
     sb.from("threads").select("lead_email,at,inbox,subject").eq("direction", "out").order("at", { ascending: false }).limit(20),
     sb.from("payments").select("id,payer_name,email,amount,currency,package,paid_at,refunded").order("paid_at", { ascending: false }).limit(20),
   ]);
-  return { sc: must(sc), del: must(del), rep, ob: must(ob), jobs: must(jobs), hand: must(hand), thr: must(thr), pay: must(pay), at: new Date().toISOString() };
+  return { sc: must(sc), del, rep, ob, jobs: must(jobs), hand: must(hand), thr: must(thr), pay: must(pay), at: new Date().toISOString() };
 }
 function feedOf(d) {
   const out = [];
   d.jobs.forEach(j => out.push({ at: j.updated_at, who: laneName(j.side, j.lane), txt: `${j.status === "done" ? "Finished" : j.status === "failed" ? "Failed" : j.status === "running" ? "Working on" : "Queued"}: ${j.title || j.id}`, sub: j.last_line, cls: j.status === "failed" ? "r" : "" }));
   d.hand.forEach(h => out.push({ at: h.updated_at || h.created_at, who: h.claimed_by ? byId(h.claimed_by) : `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Hand-off ${SIDE[h.from_side] || h.from_side} → ${SIDE[h.to_side] || h.to_side} (${h.status}): ${h.title}`, cls: h.status === "blocked" ? "r" : "" }));
   d.thr.forEach(t => out.push({ at: t.at, who: inboxSide(t.inbox), txt: `Email to ${t.lead_email}`, sub: t.subject }));
-  d.pay.forEach(p => out.push({ at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${p.currency && p.currency.toLowerCase() !== "usd" ? p.currency.toUpperCase() + " " + nf.format(+p.amount || 0) : usd(p.amount)} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
+  d.pay.forEach(p => out.push({ at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${money(p)} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
   return out.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 20);
 }
 const feedRow = x => `<li class="hb-fi"><span class="hb-ft">${esc(hm(x.at))}<small>${esc(vDate(x.at) === today() ? "today" : when(x.at).slice(0, 6))}</small></span><span class="hb-fb"><span class="chip ${x.cls === "r" ? "r" : x.cls === "g" ? "g" : "b"}">${esc(x.who)}</span> ${esc(cut(x.txt, 140))}${x.sub ? `<small>${esc(cut(x.sub, 120))}</small>` : ""}</span></li>`;
 function liveTiles(d) {   // tiles that use crm.js's numbers, so they match Home exactly
   const r = R(), raw = r && r.raw, dd = r && r.d, out = [];
   let mrr = null, mrrSrc = "";
-  if (raw && Array.isArray(raw.retainers) && !(raw.rd && raw.rd.retainers === false) && window.BEJU_CRM_MRR) {
-    mrr = raw.retainers.filter(x => /active|trialing|past_due/i.test(x.status || "")).reduce((a, x) => a + window.BEJU_CRM_MRR(x), 0); mrrSrc = "Stripe retainers, same as Home";
+  if (dd && dd.ret && isFinite(dd.ret.mrr) && !(raw && raw.rd && raw.rd.retainers === false)) {
+    mrr = dd.ret.mrr; mrrSrc = "live retainers, same as Home";
   } else { const s = d.sc.find(x => x.metric === "mrr"); if (s) { mrr = +s.value; mrrSrc = `scorecard, as of ${ago(s.computed_at)}`; } }
   out.push(mrr == null ? tile("MRR vs $10k", "—", "no source read yet") : tile("MRR vs $10k", usd(mrr), `${Math.round(100 * mrr / GOAL)}% of ${usd(GOAL)} · ${esc(mrrSrc)}`, { bar: 100 * mrr / GOAL, cls: "hb-accent", p: "expenses" }));
   if (dd && isFinite(dd.todayNew)) out.push(tile("New leads today", nf.format(dd.todayNew), dd.target > 0 ? `emailed so far · target ${nf.format(dd.target)}` : "emailed so far · no target set", { bar: dd.target > 0 ? 100 * dd.todayNew / dd.target : null }));
@@ -148,7 +150,7 @@ async function loadSupervisor(A) {
     sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,due_at,result,created_at,updated_at").or(`status.in.(open,claimed,blocked),done_at.gte.${d7}`).limit(300),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])),
     A.all("drafts_waiting", "*").catch(() => null),
-    sb.from("tasks").select("id,title,owner,status,due_at,created_at,lead_email").eq("source", "claude").in("status", ["todo", "waiting"]).order("created_at", { ascending: false }).limit(50),
+    sb.from("tasks").select("id,title,owner,status,due_at,created_at,lead_email").in("source", FSRC).eq("big", true).in("status", ["todo", "doing", "waiting", "fixing"]).order("created_at", { ascending: false }).limit(50),
     sb.from("crm_panels").select("data,updated_at").eq("id", "brain_hard_lines").maybeSingle(),
     sb.rpc("admin_cron_stats"),
   ]);
@@ -166,7 +168,7 @@ function agents(d) {
     const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - ms(j.updated_at)) / 36e5 <= QUIET_H);
     const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY), last = a.jobs[0] || null;
     const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - ms(run[0].updated_at)) / 36e5)}`, "o"] : ["Idle", ""];
-    return { ...a, run, fresh, failed, last, st };
+    return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
   }).sort((x, y) => rank(x) - rank(y));
 }
 function viewSupervisor(d) {
@@ -174,13 +176,13 @@ function viewSupervisor(d) {
   const Q = window.BEJU_APPROVALS && d.ap ? window.BEJU_APPROVALS.queue({ approvals: d.ap, drafts: d.dr, pipeline: (R() && R().raw && R().raw.pipeline) || [] }) : null;
   const wk = d.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY), ok = wk.filter(j => j.status === "done").length, bad = wk.filter(j => j.status === "failed").length;
   const openH = d.hand.filter(h => h.status !== "done" && h.status !== "cancelled");
-  const working = A.filter(a => a.st[0] === "Working").length;
+  const working = A.filter(a => a.working).length;
   const ds = d.cron && d.cron.find(c => c.jobname === "draft-sender");
   const center = `<section class="hb-card hb-sup">
     <div class="hb-sup-h"><span class="hb-orb${working ? " on" : ""}" aria-hidden="true"></span><div><h2>Supervisor</h2><p>${working ? `${working} agent${working > 1 ? "s" : ""} working now` : "No agent reported work in the last 2 h"}</p></div></div>
     <div class="hb-sup-n">
       <div><b>${openH.length}</b><small>open hand-offs</small></div>
-      <div><b>${Q ? Q.count : "—"}</b><small>waiting for a founder</small></div>
+      <div><b>${Q && d.dr !== null ? Q.count : "—"}</b><small>waiting for a founder</small></div>
       <div><b>${ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—"}</b><small>jobs OK, 7 d (${ok + bad})</small></div>
     </div>
     <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("Auto-send on", "g")} the draft-sender job is active (Supabase cron, ${esc(ds.schedule)})` : `${chip("Auto-send off", "r")} the draft-sender job is paused`) : chip("mode unknown")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
@@ -194,14 +196,14 @@ function viewSupervisor(d) {
     <footer>${a.last ? `Last: ${esc(cut(a.last.title, 60))} · ${esc(ago(a.last.updated_at))}` : "No job reported in 7 days"}</footer>
   </article>`;
   const okRow = x => `<li class="hb-ok"><span>${x.urgency === "money" ? chip("Money", "r") : x.urgency === "client" ? chip("Client", "o") : chip("Routine")}</span><span class="hb-okb"><b>${esc(cut(x.title, 110))}</b><small>${esc(x.requester)} · ${esc(ago(x.at))}${x.status === "held" ? " · on hold" : ""}</small></span>${go("approvals", "Review", "id=" + encodeURIComponent(x.link))}</li>`;
-  const cardRow = t => `<li class="hb-ok"><span>${chip(t.owner || "Both")}</span><span class="hb-okb"><b>${esc(cut(t.title, 110))}</b><small>Claude card · ${esc(t.status)} · ${esc(ago(t.created_at))}</small></span>${go("todos", "Open", "t=" + t.id)}</li>`;
+  const cardRow = t => `<li class="hb-ok"><span>${chip(t.owner || "Both")}</span><span class="hb-okb"><b>${esc(cut(t.title, 110))}</b><small>Big card · ${esc(t.status)} · ${esc(ago(t.created_at))}</small></span>${go("todos", "Open", "t=" + t.id)}</li>`;
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
   const url = rules && safe(rules.url);
   return `<div class="hb-wrap">
     ${center}
     <div class="hb-agents">${A.map(agentCard).join("")}</div>
     <div class="hb-two">
-      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Cards our Claudes put on your board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Quote review"))}
+      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (d.dr === null ? `<p class="hb-note r">Drafts could not be read: reply drafts that wait for a founder may be missing here. Open Quote review.</p>` : "") + (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : d.dr === null ? "" : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Big cards on the founder board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Quote review"))}
       ${card("Rules it <em class=\"sf\">follows</em>", rules ? `<ol class="hb-rules">${rules.lines.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.text)}</li>`).join("")}</ol><p class="hb-foot">Read-only copy of ${esc(rules.source || "BRAIN.md")}, copied ${esc(rules.copied || "")}. Change the rules in the brain, not here.</p>` : empty("The rules copy could not be read."), url ? `<a class="act" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open BRAIN.md</a>` : "")}
     </div>
     <p class="hb-foot">Status comes from ai_jobs (Working = a running job updated in the last ${QUIET_H} h) and ai_handoffs (Needs you = a blocked hand-off or a failed job in 24 h). Read ${esc(ago(d.at))}.</p>
@@ -238,10 +240,10 @@ const JOBS = {
 const LAUNCHD = Object.keys(JOBS).filter(k => JOBS[k][0] === "Mac (launchd)");
 let AUTO_CAT = "All";
 async function loadAutomations(A) {
-  const since = vStart(monthStart()).toISOString();
+  const m0 = vStart(monthStart()), since = new Date(Math.min(+m0, Date.now() - DAY)).toISOString();
   const [cron, runs] = await Promise.all([A.sb().rpc("admin_cron_stats"), A.all("job_runs", "job,started_at,ended_at,ok,detail", q => q.gte("started_at", since).order("started_at", { ascending: false }))]);
   if (cron.error) throw cron.error;
-  return { cron: cron.data || [], runs, at: new Date().toISOString() };
+  return { cron: cron.data || [], runs: runs.filter(r => ms(r.started_at) >= +m0), runs24: runs.filter(r => Date.now() - ms(r.started_at) < DAY), at: new Date().toISOString() };
 }
 function autoModel(d) {
   const list = [];
@@ -253,14 +255,14 @@ function autoModel(d) {
   });
   d.cron.forEach(c => {
     const m = JOBS[c.jobname] || ["Supabase cron", "System", "A Supabase cron job."];
-    list.push({ name: c.jobname, src: m[0], cat: m[1], what: m[2], sched: c.schedule, active: c.active, runs: c.runs_month, ok: c.ok_month, since: c.since, last: c.last_start, lastOk: c.last_status ? c.last_status === "succeeded" : null, lastMsg: c.last_status && c.last_status !== "succeeded" ? c.last_message : "", note: c.runs_month ? "" : "No run counted yet" });
+    list.push({ name: c.jobname, src: m[0], cat: m[1], what: m[2], sched: c.schedule, active: c.active, runs: c.runs_month, ok: c.ok_month, since: c.since, last: c.last_start, lastOk: c.last_status === "succeeded" ? true : c.last_status === "failed" ? false : null, lastMsg: c.last_status === "failed" ? c.last_message : "", note: c.runs_month ? "" : "No run counted yet" });
   });
   return list.sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.name.localeCompare(b.name));
 }
 function viewAutomations(d) {
   const L = autoModel(d), runs = L.reduce((a, x) => a + x.runs, 0), ok = L.reduce((a, x) => a + x.ok, 0);
   const cover = L.map(x => x.since).filter(Boolean).sort()[0];
-  const fail24 = d.runs.filter(r => !r.ok && Date.now() - ms(r.started_at) < DAY).length + d.cron.reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0);
+  const fail24 = d.runs24.filter(r => !r.ok).length + d.cron.reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0);
   const chips = ["All"].concat(CATS).map(c => `<button type="button" class="hb-fchip" data-hb-cat="${esc(c)}" aria-pressed="${c === AUTO_CAT}">${esc(c)} <small>${c === "All" ? L.length : L.filter(x => x.cat === c).length}</small></button>`).join("");
   const jc = x => `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
     <header><b>${esc(x.name)}</b>${x.active === false ? chip("paused", "o") : ""}${x.lastOk === false ? chip("last run failed", "r") : ""}</header>
@@ -307,8 +309,8 @@ async function loadActivity(A) {
   ]);
   const ev = [];
   thr.forEach(t => ev.push({ k: "send", at: t.at, who: inboxSide(t.inbox), txt: `Email to ${t.lead_email}`, sub: t.subject }));
-  hand.forEach(h => { ev.push({ k: "handoff", at: h.created_at, who: `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Asked ${SIDE[h.to_side] || h.to_side}'s side: ${h.title}` }); if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", at: h.done_at, who: h.claimed_by ? byId(h.claimed_by) : "Claude", txt: `Done: ${h.title}`, cls: "g" }); });
-  pay.forEach(p => ev.push({ k: "payment", at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${usd(p.amount)}${p.currency && p.currency.toLowerCase() !== "usd" ? " (" + p.currency.toUpperCase() + ")" : ""} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
+  hand.forEach(h => { if (ms(h.created_at) >= ms(since)) ev.push({ k: "handoff", at: h.created_at, who: `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Asked ${SIDE[h.to_side] || h.to_side}'s side: ${h.title}` }); if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", at: h.done_at, who: h.claimed_by ? byId(h.claimed_by) : "Claude", txt: `Done: ${h.title}`, cls: "g" }); });
+  pay.forEach(p => ev.push({ k: "payment", at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${money(p)} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
   del.forEach(p => ev.push({ k: "delivery", at: p.delivered_at, who: "Samples", txt: `Free sample delivered to ${p.name || p.email}`, sub: p.owner ? p.owner + "'s lead" : "" }));
   obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", at: o.done_at, who: "Obligations", txt: `Done: ${o.title}`, sub: o.clients && o.clients.name, cls: "g" }));
   obm.forEach(o => ev.push({ k: "obligation", at: o.due_at, who: "Obligations", txt: `Missed: ${o.title}`, sub: o.clients && o.clients.name, cls: "r" }));
@@ -326,7 +328,7 @@ function viewActivity(d) {
     <div class="hb-tools">
       <div class="hb-fchips" role="group" aria-label="Type">${["all"].concat(Object.keys(KINDS)).map(k => `<button type="button" class="hb-fchip" data-hb-kind="${k}" aria-pressed="${k === ACT_KIND}">${esc(k === "all" ? "All" : KINDS[k])} <small>${n(k)}</small></button>`).join("")}</div>
       <div class="hb-fchips" role="group" aria-label="Range">${Object.keys(RANGES).map(r => `<button type="button" class="hb-fchip" data-hb-range="${r}" aria-pressed="${r === ACT_RANGE}">${r === "24h" ? "24 h" : r === "7d" ? "7 days" : "30 days"}</button>`).join("")}</div>
-      <label class="hb-find"><span class="sr">Filter the log</span><input type="search" id="hb-act-q" placeholder="Filter: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false" data-keep></label>
+      <label class="hb-find"><span class="sr">Filter the log</span><input type="search" id="hb-act-q" placeholder="Filter: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
     </div>
     <section class="hb-card" id="hb-act-list">${actList(d)}</section>
     <p class="hb-foot">Sources: threads (emails out), ai_handoffs, payments, pipeline (sample deliveries), obligations (done and missed), ai_jobs. Read ${esc(ago(d.at))}.</p>
@@ -337,7 +339,7 @@ function wireActivity(A) {
   root.querySelectorAll("[data-hb-kind]").forEach(b => b.addEventListener("click", () => { ACT_KIND = b.dataset.hbKind; root.querySelectorAll("[data-hb-kind]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
   root.querySelectorAll("[data-hb-range]").forEach(b => b.addEventListener("click", () => { if (ACT_RANGE === b.dataset.hbRange) return; ACT_RANGE = b.dataset.hbRange; window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("activity"); }));
   const inp = root.querySelector("#hb-act-q"); let t = 0;
-  if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); list().innerHTML = actList(d); }, 150); });
+  if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); const l = list(); if (l && l.isConnected) l.innerHTML = actList(d); }, 150); });
 }
 
 /* ================= Obligations ================= */
@@ -439,7 +441,7 @@ async function palFetch(q, seq) {
   const p = like(q);
   const [cl, tk, ts, te] = await Promise.all([
     sb.from("clients").select("id,name,show").ilike("name", p).limit(5),
-    sb.from("tasks").select("id,title,owner,status").ilike("title", p).neq("status", "dropped").order("created_at", { ascending: false }).limit(6),
+    sb.from("tasks").select("id,title,owner,status").ilike("title", p).in("source", FSRC).neq("status", "dropped").order("created_at", { ascending: false }).limit(6),
     sb.from("threads").select("lead_email,subject,at").ilike("subject", p).order("at", { ascending: false }).limit(5),
     sb.from("threads").select("lead_email,subject,at").ilike("lead_email", p).order("at", { ascending: false }).limit(5),
   ]);
