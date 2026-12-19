@@ -335,10 +335,19 @@ function viewClients(S) {
     <span class="rl-cc"><small>Videos left</small><b>${c.orders ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
     ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}</a>`;
-  const late = o.clients.filter(c => c.late), active = o.clients.filter(c => !c.late && (c.orders || c.monthly || (c.next && ms(c.next.due_at)))), rest = o.clients.filter(c => !late.includes(c) && !active.includes(c));
+  /* 12-19 SIMAS: Clients second sidebar. Plan = their open orders (monthly / pack or custom); owner = the founder on the client's lead record (pipeline). */
+  const sec = new URLSearchParams(location.search).get("s") || "", ords = S.orders || [], ownerBy = {};
+  (S.pipeline || []).forEach(k => { const e = lc(k.email); if (e && /^(Simas|Benas)$/.test(k.owner || "") && !ownerBy[e]) ownerBy[e] = k.owner; });
+  o.clients.forEach(c => { const op = ords.filter(r => r.client_id === c.id && (r.status === "open" || r.status === "paused"));
+    c.plan = c.monthly || op.some(r => r.kind === "monthly") ? "monthly" : op.length ? "pack" : "past";
+    c.owner = c.emails.map(e => ownerBy[lc(e)]).find(Boolean) || ""; });
+  const me = (window.BEJU_CRM_API && ME && ME.who) || "", mine = (localStorage.getItem("beju-cl-mine") === "1") && /^(Simas|Benas)$/.test(me);
+  const pool = o.clients.filter(c => (!mine || c.owner === me) && (sec === "late" ? c.late : /^(monthly|pack|past)$/.test(sec) ? c.plan === sec : true));
+  const late = pool.filter(c => c.late), active = pool.filter(c => !c.late && (c.orders || c.monthly || (c.next && ms(c.next.due_at)))), rest = pool.filter(c => !late.includes(c) && !active.includes(c));
   const arch = S.archived || [];
   return `<div class="rl-wrap">
-    <div class="rl-hello"><p>${nf.format(o.clients.length)} clients</p><button type="button" class="rl-pill" data-ed-open="clnew">${ic("plus")}New client</button></div>
+    <div class="rl-hello"><p>${nf.format(pool.length)} ${sec ? esc({ monthly: "on a monthly plan", pack: "on a pack", past: "past", late: "with something late" }[sec] || "") + " " : ""}client${pool.length === 1 ? "" : "s"}${mine ? ` · ${esc(me)}'s` : ""}</p>
+      <span class="rl-acts">${/^(Simas|Benas)$/.test(me) ? `<span class="rl-seg" role="group" aria-label="Whose clients"><button type="button" data-clmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-clmine="1" aria-pressed="${mine}">Mine</button></span>` : ""}<button type="button" class="rl-pill" data-ed-open="clnew">${ic("plus")}New client</button></span></div>
     ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
     <div class="rl-kpis rl-k3">
       ${kpi("flag", "red", "clients.late", nf.format(o.n["clients.late"]), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
@@ -346,9 +355,11 @@ function viewClients(S) {
       ${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}
     </div>
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
-    ${late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
-    ${card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
-    ${rest.length ? card("Past clients", `<div class="rl-clist">${rest.map(row).join("")}</div>`) : ""}
+    ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
+      return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.orders ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
+    ${sec !== "deliver" && late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
+    ${sec === "deliver" ? "" : card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
+    ${sec !== "deliver" && rest.length ? card("Past clients", `<div class="rl-clist">${rest.map(row).join("")}</div>`) : ""}
     ${arch.length ? card("Archived", `<ul class="rl-rows">${arch.map(c => `<li class="rl-row dim"><span class="rl-rb"><b>${esc(c.name)}</b><small>archived ${esc(dmy(c.archived_at))}</small></span><button type="button" class="rl-link" data-ed-now="clientRestore" data-id="${esc(c.id)}">Restore</button></li>`).join("")}</ul>`) : ""}
     <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders. ${go("clients", "Classic client board", "", "rl-link")}</p>
   </div>`;
@@ -805,6 +816,11 @@ function viewForms(d) {
   </div>`;
 }
 P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief after a positive reply, and how far each one got."], loadForms, viewForms);
+
+/* 12-19: Clients "Both / Mine" chip (each founder's choice, kept in this browser) */
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-clmine]"); if (!b) return;
+  localStorage.setItem("beju-cl-mine", b.dataset.clmine); const sec = new URLSearchParams(location.search).get("s");
+  window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("clientlist", sec ? { s: sec } : {}); });
 
 /* 12-19 SIMAS (CloseCRM right panel): on Jobs and Calendar a click opens the job's details on the right; the page stays.
    Cmd/Ctrl-click or "Open full page" still opens ?p=job&id=… . Edits happen on the full page (forms are hidden in the panel). */

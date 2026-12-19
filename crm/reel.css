@@ -544,3 +544,11 @@ li.rl-pk{cursor:pointer} li.rl-pk:hover{background:var(--rl-card-2)} li.rl-pk:fo
 .ib-list,.ib-conv{overflow-x:hidden} .ib-list ul,.ib-msgs{grid-template-columns:minmax(0,1fr)} .ib-list li{min-width:0}
 .ib-m p,.ib-ch h2{overflow-wrap:anywhere} .ib-ch{position:sticky;top:calc(-1 * var(--rl-s4));background:var(--rl-card);z-index:1;padding-top:var(--rl-s2)}
 .ib-rb{grid-template-columns:minmax(0,1fr)} .ib-r1{min-width:0} #ib-q{width:100%;box-sizing:border-box}
+
+/* 12-19 Both / Mine chip */
+.rl-seg{display:inline-flex;padding:3px;border-radius:var(--rl-r-pill);background:var(--rl-card-2);border:1px solid var(--rl-line)}
+.rl-seg button{border:0;background:none;padding:6px 14px;border-radius:var(--rl-r-pill);font:inherit;font-size:var(--rl-fs-sm);color:var(--rl-ink-2);cursor:pointer}
+.rl-seg button[aria-pressed="true"]{background:var(--rl-card);color:var(--rl-ink);box-shadow:var(--rl-sh-card);font-weight:500}
+.rl-wrap .hb-tbl a{color:inherit;text-decoration:none} .rl-wrap .hb-tbl a:hover b{text-decoration:underline}
+#spage.has-sub>.sp-main>*{min-width:0;max-width:100%}
+#spage.has-sub>.sp-main,#spage.has-sub .rl-wrap{grid-template-columns:minmax(0,1fr)}
