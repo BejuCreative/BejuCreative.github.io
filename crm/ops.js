@@ -246,8 +246,8 @@ function viewJobs(S) {
 }
 
 /* ================= a job ================= */
-async function loadJob(A) {
-  const S = await snap(A), id = new URLSearchParams(location.search).get("id") || "", m = /^(lead|order|obl):(.+)$/.exec(id);
+async function loadJob(A, peekId) {
+  const S = await snap(A), id = peekId || new URLSearchParams(location.search).get("id") || "", m = /^(lead|order|obl):(.+)$/.exec(id);
   const x = { S, id, kind: m ? m[1] : "", key: m ? m[2] : "" };
   if (x.kind === "lead") {
     const sb = A.sb();
@@ -480,7 +480,8 @@ function viewCalendar(S) {
   const days = {}; next.forEach(e => (days[vDate(e.at)] = days[vDate(e.at)] || []).push(e));
   const row = e => { const k = CAL_KIND[e.kind];
     const link = e.kind === "call" ? (safe(e.url) ? `<a class="rl-open" href="${esc(safe(e.url))}" target="_blank" rel="noopener noreferrer">Join</a>` : "") : e.clientId ? go("client", "Open", "c=" + e.clientId) : "";
-    return `<li class="rl-row"><span class="rl-when${e.late ? " late" : ""}">${e.late ? `late ${esc(age(e.at))}` : esc(hm(e.at))}</span><span class="rl-sq t-${k[1]}">${ic(k[0])}</span><span class="rl-rb"><b>${esc(e.title)}</b><small>${esc(k[2])} · ${esc(cut(e.sub, 100))}</small></span>${link}</li>`; };
+    const pid = e.kind === "call" ? (e.email ? "lead:" + e.email : "") : e.id ? "obl:" + e.id : "";
+    return `<li class="rl-row${pid ? " rl-pk" : ""}"${pid ? ` data-peek="${esc(pid)}" tabindex="0" role="button" aria-label="Details: ${esc(e.title)}"` : ""}><span class="rl-when${e.late ? " late" : ""}">${e.late ? `late ${esc(age(e.at))}` : esc(hm(e.at))}</span><span class="rl-sq t-${k[1]}">${ic(k[0])}</span><span class="rl-rb"><b>${esc(e.title)}</b><small>${esc(k[2])} · ${esc(cut(e.sub, 100))}</small></span>${link}</li>`; };
   const strip = Array.from({ length: 14 }, (_, i) => addD(t0, i)).map(d => { const L = days[d] || []; return `<li class="${d === t0 ? "on" : ""}"><small>${esc(new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }))}</small><b>${+d.slice(8)}</b><span>${L.filter(e => e.kind === "call").length ? `<i class="d-call"></i>` : ""}${L.filter(e => e.kind === "post").length ? `<i class="d-post"></i>` : ""}${L.filter(e => e.kind === "video").length ? `<i class="d-video"></i>` : ""}${L.filter(e => e.kind === "renewal").length ? `<i class="d-renewal"></i>` : ""}</span></li>`; }).join("");
   const todayEnd = vStart(addD(t0, 1));
   return `<div class="rl-wrap">
@@ -675,4 +676,39 @@ async function who() {
   } catch (e) { /* the name is extra: never break the page */ }
 }
 addEventListener("beju-crm:data", who);
+
+/* 12-19 SIMAS (CloseCRM right panel): on Jobs and Calendar a click opens the job's details on the right; the page stays.
+   Cmd/Ctrl-click or "Open full page" still opens ?p=job&id=… . Edits happen on the full page (forms are hidden in the panel). */
+(() => {
+  let pan = null, seq = 0;
+  const close = () => { if (!pan) return; pan.remove(); pan = null; document.removeEventListener("keydown", onKey, true); };
+  const onKey = ev => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } };
+  async function open(id, from) {
+    const A = window.BEJU_CRM_API; if (!A) return false;
+    close(); const my = ++seq;
+    pan = document.createElement("aside"); pan.className = "rl-peek"; pan.setAttribute("role", "dialog"); pan.setAttribute("aria-label", "Details");
+    const full = `?p=job&id=${encodeURIComponent(id)}`;
+    pan.innerHTML = `<header class="rl-pkh"><a class="rl-pill" href="${esc(full)}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(id))}">Open full page</a><button type="button" class="rl-pkx" aria-label="Close">×</button></header><div class="rl-pkb"><p class="rl-empty">Reading…</p></div>`;
+    document.body.appendChild(pan); document.addEventListener("keydown", onKey, true);
+    pan.querySelector(".rl-pkx").addEventListener("click", () => { close(); from?.focus?.(); });
+    pan.querySelector("a[data-hb-p]").addEventListener("click", () => close());
+    pan.querySelector(".rl-pkx").focus();
+    try { const x = await loadJob(A, id); if (my !== seq || !pan) return true;
+      const c = model(x.S).cards.find(k => k.id === x.id), ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null;
+      pan.querySelector(".rl-pkb").innerHTML = `<h2 class="rl-pkt">${esc(c ? c.title : ob ? cname(model(x.S), ob.client_id) : id)}</h2>${viewJob(x)}`;
+    } catch (e) { if (pan) pan.querySelector(".rl-pkb").innerHTML = `<p class="rl-empty">Couldn't read this job. ${esc(String(e && e.message || e).slice(0, 120))}</p>`; }
+    return true;
+  }
+  const pg = () => new URLSearchParams(location.search).get("p");
+  const hit = ev => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return null;
+    if (pg() !== "jobs" && pg() !== "calendar") return null;
+    if (ev.target.closest(".rl-peek")) return null;
+    const a = ev.target.closest("a.rl-job[data-hb-x]"); if (a) return [decodeURIComponent(new URLSearchParams(a.dataset.hbX).get("id") || ""), a];
+    if (ev.target.closest("a, button, input, select, textarea")) return null;
+    const r = ev.target.closest("[data-peek]"); return r ? [r.dataset.peek, r] : null; };
+  document.addEventListener("click", ev => { const h = hit(ev); if (!h || !h[0]) return; ev.preventDefault(); ev.stopImmediatePropagation(); open(h[0], h[1]); }, true);
+  document.addEventListener("keydown", ev => { if (ev.key !== "Enter" && ev.key !== " ") return; const r = ev.target.closest?.("[data-peek]"); if (!r || (pg() !== "calendar" && pg() !== "jobs")) return; ev.preventDefault(); open(r.dataset.peek, r); });
+  addEventListener("popstate", close);
+  window.BEJU_PEEK_CLOSE = close;
+})();
 })();

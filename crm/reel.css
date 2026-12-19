@@ -495,3 +495,15 @@ rect.hb-st.red{fill:var(--rl-red)}
   .ssub ul{display:flex;gap:var(--rl-s1);white-space:nowrap} .ssub a{border-radius:var(--rl-r-pill)}
 }
 .rl-ov{display:grid;gap:var(--rl-s5)} .rl-ov[hidden]{display:none}
+
+/* 12-19 right detail panel (Jobs, Calendar) */
+.rl-peek{position:fixed;top:var(--rl-s3);right:var(--rl-s3);bottom:var(--rl-s3);width:min(520px,calc(100vw - 2*var(--rl-s3)));z-index:60;display:flex;flex-direction:column;background:var(--rl-card);border:1px solid var(--rl-line);border-radius:var(--rl-r-panel);box-shadow:0 24px 60px rgba(0,0,0,.18);overflow:hidden;animation:a-fade .2s ease-out}
+.rl-pkh{display:flex;justify-content:space-between;align-items:center;gap:var(--rl-s3);padding:var(--rl-s3) var(--rl-s4);border-bottom:1px solid var(--rl-line)}
+.rl-pkx{width:32px;height:32px;border-radius:50%;border:1px solid var(--rl-line);background:var(--rl-card);color:var(--rl-ink);font-size:20px;line-height:1;cursor:pointer}
+.rl-pkb{overflow:auto;padding:var(--rl-s4);display:grid;gap:var(--rl-s4);align-content:start}
+.rl-pkt{margin:0;font-size:var(--rl-fs-lg);font-weight:600}
+.rl-peek form,.rl-peek [data-ed-open]{display:none!important}
+.rl-peek .rl-two{grid-template-columns:minmax(0,1fr)!important}
+li.rl-pk{cursor:pointer} li.rl-pk:hover{background:var(--rl-card-2)} li.rl-pk:focus-visible{outline:2px solid var(--rl-ink);outline-offset:-2px}
+@supports (corner-shape: squircle) { .rl-peek{corner-shape:squircle} }
+.rl-peek .rl-back{display:none}

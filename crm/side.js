@@ -112,6 +112,7 @@ addEventListener("popstate", () => { if (ON) show(pageFromUrl()); });
 document.addEventListener("click", ev => { if (ON && PAGE !== "dashboard" && ev.target.closest('[data-act="tab"]')) go("dashboard"); }, true);
 
 function show(p) {
+  window.BEJU_PEEK_CLOSE?.();
   const was = PAGE; PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
   $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === p && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
@@ -171,6 +172,7 @@ const SUB_HTML = { todos: "Founder to-dos only. <span class=\"sd-dr\">Drag a car
    load(api), view(d, api), wire(api) } and loads before this file; side.js gives it the shared client and helpers (API). */
 const EXT = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 const API = { sb, me, all, toast, esc, ic, lc, dayOf, dLabel, usd, initials, get el() { return PAGE_EL; } };
+window.BEJU_CRM_API = API;   // 12-19: the right detail panel (ops.js) reads jobs with the same API
 Object.entries(EXT).forEach(([id, x]) => { PAGES[id] = x.title; HEAD[id] = x.head; LOAD[id] = () => x.load(API); VIEW[id] = d => x.view(d, API); });
 /* 12-13 speed: samples.js, funnel.js and perf.js load on first use (lazy.js), so the menu, ?p= and the page header know them from here. The title / head copies must match each file (a test checks). */
 const LAZYP = {
