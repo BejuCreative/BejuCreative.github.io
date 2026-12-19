@@ -392,9 +392,31 @@ const money = p => p.currency && lc(p.currency) !== "usd" ? p.currency.toUpperCa
 
 /* ================= Money ================= */
 /* canonical Stripe links (memory: stripe-and-payments, "current ladder"; one link per offer). Public buy links, the same ones in our emails. */
-const LINKS = [["5 Shorts, one-time", "$150", "https://buy.stripe.com/00w8wP9n47AEgpU7YC5EY0S"], ["15 Shorts pack", "$300", "https://buy.stripe.com/6oUcN57eW3kogpU6Uy5EY1v"],
-  ["30 Shorts pack", "$500", "https://buy.stripe.com/aFabJ156OcUYc9Een05EY1w"], ["30 Shorts a month", "$500/mo", "https://buy.stripe.com/6oU7sL56O2gk2z4en05EY0U"]];
-function viewMoney(S) {
+/* 12-19 Simas: every ACTIVE Stripe payment link (crm_panels 'stripe_links', written by scripts/crm_stripe_links.py from the Stripe API), searchable, monthly first */
+const SL_NAME = n => String(n || "").replace(/^BEJÚ Creative\s*·\s*/, "");
+async function moneyExtras(A) {
+  const sl = document.getElementById("rl-sl"); if (!sl) return;
+  const r = await A.sb().from("crm_panels").select("data,updated_at").eq("id", "stripe_links").maybeSingle().then(x => x.error ? null : x.data, () => null);
+  const L = r && Array.isArray(r.data) ? r.data : null;
+  const row = l => `<li class="rl-row" data-q="${esc((SL_NAME(l.name) + " " + (l.interval ? "monthly month" : "one-time once") + " " + l.amount).toLowerCase())}"><span class="rl-rb"><b>${esc(SL_NAME(l.name))}</b><small>${esc((l.currency || "usd").toUpperCase() === "USD" ? usd(l.amount) : money({ amount: l.amount, currency: l.currency }))}${l.interval ? ` a ${l.every > 1 ? l.every + " " : ""}${esc(l.interval)}${l.every > 1 ? "s" : ""}` : " one-time"}</small></span><a class="rl-open" href="${esc(safe(l.url) || "#")}" target="_blank" rel="noopener noreferrer">Link</a></li>`;
+  const grp = (t, a) => a.length ? `<h3 class="rl-slh">${t} <i class="rl-cnt">${a.length}</i></h3><ul class="rl-rows">${a.map(row).join("")}</ul>` : "";
+  sl.innerHTML = !L ? empty("Stripe links not read yet.") : grp("Monthly", L.filter(l => l.interval)) + grp("One-time", L.filter(l => !l.interval));
+  const n = document.getElementById("rl-sl-n"); if (n && L) n.textContent = `${L.length} live · from Stripe ${r.updated_at ? ago(r.updated_at) : ""}`;
+  const q = document.getElementById("rl-sl-q");
+  if (q) q.oninput = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean); sl.querySelectorAll("li[data-q]").forEach(li => { li.hidden = !w.every(x => li.dataset.q.includes(x)); }); };
+  /* expenses: the Expenses page's own month board (EUR) */
+  const ex = document.getElementById("rl-exp"), X = window.BEJU_EXPENSES; if (!ex) return;
+  let B = null; try { B = X ? X.month(await X.load()) : null; } catch (e) { B = null; }
+  const box = document.getElementById("rl-exp"); if (!box) return;
+  if (!B) { box.innerHTML = empty("Expenses not read yet."); return; }
+  const eur = v => v == null ? "—" : "€" + nf.format(Math.round(v));
+  const due = B.items.filter(i => !i.paid && !i.unpriced).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6);
+  box.innerHTML = `<div class="rl-kpis rl-k3 rl-expk"><div><small class="rl-kl">This month</small><b class="rl-kv">${eur(B.total)}</b></div><div><small class="rl-kl">Paid</small><b class="rl-kv">${eur(B.paid)}</b></div><div><small class="rl-kl">Still to pay</small><b class="rl-kv">${eur(B.toPay)}</b></div></div>
+    ${due.length ? `<ul class="rl-rows">${due.map(i => `<li class="rl-row"><span class="rl-when${i.late ? " late" : ""}">${esc(i.due ? dmy(i.due + "T12:00:00Z") : "")}</span><span class="rl-rb"><b>${esc(i.vendor)}</b><small>${esc(cut(i.item || "", 60))}${i.payer ? " · " + esc(i.payer) : ""}</small></span><span class="rl-when">${eur(i.eur)}</span></li>`).join("")}</ul>` : empty("Every bill this month is paid.")}
+    <p class="rl-foot">EUR, same numbers as the Expenses page. ${B.profit != null ? `Money in minus paid bills: <b>${eur(B.profit)}</b> (${esc(B.inHow || "")}).` : ""} Tick paid bills and add new ones on ${go("expenses", "Expenses", "", "rl-link")}.</p>`;
+}
+function viewMoney(S, A) {
+  if (A) setTimeout(() => moneyExtras(A), 0);
   const o = model(S), m = o.money, now = Date.now(), pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
   const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>${esc(s.offer || "")}${s.monthly ? " · monthly" : ""} · sent ${esc(age(ms(s.sent_at)))} ago</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
   const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""} · next charge ${esc(dmy(r.current_period_end))}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
@@ -415,7 +437,8 @@ function viewMoney(S) {
       </div>
       <div class="rl-col2">
         ${card("Live retainers", m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="rl-foot">Ending at period end (not in MRR): ${m.ending.map(r => esc(r.name || r.email)).join(", ")}.</p>` : ""}` : empty("No live retainers."))}
-        ${card("Stripe links", `<ul class="rl-rows">${LINKS.map(([n, p, u]) => `<li class="rl-row"><span class="rl-rb"><b>${esc(n)}</b><small>${esc(p)}</small></span><a class="rl-open" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Link</a></li>`).join("")}</ul><p class="rl-foot">One link per offer. Bigger and custom plans: make the link with make_plan_link.py.</p>`)}
+        ${card("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open Expenses", "", "rl-link"))}
+        ${card("Stripe links", `<input class="rl-find" id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="rl-kc" id="rl-sl-n"></span>`)}
       </div>
     </div>
     <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>

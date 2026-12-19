@@ -439,3 +439,12 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
   .rl-f textarea,
   .spage .hb-more{corner-shape:squircle}
 }
+
+/* 12-19 Money: expenses + Stripe links */
+.rl-slh{font-size:var(--rl-fs-sm);font-weight:600;color:var(--rl-mute);margin:var(--rl-s3) 0 var(--rl-s1)}
+.rl-expk{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--rl-s2);margin-bottom:var(--rl-s3)}
+.rl-expk>div{display:grid;gap:2px}
+#rl-sl{max-height:560px;overflow:auto}
+#rl-sl-q{width:100%;margin-bottom:var(--rl-s2)}
+/* 12-19: classic pages' primary button (.act.go, was blue) uses the one accent too: the black pill */
+.spage .act.go{background:var(--rl-accent);border-color:var(--rl-accent);color:var(--rl-accent-ink);border-radius:var(--rl-r-pill)}

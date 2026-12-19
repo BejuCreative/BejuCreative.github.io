@@ -341,6 +341,8 @@ function payerCard(E) {
     <div class="ex-six ex-pay6">${six.map(s => { const t = sum(s.v); return `<div class="ex-sc" title="${esc(`${ymLabel(s.y)}: ${P.filter(k => s.v[k]).map(k => `${k} ${eur(s.v[k])}`).join(", ") || "nothing logged"}`)}"><div class="bars"><div class="stk" data-v="h:${t ? Math.max(2, Math.round(100 * t / mx)) : 0}%">${P.map(k => s.v[k] ? `<i class="${col[k]}" data-v="f:${s.v[k].toFixed(2)}"></i>` : "").join("")}</div></div><b>${t ? "€" + Math.round(t) : "—"}</b><span>${esc(ymLabel(s.y).split(" ")[0].slice(0, 3))}</span></div>`; }).join("")}</div>
     <p class="sp-note">Monthly bills right now: ${P.filter(k => rr[k]).map(k => `${k} ${eur(rr[k])}`).join(" · ") || "none"} (Subscriptions tab). Who paid = the sheet's "Paid by"; a card marked "?" counts as Unknown. Display only: the settle-up is in "Who owes whom".</p></section>`;
 }
+/* 12-19 round 2: Money shows this month's expenses with the SAME maths as this page (no second copy of the rules) */
+window.BEJU_EXPENSES = { load: () => LOAD.expenses(), month: x => { if (!x || !x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return null; const E = expModel(x); return boardModel(x, E, E.ym); } };
 function viewExpenses(x) {
   if (!x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return empty("No expense data yet. It arrives with the next sync (every 15 minutes).");
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
