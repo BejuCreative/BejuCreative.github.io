@@ -143,7 +143,110 @@ function moneyIn(pays, MO, dayOf, fmIncome, rate) {
   return { usdVilnius, usdUtc, shiftUsd: usdVilnius - usdUtc, eur };
 }
 
+/* ---------- 12-19 round 2: MRR. ONE rule for Home (crm.js), Today, Money and the menu's goal meter. ----------
+   12-06 audit (Ben Kump: $900 billed every 2 months = $450/mo): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
+   plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. */
+function monthlyOf(r) {
+  const a = +(r && r.amount) || 0; if (!a) return 0;
+  if (r.interval === "year") return a / 12; if (r.interval === "week") return a * 52 / 12;
+  const s = +new Date(r.started_at), e = +new Date(r.current_period_end), n = Math.max(1, +r.invoices_paid || 1);
+  return a / (s && e > s ? Math.max(1, Math.round((e - s) / 864e5 / 30.44 / n)) : 1);
+}
+/* 11-24 audit (F4): a subscription set to cancel at period end is not recurring revenue ("ending"), never in MRR */
+const RET_ON = /^(active|past_due|trialing)$/;
+const retLive = r => RET_ON.test((r && r.status) || "") && !r.cancel_at_period_end;
+const retEnding = r => RET_ON.test((r && r.status) || "") && !!r.cancel_at_period_end;
+function mrr(retainers) {
+  if (!Array.isArray(retainers)) return null;   // read failed = unknown, never 0
+  const live = retainers.filter(retLive);
+  return { mrr: live.reduce((s, r) => s + monthlyOf(r), 0), live, ending: retainers.filter(retEnding) };
+}
+
+/* ---------- 12-19 round 2: the job stages (docs/CRM-GLOSSARY.md). Every Today / Jobs / Clients / Money / Calendar number comes from ops(). ----------
+   S = one snapshot (ops.js loads it once; the check script feeds the same shape from founder-RLS rows):
+     replies   [{email,name,due}]   crm.js's "waiting on us" list (needs_attention kind reply, minus answered / dismissed / auto / hard pass)
+     leadStage lead_stage rows (is_open)       pipeline  pipeline rows        scopes   scopes rows
+     orders    order_progress rows (not legacy) obligations open + missed + done (30 d)   retainers  retainers rows
+     payments  payments rows       clients clients rows       calls calls rows (from yesterday)       goes  founder go's (approvals queue items)
+   now = ms. Pure: no DOM, no network. */
+const STAGES = [["new", "New lead"], ["replied", "Replied"], ["sample", "Sample sent"], ["offer", "Offer sent"], ["paid", "Paid"], ["production", "In production"], ["delivered", "Delivered"], ["renewal", "Renewal due"]];
+const SAMPLE_OUT = /^(YES|CLAIMED|BUILDING|BUILT|PUBLIC|READY|SENT|DELIVERED|FU1|FU2|FU3|HOT|REPLIED)$/;   // a sample asked for, being made, or out; SILENT/LOST/WON/DONE/HOLD are not
+const DAYMS = 864e5, LEAD_DAYS = 30, DONE_DAYS = 30, RENEW_DAYS = 14, OVERDUE_DAYS = 7;
+function ops(S, now, opt) {
+  const o = opt || {}, dayOf = o.dayOf || (t => new Date(t).toISOString().slice(0, 10)), endToday = o.endToday != null ? o.endToday : now;
+  const lc = s => String(s || "").trim().toLowerCase(), t = x => x ? +new Date(x) : 0, sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
+  const clients = S.clients || [], byId = {}, byEmail = {};
+  clients.forEach(c => { byId[c.id] = c; (c.emails || []).forEach(e => { byEmail[lc(e)] = c; }); });
+  const pays = (S.payments || []).filter(p => !p.refunded), payers = new Set(pays.map(p => lc(p.email)).filter(Boolean));
+  pays.forEach(p => { const c = p.client_id && byId[p.client_id]; if (c) (c.emails || []).forEach(e => payers.add(lc(e))); });
+  const isClient = e => payers.has(lc(e)) || !!byEmail[lc(e)];
+  const nameOf = (e, n) => n || (byEmail[lc(e)] || {}).name || e;
+  const waiting = new Map((S.replies || []).map(r => [lc(r.email), r]));
+  /* lead stages: one card per email, the furthest stage wins */
+  const L = new Map(), RANK = { new: 0, replied: 1, sample: 2, offer: 3 };
+  const put = (email, stage, at, extra) => { const k = lc(email); if (!k) return; const cur = L.get(k); if (!cur || RANK[stage] > RANK[cur.stage] || (RANK[stage] === RANK[cur.stage] && at > cur.at)) L.set(k, { ...(cur || {}), ...extra, email: k, stage, at: Math.max(at, cur ? cur.at : 0) }); };
+  (S.replies || []).forEach(r => { if (!isClient(r.email)) put(r.email, "new", t(r.due), { name: r.name }); });
+  (S.leadStage || []).forEach(l => { const at = t(l.last_contact_at || l.stage_since); if (now - at > LEAD_DAYS * DAYMS || isClient(l.email)) return;
+    if (l.stage === "replied" || l.stage === "engaged") put(l.email, "replied", at, { name: l.name, owner: l.owner, leadStage: l.stage });
+    else if (l.stage === "proposal" || l.stage === "committed") put(l.email, "offer", at, { name: l.name, owner: l.owner }); });
+  (S.pipeline || []).forEach(p => { const st = String(p.status || "").toUpperCase(), at = t(p.stage_changed_at || p.delivered_at || p.yes_at || p.updated_at);
+    if (!SAMPLE_OUT.test(st) || now - at > LEAD_DAYS * DAYMS || isClient(p.email)) return;
+    put(p.email, "sample", at, { name: p.name, owner: p.owner, sampleStatus: st, show: p.show }); });
+  const scopesOut = (S.scopes || []).filter(s => s.status === "sent" && !s.paid_at);
+  scopesOut.forEach(s => { const k = lc(s.email); if (!k) return; const cur = L.get(k);
+    if (isClient(k)) return;   // an upsell to a client shows on Money and the client page, not as a new lead
+    L.set(k, { ...(cur || {}), email: k, name: (cur && cur.name) || s.client, stage: "offer", at: Math.max(t(s.sent_at), cur ? cur.at : 0), scope: s }); });
+  const cards = [...L.values()].map(x => ({ id: "lead:" + x.email, stage: x.stage, title: nameOf(x.email, x.name), email: x.email, at: x.at, owner: x.owner || "",
+    waiting: waiting.has(x.email) ? t(waiting.get(x.email).due) : 0, sampleStatus: x.sampleStatus || "", leadStage: x.leadStage || "", scope: x.scope || null }));
+  /* order stages: one card per order (order_progress, legacy rows left out) */
+  const orders = (S.orders || []).filter(r => r.status !== "legacy");
+  orders.forEach(r => { const left = r.left_to_deliver == null ? null : +r.left_to_deliver, del = +r.delivered || 0;
+    let stage = null;
+    if (r.status === "complete" || (r.status === "open" && left === 0 && del > 0)) { if (now - t(r.last_delivery_at || r.period_end) <= DONE_DAYS * DAYMS) stage = "delivered"; }
+    else if (r.status === "open" || r.status === "paused") stage = del > 0 ? "production" : "paid";
+    if (!stage) return;
+    const c = byId[r.client_id] || {};
+    cards.push({ id: "order:" + r.id, stage, title: c.name || r.client || "Client", clientId: r.client_id || null, kind: r.kind, bought: r.bought, delivered: del, left, paused: r.status === "paused",
+      at: t(stage === "delivered" ? r.last_delivery_at || r.period_end : r.last_delivery_at || r.opened_at), due: t(r.period_end), behind: r.expected_by_now != null && del < +r.expected_by_now ? +r.expected_by_now - del : 0 }); });
+  /* renewal due: open renewal obligations due within 14 days, or late */
+  const obl = S.obligations || [], open = obl.filter(x => x.status === "open");
+  const renewals = open.filter(x => x.kind === "renewal" && x.due_at && t(x.due_at) <= now + RENEW_DAYS * DAYMS).sort((a, b) => t(a.due_at) - t(b.due_at));
+  renewals.forEach(x => { const c = byId[x.client_id] || {}; cards.push({ id: "obl:" + x.id, stage: "renewal", title: c.name || "Client", clientId: x.client_id || null, at: t(x.due_at), due: t(x.due_at), late: t(x.due_at) < now, what: x.title }); });
+  const byStage = {}; STAGES.forEach(([k]) => { byStage[k] = []; });
+  cards.forEach(c => byStage[c.stage].push(c));
+  Object.values(byStage).forEach(a => a.sort((x, y) => (y.waiting ? 1 : 0) - (x.waiting ? 1 : 0) || (x.stage === "renewal" ? x.due - y.due : y.at - x.at)));
+  /* due: obligations by kind (late = due before now; today = due before the end of today) */
+  const dueBy = (kind, until) => open.filter(x => (!kind || x.kind === kind) && x.due_at && t(x.due_at) < until).sort((a, b) => t(a.due_at) - t(b.due_at));
+  const videosDue = dueBy("video", endToday), postsDue = dueBy("posting_day", endToday), late = dueBy(null, now);
+  /* money */
+  const M = mrr(S.retainers), goal = o.goal || 10000, mo = dayOf(now).slice(0, 7);
+  const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";
+  const overdue = scopesOut.filter(s => now - t(s.sent_at) > OVERDUE_DAYS * DAYMS), pastDue = (S.retainers || []).filter(r => r.status === "past_due");
+  const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
+    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut, s => s.amount), overdue, overdueUsd: sum(overdue, s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => monthlyOf(r)),
+    recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
+  /* per client */
+  const per = clients.map(c => { const em = new Set((c.emails || []).map(lc)), mine = x => x.client_id === c.id;
+    const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || em.has(lc(p.email)));
+    const ret = (M ? M.live : []).filter(r => em.has(lc(r.email)));
+    return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: sum(ord, r => r.left_to_deliver), orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
+      next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret, monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
+    .sort((a, b) => b.late - a.late || (a.next ? t(a.next.due_at) : Infinity) - (b.next ? t(b.next.due_at) : Infinity) || b.lastPaid - a.lastPaid);
+  /* calendar: calls (booked), posting slots, delivery dates (video obligations), renewals; late items first */
+  const cal = [];
+  (S.calls || []).filter(c => c.status === "booked" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "call", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
+  open.filter(x => x.due_at && (x.kind === "posting_day" || x.kind === "video" || x.kind === "renewal")).forEach(x => cal.push({ kind: x.kind === "posting_day" ? "post" : x.kind === "video" ? "video" : "renewal", at: t(x.due_at), title: (byId[x.client_id] || {}).name || "Client", sub: x.title, clientId: x.client_id, late: t(x.due_at) < now, id: x.id }));
+  cal.sort((a, b) => a.at - b.at);
+  const goes = S.goes || [];
+  /* the numbers, by key: every screen that shows one of these tags it data-m="key"; the check script compares them across screens */
+  const n = { "replies.waiting": (S.replies || []).length, "due.videos": videosDue.length, "due.posts": postsDue.length, "renewals.due": renewals.length, "goes.waiting": goes.length,
+    "obligations.late": late.length, "money.mrr": money.mrr == null ? null : Math.round(money.mrr), "money.unpaid": Math.round(money.unpaidUsd), "money.overdue": Math.round(money.overdueUsd + money.pastDueUsd),
+    "money.month": Math.round(money.month), "clients.late": per.reduce((s, c) => s + c.late, 0), "clients.left": per.reduce((s, c) => s + c.left, 0) };
+  STAGES.forEach(([k]) => { n["jobs." + k] = byStage[k].length; });
+  return { cards, byStage, waiting: S.replies || [], videosDue, postsDue, late, renewals, goes, money, clients: per, cal, n };
+}
+
 const api = { STALE_X, INTERVAL_MIN, ageText, hhmm, freshness, freshest, combine, oldestAsOf, DEPS, parseTarget, streak, positives, positivesBetween, inboxStats, sentToday, newLeadsToday, mergeSeries,
-  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn };
+  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, STAGES, SAMPLE_OUT, ops };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.BEJU_METRICS = api;
 })(typeof window !== "undefined" ? window : globalThis);

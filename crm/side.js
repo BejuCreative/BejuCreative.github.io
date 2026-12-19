@@ -98,7 +98,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   p === "dashboard" ? u.searchParams.delete("p") : u.searchParams.set("p", p);
-  if (p !== "clients") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if (p !== "approvals") u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t");
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "jobs") u.searchParams.delete("stage");   // 12-19 round 2: job / client / stage params (ops.js)
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -117,6 +117,7 @@ function show(p) {
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
   PAGE_EL.hidden = p === "dashboard";
   document.title = (document.title.match(/^\(\d+\+?\) /) || [""])[0] + (p === "dashboard" ? BASE_TITLE : `${PAGES[p]} · BEJÚ`);   // keeps the bell's unread count in front
+  if (p === "job" || p === "client" || p === "jobs") delete CACHE[p];   // 12-19 round 2: one cache slot per page id, so a job / client page (or a stage filter) always reads its own URL (Back between two jobs)
   if (p !== "dashboard") { renderPage(); startTimer(); } else { stopTimer(); PAGE_EL.innerHTML = ""; }
   slackLive(p === "slack");
   if (was !== p) scrollTo(0, 0);

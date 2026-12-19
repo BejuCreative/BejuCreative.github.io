@@ -112,12 +112,7 @@ const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotA
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 /* 12-06 audit (Ben Kump: $900 billed every 2 months = $450/mo): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
-function monthlyOf(r) {
-  const a = +(r && r.amount) || 0; if (!a) return 0;
-  if (r.interval === "year") return a / 12; if (r.interval === "week") return a * 52 / 12;
-  const s = +new Date(r.started_at), e = +new Date(r.current_period_end), n = Math.max(1, +r.invoices_paid || 1);
-  return a / (s && e > s ? Math.max(1, Math.round((e - s) / 864e5 / 30.44 / n)) : 1);
-}
+const monthlyOf = r => window.BEJU_METRICS.monthlyOf(r);   // 12-19 round 2: ONE MRR rule, in metrics.js (Home, Today, Money and the menu meter read it)
 window.BEJU_CRM_MRR = monthlyOf;
 async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per call
   const out = [];
@@ -701,7 +696,7 @@ function derive() {
   /* 11-17 (Simas): retainer clients = Stripe subscriptions only (repeat pack buyers are not retainers) */
   const mo = monthlyOf;
   /* 11-24 audit (F4): a subscription set to cancel at period end is not recurring revenue: it is "ending", shown apart, never in MRR */
-  const retAll = (R.retainers || []).map(r => ({ ...r, live: /^(active|past_due|trialing)$/.test(r.status || "") && !r.cancel_at_period_end, ending: /^(active|past_due|trialing)$/.test(r.status || "") && !!r.cancel_at_period_end, monthly: mo(r), e: lc(r.email || "") }));
+  const retAll = (R.retainers || []).map(r => ({ ...r, live: window.BEJU_METRICS.retLive(r), ending: window.BEJU_METRICS.retEnding(r), monthly: mo(r), e: lc(r.email || "") }));
   d.ret = { all: retAll.sort((a, b) => (b.live - a.live) || String(b.started_at || "").localeCompare(String(a.started_at || ""))), live: retAll.filter(r => r.live) };
   d.ret.mrr = sum(d.ret.live, r => r.monthly); d.ret.total = sum(retAll, r => +r.paid_total || 0); d.ret.ended = retAll.filter(r => !r.live && !r.ending).length;
   d.ret.ending = retAll.filter(r => r.ending); d.ret.endingMrr = sum(d.ret.ending, r => r.monthly);
