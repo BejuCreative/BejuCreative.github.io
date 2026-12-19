@@ -47,7 +47,7 @@ const monthStart = () => today().slice(0, 8) + "01";
 const chip = (t, c = "") => `<span class="chip${c ? " " + c : ""}">${esc(t)}</span>`;
 const go = (p, label, extra = "", cls = "act") => `<a class="${cls}" href="?p=${esc(p)}${extra ? "&amp;" + extra : ""}" data-hb-p="${esc(p)}"${extra ? ` data-hb-x="${esc(extra)}"` : ""}>${label}</a>`;
 const empty = t => `<p class="hb-empty">${esc(t)}</p>`;
-const tile = (label, val, sub, opt = {}) => `<div class="hb-kpi${opt.cls ? " " + opt.cls : ""}"><span class="hb-kl">${esc(label)}</span><b class="hb-kv">${val}</b>${opt.bar != null ? `<span class="hb-bar"><i class="hb-w${Math.max(0, Math.min(100, Math.round(opt.bar / 5) * 5))}"></i></span>` : ""}<small class="hb-ks">${sub}</small>${opt.p ? go(opt.p, "Open", "", "hb-kgo") : ""}</div>`;
+const tile = (label, val, sub, opt = {}) => `<div class="hb-kpi${opt.cls ? " " + opt.cls : ""}">${opt.ic ? `<span class="rl-ico t-${opt.ic[1]}"><svg class="ic" aria-hidden="true"><use href="#i-${opt.ic[0]}"/></svg></span>` : ""}<span class="hb-kl">${esc(label)}</span><b class="hb-kv">${val}</b>${opt.bar != null ? `<span class="hb-bar"><i class="hb-w${Math.max(0, Math.min(100, Math.round(opt.bar / 5) * 5))}"></i></span>` : ""}<small class="hb-ks">${sub}</small>${opt.p ? go(opt.p, "Open", "", "hb-kgo") : ""}</div>`;
 const card = (title, body, extra = "") => `<section class="hb-card"><header class="hb-ch"><h2>${title}</h2>${extra}</header>${body}</section>`;
 
 /* who did it: real labels only (ai_jobs lane / claimed_by, inbox side, Stripe) */
@@ -60,6 +60,10 @@ const LANES = {
   hq: ["HQ", "Benas's main tab."],
 };
 const SIDE = { simas: "Simas", benas: "Benas" };
+/* 12-19 round 2: the reel's coloured square per agent / automation category (reel.css .rl-sq t-*) */
+const LANE_IC = { hub: ["star", "violet"], autopilot: ["mail", "blue"], video: ["video", "orange"], scraper: ["search", "teal"], build: ["board", "amber"], hq: ["users", "green"] };
+const CAT_IC = { "Leads": ["users", "blue"], "Replies & follow-ups": ["reply", "violet"], "Video": ["video", "orange"], "Clients": ["film", "teal"], "Money": ["cash", "green"], "System": ["pulse", "amber"] };
+const sq = (n, t) => `<span class="rl-sq t-${t}"><svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg></span>`;
 const FSRC = ["founder_tasks", "board", "deferred", "manual"];   // the founder board's sources (side.js); Claude's own tasks are not on it
 const laneName = (side, lane) => (side === "simas" ? "" : (SIDE[side] || side) + " · ") + ((LANES[lane] || [lane])[0] || lane);
 const byId = id => { const m = /^(simas|benas)-([a-z]+)/.exec(id || ""); return m ? laneName(m[1], m[2]) : id || "Claude"; };
@@ -187,23 +191,24 @@ function viewSupervisor(d) {
     </div>
     <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("draft-sender cron: active", "g")} it sends reply drafts whose auto-send time has come (${esc(ds.schedule)})` : `${chip("draft-sender cron: paused", "r")} no draft sends itself`) : chip("draft-sender cron: not readable")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
   </section>`;
-  const agentCard = a => `<article class="hb-agent">
-    <header><b>${esc(laneName(a.side, a.lane))}</b>${chip(a.st[0], a.st[1])}</header>
+  const agentCard = a => { const wk7 = a.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY && (j.status === "done" || j.status === "failed")), ok7 = wk7.filter(j => j.status === "done").length, li = LANE_IC[a.lane] || ["star", "blue"];
+    return `<article class="hb-agent">
+    <header>${sq(li[0], li[1])}<b>${esc(laneName(a.side, a.lane))}</b>${chip(a.st[0], a.st[1])}</header>
     <p class="hb-what">${esc((LANES[a.lane] || ["", "Reports through ai_jobs."])[1])}</p>
     ${a.run[0] ? `<p class="hb-now"><small>Current job</small>${esc(cut(a.run[0].title, 90))}${a.run[0].last_line ? `<span>${esc(cut(a.run[0].last_line, 140))}</span>` : ""}</p>` : ""}
     ${a.blocked.map(h => `<p class="hb-now r"><small>Blocked hand-off #${esc(h.id)}</small>${esc(cut(h.title, 90))}${h.result ? `<span>${esc(cut(h.result, 140))}</span>` : ""}</p>`).join("")}
     ${a.failed[0] ? `<p class="hb-now r"><small>Failed ${esc(ago(a.failed[0].updated_at))}</small>${esc(cut(a.failed[0].title, 90))}</p>` : ""}
-    <footer>${a.last ? `Last: ${esc(cut(a.last.title, 60))} · ${esc(ago(a.last.updated_at))}` : "No job reported in 7 days"}</footer>
-  </article>`;
+    <span class="hb-aprog ${wk7.length ? (a.st[1] || "g") : "n"}"><i class="hb-w${wk7.length ? Math.round(20 * ok7 / wk7.length) * 5 : 0}"></i></span>
+    <footer><span>${wk7.length ? `${ok7} of ${wk7.length} jobs OK, 7 d` : "No finished job in 7 days"}</span><span>${a.last ? `Last ${esc(ago(a.last.updated_at))}` : ""}</span></footer>
+  </article>`; };
   const okRow = x => `<li class="hb-ok"><span>${x.urgency === "money" ? chip("Money", "r") : x.urgency === "client" ? chip("Client", "o") : chip("Routine")}</span><span class="hb-okb"><b>${esc(cut(x.title, 110))}</b><small>${esc(x.requester)} · ${esc(ago(x.at))}${x.status === "held" ? " · on hold" : ""}</small></span>${go("approvals", "Review", "id=" + encodeURIComponent(x.link))}</li>`;
   const cardRow = t => `<li class="hb-ok"><span>${chip(t.owner || "Both")}</span><span class="hb-okb"><b>${esc(cut(t.title, 110))}</b><small>Big card · ${esc(t.status)} · ${esc(ago(t.created_at))}</small></span>${go("todos", "Open", "t=" + t.id)}</li>`;
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
   const url = rules && safe(rules.url);
   return `<div class="hb-wrap">
-    ${center}
-    <div class="hb-agents">${A.map(agentCard).join("")}</div>
+    <div class="hb-suprow">${center}<div class="hb-agents">${A.map(agentCard).join("")}</div></div>
     <div class="hb-two">
-      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (d.dr === null ? `<p class="hb-note r">Drafts could not be read: reply drafts that wait for a founder may be missing here. Open Quote review.</p>` : "") + (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : d.dr === null ? "" : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Big cards on the founder board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Quote review"))}
+      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (d.dr === null ? `<p class="hb-note r">Drafts could not be read: reply drafts that wait for a founder may be missing here. Open Approvals.</p>` : "") + (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : d.dr === null ? "" : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Big cards on the founder board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Approvals"))}
       ${card("Rules it <em class=\"sf\">follows</em>", rules ? `<ol class="hb-rules">${rules.lines.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.text)}</li>`).join("")}</ol><p class="hb-foot">Read-only copy of ${esc(rules.source || "BRAIN.md")}, copied ${esc(rules.copied || "")}. Change the rules in the brain, not here.</p>` : empty("The rules copy could not be read."), url ? `<a class="act" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open BRAIN.md</a>` : "")}
     </div>
     <p class="hb-foot">Status comes from ai_jobs (Working = a running job updated in the last ${QUIET_H} h) and ai_handoffs (Needs you = a blocked hand-off or a failed job in 24 h). Read ${esc(ago(d.at))}.</p>
@@ -264,19 +269,21 @@ function viewAutomations(d) {
   const cover = L.map(x => x.since).filter(Boolean).sort()[0];
   const fail24 = d.runs24.filter(r => !r.ok).length + d.cron.reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0);
   const chips = ["All"].concat(CATS).map(c => `<button type="button" class="hb-fchip" data-hb-cat="${esc(c)}" aria-pressed="${c === AUTO_CAT}">${esc(c)} <small>${c === "All" ? L.length : L.filter(x => x.cat === c).length}</small></button>`).join("");
-  const jc = x => `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
-    <header><b>${esc(x.name)}</b>${x.active === false ? chip("paused", "o") : ""}${x.lastOk === false ? chip("last run failed", "r") : ""}</header>
+  const jc = x => { const ci = CAT_IC[x.cat] || ["bolt", "blue"];
+    return `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
+    <header>${sq(ci[0], ci[1])}${x.active === false ? chip("Paused", "o") : x.lastOk === false ? chip("Last run failed", "r") : x.runs ? chip("Running", "g") : chip("No run yet")}</header>
+    <b class="hb-jt">${esc(x.name)}</b>
     <p class="hb-what">${esc(x.what)}</p>
-    <div class="hb-chips">${chip(x.cat, "b")}${chip(x.src)}${x.sched ? chip(x.sched) : ""}</div>
-    <dl class="hb-jn"><div><dt>Runs this month</dt><dd>${nf.format(x.runs)}</dd></div><div><dt>${x.src === "Supabase cron" ? "Fired OK" : "Worked"}</dt><dd>${x.runs ? Math.round(100 * x.ok / x.runs) + "%" : "—"}</dd></div><div><dt>Last run</dt><dd>${x.last ? esc(ago(x.last)) : "—"}</dd></div></dl>
+    <div class="hb-jl">${chip(x.cat, "b")}<span>${nf.format(x.runs)} runs</span><span>${x.runs ? Math.round(100 * x.ok / x.runs) + "% " + (x.src === "Supabase cron" ? "fired OK" : "worked") : ""}</span><span class="hb-jw">${x.last ? esc(ago(x.last)) : "never"}</span></div>
+    <p class="hb-jsrc">${esc(x.src)}${x.sched ? " · " + esc(x.sched) : ""}</p>
     ${x.note ? `<p class="hb-note">${esc(x.note)}</p>` : x.since && x.since > monthStart() ? `<p class="hb-note">Counted since ${esc(x.since.slice(5))}</p>` : ""}${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : ""}
-  </article>`;
+  </article>`; };
   return `<div class="hb-wrap">
     <div class="hb-kpis">
-      ${tile("Runs this month", nf.format(runs), cover ? `counted since ${esc(cover.slice(5))} (the cron log keeps 3 days; launchd logging started 19 Dec)` : "nothing counted yet")}
-      ${tile("Ran OK", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs · for a cron job OK = it fired`)}
-      ${tile("Failed runs in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "none failed to run; results of the synced data are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations" })}
-      ${tile("Jobs tracked", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase cron · ${L.filter(x => x.src !== "Supabase cron").length} Mac launchd`)}
+      ${tile("Runs this month", nf.format(runs), cover ? `counted since ${esc(cover.slice(5))} (the cron log keeps 3 days; launchd logging started 19 Dec)` : "nothing counted yet", { ic: ["bolt", "blue"] })}
+      ${tile("Ran OK", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs · for a cron job OK = it fired`, { ic: ["check", "green"] })}
+      ${tile("Failed runs in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "none failed to run; results of the synced data are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations", ic: ["alert", "red"] })}
+      ${tile("Jobs tracked", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase cron · ${L.filter(x => x.src !== "Supabase cron").length} Mac launchd`, { ic: ["board", "violet"] })}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
     <div class="hb-jobs">${L.map(jc).join("")}</div>
@@ -375,7 +382,7 @@ function viewIntegrations(d) {
   const st = r => r.ok === false ? chip("failed", "r") : stale(r) ? chip("late", "o") : chip("OK", "g");
   const bad = d.rows.filter(r => r.ok === false || stale(r)).length;
   return `<div class="hb-wrap">
-    <div class="hb-kpis">${tile("Sync jobs", nf.format(d.rows.length), "rows in sync_status")}${tile("Failed or late", nf.format(bad), bad ? "see the red and orange rows" : "all fresh", { cls: bad ? "hb-bad" : "" })}</div>
+    <div class="hb-kpis">${tile("Sync jobs", nf.format(d.rows.length), "rows in sync_status", { ic: ["link", "blue"] })}${tile("Failed or late", nf.format(bad), bad ? "see the red and orange rows" : "all fresh", { cls: bad ? "hb-bad" : "", ic: ["alert", "red"] })}</div>
     ${grp.filter(g => g[1].length).map(([name, rows]) => card(esc(name), `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Job</th><th>Status</th><th>Last run</th><th>Detail</th></tr></thead><tbody>${rows.sort((a, b) => a.name.localeCompare(b.name)).map(r => `<tr><td><b>${esc(r.name)}</b>${r.max_age_min ? `<small>expected every ${esc(r.max_age_min < 120 ? r.max_age_min + " min" : Math.round(r.max_age_min / 60) + " h")} or less</small>` : ""}</td><td>${st(r)}</td><td>${esc(ago(r.ran_at))}</td><td class="hb-det">${esc(cut(r.detail, 160))}</td></tr>`).join("")}</tbody></table></div>`)).join("")}
     <p class="hb-foot">From public.sync_status: each sync job writes its own row when it runs. Read ${esc(ago(d.at))}.</p>
   </div>`;
@@ -421,7 +428,7 @@ async function badges() {
       sb.from("job_runs").select("id", head).eq("ok", false).gte("started_at", d1),
       sb.rpc("admin_cron_stats"),
     ]);
-    if (!enq.error) setBadge("sn-enq-n", enq.count, `Enquiries · ${enq.count || 0} human replies not answered (48 h)`);
+    if (!enq.error) setBadge("sn-enq-n", enq.count, `Contacts · ${enq.count || 0} human replies not answered (48 h)`);
     if (!obl.error) setBadge("sn-obl-n", obl.count, `Obligations · ${obl.count || 0} due today or late`);
     if (!blk.error && !fj.error) setBadge("sn-sup-n", (blk.count || 0) + (fj.count || 0), `Supervisor · ${blk.count || 0} blocked hand-offs, ${fj.count || 0} failed jobs (24 h)`);
     if (!jr.error && !cron.error) { const f = (jr.count || 0) + (cron.data || []).reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0); setBadge("sn-auto-n", f, `Automations · ${f} failed runs (24 h)`); }

@@ -106,7 +106,7 @@ function viewToday(S, A) {
     kpi("video", "orange", "due.videos", nf.format(o.n["due.videos"]), `videos due today${o.videosDue.some(x => ms(x.due_at) < now) ? ` · ${o.videosDue.filter(x => ms(x.due_at) < now).length} late` : ""}`, kpiLink("calendar")),
     kpi("send", "violet", "due.posts", nf.format(o.n["due.posts"]), `posts due today${o.postsDue.some(x => ms(x.due_at) < now) ? ` · ${o.postsDue.filter(x => ms(x.due_at) < now).length} late` : ""}`, kpiLink("calendar")),
     kpi("check", "teal", "goes.waiting", o.goesKnown ? nf.format(o.n["goes.waiting"]) : "—", o.goesKnown ? "approvals waiting" : "approvals not readable", kpiLink("approvals")),
-    kpi("refresh", "red", "renewals.due", nf.format(o.n["renewals.due"]), "renewals in 14 days", kpiLink("money")),
+    kpi("refresh", "n", "renewals.due", nf.format(o.n["renewals.due"]), "renewals in 14 days", kpiLink("money")),
     kpi("flag", "amber", "obligations.late", nf.format(o.n["obligations.late"]), "obligations late", kpiLink("obligations")),
   ].join("");
   /* Do now: one list, oldest first, each row opens its own page */
@@ -115,7 +115,7 @@ function viewToday(S, A) {
   o.late.forEach(x => rows.push({ at: ms(x.due_at), icon: x.kind === "video" ? "video" : x.kind === "posting_day" ? "send" : "flag", tone: "red", t: `${cname(o, x.client_id)}: ${x.title}`, s: x.kind.replace(/_/g, " ") + (x.owner ? " · " + x.owner : ""), when: `late ${age(ms(x.due_at))}`, late: true, link: x.client_id ? go("client", "Open", "c=" + x.client_id) : go("obligations", "Open") }));
   o.videosDue.concat(o.postsDue).filter(x => ms(x.due_at) >= now).forEach(x => rows.push({ at: ms(x.due_at), icon: x.kind === "video" ? "video" : "send", tone: x.kind === "video" ? "orange" : "violet", t: `${cname(o, x.client_id)}: ${x.title}`, s: x.kind === "video" ? "video due" : "post due", when: `today ${hm(x.due_at)}`, link: x.client_id ? go("client", "Open", "c=" + x.client_id) : go("calendar", "Open") }));
   o.goes.forEach(g => rows.push({ at: ms(g.at), icon: "check", tone: "teal", t: g.title, s: `approval · asked by ${g.requester}`, when: `waiting ${age(ms(g.at))}`, link: go("approvals", "Open", "id=" + encodeURIComponent(g.link)) }));
-  o.renewals.forEach(c => rows.push({ at: c.due, icon: "refresh", tone: "red", t: `${c.title}: renewal`, s: cut(c.what, 90), when: c.late ? `late ${age(c.due)}` : `in ${age(c.due)}`, late: c.late, link: go("job", "Open", "id=" + encodeURIComponent(c.id)) }));
+  o.renewals.forEach(c => { const due = ms(c.due_at), late = due < now; rows.push({ at: due, icon: "refresh", tone: late ? "red" : "n", t: `${cname(o, c.client_id)}: renewal`, s: cut(c.title, 90), when: late ? `late ${age(due)}` : `in ${age(due)}`, late, link: go("job", "Open", "id=" + encodeURIComponent("obl:" + c.id)) }); });
   const calls = o.cal.filter(c => c.kind === "call" && c.at < vStart(addD(vDate(now), 1)) && c.end > now);
   calls.forEach(c => rows.push({ at: c.at, icon: "phone", tone: "green", t: `Call: ${c.title}`, s: cut(c.sub, 90), when: `today ${hm(c.at)}`, link: go("calendar", "Open") }));
   rows.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
@@ -197,7 +197,7 @@ function viewJob(x) {
     side = card("Client", cl ? `<p class="rl-lead">${esc(cl.name)}</p>${cl.show ? `<p class="rl-kc">${esc(cl.show)}</p>` : ""}<p class="rl-links">${go("client", "Client page", "c=" + cl.id)}${r && safe(r.folder) ? `<a class="rl-open" href="${esc(safe(r.folder))}" target="_blank" rel="noopener noreferrer">Order folder</a>` : ""}</p>` : empty("No client row linked."));
   }
   return `<div class="rl-wrap">${head}
-    <div class="rl-jh"><span class="rl-sq big t-${STAGE_ICON[c.stage][1]}">${ic(STAGE_ICON[c.stage][0])}</span><div><h2>${esc(c.title)}</h2><p>${esc(label)}</p></div></div>
+    <div class="rl-jh"><span class="rl-sq big t-${STAGE_ICON[c.stage][1]}">${ic(STAGE_ICON[c.stage][0])}</span><div><h2>${esc(label)}</h2><p>${esc(c.stage === "renewal" ? (c.late ? "late " + age(c.due) : "due " + dmy(c.due)) : c.at ? "last move " + age(c.at) + " ago" : "")}</p></div></div>
     ${stepper(c.stage)}
     <div class="rl-two">${`<div class="rl-col2">${body}</div>`}<div class="rl-col2">${side}</div></div>
   </div>`;
@@ -252,7 +252,7 @@ function viewClient(x) {
   const drive = safe(x.c.drive_folder);
   const job = r => o.cards.find(k => k.id === "order:" + r.id);
   return `<div class="rl-wrap">${head}
-    <div class="rl-hello"><div class="rl-who"><span class="rl-av big">${esc(initials(c.name))}</span><div><h2>${esc(c.name)}</h2><p>${esc([x.c.show, ...c.emails].filter(Boolean).join(" · "))}</p></div></div>${drive ? pill(drive, "Open Drive folder", "link", true) : ""}</div>
+    <div class="rl-hello"><div class="rl-who"><span class="rl-av big">${esc(initials(c.name))}</span><div><h2>${esc(x.c.show || "Client")}</h2><p>${esc(c.emails.join(" · "))}</p></div></div>${drive ? pill(drive, "Open Drive folder", "link", true) : ""}</div>
     <div class="rl-kpis rl-k4">
       ${kpi("film", "teal", "client.left", nf.format(c.left), "videos left on open orders")}
       ${kpi("flag", "red", "client.late", nf.format(c.late), "obligations late")}
@@ -334,7 +334,7 @@ function viewCalendar(S) {
       ${kpi("phone", "green", "cal.calls", nf.format(next.filter(e => e.kind === "call").length), "calls booked")}
       ${kpi("video", "orange", "due.videos", nf.format(o.n["due.videos"]), "videos due today or late")}
       ${kpi("send", "violet", "due.posts", nf.format(o.n["due.posts"]), "posts due today or late")}
-      ${kpi("refresh", "red", "renewals.due", nf.format(o.n["renewals.due"]), "renewals in 14 days")}
+      ${kpi("refresh", "n", "renewals.due", nf.format(o.n["renewals.due"]), "renewals in 14 days")}
     </div>
     <ol class="rl-strip">${strip}</ol>
     ${late.length ? card("Late", `<ul class="rl-rows">${late.map(row).join("")}</ul>`, "", "rl-late") : ""}
@@ -352,9 +352,9 @@ const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ
 P.overview = page("Today", ["Today", "What needs doing now?"], A => snap(A, true), viewToday);
 const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); return d; };
 P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs);
-P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], loadJob, viewJob);
+P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); P.job.head[0] = c ? esc(c.title) : "Job"; return x; }, viewJob);
 P.clientlist = page("Clients", ["Clients", "Who do we work for, and who needs something?"], A => snap(A, true), viewClients, wireClients);
-P.client = page("Client", ["Client", "What do we owe this client, and what have they paid?"], loadClient, viewClient);
+P.client = page("Client", ["Client", "What do we owe this client, and what have they paid?"], async A => { const x = await loadClient(A); P.client.head[0] = x.c ? esc(x.c.name) : "Client"; return x; }, viewClient);
 P.money = page("Money", ["Money", "What came in, what is unpaid, and how far are we from $10k a month?"], A => snap(A, true), viewMoney);
 P.calendar = page("Calendar", ["Calendar", "What is booked or due in the next 14 days?"], A => snap(A, true), viewCalendar);
 
