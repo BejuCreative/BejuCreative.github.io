@@ -214,7 +214,7 @@
     <li><a href="?p=overview" data-nav="overview" data-tip="Today"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Today</span></a></li>
     <li><a href="?p=jobs" data-nav="jobs" data-tip="Jobs"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">Jobs</span></a></li>
     <li><a href="?p=calendar" data-nav="calendar" data-tip="Calendar"><svg aria-hidden="true"><use href="#i-cal"/></svg><span class="sn-lbl">Calendar</span></a></li>
-    <li><a href="?p=todos" data-nav="todos" data-tip="Tasks"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Tasks</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
+    <li class="sn-in2"><a href="?p=todos" data-nav="todos" data-tip="Tasks"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Tasks</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
     <!-- 12-10: BEJÚ Line. Shows only when line.js shows its Talk button (allow-listed founder); tapping it opens the same panel -->
     <li id="sn-talk-li" hidden><button type="button" data-act="talk" data-tip="Talk (BEJÚ Line)"><svg aria-hidden="true"><use href="#i-phone"/></svg><span class="sn-lbl">Talk</span></button></li>
   </ul>
@@ -223,27 +223,27 @@
     <li><a href="?p=clientlist" data-nav="clientlist" data-tip="Clients"><svg aria-hidden="true"><use href="#i-users"/></svg><span class="sn-lbl">Clients</span></a></li>
     <!-- Enquiries = leads + replies: Contacts (everyone we talk to) + the GHL inbox. Replies stays off the menu (BENAS 11-22 "hide it for now"); ?p=replies still works -->
     <li><a href="?p=contacts" data-nav="contacts" data-tip="Contacts"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Contacts</span><i class="sn-badge" id="sn-enq-n" hidden></i></a></li>
-    <li><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span><i class="sn-badge" id="sn-samp-n" hidden></i></a></li>
+    <li class="sn-in2"><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span><i class="sn-badge" id="sn-samp-n" hidden></i></a></li>
   </ul>
   <span class="sn-cap"><span class="sn-lbl">Business</span></span>
   <ul class="sn-list">
     <li><a href="?p=money" data-nav="money" data-tip="Money"><svg aria-hidden="true"><use href="#i-cash"/></svg><span class="sn-lbl">Money</span></a></li>
-    <li><a href="?p=expenses" data-nav="expenses" data-tip="Expenses"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Expenses</span></a></li>
+    <li class="sn-in2"><a href="?p=expenses" data-nav="expenses" data-tip="Expenses"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Expenses</span></a></li>
     <!-- BENAS 11-25: one queue for both founders and both Claudes (approvals.js); the count = what waits for a founder -->
-    <li><a href="?p=approvals" data-nav="approvals" data-tip="Approvals"><svg aria-hidden="true"><use href="#i-send"/></svg><span class="sn-lbl">Approvals</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
-    <li><a href="?p=obligations" data-nav="obligations" data-tip="Obligations"><svg aria-hidden="true"><use href="#i-flag"/></svg><span class="sn-lbl">Obligations</span><i class="sn-badge" id="sn-obl-n" hidden></i></a></li>
+    <li class="sn-in2"><a href="?p=approvals" data-nav="approvals" data-tip="Approvals"><svg aria-hidden="true"><use href="#i-send"/></svg><span class="sn-lbl">Approvals</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
+    <li class="sn-in2"><a href="?p=obligations" data-nav="obligations" data-tip="Obligations"><svg aria-hidden="true"><use href="#i-flag"/></svg><span class="sn-lbl">Obligations</span><i class="sn-badge" id="sn-obl-n" hidden></i></a></li>
   </ul>
   <span class="sn-cap"><span class="sn-lbl">AI ops</span></span>
   <ul class="sn-list">
     <li><a href="?p=supervisor" data-nav="supervisor" data-tip="Supervisor"><svg aria-hidden="true"><use href="#i-star"/></svg><span class="sn-lbl">Supervisor</span><span class="hb-livetag sn-lbl"><i id="sn-live" class="hb-dot" aria-hidden="true"></i>Live</span><i class="sn-badge" id="sn-sup-n" hidden></i></a></li>
-    <li><a href="?p=automations" data-nav="automations" data-tip="Automations"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">Automations</span><i class="sn-badge" id="sn-auto-n" hidden></i></a></li>
+    <li class="sn-in2"><a href="?p=automations" data-nav="automations" data-tip="Automations"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">Automations</span><i class="sn-badge" id="sn-auto-n" hidden></i></a></li>
     <!-- 12-19 SIMAS: AI work = hand-offs, agent jobs, scorecard (aiwork.js) -->
-    <li><a href="?p=ai" data-nav="ai" data-tip="AI work &amp; scorecard"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">AI work</span></a></li>
+    <li class="sn-in2"><a href="?p=ai" data-nav="ai" data-tip="AI work &amp; scorecard"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">AI work</span></a></li>
   </ul>
   <span class="sn-cap"><span class="sn-lbl">System</span></span>
   <ul class="sn-list">
     <li><a href="?p=activity" data-nav="activity" data-tip="Activity log"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="sn-lbl">Activity log</span></a></li>
-    <li><a href="?p=integrations" data-nav="integrations" data-tip="Integrations"><svg aria-hidden="true"><use href="#i-link"/></svg><span class="sn-lbl">Integrations</span></a></li>
+    <li class="sn-in2"><a href="?p=integrations" data-nav="integrations" data-tip="Integrations"><svg aria-hidden="true"><use href="#i-link"/></svg><span class="sn-lbl">Integrations</span></a></li>
   </ul>
   <details class="sn-more" id="sn-more">
     <summary class="sn-cap"><span class="sn-lbl">Classic pages</span></summary>

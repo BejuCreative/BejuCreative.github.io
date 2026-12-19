@@ -513,3 +513,6 @@ rect.hb-st.red{fill:var(--rl-red)}
 li.rl-pk{cursor:pointer} li.rl-pk:hover{background:var(--rl-card-2)} li.rl-pk:focus-visible{outline:2px solid var(--rl-ink);outline-offset:-2px}
 @supports (corner-shape: squircle) { .rl-peek{corner-shape:squircle} }
 .rl-peek .rl-back{display:none}
+
+/* 12-19 SIMAS: a page that lives in a second sidebar is not repeated in the main one */
+#snav li.sn-in2{display:none}

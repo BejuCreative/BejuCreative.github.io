@@ -114,7 +114,8 @@ document.addEventListener("click", ev => { if (ON && PAGE !== "dashboard" && ev.
 function show(p) {
   window.BEJU_PEEK_CLOSE?.();
   const was = PAGE; PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
-  $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === p && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const lit = SUB_PARENT[p] || p;   // 12-19: a page in a second sidebar lights its group in the main one
+  $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === lit && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
   PAGE_EL.hidden = p === "dashboard";
   document.title = (document.title.match(/^\(\d+\+?\) /) || [""])[0] + (p === "dashboard" ? BASE_TITLE : `${PAGES[p]} · BEJÚ`);   // keeps the bell's unread count in front
@@ -200,8 +201,8 @@ const SUBNAV = [
   ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
   ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls", "cal.calls"], ["Videos & posts due", "calendar", "s=due", "due"], ["Renewals", "calendar", "s=renewals", "renewals.due"]]],
   ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Replied", "jobs", "stage=replied", "jobs.replied", 1], ["Sample sent", "jobs", "stage=sample", "jobs.sample", 1], ["Offer sent", "jobs", "stage=offer", "jobs.offer", 1],
-    ["In production", "jobs", "stage=production", "jobs.production", 1], ["Renewal due", "jobs", "stage=renewal", "jobs.renewal", 1], ["Tasks", "todos", ""], ["Needs your OK", "approvals", ""], ["Free samples", "samples", ""], ["Obligations", "obligations", ""]]],
-  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", ""], ["AI work", "ai", ""], ["Integrations & storage", "integrations", ""]]]];
+    ["In production", "jobs", "stage=production", "jobs.production", 1], ["Renewal due", "jobs", "stage=renewal", "jobs.renewal", 1], ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"]]],
+  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Integrations & storage", "integrations", ""]]]];
 const SUBN = { "m.unpaid": o => o.money.unpaid.length + o.money.pastDue.length, "m.live": o => o.money.live.length, "m.paid": o => o.money.recent.length, due: o => (o.n["due.videos"] || 0) + (o.n["due.posts"] || 0) };
 function subnav(p) {
   const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
@@ -210,8 +211,10 @@ function subnav(p) {
     const on = q === p && (x ? x.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; }) : plain);
     return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
 }
-function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today)
-  const els = $$(".ssub-n", PAGE_EL); if (!els.length || !window.BEJU_OPS) return;
+const SUB_PARENT = { todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
+function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today); "#id" keys copy a main-menu badge
+  $$(".ssub-n[data-sn^='#']", PAGE_EL).forEach(el => { const b = $(el.dataset.sn); el.textContent = b && !b.hidden ? b.textContent : ""; });
+  const els = $$(".ssub-n:not([data-sn^='#'])", PAGE_EL); if (!els.length || !window.BEJU_OPS) return;
   window.BEJU_OPS.snap(API).then(S => { const o = window.BEJU_OPS.model(S);
     els.forEach(el => { const k = el.dataset.sn, v = SUBN[k] ? SUBN[k](o) : o.n[k]; if (v != null) el.textContent = new Intl.NumberFormat("en-US").format(v); }); }).catch(() => {});
 }
