@@ -172,4 +172,10 @@
 .cal-prep{display:block;white-space:pre-wrap;font-size:var(--rl-fs-sm);line-height:1.45}
 /* QA: older pages still paint --blue (samples.css, crm.css chips/avatars). One accent, no blue: map it to ink. */
 :root{--blue:var(--rl-ink)}
+.cal .k-sched{background:color-mix(in srgb,var(--rl-ink) 18%,var(--rl-card));color:var(--rl-ink)}
+#gh-msgs .ib-body{white-space:pre-wrap;overflow-wrap:anywhere} #gh-msgs .ib-sub{margin:0 0 2px} #gh-msgs .ib-mh small{color:var(--rl-mute);margin-left:var(--rl-s1)}
+/* Inbox / GHL chats: lay out by the room the page really has (the second sidebar takes 200px), not by the window width. */
+#spage.has-sub > .sp-main{container-type:inline-size}
+@container (max-width:1000px){ .ib{grid-template-columns:minmax(240px,320px) minmax(0,1fr)} .ib .ib-f{grid-column:1 / -1} .ib .ib-f ul{display:flex;flex-wrap:wrap;gap:4px} }
+@container (max-width:620px){ .ib{grid-template-columns:minmax(0,1fr);height:auto} .ib-list{max-height:60vh} }
 /* === end lead-1219 === */

@@ -16,9 +16,9 @@
 const CFG = window.BEJU_CRM || {}, TZ = CFG.timezone || "Europe/Vilnius", DAY = 864e5, MIN = 6e4;
 const FSRC = ["founder_tasks", "board", "deferred", "manual"];   // the To-dos board's founder sources (side.js)
 const TCOLS = "id,title,detail,owner,status,due_at,lead_email,source,source_ref,pos,created_by,created_at,done_at";
-const KINDS = [["call", "Calls"], ["renewal", "Renewals"], ["video", "Videos due"], ["post", "Posting days"], ["task", "Tasks"]];
+const KINDS = [["call", "Calls"], ["renewal", "Renewals"], ["video", "Videos due"], ["sched", "Scheduled posts (GHL)"], ["post", "Posting days"], ["task", "Tasks"]];
 const KLAB = { call: "Call", renewal: "Renewal", video: "Video due", post: "Posting day", task: "Task" };
-const SF = { calls: ["call"], due: ["video", "post"], renewals: ["renewal"] };   // old ?s= links
+const SF = { calls: ["call"], due: ["video", "sched", "post"], renewals: ["renewal"] };   // old ?s= links
 const LSK = "beju-cal-hide", PHONE = matchMedia("(max-width: 600px)");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lc = s => String(s || "").trim().toLowerCase();
@@ -95,6 +95,15 @@ function events(D) {
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
     out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: t.title || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id }); });
+  /* 12-19 SIMAS: what GHL has scheduled for each client, one chip per client per Vilnius day ("Judy · 4 videos, 1 image"). */
+  const SG = new Map();
+  (D.sched || []).forEach(g => { const at = ms(g.scheduled_at); if (!at) return; const k = (g.client_id || g.client || "?") + "|" + ymd(at);
+    (SG.get(k) || SG.set(k, []).get(k)).push(g); });
+  SG.forEach((L, k) => { L.sort((a, b) => ms(a.scheduled_at) - ms(b.scheduled_at)); const v = L.filter(g => g.kind === "video").length, o = L.length - v, f = L.filter(g => g.status === "failed").length;
+    const what = [v ? `${v} video${v === 1 ? "" : "s"}` : "", o ? `${o} other post${o === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+    out.push({ id: "sched:" + k, kind: "sched", at: ms(L[0].scheduled_at), end: ms(L[0].scheduled_at), title: L[0].client || "Client", what: what + " scheduled",
+      clientId: L[0].client_id || null, late: f > 0, status: f ? "failed" : "scheduled",
+      note: L.map(g => `${hm(ms(g.scheduled_at))} · ${g.kind || "post"} · ${(g.platforms || []).join(", ")}${g.status === "failed" ? " · FAILED" : ""} · ${String(g.title || "").slice(0, 60)}`).join("\n") }); });
   out.sort((a, b) => a.at - b.at || (a.timed ? -1 : 1));
   EV_FOR = D; EV = out; EV_BY = new Map(out.map(e => [e.id, e]));
   return out;
@@ -104,7 +113,7 @@ const byDay = L => { const m = new Map(); L.forEach(e => { const d = ymd(e.at); 
 
 /* ---------- pieces ---------- */
 const kcls = e => `k-${e.kind}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
-const lab = e => e.kind === "post" ? `Post · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.title;
+const lab = e => e.kind === "sched" ? `${e.title} · ${e.what.replace(/ scheduled$/, "")}` : e.kind === "post" ? `Post · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.title;
 const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.late ? ". Late" : e.done ? ". Done" : e.cancelled ? ". Cancelled" : ""}`;
 const chip = e => `<button type="button" class="cal-chip ${kcls(e)}" data-ev="${esc(e.id)}" title="${esc(tip(e))}">${e.timed ? `<span class="cal-ct">${esc(hm(e.at))}</span>` : ""}<span class="cal-cl">${esc(lab(e))}</span></button>`;
 const swatch = k => `<i class="cal-sw k-${k}" aria-hidden="true"></i>`;
@@ -202,7 +211,7 @@ function detail(e) {
     row("For", esc(e.owner === "Both" ? "Both (General)" : e.owner)); row("Details", e.what ? `<span class="cal-pre">${esc(cut(e.what, 600))}</span>` : "");
     links.push(go("todos", "Open on the To-dos board", "t=" + e.taskId, "cal-btn"));
   } else {
-    row("Client", esc(e.title)); row("What", esc(e.what)); row("Retainer charges on", e.charge ? esc(whenLong({ at: e.charge, timed: true, end: 0, kind: "call" })) : ""); row("Owner", esc(e.owner)); row("Note", esc(cut(e.note, 300)));
+    row("Client", esc(e.title)); row("What", esc(e.what)); row("Retainer charges on", e.charge ? esc(whenLong({ at: e.charge, timed: true, end: 0, kind: "call" })) : ""); row("Owner", esc(e.owner)); e.kind === "sched" ? row("Posts", `<span class="cal-prep">${esc(e.note)}</span>`) : row("Note", esc(cut(e.note, 300)));
     links.push(go("job", "Open details", "id=" + encodeURIComponent("obl:" + e.oblId), "cal-btn"));
   }
   if (e.clientId) links.push(go("client", "Open client", "c=" + e.clientId, "cal-btn"));
@@ -232,7 +241,7 @@ function inner(D) {
   const warn = (D.callsErr ? `<p class="cal-note">Calls couldn't be read: showing the ones from today on.</p>` : "")
     + (vStart(first) < Date.now() - 30 * DAY ? `<p class="cal-note">Closed deadlines older than 30 days are not shown here.</p>` : "");
   return `${sideCol(D, vis)}<section class="cal-main cal-v-${v}" aria-label="Calendar">${bar(v, d)}${warn}${body}
-    <p class="cal-foot">Times in Vilnius. Calls from cal.com. Videos, posting days and renewals from obligations, plus live retainers. Tasks from the To-dos board.</p></section>
+    <p class="cal-foot">Times in Vilnius. Calls from cal.com. Videos, posting days and renewals from obligations, plus live retainers. Scheduled posts from GoHighLevel (synced hourly). Tasks from the To-dos board.</p></section>
     ${pan ? `<aside class="cal-pan" role="dialog" aria-label="${ST.add ? "New to-do" : "Details"}">${pan}</aside>` : ""}`;
 }
 function vars(root) { root.querySelectorAll("[data-v]").forEach(el => el.dataset.v.split(";").forEach(p => { const i = p.indexOf(":"); if (i > 0) el.style.setProperty("--" + p.slice(0, i), p.slice(i + 1)); })); }
@@ -305,10 +314,11 @@ function wire(api) {
   load: async api => {
     const O = window.BEJU_OPS; if (!O) throw new Error("The calendar needs ops.js. Reload the page.");
     const since = new Date(Date.now() - 400 * DAY).toISOString();
-    const [S, calls, tasks] = await Promise.all([O.snap(api, true),
+    const [S, calls, tasks, sched] = await Promise.all([O.snap(api, true),
       api.all("calls", "uid,name,email,title,start_at,end_at,status,meet_url,booked_at,organizer,prep_md", q => q.gte("start_at", since)).catch(() => null),
-      api.all("tasks", TCOLS, q => q.in("source", FSRC).in("status", ["todo", "doing", "waiting", "fixing", "done"]).gte("due_at", since)).catch(() => [])]);
-    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, at: Date.now() };
+      api.all("tasks", TCOLS, q => q.in("source", FSRC).in("status", ["todo", "doing", "waiting", "fixing", "done"]).gte("due_at", since)).catch(() => []),
+      api.all("ghl_scheduled_posts", "client,client_id,kind,platforms,status,scheduled_at,title", q => q.gte("scheduled_at", new Date(Date.now() - 2 * DAY).toISOString()).order("scheduled_at")).catch(() => [])]);
+    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, at: Date.now() };
   },
   view: d => { ST.D = d; return `<div id="cal-root" class="cal${ST.sel || ST.add ? " has-pan" : ""}">${inner(d)}</div>`; },
   wire,

@@ -54,8 +54,22 @@ function convHtml(r, A, lim) {
   return `<header class="ib-ch"><div><h2>${esc(r.name || "—")}</h2><small>${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}${r.email ? " · " + esc(r.email) : ""}</small></div>
       <div class="rl-acts">${link ? `<a class="rl-pill" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open in GHL</a>` : ""}</div></header>
     <p class="ib-note">${r.closed ? "No reply needed." : r.last_from === "them" ? `${r.ours ? "Waiting on us" : "They wrote last"} for ${hrs(r.w)}${r.ours && r.w >= lim ? `, over the ${lim} h limit` : ""}.` : "We replied last."}${(r.tags || []).length ? " Tags: " + esc(r.tags.join(", ")) + "." : ""}</p>
-    <ol class="ib-msgs"><li class="ib-m ${r.last_from === "them" ? "in" : "out"}"><div class="ib-mh"><b>${r.last_from === "them" ? esc(r.name || "Them") : "Us"}</b><time>${esc(when(r.last_at))}</time></div><p>${esc(r.snippet || "(no text)")}</p></li></ol>
-    <p class="rl-foot">Only the last message is synced from GHL (first 180 characters). ${link ? "Open in GHL for the whole chat." : ""}</p>`;
+    <ol class="ib-msgs" id="gh-msgs" data-conv="${esc(r.id)}" data-name="${esc(r.name || "Them")}"><li class="ib-m ${r.last_from === "them" ? "in" : "out"}"><div class="ib-mh"><b>${r.last_from === "them" ? esc(r.name || "Them") : "Us"}</b><time>${esc(when(r.last_at))}</time></div><p>${esc(r.snippet || "(no text)")}</p></li></ol>
+    <p class="rl-foot" id="gh-mfoot">Reading the whole chat…</p>`;
+}
+/* 12-19 SIMAS: the whole chat, from public.ghl_messages (scripts/ghl_convos_sync.py, every 5 min). Email bodies can be HTML:
+   DOMParser turns them into plain text (it runs no scripts), the quoted older mail is cut, and everything is shown with esc(). */
+const plain = b => { let t = String(b || ""); if (/<[a-z][\s\S]*>/i.test(t)) t = new DOMParser().parseFromString(t, "text/html").body.textContent || "";
+  return t.split(/\n\s*On .{5,120}wrote:\s*\n|\n-{2,} ?Original Message/i)[0].replace(/\n{3,}/g, "\n\n").trim(); };
+async function fillMsgs(A) {
+  const ol = document.getElementById("gh-msgs"), foot = document.getElementById("gh-mfoot"); if (!ol) return;
+  const id = ol.dataset.conv, name = ol.dataset.name;
+  const M = await A.sb().from("ghl_messages").select("direction,type,subject,body,at").eq("conversation_id", id).order("at").limit(300).then(r => r.error ? null : r.data, () => null);
+  if (!document.body.contains(ol) || ol.dataset.conv !== id) return;
+  if (!M || !M.length) { if (foot) foot.textContent = M ? "The whole chat is not synced yet (it syncs every 5 min). Showing the last message." : "The whole chat could not be read. Showing the last message."; return; }
+  ol.innerHTML = M.map(m => { const inb = m.direction === "inbound";
+    return `<li class="ib-m ${inb ? "in" : "out"}"><div class="ib-mh"><b>${inb ? A.esc(name) : "Us"}</b><small>${A.esc(m.type || "")}</small><time>${A.esc(when(m.at))}</time></div>${m.subject ? `<p class="ib-sub"><b>${A.esc(m.subject)}</b></p>` : ""}<p class="ib-body">${A.esc(plain(m.body) || "(no text)")}</p></li>`; }).join("");
+  if (foot) foot.textContent = `${M.length} message${M.length === 1 ? "" : "s"} from GHL, synced every 5 min. Internal notes stay in GHL.`;
 }
 function wire(A) {
   const root = A.el.querySelector(".ib.gh"); if (!root || !LAST) return;
@@ -63,7 +77,8 @@ function wire(A) {
   root.addEventListener("click", ev => { const a = ev.target.closest("a[data-gh]"); if (!a || ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation();
     root.querySelectorAll(".ib-row.on").forEach(x => x.classList.remove("on")); a.classList.add("on");
     const u = new URL(location.href); u.searchParams.set("t", a.dataset.gh); history.replaceState(history.state, "", u);
-    const box = document.getElementById("gh-conv"); if (box) { box.innerHTML = convHtml(prep(D).find(r => String(r.id) === a.dataset.gh), A, lim); if (matchMedia("(max-width:760px)").matches) box.scrollIntoView({ block: "start" }); } });
+    const box = document.getElementById("gh-conv"); if (box) { box.innerHTML = convHtml(prep(D).find(r => String(r.id) === a.dataset.gh), A, lim); fillMsgs(A); if (matchMedia("(max-width:760px)").matches) box.scrollIntoView({ block: "start" }); } });
+  fillMsgs(A);
   const q = document.getElementById("gh-q");
   q && q.addEventListener("input", () => { const v = q.value.trim().toLowerCase(); root.querySelectorAll("#gh-ul > li").forEach(li => { li.hidden = !!v && !li.textContent.toLowerCase().includes(v); }); });
 }
