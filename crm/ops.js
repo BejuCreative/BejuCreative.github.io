@@ -114,9 +114,10 @@ function viewToday(S, A) {
     <small class="rl-kc">Simas ${nf.format(byS.Simas)} · Benas ${nf.format(byS.Benas)}${byS.Other ? ` · other inboxes ${nf.format(byS.Other)}` : ""}</small>${D && D.goOut != null ? `<small class="rl-kc">Planned today: ${nf.format(D.goOut)}${D.target ? ` of ${nf.format(D.target)}` : ""}</small>` : ""}</div>`;
   /* 2. new leads: pushed into campaigns today (lead_adds), and every lead loaded so far (campaign totals, same as the old home) */
   /* 12-19: ONE source, push_ledger (every lead email pushed to Instantly, with the founder's side). Side unknown = "not yet attributed". */
-  const P = S.push, split = x => `Simas ${nf.format(x.simas)} · Benas ${nf.format(x.benas)}${x.unattributed ? ` · not yet attributed ${nf.format(x.unattributed)}` : ""}`;
+  /* 12-19b: source = push_ledger_daily (hub view). Sides simas / benas; anything else = "unknown" (pusher not proven yet). A side with 0 shows "—". Keys feed the numbers check. */
+  const P = S.push, sv = (k, v) => `<span data-m="${k}">${v ? nf.format(v) : "—"}</span>`, split = (x, w) => `Simas ${sv(`leads.${w}.simas`, x.simas)} · Benas ${sv(`leads.${w}.benas`, x.benas)} · unknown ${sv(`leads.${w}.unknown`, x.unattributed)}`;
   const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", P ? nf.format(P.today.all) : "—")}
-    ${P ? `<small class="rl-kc">${split(P.today)}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${P ? `<small class="rl-kc">${split(P.total)}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
+    ${P ? `<small class="rl-kc">${split(P.today, "today")}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${P ? `<small class="rl-kc">${split(P.total, "total")}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
   /* 3. calls today, each opens the lead */
   const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
   const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
