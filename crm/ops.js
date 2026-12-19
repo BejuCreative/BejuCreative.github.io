@@ -374,7 +374,7 @@ function viewClient(x) {
   const o = model(x.S), c = o.clients.find(k => k.id === x.id), now = Date.now();
   const ords = (x.S.orders || []).filter(r => r.client_id === x.id && (r.status === "open" || r.status === "paused"));
   const obl = (x.S.obligations || []).filter(k => k.client_id === x.id).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || ms(a.due_at) - ms(b.due_at));
-  const pays = (x.S.payments || []).filter(p => p.client_id === x.id || c.emails.includes(lc(p.email))).sort((a, b) => ms(b.paid_at) - ms(a.paid_at));
+  const pays = (x.S.payments || []).filter(p => p.client_id === x.id || (!p.client_id && c.emails.includes(lc(p.email)))).sort((a, b) => ms(b.paid_at) - ms(a.paid_at));
   const drive = safe(x.c.drive_folder);
   const job = r => o.cards.find(k => k.id === "order:" + r.id);
   return `<div class="rl-wrap">${head}
@@ -703,7 +703,7 @@ addEventListener("beju-crm:data", who);
   const hit = ev => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return null;
     if (pg() !== "jobs" && pg() !== "calendar") return null;
     if (ev.target.closest(".rl-peek")) return null;
-    const a = ev.target.closest("a.rl-job[data-hb-x]"); if (a) return [decodeURIComponent(new URLSearchParams(a.dataset.hbX).get("id") || ""), a];
+    const a = ev.target.closest("a.rl-job[data-hb-x]"); if (a) return [new URLSearchParams(a.dataset.hbX).get("id") || "", a];
     if (ev.target.closest("a, button, input, select, textarea")) return null;
     const r = ev.target.closest("[data-peek]"); return r ? [r.dataset.peek, r] : null; };
   document.addEventListener("click", ev => { const h = hit(ev); if (!h || !h[0]) return; ev.preventDefault(); ev.stopImmediatePropagation(); open(h[0], h[1]); }, true);

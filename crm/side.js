@@ -141,7 +141,7 @@ document.addEventListener("keydown", ev => {
 function syncApp() {
   ON = !APP.hidden; NAV.hidden = !ON; applyRail();
   if (ON) { show(pageFromUrl()); startRealtime(); todoBadge(); }
-  else { stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; ME = null; drawer(false); PAGE_EL.hidden = true; }
+  else { window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; ME = null; drawer(false); PAGE_EL.hidden = true; }
 }
 
 async function me() {
@@ -194,17 +194,26 @@ function header(p, d) {
   const [h, sub] = HEAD[p], s = srcOf(p, d), old = s && (/expired/.test(s[0]) || (s[2] != null ? s[2] : s[1] && Date.now() - new Date(s[1]) > 3 * 36e5));
   return `<header class="sp-h"><div><h1>${h}</h1>${sub ? `<p>${SUB_HTML[p] || esc(sub)}</p>` : ""}</div>${s ? `<span class="sp-src${old ? " old" : ""}"${old ? ` title="${esc(s[3] || "Older than 3 hours: the numbers may be out of date")}"` : ""}><i></i>${esc(s[0])}${s[1] ? ` · synced ${esc(ago(s[1]))}${old ? " · may be out of date" : ""}` : " · live"}</span>` : ""}</header>`;
 }
-/* 12-19 SIMAS (CloseCRM "second sidebar"): a section menu for grouped tabs. [label, page, extra query] */
+/* 12-19 SIMAS (CloseCRM "second sidebar"): a section menu for grouped tabs, centred on the screen, with live counts and quick filters.
+   Item: [label, page, extra query, count key (filled from the same model as Today), indent]. Old ?p= URLs are unchanged. */
 const SUBNAV = [
-  ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid"], ["Live retainers", "money", "s=retainers"], ["Paid", "money", "s=paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
-  ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls"], ["Videos & posts due", "calendar", "s=due"], ["Renewals", "calendar", "s=renewals"]]],
-  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Tasks", "todos", ""], ["Needs your OK", "approvals", ""], ["Free samples", "samples", ""], ["Obligations", "obligations", ""]]],
-  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", ""], ["AI work", "ai", ""], ["Activity log", "activity", ""], ["Integrations & storage", "integrations", ""]]]];
+  ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
+  ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls", "cal.calls"], ["Videos & posts due", "calendar", "s=due", "due"], ["Renewals", "calendar", "s=renewals", "renewals.due"]]],
+  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Replied", "jobs", "stage=replied", "jobs.replied", 1], ["Sample sent", "jobs", "stage=sample", "jobs.sample", 1], ["Offer sent", "jobs", "stage=offer", "jobs.offer", 1],
+    ["In production", "jobs", "stage=production", "jobs.production", 1], ["Renewal due", "jobs", "stage=renewal", "jobs.renewal", 1], ["Tasks", "todos", ""], ["Needs your OK", "approvals", ""], ["Free samples", "samples", ""], ["Obligations", "obligations", ""]]],
+  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", ""], ["AI work", "ai", ""], ["Integrations & storage", "integrations", ""]]]];
+const SUBN = { "m.unpaid": o => o.money.unpaid.length + o.money.pastDue.length, "m.live": o => o.money.live.length, "m.paid": o => o.money.recent.length, due: o => (o.n["due.videos"] || 0) + (o.n["due.posts"] || 0) };
 function subnav(p) {
   const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
-  const s = param("s") || "";
-  return `<nav class="ssub" aria-label="${esc(g[0])} sections"><b class="ssub-h">${esc(g[0])}</b><ul>${g[1].map(([l, q, x]) => { const on = q === p && (x ? x === "s=" + s : !s);
-    return `<li><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}>${esc(l)}</a></li>`; }).join("")}</ul></nav>`;
+  const cur = new URLSearchParams(location.search), plain = !cur.get("s") && !cur.get("stage");
+  return `<nav class="ssub" aria-label="${esc(g[0])} sections"><div class="ssub-c"><b class="ssub-h">${esc(g[0])}</b><ul>${g[1].map(([l, q, x, n, sub]) => {
+    const on = q === p && (x ? x.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; }) : plain);
+    return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
+}
+function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today)
+  const els = $$(".ssub-n", PAGE_EL); if (!els.length || !window.BEJU_OPS) return;
+  window.BEJU_OPS.snap(API).then(S => { const o = window.BEJU_OPS.model(S);
+    els.forEach(el => { const k = el.dataset.sn, v = SUBN[k] ? SUBN[k](o) : o.n[k]; if (v != null) el.textContent = new Intl.NumberFormat("en-US").format(v); }); }).catch(() => {});
 }
 const wrapSub = (p, html) => { const sub = subnav(p); PAGE_EL.classList.toggle("has-sub", !!sub); return sub ? `${sub}<div class="sp-main">${html}</div>` : html; };
 async function renderPage(quiet) {
@@ -214,7 +223,7 @@ async function renderPage(quiet) {
   try {
     const d = CACHE[p] || (CACHE[p] = await LOAD[p]());
     if (seq !== SEQ || p !== PAGE) return;
-    PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d));
+    PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d)); subCounts();
     applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL);
   } catch (e) {
     if (seq !== SEQ) return; delete CACHE[p];

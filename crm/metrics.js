@@ -223,11 +223,11 @@ function ops(S, now, opt) {
   const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";
   const overdue = scopesOut.filter(s => now - t(s.sent_at) > OVERDUE_DAYS * DAYMS), pastDue = (S.retainers || []).filter(r => r.status === "past_due");
   const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
-    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => monthlyOf(r)),
+    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => +r.amount || 0),
     recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
   /* per client */
   const per = clients.map(c => { const em = new Set((c.emails || []).map(lc)), mine = x => x.client_id === c.id;
-    const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || em.has(lc(p.email)));
+    const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || (!p.client_id && em.has(lc(p.email))));
     const ret = (M ? M.live : []).filter(r => em.has(lc(r.email)));
     return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: sum(ord, r => r.left_to_deliver), orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
       next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret, monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
