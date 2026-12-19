@@ -115,3 +115,35 @@ begin
 end $$;
 revoke all on function public.admin_cron_stats() from public, anon;
 grant execute on function public.admin_cron_stats() to authenticated;
+-- 12-19 coordinator rule: cron.job.command holds the x-cron-secret header. admin_cron_stats never returns command;
+-- return_message is shown only when it cannot carry the secret (pattern check + not a piece of the command text), else '[hidden]'.
+create or replace function public.admin_cron_stats()
+returns table (jobname text, schedule text, active boolean, runs_month int, ok_month int, since date,
+               last_start timestamptz, last_end timestamptz, last_status text, last_message text, runs_24h int, ok_24h int)
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if public.is_admin() is not true then raise exception 'founders only'; end if;
+  return query
+  with m as (
+    select r.jobname, sum(r.runs)::int runs, sum(r.ok_runs)::int ok, min(r.day) since
+    from public.cron_runs_daily r
+    where r.day >= date_trunc('month', now() at time zone 'Europe/Vilnius')::date group by r.jobname
+  ), l as (
+    select distinct on (d.jobid) d.jobid, d.start_time, d.end_time, d.status, left(d.return_message, 160) msg
+    from cron.job_run_details d order by d.jobid, d.start_time desc
+  ), h as (
+    select d.jobid, count(*)::int n, count(*) filter (where d.status = 'succeeded')::int ok
+    from cron.job_run_details d where d.start_time >= now() - interval '24 hours' and d.status in ('succeeded','failed') group by d.jobid
+  )
+  select j.jobname::text, j.schedule::text, j.active, coalesce(m.runs, 0), coalesce(m.ok, 0), m.since,
+         l.start_time, l.end_time, l.status::text,
+         case when l.msg is null then null
+              when l.msg ~* '(secret|x-cron|bearer|authorization|apikey|api_key|token|password|eyJ[A-Za-z0-9_-]{8,}|[A-Za-z0-9_+/=-]{24,}|http_post|headers)'
+                or (length(l.msg) >= 8 and strpos(j.command, l.msg) > 0) then '[message hidden: may contain a secret]'
+              else l.msg end,
+         coalesce(h.n, 0), coalesce(h.ok, 0)
+  from cron.job j left join m on m.jobname = j.jobname left join l on l.jobid = j.jobid left join h on h.jobid = j.jobid
+  order by j.jobname;
+end $$;
+revoke all on function public.admin_cron_stats() from public, anon;
+grant execute on function public.admin_cron_stats() to authenticated;
