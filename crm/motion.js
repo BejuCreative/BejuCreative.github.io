@@ -331,7 +331,7 @@
   D.addEventListener("keydown", function (e) {
     if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) { trapTab(e); return; }
     if (e.key !== "Escape") return;
-    var d = D.querySelector("details.ds-drop[open]"); if (d) { d.open = false; return; }
+    var d = D.querySelector("details.ds-drop[open]"); if (d) { var inD = d.contains(D.activeElement); d.open = false; if (inD) { var sm = d.querySelector("summary"); if (sm) sm.focus(); } return; }   /* focus back on the summary, not <body> (r3 #28) */
     var pl = e.target.closest && e.target.closest(".ds-plus.is-open"); if (pl) { plusToggle(pl, false); return; }
     if (STACK.length && !D.querySelector(OVER)) { e.stopPropagation(); closePanel(); }
   }, true);

@@ -40,7 +40,7 @@ const staleTip = p => { const h = health(p); return `${plN(p)}: old data${h && h
 const missing = e => e && (e.code === "PGRST202" || e.code === "42883" || e.code === "42P01" || e.code === "PGRST205" || /could not find|does not exist/i.test(e.message || ""));
 const refused = e => e && (e.code === "42501" || /row-level security|permission denied/i.test(e.message || ""));
 const ytOk = id => /^[\w-]{6,20}$/.test(id || "");
-const safeUrl = u => { try { const x = new URL(String(u || "")); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (e) { return ""; } };
+const safeUrl = u => { try { const x = new URL(String(u || "")); return x.protocol === "https:" ? x.href : ""; } catch (e) { return ""; } };
 const shortNo = l => { const m = /short\s*(\d+)/i.exec(l || ""); return m ? +m[1] : 1e9; };
 const planName = s => { const m = /^short_(\d+)$/i.exec(s || ""); return m ? `${m[1]} Shorts pack` : /^pack$/i.test(s || "") ? "Pack" : s || ""; };
 /* 11-25 (SIMAS: track Instagram + TikTok too, every number exact): each number says where it was read (source) and when (read_at).

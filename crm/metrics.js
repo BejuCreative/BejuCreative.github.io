@@ -205,11 +205,13 @@ function ops(S, now, opt) {
   const pays = (S.payments || []).filter(p => !p.refunded && !p.voided_at), payers = new Set(pays.map(p => lc(p.email)).filter(Boolean));
   pays.forEach(p => { const c = p.client_id && byId[p.client_id]; if (c) (c.emails || []).forEach(e => payers.add(lc(e))); });
   const isClient = e => payers.has(lc(e)) || !!byEmail[lc(e)];
-  const nameOf = (e, n) => n || (byEmail[lc(e)] || {}).name || e;
+  /* r8: greeting words ("Hi there", "Hello team", "Job ...") are not names: fall back to the client name or the email */
+  const junkName = n => /^(there|team|job|hi|hey|hello|all|everyone|sir|madam|friend|guys|folks)$/i.test(String(n || "").trim());
+  const nameOf = (e, n) => (!junkName(n) && n) || (byEmail[lc(e)] || {}).name || e;
   const waiting = new Map((S.replies || []).map(r => [lc(r.email), r]));
   /* lead stages: one card per email, the furthest stage wins */
   const L = new Map(), RANK = { new: 0, replied: 1, sample: 2, offer: 3 };
-  const put = (email, stage, at, extra) => { const k = lc(email); if (!k) return; const cur = L.get(k); if (!cur || RANK[stage] > RANK[cur.stage] || (RANK[stage] === RANK[cur.stage] && at > cur.at)) L.set(k, { ...(cur || {}), ...extra, email: k, stage, at: Math.max(at, cur ? cur.at : 0) }); };
+  const put = (email, stage, at, extra) => { const k = lc(email); if (!k) return; const cur = L.get(k); if (extra && junkName(extra.name)) { extra = { ...extra }; extra.name = cur ? cur.name : ""; } if (!cur || RANK[stage] > RANK[cur.stage] || (RANK[stage] === RANK[cur.stage] && at > cur.at)) L.set(k, { ...(cur || {}), ...extra, email: k, stage, at: Math.max(at, cur ? cur.at : 0) }); };
   (S.replies || []).forEach(r => { if (!isClient(r.email)) put(r.email, "new", t(r.due), { name: r.name }); });
   (S.leadStage || []).forEach(l => { const at = t(l.last_contact_at || l.stage_since); if (now - at > LEAD_DAYS * DAYMS || isClient(l.email)) return;
     if (l.stage === "replied" || l.stage === "engaged") put(l.email, "replied", at, { name: l.name, owner: l.owner, leadStage: l.stage });
@@ -255,7 +257,9 @@ function ops(S, now, opt) {
   Object.values(byStage).forEach(a => a.sort((x, y) => (y.waiting ? 1 : 0) - (x.waiting ? 1 : 0) || (x.stage === "renewal" ? x.due - y.due : y.at - x.at)));
   /* due: obligations by kind (late = due before now; today = due before the end of today) */
   const dueBy = (kind, until) => open.filter(x => (!kind || x.kind === kind) && x.due_at && t(x.due_at) < until).sort((a, b) => t(a.due_at) - t(b.due_at));
-  const videosDue = dueBy("video", endToday), postsDue = dueBy("posting_day", endToday), late = dueBy(null, now);
+  /* r8: missed posting slots (due in the last 30 days) count as late posts, the same rule as the Obligations page "Late or missed" */
+  const missedPosts = obl.filter(x => x.status === "missed" && x.kind === "posting_day" && x.due_at && t(x.due_at) < endToday && t(x.due_at) >= now - 30 * DAYMS);
+  const videosDue = dueBy("video", endToday), postsDue = dueBy("posting_day", endToday).concat(missedPosts).sort((a, b) => t(a.due_at) - t(b.due_at)), late = dueBy(null, now);
   /* money */
   const M = mrr(S.retainers), goal = o.goal || 10000, mo = dayOf(now).slice(0, 7);
   const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";

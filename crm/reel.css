@@ -338,6 +338,7 @@ a.rl-kpi:hover{box-shadow:var(--rl-sh-hover);transform:translateY(-1px)}
   .rl-row>.rl-rb{grid-column:2;grid-row:1}
   .rl-row>.rl-when{grid-column:2;grid-row:2;min-width:0}
   .rl-row>.rl-open,.rl-row>.rl-chip{grid-column:3}
+  .rl-row>.rl-when.rl-amt,.rl-row>.rl-acts{grid-column:3;grid-row:1 / span 2}   /* r8: an amount or the row actions stay at the row end */
   .rl-hello .rl-pill{width:100%;justify-content:center}
 }
 

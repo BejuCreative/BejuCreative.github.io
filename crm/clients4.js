@@ -78,16 +78,19 @@ function renewOf(c) {
 async function load(A) {
   API = A; const sb = A.sb();
   const opt = p => Promise.resolve(p).then(r => r, () => null);
-  const [j, cnt, acc, ret, cl] = await Promise.all([
+  const since = new Date(Date.now() - 400 * 864e5).toISOString();
+  const [j, cnt, acc, ret, cl, obd] = await Promise.all([
     sb.rpc("crm_client_journey").then(r => { if (r.error) throw r.error; return r.data || []; }),
     opt(sb.rpc("crm_journey_counts").then(r => r.error ? null : r.data)),
     opt(A.all("client_accounts", "email,platform,url,handle")),
     opt(A.all("retainers", "id,email,status,current_period_end")),
     opt(A.all("clients", "id,instagram,youtube")),
+    opt(A.all("obligations", "client_id,done_at", q => q.eq("kind", "video").eq("status", "done").gte("done_at", since))),   // r8 #16: the deliveries the Activity log shows
   ]);
   const byMail = {}; (acc || []).forEach(a => { const e = lc(a.email); if (e) (byMail[e] = byMail[e] || []).push(a); });
   const ret2 = {}; (ret || []).forEach(r => { const e = lc(r.email); if (e) (ret2[e] = ret2[e] || []).push(r); });
   const clMap = {}; (cl || []).forEach(r => { clMap[r.id] = r; });
+  const lastDone = {}; (obd || []).forEach(o => { if (o.client_id && o.done_at && !(lastDone[o.client_id] >= o.done_at)) lastDone[o.client_id] = o.done_at; });
   (Array.isArray(j) ? j : []).forEach(c => {
     const em = (c.emails || []).map(lc), links = [], seen = new Set();
     const add = (pf, url, label) => { const u = https(url); if (!u || seen.has(u)) return; seen.add(u); links.push({ pf: lc(pf), url: u, label }); };
@@ -96,6 +99,10 @@ async function load(A) {
     if (x.instagram) add("instagram", /^https:/.test(x.instagram) ? x.instagram : `https://www.instagram.com/${String(x.instagram).replace(/^@/, "").replace(/[^\w.]/g, "")}/`, "@" + String(x.instagram).replace(/^@/, "").replace(/^https:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, ""));
     if (x.youtube) add("youtube", x.youtube, "YouTube");
     c._links = links;
+    /* r8 #16: the server's "Nothing delivered in N days" reads client_items and deliveries only. A video obligation marked done
+       inside this period (Activity log: "Video delivered") is a delivery too, so the flag goes when the latest one is in the period. */
+    const ld = lastDone[c.id], ps = (c.videos || {}).period_start;
+    if (ld && ps && +new Date(ld) >= +new Date(ps)) c.health_flags = flagsOf(c).filter(f => f.key !== "nothing_sent");
     c._platforms = [...new Set(links.map(l => l.pf).filter(Boolean))];
     /* the live Stripe subscription for this client's email (a real https link only when we have its id) */
     const subs = em.flatMap(e => ret2[e] || []).filter(r => /^sub_/.test(r.id || ""));
@@ -139,7 +146,7 @@ function listInner(L) {
 function headlines(L) {
   const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
-  const late = act.reduce((s, c) => s + ((c.videos || {}).late || 0), 0);
+  const late = open.reduce((s, c) => s + (c.videos.late || 0), 0);   // r8 #36: the same open periods as owed
   const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
   const attn = act.filter(c => inStage(c, "attn")).length;
   const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
@@ -163,19 +170,19 @@ function viewList(d) {
     <section class="ds-card c4-card">
       <div class="c4-tools">
         <label class="ds-field c4-q${Q ? " has-value" : ""}">${I("search")}<input id="c4-q" type="text" value="${esc(Q)}" placeholder="Find a client" aria-label="Find a client" autocomplete="off"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear"${Q ? "" : ' tabindex="-1"'}>${I("x")}</button></label>
-        <nav class="ds-tabs c4-tabs" role="tablist" aria-label="Stage">${STABS.map(([k, l]) => `<button type="button" role="tab" data-c4st="${k}" aria-selected="${k === STF}">${esc(l)} <span class="c4-n">${nf.format(cnt(k))}</span></button>`).join("")}</nav>
+        <nav class="ds-tabs c4-tabs" role="tablist" aria-label="Stage">${STABS.map(([k, l]) => `<button type="button" role="tab" id="c4-tab-${k}" data-c4st="${k}" aria-controls="c4-body" aria-selected="${k === STF}" tabindex="${k === STF ? 0 : -1}">${esc(l)} <span class="c4-n">${nf.format(cnt(k))}</span></button>`).join("")}</nav>
         <span class="c4-drops">
           <details class="ds-drop is-right c4-drop"><summary class="ds-btn sm">${I(md[2])}${esc(md[1])}${I("chevron-down")}</summary><div class="ds-drop-pop">${MOODF.map(([k, l, i]) => `<button type="button" data-c4md="${k}"${k === MDF ? ' aria-current="true"' : ""}>${I(i)}${esc(l)}</button>`).join("")}</div></details>
           <details class="ds-drop is-right c4-drop"><summary class="ds-btn sm">${I("filter")}${esc(SORTS[SORT][0])}${I("chevron-down")}</summary><div class="ds-drop-pop">${Object.entries(SORTS).map(([k, [l]]) => `<button type="button" data-c4so="${k}"${k === SORT ? ' aria-current="true"' : ""}>${esc(l)}</button>`).join("")}</div></details>
         </span>
       </div>
-      <div class="c4-body" id="c4-body">${listInner(L)}</div>
+      <div class="c4-body" id="c4-body" role="tabpanel" aria-labelledby="c4-tab-${esc(STF)}">${listInner(L)}</div>
     </section>
   </div>`;
 }
 
 /* ---------- board view ---------- */
-const PIPE_LINK = { lead: ["contacts", "Open leads"], sample: ["samples", "Open samples"], call: ["calendar", "Open calendar"] };
+const PIPE_LINK = { lead: ["contacts", "Opens all contacts"], sample: ["samples", "Opens samples"], call: ["calendar", "Opens the calendar"] };   // r8 #24: Contacts has no stage filter, so the lead card says it opens every contact
 function bcard(c) {
   const l = leftOf(c), r = renewOf(c);
   return `<a class="ds-card is-link c4-bc" href="?p=clients&amp;s=board&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}" data-tilt="3">
@@ -187,8 +194,8 @@ function viewBoard(d) {
   const L = d.list, pipe = (d.counts && d.counts.pipeline) || {};
   /* lead / sample / call are people in the pipeline, not clients yet: one compact strip with the real counts and a link */
   const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = pipe[k];
-    return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}" data-hb-p="${PIPE_LINK[k][0]}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
-      <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span></span>${I("arrow")}</a>`; }).join("");
+    return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}" data-hb-p="${PIPE_LINK[k][0]}" title="${esc(PIPE_LINK[k][1])}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
+      <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span>${k === "lead" ? `<small>${esc(PIPE_LINK[k][1])}</small>` : ""}</span>${I("arrow")}</a>`; }).join("");
   const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "lost"].map(k => {
     const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
     if (!here.length) return `<section class="c4-colm is-empty" data-st="${k}" title="${esc(lab)}: no clients"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">0</span></header></section>`;
@@ -278,6 +285,7 @@ function videosHtml(c) {
     ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
       <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
     ${v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
+    ${v.posted != null && v.sent != null && v.posted > v.sent ? `<p class="c4-note">Posted comes from the video promises (published), Sent from the board, so the two can differ.</p>` : ""}
     ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
     ${sizeHtml(c)}
   </section>`;
@@ -314,7 +322,7 @@ async function saveSize(form) {
       if (sec && keep && slot && sec.isConnected) { slot.replaceWith(keep); sec.replaceWith(fresh); setBars(fresh); const lb = keep.querySelector(".ds-plus-btn"); if (lb) lb.innerHTML = `${I("edit")}Fix the video count`; }
       const root = D.getElementById("spage"), r = root && root.querySelector(`[data-c4row="${CSS.escape(id)}"]`);
       if (r) { const t = D.createElement("ul"); t.innerHTML = row(c, true); r.replaceWith(t.firstElementChild); filterQ(root); }
-      const hr = root && !root.querySelector(".c4")?.dataset.s && root.querySelector(".c4-hrow"); if (hr) { const t = D.createElement("div"); t.innerHTML = headlines(CUR.list); hr.replaceWith(t.firstElementChild); }
+      const hr = root && !LIST_OFF(root.querySelector(".c4")) && root.querySelector(".c4-hrow"); if (hr) { const t = D.createElement("div"); t.innerHTML = headlines(CUR.list); hr.replaceWith(t.firstElementChild); }
     }
     msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos.`;
     MO() && MO().successCheck && MO().successCheck(msg);
@@ -350,7 +358,7 @@ function panelBody(c) {
     ${moneyHtml(c)}
     <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="teal">${I("flag")}</i><h3>Next step</h3></header>
       <p class="c4-next">${c.next_step ? esc(c.next_step) : `<span class="ds-missing">No next step on record</span>`}${c.next_step_due ? (vday(c.next_step_due) < vday(Date.now()) ? `<span class="ds-pill" data-tone="risk">${I("clock")}${esc(dd(c.next_step_due))} · late</span>` : `<span class="ds-pill" data-tone="info">${I("clock")}${esc(dd(c.next_step_due))}</span>`) : ""}</p>
-      ${c.contact && (c.contact.last_contact_at || c.contact.next_call_at) ? `<p class="c4-note">${c.contact.next_call_at ? `Next call ${esc(dd(c.contact.next_call_at))}. ` : ""}${c.contact.last_contact_at ? `Last contact ${esc(ago(c.contact.last_contact_at))}.` : ""}</p>` : ""}</section>
+      ${c.contact && (c.contact.last_contact_at || c.contact.next_call_at) ? `<p class="c4-note">${c.contact.next_call_at ? `${+new Date(c.contact.next_call_at) >= Date.now() ? "Next" : "Last"} call ${esc(dd(c.contact.next_call_at))}. ` : ""}${c.contact.last_contact_at ? `Last contact ${esc(ago(c.contact.last_contact_at))}.` : ""}</p>` : ""}</section>
     <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="info">${I("link")}</i><h3>Links</h3></header><div class="c4-links">${links}</div></section>`;
 }
 function setBars(root) {
@@ -395,7 +403,7 @@ addEventListener("popstate", ev => {
   ev.stopImmediatePropagation(); syncPanel();
 });
 /* leaving the page (menu, palette, any link) closes the panel: it lives in <body>, not in the page */
-new MutationObserver(() => { if (pg() !== "clients") closeSilently(); }).observe(D.documentElement, { attributes: true, attributeFilter: ["data-pg"] });
+new MutationObserver(() => { if (pg() !== "clients") { closeSilently(); S_SEEN = null; } }).observe(D.documentElement, { attributes: true, attributeFilter: ["data-pg"] });   // r8 #6: S_SEEN reset, so the next ?s= link into Clients picks its tab again
 
 /* ---------- mood override (the only write) ---------- */
 async function saveMood(form) {
@@ -411,7 +419,7 @@ async function saveMood(form) {
     D.querySelectorAll(`#spage .c4-bc[data-c4="${CSS.escape(id)}"] .c4-face, #spage .c4-rrow[data-c4="${CSS.escape(id)}"] .c4-md`).forEach(x => { if (x.classList.contains("c4-face")) x.outerHTML = face(c.mood); else x.innerHTML = face(c.mood); });
   };
   /* the list view's headline cards and tab counts depend on mood ("Need attention") */
-  const counts = () => { const root = D.getElementById("spage"), box = root && root.querySelector(".c4"); if (!box || box.dataset.s || !CUR) return;
+  const counts = () => { const root = D.getElementById("spage"), box = root && root.querySelector(".c4"); if (!box || LIST_OFF(box) || !CUR) return;
     const hr = root.querySelector(".c4-hrow"); if (hr) { const tmp = D.createElement("div"); tmp.innerHTML = headlines(CUR.list); hr.replaceWith(tmp.firstElementChild); }
     root.querySelectorAll(".c4-tabs [data-c4st]").forEach(b => { const n = b.querySelector(".c4-n"); if (n) n.textContent = nf.format(CUR.list.filter(x => inStage(x, b.dataset.c4st)).length); });
     if (MDF || STF === "attn") repaintList(root); };
@@ -444,6 +452,9 @@ D.addEventListener("input", ev => { const t = ev.target; if (t.closest && t.clos
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-mform"); if (!f) return; ev.preventDefault(); saveMood(f); });
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-sform"); if (!f) return; ev.preventDefault(); saveSize(f); });
 
+/* the board and renewals views have no headline row or tabs; ?s=attn (or any tab key) is still the list (r8 #5) */
+const LIST_OFF = box => !box || box.dataset.s === "board" || box.dataset.s === "renewals";
+
 /* ---------- wire (runs after every paint of this page) ---------- */
 function wire(A) {
   API = A; const root = A.el, s = qs().get("s") || "", box = root.querySelector(".c4"); if (!box) return;
@@ -460,7 +471,7 @@ D.addEventListener("click", ev => {
     const a = t.closest("a[data-c4]");
     if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.button === 0) { ev.preventDefault(); openClient(a.dataset.c4, true); return; }
     const st = t.closest("[data-c4st]");
-    if (st) { STF = st.dataset.c4st; st.parentNode.querySelectorAll("[data-c4st]").forEach(b => b.setAttribute("aria-selected", String(b === st))); repaintList(root); return; }
+    if (st) { pickTab(root, st); return; }
     const md = t.closest("[data-c4md]");
     if (md) { MDF = md.dataset.c4md; repaintTools(root); return; }
     const so = t.closest("[data-c4so]");
@@ -468,6 +479,21 @@ D.addEventListener("click", ev => {
     if (t.closest("[data-c4lost]")) { LOST_OPEN = true; const col = root.querySelector('.c4-colm[data-st="lost"] .c4-colb'); if (col) { col.innerHTML = CUR.list.filter(isLost).sort(SORTS.risk[1]).map(bcard).join(""); MO() && MO().stagger && MO().stagger(col); } return; }
     const hg = t.closest("[data-c4go]");
     if (hg) { const k = hg.dataset.c4go; if (k === "left") { SORT = "left"; STF = "active"; } else { STF = k; } MDF = ""; repaintTools(root); root.querySelector(".c4-card")?.scrollIntoView({ behavior: MO() && MO().calm() ? "auto" : "smooth", block: "start" }); }
+});
+function pickTab(root, st) {
+  STF = st.dataset.c4st;
+  st.parentNode.querySelectorAll("[data-c4st]").forEach(b => { b.setAttribute("aria-selected", String(b === st)); b.tabIndex = b === st ? 0 : -1; });
+  const b = root.querySelector("#c4-body"); if (b) b.setAttribute("aria-labelledby", st.id);
+  repaintList(root);
+}
+/* r8 #29: the stage tabs follow the ARIA tabs pattern: arrows / Home / End move and pick (one tab stop, the list is the tabpanel) */
+D.addEventListener("keydown", ev => {
+  const st = ev.target.closest && ev.target.closest("#spage .c4-tabs [data-c4st]"); if (!st) return;
+  const all = [...st.parentNode.querySelectorAll("[data-c4st]")], i = all.indexOf(st);
+  const j = ev.key === "ArrowRight" ? (i + 1) % all.length : ev.key === "ArrowLeft" ? (i - 1 + all.length) % all.length : ev.key === "Home" ? 0 : ev.key === "End" ? all.length - 1 : -1;
+  if (j < 0) return; ev.preventDefault();
+  const to = all[j]; to.focus(); pickTab(D.getElementById("spage"), to);
+  MO() && MO().tabs && MO().tabs(st.parentNode);
 });
 function filterQ(root) {
   const q = lc(Q); let n = 0;

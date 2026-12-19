@@ -133,7 +133,8 @@ function tdRisk(J) {
   if (!Array.isArray(J)) return null;
   const F = c => c.health_flags || [], risk = c => !!(c.mood && c.mood.mood === "risk"), red = c => risk(c) || F(c).some(f => f.level === "red");
   return J.filter(c => c.stage !== "lost" && (F(c).length > 0 || risk(c)))
-    .map(c => ({ id: c.id, name: c.name, red: red(c), why: risk(c) ? (c.mood.reason || "Marked at risk") : (F(c).find(f => f.level === "red") || F(c)[0] || {}).text || "" }))
+    .map(c => { const f = risk(c) ? null : (F(c).find(f => f.level === "red") || F(c)[0] || {});
+      return { id: c.id, name: c.name, red: red(c), key: f ? f.key || f.text || "" : "risk", why: f ? f.text || "" : (c.mood.reason || "Marked at risk") }; })
     .sort((a, b) => (b.red ? 1 : 0) - (a.red ? 1 : 0));   // red and at-risk first, so the avatars lead with the worst
 }
 function tdRiskCard(J) {
@@ -145,12 +146,17 @@ function tdRiskCard(J) {
   if (!R) return `<section ${sec}>${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
   const why = c => `${c.name}: ${c.why || "flagged"}`;
   const avs = R.map(c => tdAvatar(c.id, why(c), `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
-  const sub = !R.length ? "No flags, no at-risk mood" : R.map(c => c.why || "flagged").join(" · ");   /* each client's top reason, in avatar order; one line, cut by CSS */
+  /* r8: one short line, grouped by reason (flag key), biggest group first; the full list stays in the title */
+  const TDW = { no_contact: "no contact", late: "with late videos", nothing_sent: "nothing delivered", size_mismatch: "order size mismatch", sub_ended: "subscription ended", risk: "at-risk mood" };
+  const grp = new Map(); R.forEach(c => { const k = c.key || c.why || "flagged"; const g = grp.get(k) || grp.set(k, { n: 0, text: c.why || "flagged" }).get(k); g.n++; });
+  const G = [...grp.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, g]) => g.n > 1 ? `${g.n} ${TDW[k] || g.text}` : g.text);
+  const sub = !R.length ? "No flags, no at-risk mood" : G.slice(0, 3).join(" · ") + (G.length > 3 ? ` · +${G.length - 3} more` : "");
   return `<section ${sec} data-tone="${!R.length ? "ok" : R.some(c => c.red) ? "risk" : "watch"}">${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
     <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub td-why" title="${esc(R.length ? R.map(why).join(" · ") : sub)}">${esc(sub)}</span></span></section>`;
 }
 function tdPaintRisk(A) {
-  tdJourney(A).then(J => { const box = document.getElementById("td-risk"); if (!box) return;   // skeleton -> reveal; a background refresh swaps quietly
+  const gen = TD_GEN;   // r8: a read from before a drop() never paints; join the newer read instead
+  tdJourney(A).then(J => { if (gen !== TD_GEN) { tdPaintRisk(A); return; } const box = document.getElementById("td-risk"); if (!box) return;   // skeleton -> reveal; a background refresh swaps quietly
     const busy = box.hasAttribute("aria-busy"), html = tdRiskCard(J || null); if (!busy && box.outerHTML === html) return;
     box.outerHTML = html; const nb = document.getElementById("td-risk"); if (busy && nb && window.BEJU_MOTION) window.BEJU_MOTION.reveal(nb); });
 }
@@ -200,7 +206,7 @@ function viewToday(D, A) {
   const group = (list, kind) => { const g = new Map(); list.forEach(x => { const k = x.client_id || "?"; (g.get(k) || g.set(k, []).get(k)).push(x); }); return [...g.entries()].map(([cid, L]) => {
     const late = L.filter(x => ms(x.due_at) < now), first = ms(L[0].due_at), posts = kind === "post" ? (D.posts || []).filter(p => p.client_id === cid) : [];
     const word = kind === "post" ? (L.length === 1 ? "post" : "posts") : (L.length === 1 ? "video" : "videos");
-    return { at: first, late: !!late.length, ico: kind === "post" ? ["send", "teal"] : ["video", "pink"], logos: tdPlat(posts), t: cname(o, cid), s: `${L.length} ${word}${kind === "post" ? " to post" : " to send"}`,
+    return { at: first, late: !!late.length, ico: kind === "post" ? ["send", "teal"] : ["video", "pink"], logos: tdPlat(posts), t: cname(o, cid), s: late.length ? `${late.length} ${kind === "post" ? (late.length === 1 ? "post" : "posts") : (late.length === 1 ? "video" : "videos")} late${L.length > late.length ? ` · ${L.length - late.length} due today` : ""}` : `${L.length} ${word}${kind === "post" ? " to post" : " to send"}`,
       end: late.length ? lateW(ms(late[0].due_at)) : hm(first), href: cid !== "?" ? `?p=clients&c=${encodeURIComponent(cid)}` : "", p: "clients", x: cid !== "?" ? "c=" + encodeURIComponent(cid) : "" }; }); };
   group(o.videosDue, "video").forEach(r => rows.push(r));
   group(o.postsDue, "post").forEach(r => rows.push(r));
@@ -488,15 +494,20 @@ function viewClients(S) {
   const pool = o.clients.filter(c => (!mine || c.owner === me) && (sec === "late" ? c.late : /^(monthly|pack|past)$/.test(sec) ? c.plan === sec : true));
   const late = pool.filter(c => c.late), active = pool.filter(c => !c.late && (c.orders || c.monthly || (c.next && ms(c.next.due_at)))), rest = pool.filter(c => !late.includes(c) && !active.includes(c));
   const arch = S.archived || [];
+  /* r8: with Mine on, the tiles count only the pool (own keys, so they never clash with the all-clients numbers on other pages) */
+  const sumP = f => pool.reduce((n, c) => n + (+f(c) || 0), 0), mk = k => mine ? k + ".mine" : k;
+  const tLate = mine ? sumP(c => c.late) : o.n["clients.late"], tLeft = o.n["clients.left"] == null ? null : mine ? sumP(c => c.left) : o.n["clients.left"],
+    tEnded = !o.n["clients.left.ended"] ? 0 : mine ? sumP(c => c.leftEnded) : o.n["clients.left.ended"], tMrr = o.money.mrr == null ? null : mine ? sumP(c => c.monthly) : o.money.mrr;
+  const mrrKpi = kpi("cash", "green", mk("money.mrr"), tMrr == null ? "—" : usd(tMrr), mine ? `MRR from ${esc(me)}'s live retainers` : "MRR from live retainers", kpiLink("money"));
   return `<div class="rl-wrap">
     <div class="rl-hello"><p>${nf.format(pool.length)} ${sec ? esc({ monthly: "on a monthly plan", pack: "on a pack", past: "past", late: "with something late" }[sec] || "") + " " : ""}client${pool.length === 1 ? "" : "s"}${mine ? ` · ${esc(me)}'s` : ""}</p>
       <span class="rl-acts">${/^(Simas|Benas)$/.test(me) ? `<span class="rl-seg" role="group" aria-label="Whose clients"><button type="button" data-clmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-clmine="1" aria-pressed="${mine}">Mine</button></span>` : ""}<button type="button" class="rl-pill" data-ed-open="clnew">${ic("plus")}New client</button></span></div>
     ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
     ${!sec ? `<div class="rl-kpis rl-k3">
-      ${kpi("flag", "red", "clients.late", nf.format(o.n["clients.late"]), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
-      ${kpi("film", "teal", "clients.left", o.n["clients.left"] == null ? "—" : nf.format(o.n["clients.left"]), o.n["clients.left.ended"] ? `videos owed · <b data-m="clients.left.ended">${nf.format(o.n["clients.left.ended"])}</b> more from ended months` : "videos owed this period")}
-      ${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}
-    </div>` : sec === "monthly" ? `<div class="rl-kpis cl2-k1">${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}</div>` : ""}
+      ${kpi("flag", "red", mk("clients.late"), nf.format(tLate), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
+      ${kpi("film", "teal", mk("clients.left"), tLeft == null ? "—" : nf.format(tLeft), tEnded ? `videos owed · <b data-m="${mk("clients.left.ended")}">${nf.format(tEnded)}</b> more from ended months` : "videos owed this period")}
+      ${mrrKpi}
+    </div>` : sec === "monthly" ? `<div class="rl-kpis cl2-k1">${mrrKpi}</div>` : ""}
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
     ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
       return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.leftKnown ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
@@ -620,7 +631,7 @@ async function moneyExtras(A, S) {
   if (!B) { box.innerHTML = empty("Expenses not read yet."); return; }
   const due = B.items.filter(i => !i.paid && !i.unpriced).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6);
   box.innerHTML = `<div class="rl-kpis rl-k3 rl-expk"><div><small class="rl-kl">This month</small><b class="rl-kv">${eur(B.total)}</b></div><div><small class="rl-kl">Paid</small><b class="rl-kv">${eur(B.paid)}</b></div><div><small class="rl-kl">Still to pay</small><b class="rl-kv">${eur(B.toPay)}</b></div></div>
-    ${due.length ? `<ul class="rl-rows">${due.map(i => `<li class="rl-row"><span class="rl-when${i.late ? " late" : ""}">${esc(i.due ? dmy(i.due + "T12:00:00Z") : "")}</span><span class="rl-rb"><b>${esc(i.vendor)}</b><small>${esc(cut(i.item || "", 60))}${i.payer ? " · " + esc(i.payer) : ""}</small></span><span class="rl-when">${eur(i.eur)}</span></li>`).join("")}</ul>` : empty("Every bill this month is paid.")}
+    ${due.length ? `<ul class="rl-rows">${due.map(i => `<li class="rl-row"><span class="rl-when${i.late ? " late" : ""}">${esc(i.due ? dmy(i.due + "T12:00:00Z") : "")}</span><span class="rl-rb"><b>${esc(i.vendor)}</b><small>${esc(cut(i.item || "", 60))}${i.payer ? " · " + esc(i.payer) : ""}</small></span><span class="rl-when rl-amt">${eur(i.eur)}</span></li>`).join("")}</ul>` : empty("Every bill this month is paid.")}
     <p class="rl-foot">EUR, same numbers as the Expenses page. ${B.profit != null ? `Money in minus paid bills: <b>${eur(B.profit)}</b> (${esc(B.inHow || "")}).` : ""} Tick paid bills and add new ones on ${go("expenses", "Expenses", "", "rl-link")}.</p>`;
 }
 /* 12-19 wave 2: two more Money graphs, same data as the Expenses page (BEJU_EXPENSES). Real numbers only; no data = "—". */
@@ -904,7 +915,10 @@ addEventListener("beju-crm:data", who);
 /* r7: status (?f=) and side (?side=) are two filters that AND together, so Benas can see his own leads who wrote last.
    Old ?f=simas / ?f=benas links still work: they set the side. */
 const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"]], IB_S = [["", "Both sides"], ["simas", "Simas"], ["benas", "Benas"]];
-const ibSide = (c, inbox) => c && /^(simas|benas)$/i.test(c.owner || "") ? c.owner.toLowerCase() : (/^(simas|simon)/.test(lc(inbox).split("@")[0]) ? "simas" : /^(ben|benas)/.test(lc(inbox).split("@")[0]) ? "benas" : "");
+/* r8: no card owner = the inbox's owner. Same map as crm.js ownerOfInbox (team/editor/studio = Simas, hello/official/info = Benas), plus the old prefix tests. */
+const ibSide = (c, inbox) => { if (c && /^(simas|benas)$/i.test(c.owner || "")) return c.owner.toLowerCase();
+  const ib = lc(inbox), lp = ib.split("@")[0];
+  return /^(simas|simon|team|editor|studio)@/i.test(ib) || /^(simas|simon)/.test(lp) ? "simas" : /^(ben|benas|hello|official|info)@/i.test(ib) || /^(ben|benas)/.test(lp) ? "benas" : ""; };
 async function loadInbox(A) {
   const sb = A.sb();
   const [S, th, dr, ap] = await Promise.all([snap(A),
@@ -1039,7 +1053,7 @@ function viewClaudes(d) {
     ${jobsChart}
     ${J.length ? lanes.map(l => { const L = J.filter(j => (j.lane || "other") === l).sort((a, b) => ord[a.status] - ord[b.status] || ms(b.updated_at) - ms(a.updated_at));
       return L.length ? card(esc(RUN_NAME[l] || l), rowsFold(L)) : ""; }).join("") + (lanes.some(l => !J.some(j => (j.lane || "other") === l)) ? `<p class="rl-foot">No report in 7 days from: ${esc(lanes.filter(l => !J.some(j => (j.lane || "other") === l)).map(l => RUN_NAME[l] || l).join(", "))}.</p>` : "")
-      : card(`${who}'s tabs`, empty(s === "benas" ? "Benas's tabs are not connected yet." : `${who}'s tabs have not reported in 7 days.`))}
+      : card(`${who}'s tabs`, empty(`${who}'s tabs have not reported in 7 days.`))}
   </div>`;
 }
 P.claudes = page("Claude tabs", ["Claude tabs", "What each Claude tab is doing."], loadClaudes, viewClaudes);

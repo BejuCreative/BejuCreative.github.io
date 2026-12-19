@@ -143,6 +143,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-pcard-t{flex:1;display:grid;min-width:0}
 .c4-pcard-t b{font-size:var(--ds-fs-xl);font-weight:600;letter-spacing:var(--ds-track-num);line-height:1.1;font-variant-numeric:tabular-nums}
 .c4-pcard-t span{font-size:var(--ds-fs-sm);color:var(--ds-mute)}
+.c4-pcard-t small{font-size:var(--ds-fs-xs);color:var(--ds-faint)}   /* r8 #24: where the card goes */
 .c4-pcard>.ds-i{color:var(--ds-faint);transition:transform var(--ds-t) var(--ds-spring)}
 .c4-pcard:hover>.ds-i{transform:translateX(3px);color:var(--ds-accent)}
 .c4-board{display:flex;gap:var(--ds-s3);overflow-x:auto;padding-bottom:var(--ds-s3);scroll-snap-type:x proximity;align-items:flex-start}

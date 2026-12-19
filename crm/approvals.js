@@ -117,7 +117,7 @@ function buttons(it) {
   if (it.type === "draft") { const o = it.ops || [];
     return (o.includes("approve") ? b("approve", "Approve &amp; send", "go") : "") + (o.includes("edit") ? b("edit", `${ic("edit")}Edit`) : "") + (o.includes("hold") ? b("hold", "Hold") : "") + (o.includes("no") ? b("no", it.draft && it.draft.status === "unknown" ? "Close it" : "No + note", "no") : ""); }
   const done = mine(it);
-  return b("approve", done ? "You approved" : it.needsBoth && it.decidedBy.length ? "Approve (2 of 2)" : "Approve", "go", done ? " disabled" : "") + (done ? "" : b("note", "Approve + note"))
+  return b("approve", done ? "You approved" : it.needsBoth && it.decidedBy.length ? (it.kind === "email" ? "Approve &amp; send (2 of 2)" : "Approve (2 of 2)") : it.kind === "email" && !it.needsBoth ? "Approve &amp; send" : "Approve", "go", done ? " disabled" : "") + (done ? "" : b("note", "Approve + note"))
     + (it.status === "held" ? "" : b("hold", "Hold")) + b("no", "No + note", "no");
 }
 function cardHTML(it, sheet) {

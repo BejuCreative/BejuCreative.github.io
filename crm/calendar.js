@@ -55,7 +55,8 @@ const fd = (d, o) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { ti
 const hm = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 const today = () => ymd(Date.now());
 const isD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(Date.parse(s + "T12:00:00Z"));
-const gmt = () => { const h = Math.round(off(Date.now()) / 36e5); return `GMT${h >= 0 ? "+" : "−"}${Math.abs(h)}`; };
+const gmt = d => { const h = Math.round(off(vStart(d) + 12 * 36e5) / 36e5);   // the shown days' offset, not today's (r3 #30)
+  return `GMT${h >= 0 ? "+" : "−"}${Math.abs(h)}`; };
 const whenLong = e => { const d = ymd(e.at); return `${fd(d, { weekday: "long", day: "numeric", month: "long" })}${e.timed ? ` · ${hm(e.at)} – ${hm(e.end)}` : e.kind === "task" || e.kind === "sched" || e.ret ? "" : ` · by ${hm(e.at)}`}`; };
 
 /* ---------- state: view + day live in the URL; the popover, ticks and scroll here ---------- */
@@ -119,7 +120,7 @@ function events(D) {
       amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
     out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: t.title || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
-      late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id }); });
+      late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id, doneAt: ms(t.done_at) }); });
   /* GHL: one chip per client per Vilnius day, with the platforms' logos; the popover lists each post */
   const SG = new Map();
   (D.sched || []).forEach(g => { const at = ms(g.scheduled_at); if (!at) return; const k = (g.client_id || g.client || "?") + "|" + ymd(at);
@@ -218,7 +219,7 @@ function grid(days, vis) {
     return `<div class="gc-col${d === t ? " now" : ""}${dow(d) > 4 ? " we" : ""}" data-slot="${d}">${evs}${nowL}</div>`; }).join("");
   const hrs = Array.from({ length: 24 }, (_, i) => `<small>${i ? String(i).padStart(2, "0") + ":00" : ""}</small>`).join("");
   return `<div class="gc-grid gc-n${n}">
-    <div class="gc-gh"><span class="gc-gut gc-tz">${esc(gmt())}</span>${head}</div>
+    <div class="gc-gh"><span class="gc-gut gc-tz">${esc(gmt(days[0]))}</span>${head}</div>
     <div class="gc-all"><span class="gc-gut">${most > max && n > 1 ? `<button type="button" class="ds-iconbtn gc-allbtn${ST.allOpen ? " is-open" : ""}" data-all aria-label="${ST.allOpen ? "Show less" : "Show all"}">${I("chevron-down")}</button>` : ""}</span>${all}</div>
     <div class="gc-scroll"><div class="gc-body"><div class="gc-hrs">${hrs}</div>${cols}</div></div></div>`;
 }
@@ -274,7 +275,9 @@ function evPop(e) {
   } else if (e.kind === "task") {
     rows.push(prow(I("user"), esc(e.owner === "Both" ? "Simas and Benas" : e.owner)));
     if (e.what) rows.push(prow(I("edit"), `<span class="gc-prep">${esc(cut(e.what, 600))}</span>`));
-    acts.push(go("todos", `${I("board")}Open on the board`, "t=" + e.taskId));
+    /* the board loads done to-dos from the last 30 days only (side.js loadTaskList), so an older done one has no card to open (r3 #37) */
+    if (!e.done || (e.doneAt && Date.now() - e.doneAt < 30 * DAY)) acts.push(go("todos", `${I("board")}Open on the board`, "t=" + e.taskId));
+    else rows.push(prow(I("check"), `<span class="gc-mute">Done more than 30 days ago, so it is off the board.</span>`));
   } else if (e.group) {
     const n = x => x.done ? ["ok", "Done"] : x.missed ? ["risk", "Missed"] : x.late ? ["risk", "Late"] : ["neutral", "Open"], done = e.group.filter(x => x.done).length;
     rows.push(prow(I(KICO[e.kind]), `<b>${done} of ${e.group.length} done</b><ul class="gc-olist">${e.group.slice(0, 40).map(x => `<li><span>${esc(x.what || KLAB[x.kind])}</span><span class="ds-pill" data-tone="${n(x)[0]}">${n(x)[1]}</span></li>`).join("")}</ul>${e.group.length > 40 ? `<small>And ${e.group.length - 40} more on the Obligations page.</small>` : ""}`));
@@ -396,9 +399,10 @@ function after(r, dir) {   // after every render: vars, height, scroll, tabs sli
 function paint(dir = 0) {
   const r = root(); if (!r || !ST.D) return;
   const tb = r.querySelector(".gc-views"); ST.tab = tb ? [tb.style.getPropertyValue("--ds-ti-x"), tb.style.getPropertyValue("--ds-ti-w")] : null;
-  const f = r.querySelector(".gc-add[data-form=rail]"), keep = f ? { title: f.title.value, detail: f.detail.value } : null;
+  const f = r.querySelector(".gc-add[data-form=rail]"), keep = f ? { title: f.title.value, detail: f.detail.value, due: f.due.value, owner: (f.querySelector("input[name=owner]:checked") || {}).value } : null;
   r.innerHTML = inner(ST.D);
-  const f2 = r.querySelector(".gc-add[data-form=rail]"); if (keep && f2) { f2.title.value = keep.title; f2.detail.value = keep.detail; }
+  const f2 = r.querySelector(".gc-add[data-form=rail]"); if (keep && f2) { f2.title.value = keep.title; f2.detail.value = keep.detail; f2.due.value = keep.due;   // date and owner survive a redraw too (r3 #9)
+    const o = keep.owner && f2.querySelector(`input[name=owner][value="${keep.owner}"]`); if (o) o.checked = true; }
   after(r, dir);
 }
 function step(n) {
@@ -431,8 +435,10 @@ async function save(f) {
     const t = ins.data && ins.data.id != null ? await sb.from("tasks").select(TCOLS).eq("source", "board").eq("source_ref", String(ins.data.id)).maybeSingle() : null;
     window.BEJU_MOTION?.successCheck(btn);
     A.toast("To-do added");
-    if (f.dataset.form === "rail") { ST.plus = false; f.reset(); } else closePop(false);
-    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; setUrl({ d: due }); paint(); }
+    /* the save is slow: if the user opened another popover meanwhile, leave it and the date alone (r3 #38) */
+    const mine = f.dataset.form === "rail" || (f.isConnected && ST.pop && ST.pop.type === "add");
+    if (f.dataset.form === "rail") { ST.plus = false; f.reset(); } else if (mine) closePop(false);
+    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; if (mine) setUrl({ d: due }); paint(); }
     else if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE("calendar", Object.fromEntries(qs().entries()));   // re-read; the DB copies the card into tasks
     else paint();
   } catch (e) { window.BEJU_MOTION?.shake(btn); A.toast("Couldn't add that to-do. Check your connection."); btn.disabled = false; }
@@ -446,6 +452,15 @@ document.addEventListener("keydown", ev => {
   if (document.querySelector("#pal:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden]), #veil:not([hidden]), .rl-peek, .ds-panel:not([hidden])")) return;
   if (ev.key === "Escape" && (ST.pop || ST.plus)) { ev.preventDefault(); ev.stopPropagation(); if (ST.pop) closePop(); else { const box = root().querySelector(".gc-create"), b = box?.querySelector(".ds-plus-btn"); ST.plus = false; window.BEJU_MOTION?.plusToggle(box, false); root().querySelector(".gc-add[data-form=rail]")?.removeAttribute("data-keep"); if (b) { b.setAttribute("aria-expanded", "false"); b.focus(); } } return; }
   const ae = document.activeElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName || "") || ae?.isContentEditable) return;
+  if (ae && ae.matches && ae.matches(".gc-views [role=tab]")) {   // the view tabs: arrows move between views, focus follows the new tab (r3 #8)
+    const all = [...ae.parentNode.querySelectorAll("[role=tab]")], i = all.indexOf(ae);
+    const j = ev.key === "ArrowRight" ? (i + 1) % all.length : ev.key === "ArrowLeft" ? (i + all.length - 1) % all.length : ev.key === "Home" ? 0 : ev.key === "End" ? all.length - 1 : null;
+    if (j != null) {
+      ev.preventDefault(); ev.stopPropagation(); closePop(false); setUrl({ v: all[j].dataset.view }); paint();
+      root()?.querySelector(".gc-views [role=tab][aria-selected=true]")?.focus();
+      return;
+    }
+  }
   if (ae && ae.matches && ae.matches(".gc-md")) {   // the mini month: one tab stop, arrows move between days (r5 #25)
     const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key];
     const all = [...ae.parentNode.querySelectorAll(".gc-md")], i = all.indexOf(ae);
@@ -494,7 +509,7 @@ function wire(api) {
     if (t.dataset.add) return openAdd(t.dataset.add, t);
     if (t.hasAttribute("data-all")) { ST.allOpen = !ST.allOpen; return paint(); }
     if (t.hasAttribute("data-rail")) { ST.rail = !ST.rail; r.querySelector(".gc-rail")?.classList.toggle("is-open", ST.rail); t.setAttribute("aria-expanded", ST.rail); return; }
-    if (t.dataset.view) { closePop(false); setUrl({ v: t.dataset.view }); return paint(); }
+    if (t.dataset.view) { closePop(false); setUrl({ v: t.dataset.view }); paint(); root()?.querySelector(".gc-views [role=tab][aria-selected=true]")?.focus(); return; }
     if (t.dataset.step) { closePop(false); step(+t.dataset.step); return paint(+t.dataset.step); }
     if (t.dataset.mm) { setUrl({ d: addM(anchor(), +t.dataset.mm) }); return paint(+t.dataset.mm); }
     if (t.dataset.go) { closePop(false); const was = anchor(), mini = t.matches(".gc-md"); setUrl({ d: t.dataset.go }); if (PHONE.matches) ST.rail = false;

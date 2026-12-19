@@ -8,7 +8,7 @@
 const COLS = "contact_id,primary_email,emails,name,company,role,phone,linkedin,tags,notes,client_id,is_client,lifetime_usd,stage,owner,next_step,next_at,last_contact_at,open_orders,open_tasks,open_promises,on_hold";
 const STAGE_L = { replied: "Replied", engaged: "Engaged", proposal: "Proposal", committed: "Committed", won: "Won", parked: "Parked", lost: "Lost" };
 const OPEN_ST = new Set(["replied", "engaged", "proposal", "committed"]);
-const FILTERS = [["all", "All", () => true], ["clients", "Clients", c => c.is_client], ["open", "Open deals", c => OPEN_ST.has(c.stage)], ["hold", "On hold", c => c.on_hold], ["simas", "Simas", c => c.owner === "Simas"], ["benas", "Benas", c => c.owner === "Benas"]];
+const FILTERS = [["all", "All", () => true], ["clients", "Client contacts", c => c.is_client], ["open", "Open deals", c => OPEN_ST.has(c.stage)], ["hold", "On hold", c => c.on_hold], ["simas", "Simas", c => c.owner === "Simas"], ["benas", "Benas", c => c.owner === "Benas"]];
 const PAGE = 100;   // rows drawn at a time (r5 #37: all 598 at once made the page 41,000 px tall); search and filters still run over every row
 let A = null, D = null, Q = "", F = "all", QFOCUS = false, LIM = PAGE;
 
@@ -62,8 +62,8 @@ function view(d, api) {
   const I = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "", cl = d.rows.filter(c => c.is_client);
   const hl = (icon, tone, label, num, sub) => `<div class="ds-card ds-headline" data-tone="${tone}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(icon)}</i><span>${api.esc(label)}</span></span><b class="ds-hl-num" data-count="ct.${tone}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span></div>`;
   return `<div class="ds-page r4-pg"><div class="ds-hrow" data-stagger>
-    ${hl("users", "info", "People", api.esc(String(d.rows.length)), "")}
-    ${hl("star", "ok", "Clients", api.esc(String(cl.length)), "")}
+    ${hl("users", "info", "Contacts", api.esc(String(d.rows.length)), "everyone we talk to")}
+    ${hl("star", "ok", "Client contacts", api.esc(String(cl.length)), "all time, not only active")}
     ${hl("money", "money", "Paid in total", api.esc(api.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))), "by clients")}
     ${hl("send", "watch", "Open deals", api.esc(String(d.rows.filter(c => OPEN_ST.has(c.stage)).length)), `${d.rows.filter(c => c.on_hold).length} on hold`)}
   </div><section class="card sp-card ct-card">
@@ -78,7 +78,7 @@ function paint() {
   const rows = shown(), keep = list.querySelector(".ct-form"), cl = rows.filter(c => c.is_client), all = D.rows.length;
   if (keep) { const i = rows.findIndex(c => c.contact_id === keep.dataset.id); if (i >= LIM) LIM = Math.ceil((i + 1) / PAGE) * PAGE; }   // an open edit form stays on screen
   const vis = rows.slice(0, LIM), left = rows.length - vis.length;
-  n.textContent = `${rows.length === all ? plural(all, "person", "people") : `${rows.length} of ${plural(all, "person", "people")}`}${cl.length ? ` · ${plural(cl.length, "client", "clients")} · ${A.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))} paid in total` : ""}${left ? ` · showing the first ${vis.length}` : ""}`;
+  n.textContent = `${rows.length === all ? plural(all, "person", "people") : `${rows.length} of ${plural(all, "person", "people")}`}${cl.length ? ` · ${plural(cl.length, "client contact", "client contacts")} (all time) · ${A.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))} paid in total` : ""}${left ? ` · showing the first ${vis.length}` : ""}`;
   list.innerHTML = (vis.map(row).join("") || `<p class="empty">No one matches. Try part of a name, an email or a tag.</p>`)
     + (left ? `<button type="button" class="act ct-more" data-ct-more>Show ${Math.min(PAGE, left)} more <small>(${left} not shown)</small></button>` : "");
   if (keep) { const r = list.querySelector(`.ct-row[data-id="${CSS.escape(keep.dataset.id)}"]`); if (r) { r.after(keep); r.querySelector(".ct-ed").setAttribute("aria-expanded", "true"); } }

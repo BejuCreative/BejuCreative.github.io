@@ -208,7 +208,7 @@ function agents(d) {
     const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - seenJ(j)) / 36e5 <= QUIET_H);
     const okAt = Math.max(0, ...a.jobs.filter(j => j.status === "done").map(j => ms(j.updated_at)));   // 12-19 #15: a later finished job clears older failures
     const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY && ms(j.updated_at) > okAt), last = a.jobs[0] || null;
-    const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - seenJ(run[0])) / 36e5)}`, "o"] : ["Idle", ""];
+    const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.some(j => j.status === "running") ? ["Working", "g"] : fresh.length ? ["Queued", "o"] : run.length ? [`Quiet ${hrs((now - seenJ(run[0])) / 36e5)}`, "o"] : ["Idle", ""];
     return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
   }).sort((x, y) => rank(x) - rank(y));
 }
@@ -235,8 +235,8 @@ function viewSupervisor(d) {
   const wk = d.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY), ok = wk.filter(j => j.status === "done").length, bad = wk.filter(j => j.status === "failed").length;
   const openH = d.hand.filter(h => h.status !== "done" && h.status !== "cancelled");
   const ds = d.cron && d.cron.find(c => c.jobname === "draft-sender");
-  /* one status word per AI: Waiting for you (stuck on a founder) · Down (a job failed in 24 h and nothing ran since) · Working · Idle */
-  const word = a => a.blocked.length ? ["Waiting for you", "o"] : a.failed.length && !a.fresh.length ? ["Down", "r"] : a.fresh.length ? ["Working", "g"] : ["Idle", ""];
+  /* one status word per AI: Waiting for you (stuck on a founder) · Down (a job failed in 24 h and nothing ran since) · Working (a job running) · Queued (only queued jobs) · Idle */
+  const word = a => a.blocked.length ? ["Waiting for you", "o"] : a.failed.length && !a.fresh.length ? ["Down", "r"] : a.working ? ["Working", "g"] : a.fresh.length ? ["Queued", ""] : ["Idle", ""];   // 12-20 r8 #40: queued-only is not "Working"
   const aiRow = a => { const w = word(a), li = LANE_IC[a.lane] || ["star", "blue"], last = a.run[0] || a.last;
     return `<li><div class="ds-row">${dsq(li)}<span class="ds-row-main"><span class="ds-row-t" title="${esc(DOES[a.lane] || "")}">${esc(aiName(a.side, a.lane))}</span>
       <span class="ds-row-s">${last ? `${esc(cut(plain(last.title), 80) || "a job")} · ${esc(ago(last.updated_at))}` : "Nothing this week"}</span></span><span class="ds-row-end">${w[0] === "Working" ? `<span class="ds-pill" data-tone="ok"><i class="ds-dot is-live" data-tone="ok"></i>Working</span>` : hPill(w[0], PT[w[1]])}</span></div></li>`; };
@@ -256,12 +256,12 @@ function viewSupervisor(d) {
   const recentH = d.hand.slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || ms(b.updated_at) - ms(a.updated_at));
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
   const nWork = A.filter(a => word(a)[0] === "Working").length, nDown = A.filter(a => word(a)[0] === "Down").length;
-  /* 12-19 r7 #6: the sidebar badge = stuck hand-offs + AI jobs failed in 24 h (same rule as badges()); the page says so in words */
+  /* 12-19 r7 #6: the sidebar badge = stuck hand-offs + AI jobs failed in 24 h (same rule as badges()); the page says so in words; 12-20 r8 #12: and the "AIs working" headline shows the same number */
   const nBlk = d.hand.filter(h => h.status === "blocked").length, nFail = d.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
   supBadge(nBlk, nFail);
   return `<div class="ds-page r4-pg hb-wrap">
     <div class="ds-hrow" data-stagger>
-      ${hHl({ icon: "bolt", tone: nWork ? "ok" : "neutral", key: "sup.work", label: "AIs working", text: nf.format(nWork), sub: `of ${A.length}${nDown ? ` · <span class="r4-bad">${nDown} down</span>` : ""}` })}
+      ${hHl({ icon: "bolt", tone: nWork ? "ok" : "neutral", key: "sup.work", label: "AIs working", text: nf.format(nWork), sub: `of ${A.length}${nDown ? ` · <span class="r4-bad">${nDown} down</span>` : ""}${nBlk + nFail ? ` · <span class="r4-bad">${nf.format(nBlk + nFail)} alert${nBlk + nFail === 1 ? "" : "s"}</span>` : ""}` })}
       ${hHl({ icon: "flag", tone: need.length ? "risk" : "ok", key: "sup.need", label: "Needs you", text: nf.format(need.length), sub: need.length ? "oldest first below" : "nothing waits" })}
       ${hHl({ icon: "board", tone: "money", key: "sup.tasks", label: "AI tasks open", text: nf.format(openH.length) })}
       ${hHl({ icon: "check", tone: bad > ok ? "risk" : "ok", key: "sup.rate", label: "Jobs worked, 7 d", text: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", sub: `${nf.format(ok)} done · ${nf.format(bad)} failed` })}
@@ -270,7 +270,7 @@ function viewSupervisor(d) {
       ${hCard(`Needs you <span class="ds-count">${need.length}</span>`, need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="r4-kc">${need.length - 12} more in Approvals and Tasks</p>` : ""}` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>Nothing waits for you</b></div>`, "", "flag", "risk")}
       ${hCard("Your AIs", `<ul class="ds-list">${A.map(aiRow).join("")}</ul><p class="r4-kc hb-alerts">Sidebar alerts: <b>${nf.format(nBlk + nFail)}</b> = ${nf.format(nBlk)} stuck hand-off${nBlk === 1 ? "" : "s"} + ${nf.format(nFail)} AI job${nFail === 1 ? "" : "s"} failed in 24 h</p>`, `<span class="ds-shimmer-organic r4-kc">${nWork} working now</span>`, "spark", "money")}
     </div>
-    ${hCard(`Tasks for the AIs <span class="ds-count">${openH.length} open</span>`, recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>${recentH.length > 10 ? `<details class="r4-fold"><summary>Show ${recentH.length - 10} more (${recentH.length} in all)</summary><ul class="hb-oks">${recentH.slice(10).map(handRow).join("")}</ul></details>` : ""}` : `<div class="ds-empty"><b>No tasks between the AIs this week</b></div>`, "", "board", "accent")}
+    ${hCard(`Tasks for the AIs <span class="ds-count">${openH.length} open</span>`, recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>${recentH.length > 10 ? `<details class="r4-fold"><summary>Show ${recentH.length - 10} more (${recentH.length} in all${recentH.length > openH.length ? `, ${recentH.length - openH.length} done or cancelled` : ""})</summary><ul class="hb-oks">${recentH.slice(10).map(handRow).join("")}</ul></details>` : ""}` : `<div class="ds-empty"><b>No tasks between the AIs this week</b></div>`, "", "board", "accent")}
     ${syncHealth(d.health)}
     <details class="hb-more"><summary>Details</summary>
       <p>This week ${ok} AI jobs worked and ${bad} failed${ok + bad ? ` (${Math.round(100 * ok / (ok + bad))}% worked)` : ""}.</p>
@@ -370,13 +370,13 @@ function viewAutomations(d) {
     <span class="ds-row-main"><span class="ds-row-t">${esc(x.name)} <span class="r4-src">${x.src === "Supabase cron" ? "Supabase" : "Mac"}</span></span><span class="ds-row-s" title="${esc(x.what)}">${x.lastMsg ? `<span class="r4-bad">${esc(cut(x.lastMsg, 110))}</span>` : esc(x.why || x.what)}</span></span>
     <span class="r4-jl ds-hide-phone" title="${esc(x.src + (x.sched ? " · " + x.sched : ""))}"><b>${x.last ? esc(ago(x.last)) : "never"}</b><small>${e ? esc(everyTxt(e)) : x.runs ? `${Math.round(100 * x.ok / x.runs)}% OK` : ""}</small></span>
     <span class="ds-row-end">${pill}</span></div></li>`; };
-  const bad = L.filter(x => x.bad), fine = L.filter(x => !x.bad);
+  const bad = L.filter(x => x.bad), fine = L.filter(x => !x.bad), badF = bad.filter(x => x.lastOk === false || x.fail24 > 0).length;   // 12-20 r8 #12: say what "Need a look" is made of
   const hidB = bad.some(x => AUTO_CAT === "All" || x.cat === AUTO_CAT) ? "" : " hidden";   // 12-19 wave 2: failing / late on top, healthy ones folded
   return `<div class="ds-page r4-pg hb-wrap">
     <div class="ds-hrow" data-stagger>
-      ${hHl({ icon: "alert", tone: bad.length ? "risk" : "ok", key: "auto.bad", label: "Need a look", text: nf.format(bad.length), sub: bad.length ? "failed or late" : "all healthy" })}
-      ${hHl({ icon: "x", tone: fail24 ? "risk" : "ok", key: "auto.fail", label: "Failed runs, 24 h", text: nf.format(fail24), p: "integrations" })}
-      ${hHl({ icon: "check", tone: "ok", key: "auto.ok", label: "Ran OK, month", text: runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", sub: `${nf.format(runs)} runs` })}
+      ${hHl({ icon: "alert", tone: bad.length ? "risk" : "ok", key: "auto.bad", label: "Need a look", text: nf.format(bad.length), sub: bad.length ? [badF ? `${nf.format(badF)} with a failed run` : "", bad.length - badF ? `${nf.format(bad.length - badF)} late` : ""].filter(Boolean).join(" · ") : "all healthy" })}
+      ${hHl({ icon: "x", tone: fail24 ? "risk" : bad.length ? "neutral" : "ok", key: "auto.fail", label: "Failed runs, 24 h", text: nf.format(fail24), p: "integrations" })}
+      ${hHl({ icon: "check", tone: bad.length ? "neutral" : "ok", key: "auto.ok", label: "Fired OK, month", text: runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", sub: `${nf.format(runs)} runs` })}
       ${hHl({ icon: "bolt", tone: "money", key: "auto.n", label: "Jobs", text: nf.format(L.length), sub: `${L.filter(x => x.src === "Supabase cron").length} Supabase · ${L.filter(x => x.src !== "Supabase cron").length} Mac` })}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>

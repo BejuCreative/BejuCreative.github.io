@@ -1133,7 +1133,7 @@ const CARDS = [
       <div class="wave"><svg viewBox="0 0 1200 96" preserveAspectRatio="none" aria-hidden="true"><path class="w2" d="M0,40 C100,10 200,10 300,40 S500,70 600,40 S800,10 900,40 S1100,70 1200,40 V96 H0Z"/><path class="w1" d="M0,52 C100,30 200,30 300,52 S500,74 600,52 S800,30 900,52 S1100,74 1200,52 V96 H0Z"/></svg>
       <div class="brand-me"><button type="button" id="b-me" data-act="drill" data-k="me" data-a="" title="Your login and the shortcuts"></button><button type="button" class="brand-date" id="b-date" data-act="drill" data-k="day" title="Open today's sends"></button></div></div>`;
   }, update(d) {
-    $("#b-live").textContent = d.syncAt ? `${RT === "live" ? "Live" : "Polling"} · synced ${ago(d.syncAt)}` : "Live";
+    $("#b-live").textContent = d.syncAt ? `${behind(d) ? "Behind" : RT === "live" ? "Live" : "Polling"} · synced ${ago(d.syncAt)}` : "Live";
     $("#b-pulse").classList.toggle("off", !d.syncOk);   // 11-22: each job's own max_age_min decides "stale" (was a fixed 45 min)
     $("#b-me").textContent = ME ? (ME.name || ME.email) : ""; $("#b-date").textContent = dLong(d.t); $("#b-date").dataset.a = d.t;
   } },
@@ -1450,7 +1450,7 @@ function paintFresh(d) {
   const a = $("#asof"); if (a) { let s = $("#fr-all"); if (!s) { s = document.createElement("span"); s.id = "fr-all"; a.appendChild(s); } s.classList.toggle("st", stale.length > 0); s.textContent = stale.length ? "Stale: " + stale.map(n => `${FR_NAME[n].replace(/ \(.*/, "")} ${MX.freshness(src[n][0], src[n][1]).text.replace("stale ", "")}`).join(", ") : "All sources on time"; }
 }
 /* 12-12 (final review #7): freshness is re-evaluated on a CLOCK, not only when a load renders, so numbers turn stale during an outage (refreshes failing) and when the tab comes back. */
-function freshTick() { if (RAW && D) { try { paintFresh(D); dispatchEvent(new Event("beju-crm:tick")); } catch {} } }
+function freshTick() { if (RAW && D) { try { paintFresh(D); paintStatus(); const bb = byId("brand"); if (bb && bb.update) bb.update(D); dispatchEvent(new Event("beju-crm:tick")); } catch {} } }
 setInterval(() => { if (!document.hidden) freshTick(); }, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) freshTick(); });
 
@@ -1487,11 +1487,13 @@ function renderAll(fromData) {
   updateHero(D); updateTiles(D); paintFresh(D); paintStatus(); syncChrome(); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); refreshDrill(); dispatchEvent(new Event("beju-crm:data"));   // replies.js: the Replies page + its menu badge
   $("#zone-sub").textContent = D.pOpen ? `${D.pOpen} open request${D.pOpen === 1 ? "" : "s"} · what you do here shows in the client's portal at once` : "What you do here shows in the client's portal at once.";
 }
+const REFRESH_MIN = 5, REFRESH_TXT = "every five minutes", behind = d => !!(d && d.syncAt && Date.now() - d.syncAt > 2 * REFRESH_MIN * 60000);   // one interval string for the pill, its title and the sync modal (startLoop = 5 min)
 function paintStatus() {
   const t = $("#stat-t"); if (!t || !D) return;
   if (SNAP_UP) { t.textContent = "Saved"; $("#stat-s").textContent = `from ${ago(LAST_OK)} · updating`; $("#stat").title = "Saved view: these rows were saved on this device when you last had the page open. The live numbers are loading now."; $("#stat-p").classList.add("off"); return; }
-  t.textContent = RT === "live" ? "Live" : "Polling"; $("#stat-s").textContent = D.syncAt ? `synced ${ago(D.syncAt)}` : "";
-  $("#stat").title = RT === "live" ? "Live: changes arrive the moment they happen. A full refresh also runs every five minutes." : "Polling: live changes are checked every minute. A full refresh runs every five minutes. The live connection is not up.";
+  const late = behind(D);   // 12-20 r8 #11: "Behind" once the newest sync is older than 2x the full-refresh interval
+  t.textContent = late ? "Behind" : RT === "live" ? "Live" : "Polling"; $("#stat-s").textContent = D.syncAt ? `synced ${ago(D.syncAt)}` : "";
+  $("#stat").title = (late ? `Behind: the newest sync is over ${2 * REFRESH_MIN} minutes old. ` : "") + (RT === "live" ? `Live: changes arrive the moment they happen. A full refresh also runs ${REFRESH_TXT}.` : `Polling: live changes are checked every minute. A full refresh runs ${REFRESH_TXT}. The live connection is not up.`);
   $("#stat-p").classList.toggle("off", RT !== "live" || !D.syncOk);
 }
 function jump(id) {
@@ -1618,7 +1620,7 @@ const DR = {
     if (/^\d{4}-\d\d$/.test(a)) { list = all.filter(x => x.day.slice(0, 7) === a); title = `Shorts delivered in ${MON[+a.slice(5) - 1]}`; } else if (/^\d{4}-\d\d-\d\d$/.test(a)) { list = all.filter(x => x.day >= a && x.day < addDays(a, 7)); title = `Shorts delivered, week of ${dLabel(a)}`; }
     return { title, sub: `${list.length} unique Short${list.length === 1 ? "" : "s"}${a === D.ym && D.vid.prevSame != null ? ` (${D.vid.prevSame} in ${D.prevName} 1–${D.dom})` : ""}, by the day each first landed · ${sum(list, x => x.files.length)} files incl. new versions · INTERNAL folders left out${list.length > 120 ? " · newest 120 shown" : ""}`, html: stackOf(list.slice(0, 120).map(x => dB("client", "c:" + x.client_id, `<span class="it c-orange"><svg><use href="#i-film"/></svg></span><span class="row-main"><b>${esc(cut(x.title || "Video", 70))}</b><small>${esc((cn[x.client_id] || {}).name || "Unknown client")}${x.files.length > 1 ? ` · ${x.files.length} versions, last ${dLabel(String(x.files[x.files.length - 1].delivered_at).slice(0, 10))}` : ""}</small></span><span class="row-end"><small>${dLabel(x.day)}</small></span>`, "tile row")), "No Short delivered in this period.") }; },
   item(id) { const x = RAW.todayItems.find(z => String(z.id) === String(id)); if (!x) return { title: "Today", html: empty("This item is gone.") }; return { title: x.title || "Today", sub: `${x.kind}${x.at ? " · " + fDT(x.at) : ""}`, html: `<p class="dr-txt">${esc(x.detail || "No more detail.")}</p>${x.lead_email ? `<div class="stack sp">${lrow({ email: x.lead_email, name: nameOf(x.lead_email) }, "Open the lead")}</div>` : ""}` }; },
-  sync() { return { title: "Where the numbers come from", sub: RT === "live" ? "Live connection is up; a full refresh also runs every minute" : "The page refreshes every minute", html: stackOf(RAW.sync.filter(s => !/^hb:/.test(s.name)).map(s => { const late = (D.sync.find(x => x.name === s.name) || {}).stale, st = !s.ok ? ["c-red", "alert", "r", "failed"] : late ? ["c-orange", "clock", "o", "late"] : ["c-green", "check", "g", "ok"];   // 12-19 r7 #27: the icon follows the same late flag as the pill
+  sync() { return { title: "Where the numbers come from", sub: `${behind(D) ? `Behind: the newest sync is over ${2 * REFRESH_MIN} minutes old. ` : ""}${RT === "live" ? `Live connection is up; a full refresh also runs ${REFRESH_TXT}` : `Live changes are checked every minute; a full refresh runs ${REFRESH_TXT}`}`, html: stackOf(RAW.sync.filter(s => !/^hb:/.test(s.name)).map(s => { const late = (D.sync.find(x => x.name === s.name) || {}).stale, st = !s.ok ? ["c-red", "alert", "r", "failed"] : late ? ["c-orange", "clock", "o", "late"] : ["c-green", "check", "g", "ok"];   // 12-19 r7 #27: the icon follows the same late flag as the pill
     return `<div class="tile pt"><div class="pt-top"><span class="it ${st[0]}"><svg><use href="#i-${st[1]}"/></svg></span><span class="row-main"><b>${esc(SYNC_LBL[s.name] || syncName(s.name))}</b><small>ran ${ago(s.ran_at)} · ${fDT(s.ran_at)}${+s.max_age_min ? ` · expected at least every ${s.max_age_min} min` : ""}</small></span><span class="chip ${st[2]}">${st[3]}</span></div><div class="pt-lines"><span>${esc(cut(syncDetail(s.detail), 300))}</span></div></div>`; }))
       + (D.beats.length ? grp("Watchers (heartbeats)", D.beats.length) + `<div class="stack">${D.beats.map(b => `<div class="tile row"><span class="it ${b.stale ? "c-orange" : "c-ink"}"><svg><use href="#i-${b.stale ? "clock" : "bolt"}"/></svg></span><span class="row-main"><b>${esc(b.side)} · ${esc(b.proc)}</b><small>last beat ${ago(b.ran_at)} · ${fDT(b.ran_at)}${+b.max_age_min ? ` · stale after ${b.max_age_min} min` : ""}${b.detail ? " · " + esc(cut(b.detail, 120)) : ""}</small></span><span class="chip ${b.stale ? "o" : "g"}">${b.stale ? "stale" : "beating"}</span></div>`).join("")}</div>` : "") }; },
   me() { return { title: ME ? (ME.name || ME.email) : "You", sub: ME ? ME.email : "", html: `${facts([["Role", "Founder"], ["Connection", RT === "live" ? "Live" : "Polling"], ["Look", `<span data-look-name>${lookOf()[1]}</span>`]])}
@@ -1674,7 +1676,8 @@ const DR = {
 };
 const STACK = []; let M_OPENER = null, M_SRC = null;
 /* 11-22: every list says how fresh it is ("as of HH:MM" = the last full read of the database) */
-function showDrill(r, seq, keep) { if (seq !== SEQ) return; $("#m-title").textContent = r.title || ""; $("#m-sub").textContent = [r.sub, LAST_OK ? `page loaded ${timeOf(LAST_OK)}` : ""].filter(Boolean).join(" · "); const body = $("#m-body"), top = body.scrollTop; body.innerHTML = r.html || ""; applyVars(body); body.scrollTop = keep ? top : 0; $("#m-back").hidden = STACK.length < 2; }
+function showDrill(r, seq, keep) { if (seq !== SEQ) return; $("#m-title").textContent = r.title || ""; $("#m-sub").textContent = [r.sub, LAST_OK ? `page loaded ${timeOf(LAST_OK)}` : ""].filter(Boolean).join(" · "); const body = $("#m-body"), top = body.scrollTop; if (!body.hasAttribute("tabindex")) { body.tabIndex = 0; body.setAttribute("role", "region"); body.setAttribute("aria-labelledby", "m-title"); }   // 12-20 r8 #10: keyboard users can scroll a long list (PageDown / arrows)
+  body.innerHTML = r.html || ""; applyVars(body); body.scrollTop = keep ? top : 0; $("#m-back").hidden = STACK.length < 2; }
 function openDrill(k, a = "", opener, back) {
   if (!DR[k] || !D) return; a = String(a ?? "");
   const veil = $("#veil"), seq = ++SEQ, fresh = veil.hidden;
@@ -2605,6 +2608,8 @@ document.addEventListener("keydown", ev => {
     if (!L.contains(ae)) { ev.preventDefault(); first.focus(); } else if (ev.shiftKey && ae === first) { ev.preventDefault(); last.focus(); } else if (!ev.shiftKey && ae === last) { ev.preventDefault(); first.focus(); } return; }
   if (ae && ae.classList && ae.classList.contains("plot")) { const P = PLOT[ae.dataset.plot]; if (P) { const step = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0, jmp = ae.dataset.plot === "heat" && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") ? 7 : 1;
       if (step) { ev.preventDefault(); P.i = ae.dataset.plot === "clock" ? (P.i + step + P.n) % P.n : clamp(P.i + step * jmp, 0, P.n - 1); P.paint(P.i); ae.classList.add("hov"); return; } if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); P.drill(P.i); return; } } }
+  if (L && L.id === "veil" && ae && ae.closest && ae.closest(".modal-top") && /^(PageDown|PageUp|ArrowDown|ArrowUp|Home|End)$/.test(ev.key)) {   // 12-20 r8 #10: focus opens on Close; scroll keys move into the list and scroll it
+    const mb = $("#m-body"); if (mb.scrollHeight > mb.clientHeight) { ev.preventDefault(); mb.focus({ preventScroll: true }); const pg = mb.clientHeight * 0.9; mb.scrollBy({ top: ({ PageDown: pg, PageUp: -pg, ArrowDown: 40, ArrowUp: -40, Home: -mb.scrollHeight, End: mb.scrollHeight })[ev.key] }); return; } }
   if (!$("#drawer").hidden && !typing && !ASK && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) { ev.preventDefault(); return navLead(ev.key === "ArrowRight" ? 1 : -1); }
   if (!typing && !L && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !$("#app").hidden) {
     if (ev.key === "/") { ev.preventDefault(); return openPal(); }

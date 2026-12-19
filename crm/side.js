@@ -100,7 +100,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   u.searchParams.set("p", p);   // Astra M3: the classic home keeps ?p=dashboard (a bare URL opens Today), so reload / Back show the same screen
-  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f");   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f"); if (p !== "inbox" || !("side" in extra)) u.searchParams.delete("side");   // r8: Inbox "Both sides" clears ?side=   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -155,14 +155,18 @@ document.addEventListener("keydown", ev => {
   if (!ON || layerOpen()) return;
   const ae = document.activeElement, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName || "") || ae?.isContentEditable;
   if (ev.key === "Escape" && NAV.classList.contains("open")) { ev.stopPropagation(); drawer(false); MENU.focus(); return; }
-  if (ev.key === "Escape" && EDIT && PAGE === "todos") { closePanel(); return; }
+  if (ev.key === "Escape" && EDIT && PAGE === "todos") { ev.preventDefault(); ev.stopPropagation(); closePanel(); return; }   // r8: the panel's own Escape handler must not close it a second time (focus fell to <body>)
   if (ev.key === "Escape" && EPAN && PAGE === "email") { ev.preventDefault(); closeEPan(); return; }
   if (!typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key === "[" && !PHONE.matches) { ev.preventDefault(); toggleRail(); }
 }, true);
 
+/* r8 QA: "Skip to content" moves focus to the page without adding #spage to the URL (the router copies location.href) */
+document.addEventListener("click", ev => { if (!ev.target.closest || !ev.target.closest("#skip") || PAGE_EL.hidden) return; ev.preventDefault(); PAGE_EL.focus(); PAGE_EL.scrollIntoView(); });
+
 /* only with the dashboard (a signed-in founder) */
 function syncApp() {
   ON = !APP.hidden; NAV.hidden = !ON; applyRail();
+  const sk = $("#skip"); if (sk) sk.hidden = !ON;   // r8: the skip link only with the signed-in CRM
   if (ON) { show(pageFromUrl()); startRealtime(); todoBadge(); }
   else { window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
 }
@@ -224,7 +228,7 @@ const SUBNAV = [
   /* 12-19 round 4 SIMAS: Jobs left the main menu and lives here (clients4.js = All clients / Journey board / Renewals). To-dos and Approvals came with it. */
   ["Clients", [["All clients", "clients", ""], ["Journey board", "clients", "s=board"], ["Jobs", "jobs", ""], ["Renewals", "clients", "s=renewals"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"],
     ["To-dos", "todos", "", "#sn-todo-n"], ["Approvals", "approvals", "", "#sn-approvals-n"], ["Client table", "clientlist", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
-  ["Contacts", [["Inbox", "inbox", ""], ["All contacts", "contacts", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"]]],
+  ["Inbox", [["Inbox", "inbox", ""], ["All contacts", "contacts", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"]]],
   ["Outreach", [["Overview", "outreach", ""], ["Campaigns", "email", ""], ["Lead sources", "sources", ""], ["Weekly review", "weekly", ""]]],   // 12-19 r3: Inbox first; form stages are chips inside Brief forms (?s= still works)
   ["AI ops", [["Supervisor", "supervisor", ""], ["Simas's Claude", "claudes", "s=simas"], ["Benas's Claude", "claudes", "s=benas"], ["Scraper", "claudes", "s=scraper"], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Slack", "slack", ""], ["Integrations & storage", "integrations", ""]]]];
 const clPlan = (o, c) => { const op = (o.S.orders || []).filter(r => r.client_id === c.id && (r.status === "open" || r.status === "paused")); return c.monthly || op.some(r => r.kind === "monthly") ? "monthly" : op.length ? "pack" : "past"; };   // same rule as the Clients page
@@ -1594,7 +1598,8 @@ const cardsIn = (list, col) => list.filter(c => c.col === col).sort(col === "don
 async function todoBadge() {   // the menu badge: open founder to-dos (not Waiting), per founder in the tooltip
   try { const rows = PAGE === "todos" && CACHE.todos ? CACHE.todos.filter(c => c.col !== "done" && c.col !== "waiting") : await must(sb().from("tasks").select("owner").in("source", FSRC).in("status", ["todo", "doing", "fixing"])), n = rows.length, by = o => rows.filter(r => r.owner === o).length;   // r7: the same cards the board shows (Needs fixing counts too)
     const b = $("#sn-todo-n"), a = $('#snav a[data-nav="todos"]'), tip = n ? `To-dos · Benas ${by("Benas")} · Simas ${by("Simas")} · General ${by("Both")}` : "To-dos";
-    if (b) { b.hidden = !n; b.textContent = n || ""; } if (a) { a.dataset.tip = tip; a.title = tip; } } catch {}
+    if (b) { b.hidden = !n; b.textContent = n || ""; } if (a) { a.dataset.tip = tip; a.title = tip; }
+    $$(".ssub-n[data-sn='#sn-todo-n']", PAGE_EL).forEach(el => { el.textContent = n || ""; }); } catch {}   // r8: the Clients sub-menu count follows the main badge
 }
 const avatar = o => o === "Simas" || o === "Benas" ? `<span class="sd-av ${o === "Simas" ? "s" : "b"}" title="${o}" aria-hidden="true">${o[0]}</span>` : "";
 function cardHtml(c) {

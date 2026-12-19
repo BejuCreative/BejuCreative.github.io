@@ -354,3 +354,6 @@ html[data-mode="dark"] .gc [class*="k-"],html[data-mode="dark"] .gc-pop [class*=
 
 /* r7: calendar form errors read as errors */
 .gc-ferr{color:var(--ds-risk-ink);font-weight:600}
+
+/* r3 #32 (outreach.js): the "Not matched to a campaign" row is a remainder, so it reads muted */
+.r4-tbl .r4-un td{color:var(--ds-mute)}

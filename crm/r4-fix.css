@@ -39,3 +39,11 @@
   .top .top-tools>.pal-btn{background:var(--rl-shell-badge);color:var(--rl-shell-ink)}
   #tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 }
+
+/* r8 QA: a "Skip to content" link is the first Tab stop (index.html #skip, side.js moves focus to the page); visible only while focused */
+.skip{position:fixed;top:8px;left:8px;z-index:1000;padding:8px 14px;border-radius:var(--ds-r-pill);background:var(--ds-card);color:var(--ds-ink);font-size:var(--ds-fs-xs);font-weight:600;text-decoration:none;box-shadow:var(--ds-focus);transform:translateY(-200%)}
+.skip:focus{transform:none}
+#spage:focus{outline:none}
+
+/* r8 QA: the phone Today tab no longer repeats the bell's unread count (the bell already shows it) */
+#tabs button[data-t="home"]>i{display:none}
