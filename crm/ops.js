@@ -157,7 +157,7 @@ function viewToday(S, A) {
     ${runCard(A)}
     <div class="rl-two">
       <div class="rl-col2">${replies}${hotCard}</div>
-      <div class="rl-col2">${goalCard(o)}${prodCard}</div>
+      <div class="rl-col2">${goalCard(o)}${srcCard(A)}${prodCard}</div>
     </div>
   </div>`;
 }
@@ -202,6 +202,21 @@ async function runPaint(A) {
     const at = document.getElementById("rl-run-at"); if (at) at.textContent = "updated " + hm(now) + " · every 30 s";
   }
   clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000);
+}
+/* 12-19 Simas (CloseCRM "Lead sources" donut): every lead we pushed, by audience (the Instantly campaign), with who replied and who paid.
+   crm_lead_sources(): founders only, counts only. Neutral shades: one accent, no category colours. */
+function srcCard(A) {
+  setTimeout(() => srcPaint(A), 0);
+  return card("Lead sources", `<div id="rl-src"><p class="rl-empty">Reading lead sources…</p></div>`, `<span class="rl-kc">by audience · all time</span>`, "rl-srcc");
+}
+async function srcPaint(A) {
+  const L = await A.sb().rpc("crm_lead_sources").then(r => r.error ? null : r.data, () => null), box = document.getElementById("rl-src"); if (!box) return;
+  if (!Array.isArray(L) || !L.length) { box.innerHTML = empty("Lead sources not read yet."); return; }
+  const tot = L.reduce((a, x) => a + x.leads, 0) || 1, R = 15.915, C = 100; let off = 0;
+  const arcs = L.map((x, i) => { const pc = 100 * x.leads / tot, a = `<circle r="${R}" cx="21" cy="21" fill="none" class="rl-s${i % 7}" stroke-width="6" stroke-dasharray="${Math.max(0, pc - .6).toFixed(2)} ${(C - Math.max(0, pc - .6)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"></circle>`; off += pc; return a; }).join("");
+  box.innerHTML = `<div class="rl-src"><svg viewBox="0 0 42 42" class="rl-donut" role="img" aria-label="Lead sources by audience">${arcs}<text x="21" y="20.5" text-anchor="middle" class="rl-dn">${nf.format(tot)}</text><text x="21" y="25.5" text-anchor="middle" class="rl-dl2">leads</text></svg>
+    <ul class="rl-srcl">${L.map((x, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(x.name)}</b><span>${Math.round(100 * x.leads / tot)}%</span><small>${nf.format(x.leads)} leads · ${nf.format(x.replied)} replied · ${nf.format(x.paid)} paid</small></li>`).join("")}</ul></div>
+    <p class="rl-foot">Every lead came from cold email. Referrals and inbound are not tracked yet.</p>`;
 }
 const cname = (o, id) => { const c = (o.S.clients || []).find(x => x.id === id); return c ? c.name : "Client"; };
 

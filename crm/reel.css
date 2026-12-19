@@ -448,3 +448,21 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 #rl-sl-q{width:100%;margin-bottom:var(--rl-s2)}
 /* 12-19: classic pages' primary button (.act.go, was blue) uses the one accent too: the black pill */
 .spage .act.go{background:var(--rl-accent);border-color:var(--rl-accent);color:var(--rl-accent-ink);border-radius:var(--rl-r-pill)}
+
+/* 12-19 Today: Lead sources donut */
+.rl-src{display:grid;grid-template-columns:150px minmax(0,1fr);gap:var(--rl-s5);align-items:center}
+.rl-donut{width:150px;height:150px;transform:none}
+.rl-donut .rl-dn{font-size:6px;font-weight:600;fill:var(--rl-ink)} .rl-donut .rl-dl2{font-size:3px;fill:var(--rl-mute)}
+.rl-srcl{list-style:none;margin:0;padding:0;display:grid;gap:var(--rl-s1)}
+.rl-srcl li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:var(--rl-s2);align-items:baseline;padding:var(--rl-s1) var(--rl-s2);border:1px solid var(--rl-line);border-radius:var(--rl-r-sm)}
+.rl-srcl i{width:4px;height:12px;border-radius:2px} .rl-srcl b{font-size:var(--rl-fs-sm);font-weight:500} .rl-srcl span{font-size:var(--rl-fs-sm);color:var(--rl-mute)}
+.rl-srcl small{grid-column:2/4;font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+@media (max-width:600px){ .rl-src{grid-template-columns:minmax(0,1fr)} .rl-donut{margin:0 auto} }
+@supports (corner-shape: squircle) { .rl-srcl li{corner-shape:squircle} }
+.rl-donut .rl-s0{stroke:color-mix(in srgb,var(--rl-ink) 100%,var(--rl-card))} .rl-srcl i.rl-s0{background:color-mix(in srgb,var(--rl-ink) 100%,var(--rl-card))}
+.rl-donut .rl-s1{stroke:color-mix(in srgb,var(--rl-ink) 80%,var(--rl-card))} .rl-srcl i.rl-s1{background:color-mix(in srgb,var(--rl-ink) 80%,var(--rl-card))}
+.rl-donut .rl-s2{stroke:color-mix(in srgb,var(--rl-ink) 62%,var(--rl-card))} .rl-srcl i.rl-s2{background:color-mix(in srgb,var(--rl-ink) 62%,var(--rl-card))}
+.rl-donut .rl-s3{stroke:color-mix(in srgb,var(--rl-ink) 46%,var(--rl-card))} .rl-srcl i.rl-s3{background:color-mix(in srgb,var(--rl-ink) 46%,var(--rl-card))}
+.rl-donut .rl-s4{stroke:color-mix(in srgb,var(--rl-ink) 33%,var(--rl-card))} .rl-srcl i.rl-s4{background:color-mix(in srgb,var(--rl-ink) 33%,var(--rl-card))}
+.rl-donut .rl-s5{stroke:color-mix(in srgb,var(--rl-ink) 22%,var(--rl-card))} .rl-srcl i.rl-s5{background:color-mix(in srgb,var(--rl-ink) 22%,var(--rl-card))}
+.rl-donut .rl-s6{stroke:color-mix(in srgb,var(--rl-ink) 13%,var(--rl-card))} .rl-srcl i.rl-s6{background:color-mix(in srgb,var(--rl-ink) 13%,var(--rl-card))}
