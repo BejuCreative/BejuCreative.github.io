@@ -185,4 +185,5 @@
 .sh-t td b{display:block;font-weight:600} .sh-t td small{color:var(--rl-mute)}
 .sh-t td.sh-red{background:color-mix(in srgb,var(--rl-red,#b42318) 10%,transparent)} .sh-t td.sh-red b{color:var(--rl-red,#b42318)}
 .sh-t td.sh-na{color:var(--rl-mute)}
+.rl-fun{display:flex;flex-direction:column;gap:2px} .rl-fun .rl-fun-k{color:var(--rl-mute);font-size:.92em}
 /* === end lead-1219 === */

@@ -116,8 +116,13 @@ function viewToday(S, A) {
   /* 12-19: ONE source, push_ledger (every lead email pushed to Instantly, with the founder's side). Side unknown = "not yet attributed". */
   /* 12-19b: source = push_ledger_daily (hub view). Sides simas / benas; anything else = "unknown" (pusher not proven yet). A side with 0 shows "—". Keys feed the numbers check. */
   const P = S.push, sv = (k, v) => `<span data-m="${k}">${v ? nf.format(v) : "—"}</span>`, split = (x, w) => `Simas ${sv(`leads.${w}.simas`, x.simas)} · Benas ${sv(`leads.${w}.benas`, x.benas)} · unknown ${sv(`leads.${w}.unknown`, x.unattributed)}`;
+  /* 12-19 HUB: scraped / pushed / emailed per side from view lead_funnel_daily (rpc crm_push_counts -> funnel). Pushed keeps the old keys
+     (leads.<w>.<side>), so it still matches the push_ledger check; scraped and emailed get their own keys for crm_numbers_sql.py. */
+  const F = P && P.funnel && P.funnel.today ? P.funnel : null, SN = { simas: "Simas", benas: "Benas", unknown: "unknown" };
+  const funnel = w => `<small class="rl-kc rl-fun">${["simas", "benas", "unknown"].map(k => { const x = (F[w] || {})[k] || {};
+    return `<span>${SN[k]} ${sv(`leads.${w}.${k}.scraped`, +x.scraped || 0)} / ${sv(`leads.${w}.${k}`, +x.pushed || 0)} / ${sv(`leads.${w}.${k}.emailed`, +x.emailed || 0)}</span>`; }).join("")}<span class="rl-fun-k">scraped / pushed / emailed</span></small>`;
   const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", P ? nf.format(P.today.all) : "—")}
-    ${P ? `<small class="rl-kc">${split(P.today, "today")}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${P ? `<small class="rl-kc">${split(P.total, "total")}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
+    ${F ? funnel("today") : P ? `<small class="rl-kc">${split(P.today, "today")}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${F ? funnel("total") : P ? `<small class="rl-kc">${split(P.total, "total")}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
   /* 3. calls today, each opens the lead */
   const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
   const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
