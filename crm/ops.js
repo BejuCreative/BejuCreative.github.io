@@ -677,6 +677,71 @@ async function who() {
 }
 addEventListener("beju-crm:data", who);
 
+/* ================= Inbox (12-19 SIMAS: "an inbox like Instantly, under People") =================
+   Read-only. Every lead conversation from public.threads (full bodies), newest first. Left: filters with counts. Middle: conversations.
+   Right: the whole conversation. Replies still go out through the autopilot / middleman; a waiting draft or approval links to Needs your OK. */
+const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"], ["simas", "Simas"], ["benas", "Benas"]];
+const ibSide = (c, inbox) => c && /^(simas|benas)$/i.test(c.owner || "") ? c.owner.toLowerCase() : (/^(simas|simon)/.test(lc(inbox).split("@")[0]) ? "simas" : /^(ben|benas)/.test(lc(inbox).split("@")[0]) ? "benas" : "");
+async function loadInbox(A) {
+  const sb = A.sb();
+  const [S, th, dr, ap] = await Promise.all([snap(A),
+    sb.from("threads").select("lead_email,at,direction,subject,snippet,inbox").order("at", { ascending: false }).limit(2500),
+    sb.from("drafts").select("id,lead_email,status,created_at").is("sent_at", null).not("status", "in", "(rejected,sent,cancelled)").then(r => r, () => ({ data: [] })),
+    sb.from("approvals").select("id,lead_email,title,status").not("status", "in", "(done,cancelled)").then(r => r, () => ({ data: [] }))]);
+  if (th.error) throw th.error;
+  const o = model(S), byEm = {}; o.cards.forEach(c => { if (c.email && !byEm[c.email]) byEm[c.email] = c; });
+  const okBy = {}; (ap.data || []).forEach(a => { if (a.lead_email) okBy[lc(a.lead_email)] = { aid: a.id, title: a.title }; });
+  (dr.data || []).forEach(d => { const k = lc(d.lead_email); if (k && !okBy[k]) okBy[k] = { draft: true }; });
+  const conv = new Map();
+  (th.data || []).forEach(m => { const k = lc(m.lead_email); if (!k) return; let c = conv.get(k);
+    if (!c) { c = { email: k, last: m, n: 0, inbox: m.inbox }; conv.set(k, c); } c.n++; });
+  const list = [...conv.values()].map(c => { const card = byEm[c.email];
+    return { ...c, name: (card && card.title) || c.email, side: ibSide(card, c.inbox), waiting: c.last.direction === "in", ok: okBy[c.email] || null, stage: card ? card.stage : "" }; });
+  return { list, at: new Date().toISOString() };
+}
+function viewInbox(d) {
+  const P = new URLSearchParams(location.search), f = IB_F.some(([k]) => k === P.get("f")) ? P.get("f") : "all", sel = lc(P.get("t") || "");
+  const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok, simas: c => c.side === "simas", benas: c => c.side === "benas" };
+  const L = d.list.filter(pick[f]);
+  const fl = IB_F.map(([k, l]) => `<li><a href="?p=inbox${k === "all" ? "" : "&amp;f=" + k}" data-hb-p="inbox"${k === "all" ? "" : ` data-hb-x="f=${k}"`}${k === f ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(d.list.filter(pick[k]).length)}</i></a></li>`).join("");
+  const row = c => `<li><a class="ib-row${c.email === sel ? " on" : ""}${c.waiting ? " in" : ""}" href="?p=inbox&amp;t=${esc(encodeURIComponent(c.email))}" data-ib="${esc(c.email)}">
+      <span class="ib-av">${esc((c.name.replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(c.name, 34))}</b><time>${esc(age(ms(c.last.at)))}</time></span>
+      <span class="ib-sub">${esc(cut(c.last.subject || "(no subject)", 48))}</span>
+      ${c.last.snippet ? `<span class="ib-sn">${c.last.direction === "out" ? "You: " : ""}${esc(cut(String(c.last.snippet).replace(/\s+/g, " "), 90))}</span>` : ""}
+      <span class="ib-tags">${c.waiting ? `<i class="ib-tag w">They wrote last</i>` : ""}${c.ok ? `<i class="ib-tag k">${c.ok.draft ? "Draft ready" : "Needs your OK"}</i>` : ""}${c.side ? `<i class="ib-tag">${c.side === "simas" ? "Simas" : "Benas"}</i>` : ""}</span></span></a></li>`;
+  return `<div class="ib">
+    <nav class="ssub ib-f" aria-label="Inbox filters"><div class="ssub-c"><b class="ssub-h">Inbox</b><ul>${fl}</ul><p class="ib-note">Read-only. Replies still go out through the autopilot and middleman.</p></div></nav>
+    <section class="ib-list" aria-label="Conversations"><input class="rl-find" id="ib-q" type="search" placeholder="Find a name, email or subject" aria-label="Find a conversation">
+      <ul id="ib-ul">${L.length ? L.slice(0, 400).map(row).join("") : `<li class="rl-empty">Nothing here.</li>`}</ul>
+      <p class="rl-foot">${nf.format(L.length)} conversations${L.length > 400 ? ", newest 400 shown" : ""}. From the threads table, read ${esc(age(ms(d.at)))}.</p></section>
+    <section class="ib-conv" id="ib-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<p class="rl-empty">Pick a conversation.</p>`}</section>
+  </div>`;
+}
+async function ibOpen(A, email, d) {
+  const box = document.getElementById("ib-conv"); if (!box || !email) return;
+  box.innerHTML = `<p class="rl-empty">Reading…</p>`;
+  const r = await A.sb().from("threads").select("at,direction,subject,snippet,body,inbox").eq("lead_email", email).order("at", { ascending: true }).limit(60);
+  if (document.getElementById("ib-conv") !== box) return;
+  if (r.error) { box.innerHTML = `<p class="rl-empty">Couldn't read this conversation.</p>`; return; }
+  const c = d && d.list.find(x => x.email === email), M = r.data || [];
+  box.innerHTML = `<header class="ib-ch"><div><h2>${esc(cut((M[M.length - 1] || {}).subject || "(no subject)", 90))}</h2><small>${esc(c ? c.name : email)} · ${esc(email)}${c && c.inbox ? ` · via ${esc(c.inbox)}` : ""}</small></div>
+      <div class="rl-acts">${c && c.ok && c.ok.aid ? go("approvals", "Open in Needs your OK", "id=" + c.ok.aid, "rl-pill") : ""}<a class="rl-link" href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + email))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + email))}">Open job</a></div></header>
+    <ol class="ib-msgs">${M.map(m => `<li class="ib-m ${m.direction === "out" ? "out" : "in"}"><div class="ib-mh"><b>${m.direction === "out" ? esc("Us · " + (m.inbox || "")) : esc(c ? c.name : email)}</b><time>${esc(dmy(m.at))} ${esc(hm(ms(m.at)))}</time></div><p>${esc(mailText(m))}</p></li>`).join("") || `<li class="rl-empty">No messages.</li>`}</ol>`;
+  box.scrollTop = box.scrollHeight;
+}
+function wireInbox(A) {
+  const root = document.querySelector(".ib"); if (!root) return;
+  const d = CACHE_IB; const sel = new URLSearchParams(location.search).get("t"); if (sel) ibOpen(A, lc(sel), d);
+  root.addEventListener("click", ev => { const a = ev.target.closest("a[data-ib]"); if (!a || ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation();
+    root.querySelectorAll(".ib-row.on").forEach(x => x.classList.remove("on")); a.classList.add("on");
+    const u = new URL(location.href); u.searchParams.set("t", a.dataset.ib); history.replaceState(history.state, "", u); ibOpen(A, a.dataset.ib, d); });
+  const q = document.getElementById("ib-q");
+  q && q.addEventListener("input", () => { const v = lc(q.value.trim()); root.querySelectorAll("#ib-ul > li").forEach(li => { li.hidden = !!v && !lc(li.textContent).includes(v) && !lc(li.querySelector("[data-ib]")?.dataset.ib || "").includes(v); }); });
+}
+let CACHE_IB = null;
+P.inbox = page("Inbox", ["Inbox", "Every lead conversation, newest first. Read-only: replies go out through the autopilot and middleman."], async A => (CACHE_IB = await loadInbox(A)), viewInbox, wireInbox);
+
 /* 12-19 SIMAS (CloseCRM right panel): on Jobs and Calendar a click opens the job's details on the right; the page stays.
    Cmd/Ctrl-click or "Open full page" still opens ?p=job&id=… . Edits happen on the full page (forms are hidden in the panel). */
 (() => {
