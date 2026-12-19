@@ -413,7 +413,24 @@ function viewObligations(d) {
 
 /* ================= Integrations ================= */
 const SVC = [["Instantly (email outreach)", /^(instantly|instantly_webhook|interested|lead_adds|lead_campaigns|campaigns_paused|replies|new_lead_target)$/], ["Google Sheets & Drive", /^(sheet|deliveries|client_metrics)$/], ["Slack", /^slack/], ["Claude tabs (heartbeats)", /^hb:/], ["CRM jobs (Supabase + Mac)", /./]];
-async function loadIntegrations(A) { const rows = await A.all("sync_status", "name,ran_at,ok,detail,max_age_min"); return { rows, at: new Date().toISOString() }; }
+async function loadIntegrations(A) {
+  const [rows, sto] = await Promise.all([A.all("sync_status", "name,ran_at,ok,detail,max_age_min"),
+    A.sb().from("crm_panels").select("data,updated_at").eq("id", "storage").maybeSingle().then(r => r.error ? null : r.data, () => null)]);
+  return { rows, sto, at: new Date().toISOString() };
+}
+/* 12-19 Simas: "see Supabase storage and what's left". crm_panels 'storage' (scripts/crm_storage.py: Supabase disk API + database sizes). */
+const mb = b => b == null ? "—" : b >= 1e9 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB";
+function storageCard(x) {
+  const d = x && x.data; if (!d || !d.disk_total) return card("Supabase storage", `<p class="hb-empty">Storage not measured yet.</p>`);
+  const T = d.disk_total, pc = v => (100 * v / T), sys = Math.max(0, d.disk_used - d.db - d.files), used = 100 * d.disk_used / T;
+  const seg = [["Database", d.db, "s0"], ["Files", d.files, "s2"], ["System & backups", sys, "s4"]];
+  let at = 0; const bar = seg.map(([n, v, c]) => { const w = pc(v), r = `<rect x="${at.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="6" class="hb-st ${c}"><title>${esc(n)}: ${mb(v)}</title></rect>`; at += w; return r; }).join("");
+  return card("Supabase storage", `<div class="hb-sto"><div class="hb-stoh"><div><b>${mb(d.disk_used)}</b> used of ${mb(T)}</div><div class="hb-stor"><b>${Math.round(used)}%</b><small>${mb(d.disk_free)} left</small></div></div>
+    <svg class="hb-stob" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${Math.round(used)}% of the disk used"><rect x="0" y="0" width="100" height="6" class="hb-st free"></rect>${bar}</svg>
+    <ul class="hb-stol">${seg.map(([n, v, c]) => `<li><i class="hb-st ${c}"></i>${esc(n)}: <b>${mb(v)}</b></li>`).join("")}<li><i class="hb-st free"></i>Left: <b>${mb(d.disk_free)}</b></li></ul>
+    <table class="hb-tbl"><thead><tr><th>Part of the database</th><th>Size</th><th>Share</th></tr></thead><tbody>${(d.modules || []).map(m => `<tr><td>${esc(m.name)}</td><td>${mb(m.bytes)}</td><td>${Math.round(100 * m.bytes / (d.db || 1))}%</td></tr>`).join("")}</tbody></table>
+    <p class="hb-foot">Files: ${nf.format(d.files_n || 0)} in Supabase storage. Measured ${esc(ago(x.updated_at))} by scripts/crm_storage.py.</p></div>`);
+}
 function viewIntegrations(d) {
   const now = Date.now(), grp = SVC.map(s => [s[0], []]);
   d.rows.forEach(r => grp[SVC.findIndex(s => s[1].test(r.name))][1].push(r));
@@ -423,6 +440,7 @@ function viewIntegrations(d) {
   return `<div class="hb-wrap">
     <div class="hb-kpis">${tile("Sync jobs", nf.format(d.rows.length), "rows in sync_status", { ic: ["link", "blue"] })}${tile("Failed or late", nf.format(bad), bad ? "see the red and orange rows" : "all fresh", { cls: bad ? "hb-bad" : "", ic: ["alert", "red"] })}</div>
     ${grp.filter(g => g[1].length).map(([name, rows]) => card(esc(name), `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Job</th><th>Status</th><th>Last run</th><th>Detail</th></tr></thead><tbody>${rows.sort((a, b) => a.name.localeCompare(b.name)).map(r => `<tr><td><b>${esc(r.name)}</b>${r.max_age_min ? `<small>expected every ${esc(r.max_age_min < 120 ? r.max_age_min + " min" : Math.round(r.max_age_min / 60) + " h")} or less</small>` : ""}</td><td>${st(r)}</td><td>${esc(ago(r.ran_at))}</td><td class="hb-det">${esc(cut(r.detail, 160))}</td></tr>`).join("")}</tbody></table></div>`)).join("")}
+    ${storageCard(d.sto)}
     <p class="hb-foot">From public.sync_status: each sync job writes its own row when it runs. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }

@@ -466,3 +466,13 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .rl-donut .rl-s4{stroke:color-mix(in srgb,var(--rl-ink) 33%,var(--rl-card))} .rl-srcl i.rl-s4{background:color-mix(in srgb,var(--rl-ink) 33%,var(--rl-card))}
 .rl-donut .rl-s5{stroke:color-mix(in srgb,var(--rl-ink) 22%,var(--rl-card))} .rl-srcl i.rl-s5{background:color-mix(in srgb,var(--rl-ink) 22%,var(--rl-card))}
 .rl-donut .rl-s6{stroke:color-mix(in srgb,var(--rl-ink) 13%,var(--rl-card))} .rl-srcl i.rl-s6{background:color-mix(in srgb,var(--rl-ink) 13%,var(--rl-card))}
+
+/* 12-19 Integrations: Supabase storage */
+.hb-sto{display:grid;gap:var(--rl-s3)}
+.hb-stoh{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--rl-s3)} .hb-stoh b{font-size:var(--rl-fs-lg);font-weight:600}
+.hb-stor{text-align:right;display:grid} .hb-stor small{color:var(--rl-mute);font-size:var(--rl-fs-sm)}
+.hb-stob{width:100%;height:12px;border-radius:6px;overflow:hidden;display:block}
+.hb-stol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--rl-s2) var(--rl-s4);font-size:var(--rl-fs-sm);color:var(--rl-mute)}
+.hb-stol li{display:flex;align-items:center;gap:var(--rl-s1)} .hb-stol b{color:var(--rl-ink);font-weight:500} .hb-stol i{width:10px;height:10px;border-radius:3px;display:inline-block}
+rect.hb-st.s0{fill:var(--rl-ink)} rect.hb-st.s2{fill:color-mix(in srgb,var(--rl-ink) 55%,var(--rl-card))} rect.hb-st.s4{fill:color-mix(in srgb,var(--rl-ink) 25%,var(--rl-card))} rect.hb-st.free{fill:var(--rl-line)}
+i.hb-st.s0{background:var(--rl-ink)} i.hb-st.s2{background:color-mix(in srgb,var(--rl-ink) 55%,var(--rl-card))} i.hb-st.s4{background:color-mix(in srgb,var(--rl-ink) 25%,var(--rl-card))} i.hb-st.free{background:var(--rl-line)}
