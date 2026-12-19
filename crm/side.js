@@ -97,7 +97,7 @@ const pageFromUrl = () => { const p = new URLSearchParams(location.search).get("
 const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
-  p === "dashboard" ? u.searchParams.delete("p") : u.searchParams.set("p", p);
+  u.searchParams.set("p", p);   // Astra M3: the classic home keeps ?p=dashboard (a bare URL opens Today), so reload / Back show the same screen
   if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f");   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
@@ -109,9 +109,10 @@ NAV.addEventListener("click", ev => {
 });
 addEventListener("popstate", () => { if (ON) show(pageFromUrl()); });
 /* the phone tab bar belongs to the dashboard: tapping it from a page goes back there first */
-document.addEventListener("click", ev => { if (ON && PAGE !== "dashboard" && ev.target.closest('[data-act="tab"]')) go("dashboard"); }, true);
+document.addEventListener("click", ev => { if (!ON || !ev.target.closest('[data-act="tab"]')) return; const home = PAGES.overview ? "overview" : "dashboard"; if (PAGE !== home) go(home); else scrollTo(0, 0); }, true);   // r4 fix: the phone Home tab opened the removed classic home (and a bare URL that reloads as Today); Home = Today
 
 function show(p) {
+  if (p === "clientlist" && param("c") && EXT.clients) { go("clients", { c: param("c") }, true); return; }   // r4 QA: DS.md's ?p=clientlist&c=<id> opens the client panel
   window.BEJU_PEEK_CLOSE?.();
   const was = PAGE; PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
   const lit = SUB_PARENT[p] || p;   // 12-19: a page in a second sidebar lights its group in the main one
@@ -119,19 +120,31 @@ function show(p) {
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
   PAGE_EL.hidden = p === "dashboard";
   document.title = (document.title.match(/^\(\d+\+?\) /) || [""])[0] + (p === "dashboard" ? BASE_TITLE : `${PAGES[p]} · BEJÚ`);   // keeps the bell's unread count in front
+  clearTimeout(LIVE_T); LIVE_T = null; if (was !== p) PAINTED = null;
   if (p === "job" || p === "client" || p === "jobs") delete CACHE[p];   // 12-19 round 2: one cache slot per page id, so a job / client page (or a stage filter) always reads its own URL (Back between two jobs)
-  if (p !== "dashboard") { renderPage(); startTimer(); } else { stopTimer(); PAGE_EL.innerHTML = ""; }
+  if (p !== "dashboard") {   // r4 fix: a page cached over 60 s ago shows at once, then reads again in place (a payment seen on Today also shows on Money)
+    const old = !!CACHE[p] && (!UPD[p] || Date.now() - UPD[p] > 60000);
+    renderPage().then(() => { if (old && PAGE === p && PAINTED === p) renderPage(true, true); }); startTimer();
+  } else { stopTimer(); PAGE_EL.innerHTML = ""; }
   slackLive(p === "slack");
   if (was !== p) scrollTo(0, 0);
 }
-function startTimer() { stopTimer(); TIMER = setInterval(() => { if (!document.hidden && PAGE !== "dashboard" && !DRAG && !SAVING && !EDIT && !$(".cl-oe, .cnform, [data-keep]", PAGE_EL)) { delete CACHE[PAGE]; renderPage(true); } }, 5 * 60000); }   // an open Fix / call-notes form is never wiped
+const held = () => { const a = document.activeElement; return !!($(".cl-oe, .cnform, [data-keep]", PAGE_EL) || (a && PAGE_EL.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); };   // r4 fix: never repaint under a form or a field being typed in
+function startTimer() { stopTimer(); TIMER = setInterval(() => { if (!document.hidden && PAGE !== "dashboard" && !DRAG && !SAVING && !EDIT && !held()) renderPage(true, true); }, 5 * 60000); }   // an open Fix / call-notes form is never wiped
 function stopTimer() { if (TIMER) clearInterval(TIMER); TIMER = null; }
 /* 12-19 live tracking: repaint the open page when live.js reports a change in a table it shows (throttled). */
 const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes: ["ai_jobs", "ai_handoffs", "sync_status"], ai: ["ai_jobs", "ai_handoffs"], automations: ["job_runs", "launchd_state", "sync_status"], integrations: ["sync_status", "ops_heartbeats", "ops_alerts"], overview: ["ai_jobs"] };
-let LIVE_LASTPAINT = 0, LIVE_T = null;
+/* r4 fix: the business pages also repaint within about a minute of a change in a table they show (live.js polls these once a minute) */
+[["overview", ["payments", "obligations", "calls", "orders", "pipeline", "retainers", "client_mood", "ghl_scheduled_posts"]], ["jobs", ["pipeline", "orders", "obligations", "payments", "scopes"]], ["job", ["pipeline", "orders", "obligations", "payments", "scopes", "calls"]],
+  ["clientlist", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries"]], ["client", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]],
+  ["money", ["payments", "scopes", "retainers"]], ["calendar", ["calls", "obligations", "retainers", "ghl_scheduled_posts"]], ["obligations", ["obligations"]], ["activity", ["payments", "obligations", "pipeline"]]].forEach(([p, t]) => { LIVE_PG[p] = (LIVE_PG[p] || []).concat(t); });
+let LIVE_LASTPAINT = 0, LIVE_T = null, LIVE_BIZ = false;   // LIVE_BIZ = a business table moved: the shared snapshot is read again too
 addEventListener("beju:live", ev => { const t = ev.detail && ev.detail.table, want = LIVE_PG[PAGE]; if (!want || !want.includes(t)) return;
-  const gap = t === "sync_status" || t === "ops_heartbeats" ? 60000 : 15000;
-  clearTimeout(LIVE_T); LIVE_T = setTimeout(() => { if (document.hidden || PAGE === "dashboard" || DRAG || SAVING || EDIT || $(".cl-oe, .cnform, [data-keep]", PAGE_EL)) return; LIVE_LASTPAINT = Date.now(); delete CACHE[PAGE]; renderPage(true); }, Math.max(0, LIVE_LASTPAINT + gap - Date.now()));
+  const ai = ["ai_jobs", "ai_handoffs", "ops_alerts", "job_runs", "launchd_state", "sync_status", "ops_heartbeats"].includes(t);
+  const gap = ai && t !== "sync_status" && t !== "ops_heartbeats" ? 15000 : 60000;   // r4: business tables at most one repaint a minute (each is a full read)
+  if (!ai) LIVE_BIZ = true;
+  const pg = PAGE;   // Astra M5: the repaint belongs to the page that asked for it (show() also cancels it)
+  clearTimeout(LIVE_T); LIVE_T = setTimeout(() => { LIVE_T = null; if (PAGE !== pg || document.hidden || PAGE === "dashboard" || DRAG || SAVING || EDIT || held()) return; LIVE_LASTPAINT = Date.now(); const biz = LIVE_BIZ; LIVE_BIZ = false; renderPage(true, biz ? true : "ai"); }, Math.max(0, LIVE_LASTPAINT + gap - Date.now()));
 });
 
 /* keys: [ toggles the rail, Escape closes the phone drawer */
@@ -149,7 +162,7 @@ document.addEventListener("keydown", ev => {
 function syncApp() {
   ON = !APP.hidden; NAV.hidden = !ON; applyRail();
   if (ON) { show(pageFromUrl()); startRealtime(); todoBadge(); }
-  else { window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; ME = null; drawer(false); PAGE_EL.hidden = true; }
+  else { window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
 }
 
 async function me() {
@@ -200,15 +213,15 @@ function srcOf(p, d) {
 }
 function header(p, d) {
   const [h, sub] = HEAD[p], s = srcOf(p, d), old = s && (/expired/.test(s[0]) || (s[2] != null ? s[2] : s[1] && Date.now() - new Date(s[1]) > 3 * 36e5));
-  return `<header class="sp-h"><div><h1>${h}</h1>${sub ? `<p>${SUB_HTML[p] || esc(sub)}</p>` : ""}</div>${s ? `<span class="sp-src${old ? " old" : ""}"${old ? ` title="${esc(s[3] || "Older than 3 hours: the numbers may be out of date")}"` : ""}><i></i>${esc(s[0])}${s[1] ? ` · synced ${esc(ago(s[1]))}${old ? " · may be out of date" : ""}` : " · live"}</span>` : ""}</header>`;
+  return `<header class="sp-h"><div><h1>${h}</h1>${sub ? `<p>${SUB_HTML[p] || esc(sub)}</p>` : ""}</div>${s ? `<span class="sp-src${old ? " old" : ""}"${old ? ` title="${esc(s[3] || "Older than 3 hours: the numbers may be out of date")}"` : ""}><i></i>${esc(s[0])}${s[1] ? ` · synced ${esc(ago(s[1]))}${old ? " · may be out of date" : ""}` : " · live"}</span>` : ""}${d && UPD[p] ? updBtn(p) : ""}</header>`;
 }
 /* 12-19 SIMAS (CloseCRM "second sidebar"): a section menu for grouped tabs, centred on the screen, with live counts and quick filters.
    Item: [label, page, extra query, count key (filled from the same model as Today), indent]. Old ?p= URLs are unchanged. */
 const SUBNAV = [
   ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
-  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"]]],
-  ["Clients", [["All clients", "clientlist", ""], ["Monthly plan", "clientlist", "s=monthly", "c.monthly", 1], ["Pack", "clientlist", "s=pack", "c.pack", 1], ["Something late", "clientlist", "s=late", "c.late", 1], ["Past", "clientlist", "s=past", "c.past", 1],
-    ["Retainers & deliveries", "clientlist", "s=deliver"], ["Client board", "clients", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
+  /* 12-19 round 4 SIMAS: Jobs left the main menu and lives here (clients4.js = All clients / Journey board / Renewals). Tasks and Needs your OK came with it. */
+  ["Clients", [["All clients", "clients", ""], ["Journey board", "clients", "s=board"], ["Jobs", "jobs", ""], ["Renewals", "clients", "s=renewals"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"],
+    ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Client table", "clientlist", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
   ["Contacts", [["Inbox", "inbox", ""], ["All contacts", "contacts", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"]]],
   ["Outreach", [["Overview", "outreach", ""], ["Campaigns", "email", ""], ["Lead sources", "sources", ""], ["Weekly review", "weekly", ""]]],   // 12-19 r3: Inbox first; form stages are chips inside Brief forms (?s= still works)
   ["AI ops", [["Supervisor", "supervisor", ""], ["Simas's Claude", "claudes", "s=simas"], ["Benas's Claude", "claudes", "s=benas"], ["Scraper", "claudes", "s=scraper"], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Slack", "slack", ""], ["Integrations & storage", "integrations", ""]]]];
@@ -218,10 +231,11 @@ function subnav(p) {
   const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
   const cur = new URLSearchParams(location.search), plain = !cur.get("s");   // 12-19 round 3: ?p=jobs&stage=… (old links) still lights "Jobs board"
   return `<nav class="ssub" aria-label="${esc(g[0])} sections"><div class="ssub-c"><b class="ssub-h">${esc(g[0])}</b><ul>${g[1].map(([l, q, x, n, sub]) => {
-    const on = q === p && (x ? x.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; }) : plain);
+    const hit = (q2, x2) => x2.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; });   // r4 QA: an old ?s= no entry names (clientlist&s=late) lights the page's plain entry
+    const on = q === p && (x ? hit(q, x) : plain || !g[1].some(([, q2, x2]) => q2 === p && x2 && hit(q2, x2)));
     return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
 }
-const SUB_PARENT = { email: "outreach", sources: "outreach", weekly: "outreach", funnel: "clientlist", ghl: "contacts", slack: "supervisor", clients: "clientlist", perf: "clientlist", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
+const SUB_PARENT = { email: "outreach", sources: "outreach", weekly: "outreach", funnel: "clients", ghl: "contacts", slack: "supervisor", clientlist: "clients", perf: "clients", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "clients", approvals: "clients", samples: "clients", obligations: "clients", jobs: "clients", job: "clients", client: "clients", replies: "contacts", active: "overview", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
 function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today); "#id" keys copy a main-menu badge
   $$(".ssub-n[data-sn^='#']", PAGE_EL).forEach(el => { const b = $(el.dataset.sn); el.textContent = b && !b.hidden ? b.textContent : ""; });
   const fr = CACHE.forms && CACHE.forms.rows; if (fr) $$(".ssub-n[data-sn^='f.']", PAGE_EL).forEach(el => { const k = el.dataset.sn.slice(2); el.textContent = String(k === "all" ? fr.length : fr.filter(r => r.stage === k).length); });
@@ -229,18 +243,40 @@ function subCounts() {   // fills the counts from the shared snapshot (the same 
   window.BEJU_OPS.snap(API).then(S => { const o = window.BEJU_OPS.model(S);
     els.forEach(el => { const k = el.dataset.sn, v = SUBN[k] ? SUBN[k](o) : o.n[k]; if (v != null) el.textContent = new Intl.NumberFormat("en-US").format(v); }); }).catch(() => {});
 }
+/* r4 fix (Simas 12-19 "live updates lag or stale"): every page says when its data was read, as a button that refreshes it now.
+   UPD[p] = when the page's data was read; UPD_FAIL = when the last background refresh failed (the page keeps the older data). */
+let PAINTED = null, UPD = {}, UPD_FAIL = 0, LASTD = {};   // LASTD[p] = the data now painted for page p
+const updAgo = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 10 ? "just now" : s < 60 ? `${s} s ago` : ago(t); };
+function updTxt(p) {   // [label, tooltip]
+  const t = UPD[p], tm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(t));
+  return UPD_FAIL ? [`Refresh failed · data from ${tm}`, "The last refresh failed, so this is older data. Click to try again."] : [`Refreshed ${updAgo(t)}`, `This page read the database at ${tm}. Click to refresh now.`];
+}
+const updBtn = p => { const [l, t] = updTxt(p); return `<button type="button" class="sp-upd${UPD_FAIL ? " bad" : ""}" title="${esc(t)}">${ic("refresh")}<span>${esc(l)}</span></button>`; };
+function updTick() {
+  const b = $(".sp-upd", PAGE_EL); if (!b || !UPD[PAGE]) return;
+  const [l, t] = updTxt(PAGE); b.classList.toggle("bad", !!UPD_FAIL); b.querySelector("span").textContent = l; b.title = t;
+}
+setInterval(() => { if (ON && !document.hidden && PAGE !== "dashboard") updTick(); }, 10000);
+PAGE_EL.addEventListener("click", ev => { const b = ev.target.closest(".sp-upd"); if (!b || b.classList.contains("busy")) return; b.classList.add("busy"); renderPage(true, true).finally(() => b.classList.remove("busy")); });
 const wrapSub = (p, html) => { const sub = subnav(p); PAGE_EL.classList.toggle("has-sub", !!sub); return sub ? `${sub}<div class="sp-main">${html}</div>` : html; };
-async function renderPage(quiet) {
+async function renderPage(quiet, force) {   // force = read again even when the page has cached data
   const p = PAGE; if (p === "dashboard" || !sb()) return;
-  const seq = ++SEQ;
-  if (!quiet || !CACHE[p]) PAGE_EL.innerHTML = wrapSub(p, `${header(p, null)}<div class="sp-sk" aria-label="Loading"><i></i><i></i><i></i></div>`);
+  const seq = ++SEQ, keep = !!quiet && PAINTED === p;
+  /* r4 fix: a quiet refresh of a page already on screen keeps it (no skeleton flash, no jump to the top). Its handlers keep reading
+     CACHE[p] while the new read runs, so an older caller's `delete CACHE[p]` is undone here and turned into a forced read. */
+  if (!keep) { PAINTED = null; PAGE_EL.innerHTML = wrapSub(p, `${header(p, null)}<div class="sp-sk" aria-label="Loading"><i></i><i></i><i></i></div>`); }
+  else if (!CACHE[p] && LASTD[p]) { CACHE[p] = LASTD[p]; force = true; }
+  if (force === true) window.BEJU_OPS?.drop?.();   // the shared 60 s business snapshot too, so "Refreshed just now" is true (not for an AI-table repaint: "ai")
   try {
-    const d = CACHE[p] || (CACHE[p] = await LOAD[p]());
-    if (seq !== SEQ || p !== PAGE) return;
-    PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d)); subCounts();
+    const d = !force && CACHE[p] ? CACHE[p] : await LOAD[p]();
+    if (seq !== SEQ || p !== PAGE) return;   // Astra M2: a late, older read never enters the cache
+    if (CACHE[p] !== d) { CACHE[p] = d; UPD[p] = Date.now(); } UPD_FAIL = 0; LASTD[p] = d;
+    PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d)); subCounts(); PAINTED = p; updTick();
     applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL);
   } catch (e) {
-    if (seq !== SEQ) return; delete CACHE[p];
+    if (seq !== SEQ || p !== PAGE) return;
+    if (keep && PAINTED === p) { UPD_FAIL = Date.now(); updTick(); return; }   // r4 fix: a failed background refresh keeps the page (and its cache) and says so in the header
+    delete CACHE[p]; PAINTED = null;
     PAGE_EL.innerHTML = wrapSub(p, `${header(p, null)}<p class="sp-err">Couldn't load this page. ${esc(String(e && e.message || e).slice(0, 160))}</p><div><button type="button" class="act" id="sp-retry">${ic("refresh")}Try again</button></div>`);
     $("#sp-retry")?.addEventListener("click", () => renderPage());
   }
@@ -1807,7 +1843,7 @@ document.addEventListener("contextmenu", ev => { if (DRAG && ev.target.closest &
    function slack-post succeeded (window.BEJU_CRM_SLACK.ok). A Slack notification opens this page at its message (?ts=). */
 const SLCH = ["claude-sync", "red-alert"], chOf = m => String(m.channel_name || "").replace(/^#/, "");
 let SLF = "all";
-const webUrl = u => { try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
+const webUrl = u => { try { const x = new URL(String(u).trim()); return x.protocol === "https:" ? x.href : ""; } catch { return ""; } };   // r4 QA: only https: links (hard rule); http:// stays plain text
 const hm = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 const whenS = t => !t ? "" : dayOf(t) === dayOf(Date.now()) ? hm(t) : `${dLabel(dayOf(t))}, ${hm(t)}`;
 async function loadSlack() {

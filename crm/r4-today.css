@@ -1,1 +1,41 @@
-/* r4-today.css: CRM round 4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md in Beju Dashboard). */
+/* r4-today.css: CRM round 4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md in Beju Dashboard). Today page (?p=overview, ops.js viewToday).
+   Four headlines + one list. Uses ds.css tokens and classes only; td-* are the few Today-only parts. */
+
+/* money: progress ring at the right of the label */
+.td-ring{flex:none;width:44px;height:44px;margin:-6px 0 -6px auto}
+.td-ring circle{fill:none;stroke-width:5}
+.td-ring-bg{stroke:var(--ds-money-soft)}
+.td-ring-fg{stroke:var(--ds-money);stroke-linecap:round}
+.td-ring.is-anim .td-ring-fg{animation:td-ring var(--ds-t-slow) var(--ds-ease-out) both}
+@keyframes td-ring{from{stroke-dashoffset:100}}
+
+/* videos: "2 late" in red after the number */
+.ds-hl-num small.td-late{color:var(--ds-risk-ink);font-weight:600}
+.td-vids .ds-logos{gap:4px}
+
+/* calls: the outlined "to book" chip (agreed on a call, not booked, not counted) */
+.ds-pill.td-agreed{background:transparent;border:1px dashed var(--ds-watch);color:var(--ds-watch-ink);text-decoration:none}
+.ds-pill.td-agreed:hover{background:var(--ds-watch-soft)}
+
+/* avatar groups in the headline feet: links, white ring */
+.td-avs{padding-left:4px}
+.td-avs>*{margin-left:-4px}
+.td-avs .ds-avatar{width:28px;height:28px;font-size:11px;box-shadow:0 0 0 2px var(--ds-card);text-decoration:none}
+
+/* one line under each number: never wrap to a second line */
+.td-hrow .ds-hl-foot{flex-wrap:nowrap;min-width:0}
+.td-hrow .ds-hl-foot>.ds-avatars,.td-hrow .ds-hl-foot>.ds-logos,.td-hrow .ds-hl-foot>.ds-pill{flex:none}
+
+/* the Today list */
+.td-list .ds-card-h{margin-bottom:var(--ds-s2)}
+.td-list .ds-ico.td-lg{background:var(--ds-card-2)}
+.td-list .ds-row.td-done{opacity:.55}
+.td-note{margin:0 0 var(--ds-s2);font-size:var(--ds-fs-sm);color:var(--ds-mute)}
+
+/* phone: money and risk take the full row; calls and videos share one */
+@media (max-width:600px){
+  .td-hrow>.td-money,.td-hrow>.td-risk{grid-column:1/-1}
+  .td-hrow>.td-vids .ds-hl-foot,.td-hrow>.td-calls .ds-hl-foot{flex-wrap:wrap;row-gap:4px}
+}
+@media (prefers-reduced-motion:reduce){.td-ring.is-anim .td-ring-fg{animation:none}}
+html[data-motion="calm"] .td-ring.is-anim .td-ring-fg{animation:none}

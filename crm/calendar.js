@@ -1,32 +1,44 @@
-/* calendar.js: 12-19 swarm build. ?p=calendar, a Google Calendar style page (SIMAS 12-19, CloseCRM screen 06).
-   Month / Week / Day views (default Week, Monday first), times in Europe/Vilnius. Its own left column: Add a to-do, a mini month,
-   "My calendars" ticks (kept in this browser), the next 5 things and four numbers that match Today (data-m).
-   Real rows only:
-     calls        public.calls (cal.com), read here for the last 400 days; a cancelled call is grey and struck through
-     obligations  the shared snapshot (open + closed in the last 30 days): posting_day -> Posting days, video -> Videos due, renewal -> Renewals
-     retainers    live ones (same rule as Money), current_period_end = the renewal; skipped when a renewal obligation for that client sits within 3 days
-     to-dos       public.tasks, founder sources only (same as the To-dos board), with a due date
-   Only calls are timed blocks. Deadlines (obligations default to 17:30) sit in a "Due" row on top, so the grid never fills with 17:30 chips.
-   URL: ?v=month|week|day&d=YYYY-MM-DD. Old links ?p=calendar&s=calls|due|renewals still work: they set the ticks for that visit only.
-   Click a thing -> the detail panel on the right (Esc closes). Click an empty slot or day -> add a to-do for that date: it is written the
-   same way as the To-dos board (todo_cards insert; the DB mirrors it into tasks). Arrows move the day (up / down = a week).
-   Phone width: a day list. CSP: no inline styles; positions are data-v vars set with style.setProperty. Overrides ops.js P.calendar. */
+/* calendar.js: ?p=calendar, a near clone of Google Calendar (round 4, SIMAS 12-19: "the calendar looks nasty, nothing like real Google Calendar").
+   Look: top bar (Today, < >, title, Day / Week / Month / Agenda), left rail (Create with plus-reveal, mini month, My calendars),
+   a 00-24 time grid scrolled to 8:00 with hour lines, a red now-line and an all-day row on top, coloured blocks sized by duration
+   (overlaps side by side), a month grid with "+N more", and an agenda list. Phone: Agenda (default), Day, 3 days, Month.
+   Times in Europe/Vilnius. Real rows only:
+     calls        public.calls (cal.com + Fathom 'held' + 'agreed'), last 400 days. Cancelled = struck. 'superseded' (the real booking came) is hidden.
+                  'held' is hidden when a booked call of the same person sits within 2 h (same rule as Today, metrics.js).
+     obligations  the shared snapshot: posting_day -> Posting days, video -> Videos due, renewal -> Renewals (only for clients with no live retainer)
+     retainers    live ones: current_period_end = the renewal charge date (same rule as Today / Money, metrics.js r4 audit)
+     to-dos       public.tasks, founder sources (the To-dos board), with a due date. Date only: a click on a time slot adds a to-do for that DAY.
+     GHL posts    ghl_scheduled_posts: one chip per client per day, with the real platform logos; the popover lists each post.
+   Click a thing -> a small Google-style popover (lives in <body>, so a data refresh never wipes it). Click an empty slot -> quick add.
+   URL: ?v=day|week|month|agenda|3day&d=YYYY-MM-DD. Old ?v=list and ?s=calls|due|renewals links still work (?s= sets the ticks for that visit only).
+   Keys: Left / Right = previous / next, Up / Down = a week, t = today, d w m a = view, Esc = close.
+   CSP: no inline styles; positions are custom properties (data-v) set with style.setProperty. Styles: r4-cal.css (gc-* classes). */
 (() => {
 "use strict";
-const CFG = window.BEJU_CRM || {}, TZ = CFG.timezone || "Europe/Vilnius", DAY = 864e5, MIN = 6e4;
+const CFG = window.BEJU_CRM || {}, TZ = CFG.timezone || "Europe/Vilnius", DAY = 864e5, MIN = 6e4, HH = 48;   // px per hour (r4-cal.css --gc-hh)
 const FSRC = ["founder_tasks", "board", "deferred", "manual"];   // the To-dos board's founder sources (side.js)
 const TCOLS = "id,title,detail,owner,status,due_at,lead_email,source,source_ref,pos,created_by,created_at,done_at";
-const KINDS = [["call", "Calls"], ["renewal", "Renewals"], ["video", "Videos due"], ["sched", "Scheduled posts (GHL)"], ["post", "Posting days"], ["task", "Tasks"]];
-const KLAB = { call: "Call", renewal: "Renewal", video: "Video due", post: "Posting day", task: "Task" };
+const KINDS = [["call", "Calls"], ["renewal", "Renewals"], ["video", "Videos due"], ["sched", "Scheduled posts"], ["post", "Posting days"], ["task", "To-dos"]];
+const KLAB = { call: "Call", renewal: "Renewal", video: "Video due", post: "Posting day", task: "To-do", sched: "Scheduled posts" };
+const KICO = { call: "phone", renewal: "renew", video: "video", post: "calendar", task: "check", sched: "send" };
 const SF = { calls: ["call"], due: ["video", "sched", "post"], renewals: ["renewal"] };   // old ?s= links
+const PLAT = ["instagram", "tiktok", "youtube", "facebook", "linkedin"];
 const LSK = "beju-cal-hide", PHONE = matchMedia("(max-width: 600px)");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lc = s => String(s || "").trim().toLowerCase();
 const ms = t => t ? +new Date(t) : 0;
-const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const I = (n, c) => window.BEJU_ICON ? window.BEJU_ICON(n, c) : "";
+const L = (n, s = 14, lab = false) => window.BEJU_LOGO ? window.BEJU_LOGO(n, s, lab) : "";
 const cut = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const safe = u => { try { const x = new URL(u); return x.protocol === "https:" ? x.href : ""; } catch { return ""; } };
-const go = (p, label, extra = "", cls = "cal-a") => `<a class="${cls}" href="?p=${esc(p)}${extra ? "&amp;" + esc(extra) : ""}" data-hb-p="${esc(p)}"${extra ? ` data-hb-x="${esc(extra)}"` : ""}>${label}</a>`;
+const calm = () => !!(window.BEJU_MOTION && window.BEJU_MOTION.calm());
+const go = (p, label, extra = "", cls = "ds-btn sm") => `<a class="${cls}" href="?p=${esc(p)}${extra ? "&amp;" + esc(extra) : ""}" data-hb-p="${esc(p)}"${extra ? ` data-hb-x="${esc(extra)}"` : ""}>${label}</a>`;
+const ext = (u, label, cls = "ds-btn sm") => `<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+const initials = s => { const w = String(s || "").replace(/^(dr|mr|mrs|ms)\.?\s+/i, "").split(/[\s@._-]+/).filter(Boolean); return ((w[0] || "?")[0] + (w[1] ? w[1][0] : "")).toUpperCase(); };
+const hue = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
+const avatar = (e, cls = "sm") => `<span class="ds-avatar ${cls}" data-c="${hue(e.clientId || e.email || e.title)}" aria-hidden="true">${esc(initials(e.client || e.title))}</span>`;
+const pord = ps => { const l = [...new Set((ps || []).map(lc))]; return PLAT.filter(p => l.includes(p)).concat(l.filter(p => !PLAT.includes(p))); };
+const logos = (ps, s = 14) => `<span class="gc-logos">${ps.map(p => `<span class="gc-lg">${L(p, s, false)}</span>`).join("")}</span>`;
 
 /* ---------- Vilnius time ---------- */
 const PF = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -43,12 +55,18 @@ const fd = (d, o) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { ti
 const hm = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
 const today = () => ymd(Date.now());
 const isD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(Date.parse(s + "T12:00:00Z"));
-const whenLong = e => { const d = ymd(e.at); return `${fd(d, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}${e.timed ? `, ${hm(e.at)}${e.end > e.at ? `–${hm(e.end)}` : ""}` : e.kind === "task" ? "" : `, by ${hm(e.at)}`}`; };
+const gmt = () => { const h = Math.round(off(Date.now()) / 36e5); return `GMT${h >= 0 ? "+" : "−"}${Math.abs(h)}`; };
+const whenLong = e => { const d = ymd(e.at); return `${fd(d, { weekday: "long", day: "numeric", month: "long" })}${e.timed ? ` · ${hm(e.at)} – ${hm(e.end)}` : e.kind === "task" || e.kind === "sched" || e.ret ? "" : ` · by ${hm(e.at)}`}`; };
 
-/* ---------- state: view + day live in the URL; panel, add form and ticks here ---------- */
-const ST = { sel: null, add: null, only: null, onlyKey: null, D: null, api: null, saving: false };
+/* ---------- state: view + day live in the URL; the popover, ticks and scroll here ---------- */
+const ST = { sel: null, pop: null, only: null, onlyKey: null, D: null, api: null, saving: false, allOpen: false, scroll: null, lastKey: "", plus: false, rail: false };
 const qs = () => new URLSearchParams(location.search);
-const view = () => PHONE.matches ? "list" : (["month", "week", "day"].includes(qs().get("v")) ? qs().get("v") : "week");
+const VIEWS = () => PHONE.matches ? [["agenda", "Agenda"], ["day", "Day"], ["3day", "3 days"], ["month", "Month"]] : [["day", "Day"], ["week", "Week"], ["month", "Month"], ["agenda", "Agenda"]];
+function view() {
+  const v = qs().get("v");
+  if (PHONE.matches) return ["agenda", "day", "3day", "month"].includes(v) ? v : v === "week" ? "3day" : "agenda";
+  return ["day", "week", "month", "agenda"].includes(v) ? v : "week";
+}
 const anchor = () => isD(qs().get("d")) ? qs().get("d") : today();
 function setUrl(patch) {
   const u = new URL(location.href);
@@ -75,247 +93,396 @@ function events(D) {
   const S = D.S || {}, now = Date.now(), out = [], cl = S.clients || [], byId = new Map(cl.map(c => [c.id, c])), byEm = new Map();
   cl.forEach(c => (c.emails || []).forEach(e => byEm.set(lc(e), c)));
   const cn = id => (byId.get(id) || {}).name || "Client";
-  (D.calls || []).forEach(c => { const at = ms(c.start_at); if (!at) return; const end = Math.max(ms(c.end_at) || 0, at + 15 * MIN), x = byEm.get(lc(c.email));
-    if (c.status === "superseded") return;   // an agreed slot whose real booking arrived: the booking shows instead
+  const calls = (D.calls || []).filter(c => c.status !== "superseded"), booked = calls.filter(c => c.status === "booked");
+  calls.forEach(c => { const at = ms(c.start_at); if (!at) return;
+    if (c.status === "held" && booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(ms(b.start_at) - at) <= 2 * 36e5)) return;   // the booking already shows it
+    const end = Math.max(ms(c.end_at) || 0, at + 15 * MIN), x = byEm.get(lc(c.email));
     const cancelled = /^cancel/i.test(c.status || ""), agreed = c.status === "agreed", rid = agreed ? (/^fathom-(\d+)/.exec(c.uid || "") || [])[1] || "" : "";
     out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, title: c.name || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
-      cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at, organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
-  const OK = { posting_day: "post", video: "video", renewal: "renewal" }, renewAt = new Map();
+      cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at,
+      organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
+  const O = window.BEJU_OPS, live = O && D.S ? (O.model(D.S).money.live || []) : [], retClients = new Set();
+  live.forEach(r => { const x = byEm.get(lc(r.email)); if (x) retClients.add(x.id); });
+  const OK = { posting_day: "post", video: "video", renewal: "renewal" }, OG = new Map();
   (S.obligations || []).forEach(o => { const k = OK[o.kind], at = ms(o.due_at); if (!k || !at || o.status === "waived") return;
+    if (k === "renewal" && retClients.has(o.client_id)) return;   // r4: a live retainer's renewal is its Stripe charge date (below), not the reminder
     const done = o.status === "done", missed = o.status === "missed";
-    const ev = { id: "obl:" + o.id, kind: k, at, end: at, title: cn(o.client_id), what: o.title || "", clientId: o.client_id, owner: o.owner || "", note: o.note || "",
+    const ev = { id: "obl:" + o.id, kind: k, at, end: at, title: cn(o.client_id), client: cn(o.client_id), what: o.title || "", clientId: o.client_id, owner: o.owner || "", note: o.note || "",
       done, missed, late: !done && (missed || at < now), status: o.status, oblId: o.id };
-    if (k === "renewal") (renewAt.get(o.client_id) || renewAt.set(o.client_id, []).get(o.client_id)).push(ev);
-    out.push(ev); });
-  const O = window.BEJU_OPS, live = O && D.S ? (O.model(D.S).money.live || []) : [];
+    const g = k + "|" + o.client_id + "|" + ymd(at); (OG.get(g) || OG.set(g, []).get(g)).push(ev); });
+  /* many of one kind for one client on one day (Judy: 80 videos of one order share a due date) = ONE chip; the popover lists them */
+  OG.forEach((Lg, g) => { if (Lg.length === 1) return out.push(Lg[0]); Lg.sort((a, b) => a.at - b.at); const f = Lg[0], open = Lg.filter(x => !x.done);
+    out.push({ ...f, id: "oblg:" + g, group: Lg, oblId: (open[0] || f).oblId, what: "", note: "", owner: [...new Set(Lg.map(x => x.owner).filter(Boolean))].join(", "),
+      done: !open.length, missed: Lg.some(x => x.missed), late: Lg.some(x => x.late), status: open.length ? "open" : "done" }); });
   live.forEach(r => { const at = ms(r.current_period_end); if (!at) return; const x = byEm.get(lc(r.email));
-    const ob = x && (renewAt.get(x.id) || []).find(o => o.at >= at - 14 * DAY && o.at <= at + 3 * DAY);   // the renewal obligation sits a few days before the charge
-    if (ob) { ob.charge = at; return; }   // it already shows this renewal: show the charge date in its panel, not a second chip
-    out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), what: "Retainer renews", clientId: x ? x.id : null,
-      amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", late: false, ret: true }); });
+    out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: "Retainer renews", clientId: x ? x.id : null,
+      amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
     out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: t.title || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id }); });
-  /* 12-19 SIMAS: what GHL has scheduled for each client, one chip per client per Vilnius day ("Judy · 4 videos, 1 image"). */
+  /* GHL: one chip per client per Vilnius day, with the platforms' logos; the popover lists each post */
   const SG = new Map();
   (D.sched || []).forEach(g => { const at = ms(g.scheduled_at); if (!at) return; const k = (g.client_id || g.client || "?") + "|" + ymd(at);
     (SG.get(k) || SG.set(k, []).get(k)).push(g); });
-  SG.forEach((L, k) => { L.sort((a, b) => ms(a.scheduled_at) - ms(b.scheduled_at)); const v = L.filter(g => g.kind === "video").length, o = L.length - v, f = L.filter(g => g.status === "failed").length;
-    const what = [v ? `${v} video${v === 1 ? "" : "s"}` : "", o ? `${o} other post${o === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
-    out.push({ id: "sched:" + k, kind: "sched", at: ms(L[0].scheduled_at), end: ms(L[0].scheduled_at), title: L[0].client || "Client", what: what + " scheduled",
-      clientId: L[0].client_id || null, late: f > 0, status: f ? "failed" : "scheduled",
-      note: L.map(g => `${hm(ms(g.scheduled_at))} · ${g.kind || "post"} · ${(g.platforms || []).join(", ")}${g.status === "failed" ? " · FAILED" : ""} · ${String(g.title || "").slice(0, 60)}`).join("\n") }); });
+  SG.forEach((Lp, k) => { Lp.sort((a, b) => ms(a.scheduled_at) - ms(b.scheduled_at)); const f = Lp.filter(g => g.status === "failed").length;
+    const plats = pord(Lp.flatMap(g => g.platforms || []));
+    out.push({ id: "sched:" + k, kind: "sched", at: ms(Lp[0].scheduled_at), end: ms(Lp[0].scheduled_at), title: Lp[0].client || "Client", client: Lp[0].client || "",
+      clientId: Lp[0].client_id || null, late: f > 0, failed: f, status: f ? "failed" : "scheduled", plats, posts: Lp }); });
   out.sort((a, b) => a.at - b.at || (a.timed ? -1 : 1));
   EV_FOR = D; EV = out; EV_BY = new Map(out.map(e => [e.id, e]));
   return out;
 }
 const visible = D => { const on = shown(); return events(D).filter(e => on.has(e.kind)); };
-const byDay = L => { const m = new Map(); L.forEach(e => { const d = ymd(e.at); (m.get(d) || m.set(d, []).get(d)).push(e); }); return m; };
+const byDay = Lx => { const m = new Map(); Lx.forEach(e => { const d = ymd(e.at); (m.get(d) || m.set(d, []).get(d)).push(e); }); return m; };
 
 /* ---------- pieces ---------- */
-const kcls = e => `k-${e.kind}${e.agreed ? " agreed" : ""}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
-const lab = e => e.kind === "sched" ? `${e.title} · ${e.what.replace(/ scheduled$/, "")}` : e.kind === "post" ? `Post · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.title;
-const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.agreed ? ". Agreed on call, not booked yet" : e.late ? ". Late" : e.done ? ". Done" : e.cancelled ? ". Cancelled" : ""}`;
-const chip = e => `<button type="button" class="cal-chip ${kcls(e)}" data-ev="${esc(e.id)}" title="${esc(tip(e))}">${e.timed ? `<span class="cal-ct">${esc(hm(e.at))}</span>` : ""}<span class="cal-cl">${esc(lab(e))}</span></button>`;
-const swatch = k => `<i class="cal-sw k-${k}" aria-hidden="true"></i>`;
-
-function miniMonth(d, vis) {
-  const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), has = new Set(vis.filter(e => e.kind === "call" || e.kind === "task").map(e => ymd(e.at)));
-  const cells = Array.from({ length: 42 }, (_, i) => addD(g0, i)).map(x => `<button type="button" class="cal-md${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}${x === d ? " sel" : ""}${has.has(x) ? " has" : ""}" data-go="${x}" aria-label="${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${+x.slice(8)}</button>`).join("");
-  return `<div class="cal-mini"><div class="cal-mh"><b>${esc(fd(m0, { month: "long", year: "numeric" }))}</b><span><button type="button" class="cal-ib" data-mm="-1" aria-label="Previous month">‹</button><button type="button" class="cal-ib" data-mm="1" aria-label="Next month">›</button></span></div>
-    <div class="cal-mg">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<small>${x}</small>`).join("")}${cells}</div></div>`;
+const kcls = e => `k-${e.kind}${e.held ? " held" : ""}${e.agreed ? " agreed" : ""}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
+const nG = (e, one, many) => `${e.group.length} ${e.group.length === 1 ? one : many}`;
+const lab = e => e.group ? (e.kind === "video" ? `${e.title}: ${nG(e, "video", "videos")}` : e.kind === "post" ? `${e.title}: ${nG(e, "posting slot", "posting slots")}` : `${e.title}: ${nG(e, "renewal", "renewals")}`)
+  : e.kind === "post" ? `Posting day · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.kind === "sched" ? `${e.title} · ${e.posts.length} post${e.posts.length === 1 ? "" : "s"}` : e.title;
+const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.agreed ? ". Agreed on a call, not booked yet" : e.cancelled ? ". Cancelled" : e.late ? (e.kind === "sched" ? ". A post failed" : ". Late") : e.done ? ". Done" : ""}`;
+/* an all-day chip (week / day row, month cell, agenda) */
+function chip(e, cls = "gc-chip") {
+  const lead = e.kind === "sched" ? `${avatar(e, "gc-av")}${logos(e.plats, 13)}` : `<span class="gc-ci">${I(e.late && !e.done ? "alert" : KICO[e.kind])}</span>`;
+  const txt = e.kind === "sched" ? `<span class="gc-ct gc-sct">${esc(e.title)}</span><b class="gc-cn">${e.posts.length}</b>` : `<span class="gc-ct">${esc(lab(e))}</span>`;
+  return `<button type="button" class="${cls} ${kcls(e)}" data-ev="${esc(e.id)}" title="${esc(tip(e))}" aria-label="${esc(tip(e))}">${lead}${txt}</button>`;
 }
-function sideCol(D, vis) {
-  const on = shown(), now = Date.now(), s = qs().get("s");
-  const next = vis.filter(e => (e.timed ? e.end : e.at) >= now && !e.done && !e.cancelled).slice(0, 5);
-  const O = window.BEJU_OPS, o = O && D.S ? O.model(D.S) : null;
-  let glance = "";
-  if (o) { const t0 = today(), end = vStart(addD(t0, 14)), n14 = o.cal.filter(e => e.kind === "call" && !e.late && e.at < end && (e.end || e.at) > now - 36e5).length;   // same rule as the old page and Today
-    const r = (k, v, l) => `<li><span>${esc(l)}</span><b data-m="${k}">${v == null ? "—" : new Intl.NumberFormat("en-US").format(v)}</b></li>`;
-    glance = `<div class="cal-blk"><h3>At a glance</h3><ul class="cal-gl">${r("cal.calls", n14, "Calls, next 14 days")}${r("due.videos", o.n["due.videos"], "Videos due today or late")}${r("due.posts", o.n["due.posts"], "Posts due today or late")}${r("renewals.due", o.n["renewals.due"], "Renewals in 14 days")}</ul></div>`; }
-  return `<aside class="cal-side" aria-label="Calendar tools">
-    <button type="button" class="rl-pill cal-new" data-add="${esc(anchor())}">${ic("plus")}Add a to-do</button>
-    ${miniMonth(anchor(), vis)}
-    <div class="cal-blk"><h3>My calendars</h3>${SF[s] ? `<p class="cal-note">Showing one filter from the link. ${go("calendar", "Show my ticks", "", "cal-a")}</p>` : ""}
-      <ul class="cal-cals">${KINDS.map(([k, l]) => `<li><label><input type="checkbox" data-kind="${k}"${on.has(k) ? " checked" : ""}>${swatch(k)}<span>${esc(l)}</span></label></li>`).join("")}</ul></div>
-    <div class="cal-blk"><h3>Next up</h3>${next.length ? `<ul class="cal-next">${next.map(e => `<li><button type="button" class="cal-nx" data-ev="${esc(e.id)}" data-go="${ymd(e.at)}">${swatch(e.kind)}<span><b>${esc(cut(lab(e), 40))}</b><small>${esc(whenLong(e))}</small></span></button></li>`).join("")}</ul>` : `<p class="cal-note">Nothing booked or due.</p>`}</div>
-    ${glance}
+/* a timed item inside a month cell: dot, time, name (Google) */
+const mItem = e => e.timed ? `<button type="button" class="gc-mi ${kcls(e)}" data-ev="${esc(e.id)}" title="${esc(tip(e))}" aria-label="${esc(tip(e))}"><i class="gc-dot" aria-hidden="true"></i><span class="gc-mt">${esc(hm(e.at))}</span><span class="gc-ct">${esc(e.title)}</span></button>` : chip(e);
+
+function miniMonth(d, v) {
+  const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), has = new Set(visible(ST.D).filter(e => e.kind === "call" || e.kind === "task").map(e => ymd(e.at)));
+  const r0 = v === "week" ? wkStart(d) : d, r1 = v === "week" ? addD(wkStart(d), 6) : v === "3day" ? addD(d, 2) : d;
+  const cells = Array.from({ length: 42 }, (_, i) => addD(g0, i)).map(x => `<button type="button" class="gc-md${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}${x === d ? " sel" : ""}${x >= r0 && x <= r1 && v !== "month" && v !== "agenda" ? " rng" : ""}${has.has(x) ? " has" : ""}" data-go="${x}" aria-label="${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${+x.slice(8)}</button>`).join("");
+  return `<div class="gc-mini"><div class="gc-mh"><b>${esc(fd(m0, { month: "long", year: "numeric" }))}</b><span><button type="button" class="ds-iconbtn gc-ib" data-mm="-1" aria-label="Previous month">${I("chevron", "gc-flip")}</button><button type="button" class="ds-iconbtn gc-ib" data-mm="1" aria-label="Next month">${I("chevron")}</button></span></div>
+    <div class="gc-mg">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<small>${x}</small>`).join("")}${cells}</div></div>`;
+}
+function addFields(d, who, id) {
+  const own = who === "Simas" || who === "Benas" ? who : "Both";
+  return `<label class="gc-f"><span>What</span><input name="title" required maxlength="300" placeholder="Add a to-do" autocomplete="off"></label>
+      <label class="gc-f"><span>Date</span><input type="date" name="due" required value="${esc(d)}"></label>
+      <fieldset class="gc-f gc-own"><legend>For</legend>${["Simas", "Benas", "Both"].map(o => `<label><input type="radio" name="owner" value="${o}"${o === own ? " checked" : ""}><span>${o}</span></label>`).join("")}</fieldset>
+      <label class="gc-f"><span>Details</span><textarea name="detail" rows="2" maxlength="4000" placeholder="Optional"></textarea></label>
+      <div class="gc-acts"><button type="submit" class="ds-btn is-primary sm">${I("check")}Save</button>${id === "pop" ? `<button type="button" class="ds-btn is-ghost sm" data-close>Cancel</button>` : ""}</div>`;
+}
+function rail(v, d) {
+  const on = shown(), s = qs().get("s");
+  return `<aside class="gc-rail${ST.rail ? " is-open" : ""}" aria-label="Calendar tools">
+    <div class="ds-plus gc-create${ST.plus ? " is-open" : ""}"><button type="button" class="ds-plus-btn" aria-expanded="${ST.plus}">${I("plus")}<span>Create</span></button>
+      <div class="ds-plus-body"><div><form class="gc-add" data-form="rail" autocomplete="off" novalidate${ST.plus ? " data-keep" : ""}>${addFields(d, ST.who, "rail")}<p class="gc-note">Goes on the To-dos board.</p></form></div></div></div>
+    ${miniMonth(d, v)}
+    <div class="gc-cals"><h3>My calendars</h3>${SF[s] ? `<p class="gc-note">One filter from the link. ${go("calendar", "Show all", "", "gc-a")}</p>` : ""}
+      <ul>${KINDS.map(([k, l]) => `<li><label class="k-${k}"><input type="checkbox" data-kind="${k}"${on.has(k) ? " checked" : ""}><span>${esc(l)}</span>${k === "sched" ? L("ghl", 14, false) : k === "call" ? L("calcom", 14, false) : ""}</label></li>`).join("")}</ul></div>
   </aside>`;
 }
-function bar(v, d) {
-  const w0 = wkStart(d), w6 = addD(w0, 6);
-  const title = v === "day" || v === "list" ? fd(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-    : v === "week" && w0.slice(0, 7) !== w6.slice(0, 7) ? `${fd(w0, { month: "short" })} – ${fd(w6, { month: "short", year: "numeric" })}` : fd(d, { month: "long", year: "numeric" });
-  const seg = v === "list" ? "" : `<div class="cal-seg" role="group" aria-label="View">${[["month", "Month"], ["week", "Week"], ["day", "Day"]].map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div>`;
-  return `<header class="cal-bar"><button type="button" class="cal-btn" data-go="${today()}">Today</button>
-    <span class="cal-nav"><button type="button" class="cal-ib" data-step="-1" aria-label="Previous">‹</button><button type="button" class="cal-ib" data-step="1" aria-label="Next">›</button></span>
-    <h2 class="cal-title">${esc(title)}</h2>${seg}<a class="rl-pill cal-cal" href="https://app.cal.com/bookings/upcoming" target="_blank" rel="noopener noreferrer">${ic("link")}Open cal.com</a></header>`;
+function title(v, d) {
+  if (v === "day") return fd(d, PHONE.matches ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  if (v === "week" || v === "3day") { const a = v === "week" ? wkStart(d) : d, b = addD(a, v === "week" ? 6 : 2);
+    if (a.slice(0, 7) !== b.slice(0, 7)) return a.slice(0, 4) !== b.slice(0, 4) ? `${fd(a, { month: "short", year: "numeric" })} – ${fd(b, { month: "short", year: "numeric" })}` : `${fd(a, { month: "short" })} – ${fd(b, { month: "short", year: "numeric" })}`; }
+  return fd(d, { month: PHONE.matches ? "short" : "long", year: "numeric" });
 }
-function lanes(L) {   // side by side when calls overlap
+function top(v, d) {
+  return `<header class="gc-top">
+    <button type="button" class="ds-iconbtn gc-railbtn" data-rail aria-label="Calendars and mini month" aria-expanded="${ST.rail}">${I("calendar")}</button>
+    <button type="button" class="ds-btn sm gc-today" data-go="${today()}">Today</button>
+    <span class="gc-nav"><button type="button" class="ds-iconbtn" data-step="-1" aria-label="Previous">${I("chevron", "gc-flip")}</button><button type="button" class="ds-iconbtn" data-step="1" aria-label="Next">${I("chevron")}</button></span>
+    <h2 class="gc-title">${esc(title(v, d))}</h2>
+    <a class="ds-btn is-ghost sm gc-calcom" href="https://app.cal.com/bookings/upcoming" target="_blank" rel="noopener noreferrer">${L("calcom", 16, false)}<span>cal.com</span></a>
+    <nav class="ds-tabs gc-views" role="tablist" aria-label="View">${VIEWS().map(([k, l]) => `<button type="button" role="tab" data-view="${k}" aria-selected="${v === k}">${l}</button>`).join("")}</nav>
+  </header>`;
+}
+
+/* time grid: day (1), 3 days, week (7). 00-24, scrolled to 8:00 the first time. */
+function lanes(Lx) {   // side by side when calls overlap
   const out = []; let grp = [], end = 0;
-  const flush = () => { const cols = []; grp.forEach(e => { let i = cols.findIndex(t => t <= e.at); if (i < 0) { i = cols.length; cols.push(0); } cols[i] = e.end; e._l = i; }); grp.forEach(e => out.push([e, e._l, cols.length])); grp = []; };
-  L.slice().sort((a, b) => a.at - b.at).forEach(e => { if (grp.length && e.at >= end) flush(); grp.push(e); end = Math.max(end, e.end); });
+  const flush = () => { const cols = []; grp.forEach(e => { let i = cols.findIndex(t => t <= e.s); if (i < 0) { i = cols.length; cols.push(0); } cols[i] = e.s + Math.max(e.e - e.s, 20); e._l = i; }); grp.forEach(e => out.push([e, e._l, cols.length])); grp = []; };
+  Lx.slice().sort((a, b) => a.s - b.s || b.e - a.e).forEach(e => { if (grp.length && e.s >= end) flush(); grp.push(e); end = Math.max(end, e.s + Math.max(e.e - e.s, 20)); });
   if (grp.length) flush();
   return out;
 }
-const pct = x => Math.max(0, Math.min(100, x)).toFixed(3) + "%";
-function grid(days, vis, full) {   // week (7 days) or day (1 day)
-  const t = today(), m = byDay(vis), calls = vis.filter(e => e.timed && days.includes(ymd(e.at)));
-  let h0 = 7, h1 = 22; calls.forEach(e => { h0 = Math.min(h0, Math.floor(minOf(e.at) / 60)); const em = ymd(e.end) === ymd(e.at) ? minOf(e.end) : 1440; h1 = Math.max(h1, Math.ceil(em / 60)); });
-  const span = (h1 - h0) * 60, max = full ? 99 : 3, n = days.length;
-  const head = days.map(d => `<button type="button" class="cal-dh${d === t ? " now" : ""}${d === anchor() && n > 1 ? " sel" : ""}" data-day="${d}" aria-label="Open ${esc(fd(d, { weekday: "long", day: "numeric", month: "long" }))}"><small>${esc(fd(d, { weekday: "short" }))}</small><b>${+d.slice(8)}</b></button>`).join("");
-  const due = days.map(d => { const L = (m.get(d) || []).filter(e => !e.timed);
-    return `<div class="cal-adc" data-slot="${d}">${L.slice(0, max).map(chip).join("")}${L.length > max ? `<button type="button" class="cal-more" data-day="${d}">+${L.length - max} more</button>` : ""}</div>`; }).join("");
-  const cols = days.map(d => { const L = lanes(calls.filter(e => ymd(e.at) === d)), s0 = vStart(d) + h0 * 60 * MIN;
-    const evs = L.map(([e, l, k]) => { const top = (e.at - s0) / MIN / span * 100, h = Math.max((e.end - e.at) / MIN / span * 100, 100 * 20 / span);
-      return `<button type="button" class="cal-ev ${kcls(e)}" data-ev="${esc(e.id)}" data-v="t:${pct(top)};h:${pct(h)};l:${pct(100 * l / k)};w:${pct(100 / k)}" title="${esc(tip(e))}"><b>${esc(cut(e.title, 40))}</b><small>${esc(hm(e.at))}–${esc(hm(e.end))}${e.what ? " · " + esc(cut(e.what, 40)) : ""}</small></button>`; }).join("");
-    const nowL = d === t ? (() => { const x = (Date.now() - s0) / MIN / span * 100; return x >= 0 && x <= 100 ? `<i class="cal-now" data-v="t:${pct(x)}" aria-hidden="true"></i>` : ""; })() : "";
-    return `<div class="cal-col${d === t ? " now" : ""}" data-slot="${d}">${evs}${nowL}</div>`; }).join("");
-  const hrs = Array.from({ length: h1 - h0 }, (_, i) => `<small>${String(h0 + i).padStart(2, "0")}:00</small>`).join("");
-  const none = !calls.length ? `<p class="cal-empty">${n > 1 ? "No calls booked this week." : "No calls booked this day."}</p>` : "";
-  return `<div class="cal-grid cal-n${n}" data-v="hrs:${h1 - h0}">
-    <div class="cal-r cal-hd"><span class="cal-gut"></span>${head}</div>
-    <div class="cal-r cal-due"><span class="cal-gut">Due</span>${due}</div>
-    <div class="cal-r cal-body"><div class="cal-hrs">${hrs}</div>${cols}</div>${none}</div>`;
+function grid(days, vis) {
+  const t = today(), m = byDay(vis), n = days.length, max = 3;
+  const head = days.map(d => `<div class="gc-dh${d === t ? " now" : ""}"><small>${esc(fd(d, { weekday: "short" }))}</small><button type="button" class="gc-dn" data-day="${d}" aria-label="Open ${esc(fd(d, { weekday: "long", day: "numeric", month: "long" }))}">${+d.slice(8)}</button></div>`).join("");
+  const allD = days.map(d => (m.get(d) || []).filter(e => !e.timed)), most = Math.max(0, ...allD.map(x => x.length)), cap = ST.allOpen || n === 1 ? 99 : max;
+  const all = days.map((d, i) => { const Lx = allD[i];
+    return `<div class="gc-adc" data-slot="${d}">${Lx.slice(0, Lx.length > cap ? cap - 1 : cap).map(e => chip(e)).join("")}${Lx.length > cap ? `<button type="button" class="gc-more" data-all>+${Lx.length - cap + 1}<span class="gc-mw2"> more</span></button>` : ""}</div>`; }).join("");
+  const cols = days.map(d => {
+    const s0 = vStart(d), s1 = vStart(addD(d, 1));
+    const segs = vis.filter(e => e.timed && ymd(e.at) === d)   // clipped at the day's end (a 23:00-00:30 call stops at midnight)
+      .map(e => ({ ev: e, s: Math.max(0, (e.at - s0) / MIN), e: Math.min(1440, (Math.min(e.end, s1) - s0) / MIN) }));
+    const evs = lanes(segs).map(([x, l, k]) => { const e = x.ev, dur = Math.max(x.e - x.s, 0), short = dur < 45;
+      return `<button type="button" class="gc-ev ${kcls(e)}${short ? " short" : ""}" data-ev="${esc(e.id)}" data-v="t:${x.s.toFixed(1)};d:${Math.max(dur, 20).toFixed(1)};l:${l};n:${k}" title="${esc(tip(e))}" aria-label="${esc(tip(e))}">
+        <span class="gc-et">${e.clientId || e.email ? avatar(e) : ""}<b>${esc(e.title)}</b>${short ? `<small>${esc(hm(e.at))}</small>` : ""}</span>${short ? "" : `<small>${esc(hm(e.at))} – ${esc(hm(e.end))}</small>${dur >= 75 && e.what ? `<small class="gc-ew">${esc(e.what)}</small>` : ""}`}</button>`; }).join("");
+    const nowL = d === t ? `<i class="gc-now" data-v="t:${minOf(Date.now())}" aria-hidden="true"></i>` : "";
+    return `<div class="gc-col${d === t ? " now" : ""}${dow(d) > 4 ? " we" : ""}" data-slot="${d}">${evs}${nowL}</div>`; }).join("");
+  const hrs = Array.from({ length: 24 }, (_, i) => `<small>${i ? String(i).padStart(2, "0") + ":00" : ""}</small>`).join("");
+  return `<div class="gc-grid gc-n${n}">
+    <div class="gc-gh"><span class="gc-gut gc-tz">${esc(gmt())}</span>${head}</div>
+    <div class="gc-all"><span class="gc-gut">${most > max && n > 1 ? `<button type="button" class="ds-iconbtn gc-allbtn${ST.allOpen ? " is-open" : ""}" data-all aria-label="${ST.allOpen ? "Show less" : "Show all"}">${I("chevron-down")}</button>` : ""}</span>${all}</div>
+    <div class="gc-scroll"><div class="gc-body"><div class="gc-hrs">${hrs}</div>${cols}</div></div></div>`;
 }
 function month(d, vis) {
   const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), m = byDay(vis);
-  const cells = Array.from({ length: 42 }, (_, i) => addD(g0, i)).map(x => { const L = m.get(x) || [];
-    return `<div class="cal-mc${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}${x === d ? " sel" : ""}" data-slot="${x}"><button type="button" class="cal-mn" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${+x.slice(8)}</button>
-      ${L.slice(0, 3).map(chip).join("")}${L.length > 3 ? `<button type="button" class="cal-more" data-day="${x}">+${L.length - 3} more</button>` : ""}</div>`; }).join("");
-  return `<div class="cal-month"><div class="cal-mw">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<small>${x}</small>`).join("")}</div><div class="cal-mb">${cells}</div></div>`;
+  const weeks = addD(g0, 35).slice(0, 7) === m0.slice(0, 7) ? 6 : 5;
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => addD(g0, i)).map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
+    return `<div class="gc-mc${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}" data-slot="${x}"><button type="button" class="gc-dn" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${x.slice(8) === "01" ? esc(fd(x, { day: "numeric", month: "short" })) : +x.slice(8)}</button>
+      <div class="gc-mcl">${Lx.slice(0, Lx.length > 3 ? 2 : 3).map(mItem).join("")}${Lx.length > 3 ? `<button type="button" class="gc-more" data-dayp="${x}">+${Lx.length - 2}<span class="gc-mw2"> more</span></button>` : ""}</div></div>`; }).join("");
+  return `<div class="gc-month gc-w${weeks}"><div class="gc-mw">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<small>${x}</small>`).join("")}</div><div class="gc-mb">${cells}</div></div>`;
 }
-function dayList(d, vis) {   // phone
-  const w0 = wkStart(d), t = today(), m = byDay(vis), L = m.get(d) || [];
-  const strip = Array.from({ length: 7 }, (_, i) => addD(w0, i)).map(x => `<li><button type="button" class="cal-ps${x === d ? " sel" : ""}${x === t ? " now" : ""}${m.has(x) ? " has" : ""}" data-go="${x}"><small>${esc(fd(x, { weekday: "short" }))}</small><b>${+x.slice(8)}</b></button></li>`).join("");
-  return `<ol class="cal-pstrip">${strip}</ol>${L.length ? `<ul class="cal-plist">${L.map(e => `<li>${chip(e)}</li>`).join("")}</ul>` : `<p class="cal-empty">Nothing booked or due this day.</p>`}
-    <button type="button" class="cal-btn cal-padd" data-add="${d}">${ic("plus")}Add a to-do on ${esc(fd(d, { day: "numeric", month: "short" }))}</button>`;
+function agRow(e) {
+  const when = e.timed ? `${hm(e.at)} – ${hm(e.end)}` : e.kind === "sched" ? `From ${hm(e.at)}` : e.kind === "task" || e.ret ? "All day" : `By ${hm(e.at)}`;
+  const side = e.kind === "sched" ? logos(e.plats, 16) : e.kind === "call" && (e.clientId || e.email) ? avatar(e) : "";
+  const sub = e.kind === "call" ? (e.agreed ? "Agreed on a call, not booked" : e.cancelled ? "Cancelled" : e.what) : e.kind === "sched" ? (e.failed ? `${e.failed} failed` : "") : e.late && !e.done ? "Late" : "";
+  return `<li><button type="button" class="gc-ar ${kcls(e)}" data-ev="${esc(e.id)}" aria-label="${esc(tip(e))}"><span class="gc-at">${esc(when)}</span><i class="gc-dot" aria-hidden="true"></i>
+    <span class="gc-am"><b>${esc(lab(e))}</b>${sub ? `<small>${esc(cut(sub, 80))}</small>` : ""}</span>${side ? `<span class="gc-as">${side}</span>` : ""}</button></li>`;
+}
+function agenda(d, vis) {
+  const t = today(), end = addD(d, 14), m = byDay(vis.filter(e => { const x = ymd(e.at); return x >= d && x < end; }));
+  const days = [...m.keys()].sort();
+  if (d <= t && t < end && !m.has(t)) days.push(t), days.sort();
+  if (!days.length) return `<div class="gc-agenda"><div class="ds-empty"><i class="ds-ico lg" data-tone="neutral">${I("calendar")}</i><b>Nothing in these 14 days</b><p>${esc(fd(d, { day: "numeric", month: "short" }))} to ${esc(fd(addD(end, -1), { day: "numeric", month: "short" }))}.</p></div></div>`;
+  return `<div class="gc-agenda"><ol>${days.map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
+    return `<li class="gc-ad${x === t ? " now" : ""}"><button type="button" class="gc-adate" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}"><b>${+x.slice(8)}</b><small>${esc(fd(x, { month: "short", weekday: "short" }))}</small></button>
+      ${Lx.length ? `<ul>${Lx.map(agRow).join("")}</ul>` : `<p class="gc-note gc-free">Nothing booked or due today.</p>`}</li>`; }).join("")}</ol></div>`;
 }
 
-/* ---------- right panel: details or the add form ---------- */
-function detail(e) {
-  const rows = [], row = (k, v) => v ? rows.push(`<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`) : 0;
-  const st = e.cancelled ? "Cancelled" : e.kind === "call" ? (e.agreed ? "Agreed on call, not booked yet" : e.held ? "Held (Fathom recording)" : e.done ? "Done" : "Booked") : e.done ? "Done" : e.missed ? "Missed" : e.late ? "Late" : e.ret ? "Live retainer" : e.status === "waiting" ? "Waiting" : "Open";
-  row("When", esc(whenLong(e)) + " <small>(Vilnius)</small>");
-  row("Status", `<span class="cal-st${e.late || e.missed ? " r" : e.done ? " g" : ""}">${esc(st)}</span>`);
-  const links = [];
+/* ---------- the popover (Google style): lives in <body> ---------- */
+function prow(icon, html) { return html ? `<div class="gc-pr"><span class="gc-pi">${icon}</span><div>${html}</div></div>` : ""; }
+function evPop(e) {
+  const st = e.cancelled ? ["neutral", "Cancelled"] : e.kind === "call" ? (e.agreed ? ["info", "Agreed on a call, not booked yet"] : e.held ? ["ok", "Held (Fathom recording)"] : e.done ? ["ok", "Done"] : ["accent", "Booked"])
+    : e.kind === "sched" ? (e.failed ? ["risk", `${e.failed} failed`] : ["info", "Scheduled in GHL"]) : e.done ? ["ok", "Done"] : e.missed ? ["risk", "Missed"] : e.late ? ["risk", "Late"] : e.ret ? (e.cancelEnd ? ["watch", "Cancels at period end"] : ["money", "Live retainer"]) : e.status === "waiting" ? ["watch", "Waiting"] : ["neutral", "Open"];
+  const rows = [], acts = [];
+  rows.push(prow(I("clock"), `${esc(whenLong(e))}<small>Vilnius time</small>`));
+  rows.push(prow(I("flag"), `<span class="ds-pill" data-tone="${st[0]}">${esc(st[1])}</span>`));
   if (e.kind === "call") {
-    row("What", esc(e.what)); row("With", esc(e.title) + (e.client ? ` · ${esc(e.client)}` : ""));
-    row("Booked", e.booked ? esc(whenLong({ at: ms(e.booked), timed: true, end: 0, kind: "call" })) : ""); row("Organizer", esc(e.organizer));
+    if (e.what) rows.push(prow(I("phone"), esc(e.what)));
+    rows.push(prow(I("user"), `<span class="gc-who">${avatar(e)}<span>${esc(e.title)}${e.client && e.client !== e.title ? ` · ${esc(e.client)}` : ""}${e.organizer ? `<small>Host: ${esc(e.organizer)}</small>` : ""}</span></span>`));
     if (e.agreed) {
-      if (e.fathom) links.push(`<a class="rl-pill" href="${esc(e.fathom)}" target="_blank" rel="noopener noreferrer">${ic("link")}Fathom moment</a>`);
-      links.push(`<a class="rl-pill" href="${esc(window.BEJU_BOOK_URL ? window.BEJU_BOOK_URL({ title: e.title, email: e.email, at: e.at }) : "https://cal.com/beju-creative/15min-call")}" target="_blank" rel="noopener noreferrer">${ic("link")}Book it</a>`);
+      if (e.fathom) acts.push(ext(e.fathom, `${L("fathom", 16, false)}Fathom moment`));
+      acts.push(ext(window.BEJU_BOOK_URL ? window.BEJU_BOOK_URL({ title: e.title, email: e.email, at: e.at }) : "https://cal.com/beju-creative/15min-call", `${L("calcom", 16, false)}Book it`, "ds-btn is-primary sm"));
     }
-    if (!e.held && !e.cancelled && !e.agreed) row("Prep", e.prep ? `<span class="cal-prep">${esc(e.prep)}</span>` : "— (written for calls in the next 7 days)");   // 12-19: calls_board.py writes calls.prep_md
-    if (e.url && !e.cancelled && !e.done) links.push(`<a class="rl-pill" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${ic("link")}Join</a>`);
-    if (e.email) links.push(go("job", "Open the lead", "id=" + encodeURIComponent("lead:" + e.email), "cal-btn"));
+    if (!e.held && !e.cancelled && !e.agreed) rows.push(prow(I("spark"), e.prep ? `<span class="gc-prep">${esc(e.prep)}</span>` : `<span class="gc-mute">No prep yet. It is written for calls in the next 7 days.</span>`));
+    if (e.url && !e.cancelled && !e.done) acts.unshift(ext(e.url, `${I("video")}Join call`, "ds-btn is-primary sm"));
+    if (e.email) acts.push(go("job", `${I("arrow")}Open the lead`, "id=" + encodeURIComponent("lead:" + e.email)));
+  } else if (e.kind === "sched") {
+    rows.push(prow(L("ghl", 18, false), `<ul class="gc-posts">${e.posts.map(g => `<li class="${g.status === "failed" ? "bad" : ""}"><span class="gc-pt">${esc(hm(ms(g.scheduled_at)))}</span>${logos(pord(g.platforms), 14)}<span class="gc-pk">${esc(g.kind || "post")}</span><span class="gc-ptt">${g.status === "failed" ? "<b>Failed.</b> " : ""}${esc(cut(g.title, 90))}</span></li>`).join("")}</ul>`));
+    acts.push(go("ghl", `${L("ghl", 16, false)}GHL chats`));
   } else if (e.ret) {
-    row("Client", esc(e.title)); row("Plan", e.amount ? esc(`${e.currency.toUpperCase()} ${new Intl.NumberFormat("en-US").format(e.amount)} / ${e.interval || "period"}`) : "—");
-    links.push(go("money", "Open live retainers", "s=retainers", "cal-btn"));
+    rows.push(prow(I("money"), e.amount ? `<b>${esc(`${(e.currency || "usd").toUpperCase()} ${new Intl.NumberFormat("en-US").format(e.amount)}`)}</b> every ${esc(e.interval || "period")}<small>Stripe charges on this day</small>` : `<span class="gc-mute">No amount on this retainer.</span>`));
+    acts.push(go("money", `${L("stripe", 16, false)}Live retainers`, "s=retainers"));
   } else if (e.kind === "task") {
-    row("For", esc(e.owner === "Both" ? "Both (General)" : e.owner)); row("Details", e.what ? `<span class="cal-pre">${esc(cut(e.what, 600))}</span>` : "");
-    links.push(go("todos", "Open on the To-dos board", "t=" + e.taskId, "cal-btn"));
+    rows.push(prow(I("user"), esc(e.owner === "Both" ? "Simas and Benas" : e.owner)));
+    if (e.what) rows.push(prow(I("edit"), `<span class="gc-prep">${esc(cut(e.what, 600))}</span>`));
+    acts.push(go("todos", `${I("board")}Open on the board`, "t=" + e.taskId));
+  } else if (e.group) {
+    const n = x => x.done ? ["ok", "Done"] : x.missed ? ["risk", "Missed"] : x.late ? ["risk", "Late"] : ["neutral", "Open"], done = e.group.filter(x => x.done).length;
+    rows.push(prow(I(KICO[e.kind]), `<b>${done} of ${e.group.length} done</b><ul class="gc-olist">${e.group.slice(0, 40).map(x => `<li><span>${esc(x.what || KLAB[x.kind])}</span><span class="ds-pill" data-tone="${n(x)[0]}">${n(x)[1]}</span></li>`).join("")}</ul>${e.group.length > 40 ? `<small>And ${e.group.length - 40} more on the Obligations page.</small>` : ""}`));
+    if (e.owner) rows.push(prow(I("user"), esc(e.owner)));
+    acts.push(go("obligations", `${I("board")}Obligations`));
   } else {
-    row("Client", esc(e.title)); row("What", esc(e.what)); row("Retainer charges on", e.charge ? esc(whenLong({ at: e.charge, timed: true, end: 0, kind: "call" })) : ""); row("Owner", esc(e.owner)); e.kind === "sched" ? row("Posts", `<span class="cal-prep">${esc(e.note)}</span>`) : row("Note", esc(cut(e.note, 300)));
-    links.push(go("job", "Open details", "id=" + encodeURIComponent("obl:" + e.oblId), "cal-btn"));
+    if (e.what) rows.push(prow(I(KICO[e.kind]), esc(e.what)));
+    if (e.owner) rows.push(prow(I("user"), esc(e.owner)));
+    if (e.note) rows.push(prow(I("edit"), esc(cut(e.note, 300))));
+    acts.push(go("job", `${I("arrow")}Open details`, "id=" + encodeURIComponent("obl:" + e.oblId)));
   }
-  if (e.clientId) links.push(go("client", "Open client", "c=" + e.clientId, "cal-btn"));
-  return `<header class="cal-ph"><span class="cal-kind">${swatch(e.kind)}${esc(KLAB[e.kind])}</span><button type="button" class="cal-ib cal-x" aria-label="Close">×</button></header>
-    <h2 class="cal-pt${e.cancelled ? " cx" : ""}">${esc(lab(e))}</h2><dl class="cal-dl">${rows.join("")}</dl>${links.length ? `<div class="cal-links">${links.join("")}</div>` : ""}`;
+  if (e.clientId) acts.push(go("client", `${I("users")}Open client`, "c=" + e.clientId));
+  return `<div class="gc-ph"><i class="gc-sq ${kcls(e)}" aria-hidden="true"></i><div><span class="gc-pkind">${esc(KLAB[e.kind])}</span><h3 id="gc-pop-t" class="${e.cancelled ? "cx" : ""}">${esc(lab(e))}</h3></div></div>
+    ${rows.join("")}${acts.length ? `<div class="gc-acts">${acts.join("")}</div>` : ""}`;
 }
-function addForm(d, who) {
-  const own = who === "Simas" || who === "Benas" ? who : "Both";
-  return `<header class="cal-ph"><span class="cal-kind">${swatch("task")}New to-do</span><button type="button" class="cal-ib cal-x" aria-label="Close">×</button></header>
-    <form class="cal-add" data-keep autocomplete="off">
-      <label class="cal-f"><span>What</span><input name="title" required maxlength="300" placeholder="What needs doing?"></label>
-      <label class="cal-f"><span>Date</span><input type="date" name="due" required value="${esc(d)}"></label>
-      <fieldset class="cal-f cal-own"><legend>For</legend>${["Simas", "Benas", "Both"].map(o => `<label><input type="radio" name="owner" value="${o}"${o === own ? " checked" : ""}><span>${o === "Both" ? "Both" : o}</span></label>`).join("")}</fieldset>
-      <label class="cal-f"><span>Details (optional)</span><textarea name="detail" rows="3" maxlength="4000"></textarea></label>
-      <div class="cal-links"><button type="submit" class="rl-pill">Add to-do</button><button type="button" class="cal-btn cal-x">Cancel</button></div>
-      <p class="cal-note">It goes on the To-dos board, like a card added there.</p>
-    </form>`;
+function dayPop(d) {
+  const Lx = (byDay(visible(ST.D)).get(d) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
+  return `<div class="gc-dp"><small>${esc(fd(d, { weekday: "short" }))}</small><button type="button" class="gc-dn" data-day="${d}">${+d.slice(8)}</button></div>
+    <div class="gc-dpl">${Lx.map(mItem).join("")}</div>`;
+}
+const addPop = d => `<div class="gc-ph"><i class="gc-sq k-task" aria-hidden="true"></i><div><span class="gc-pkind">New to-do</span><h3 id="gc-pop-t">${esc(fd(d, { weekday: "long", day: "numeric", month: "long" }))}</h3></div></div>
+  <form class="gc-add" data-form="pop" autocomplete="off" novalidate>${addFields(d, ST.who, "pop")}</form>`;
+let POP = null;
+function popEl() {
+  if (POP && POP.isConnected) return POP;
+  POP = document.createElement("div"); POP.id = "gc-pop"; POP.className = "gc-pop"; POP.hidden = true;
+  POP.setAttribute("role", "dialog"); POP.setAttribute("aria-labelledby", "gc-pop-t");
+  document.body.appendChild(POP);
+  POP.addEventListener("click", popClick); POP.addEventListener("submit", ev => { ev.preventDefault(); save(ev.target); });
+  return POP;
+}
+function popHtml(p) { return p.type === "ev" ? evPop(EV_BY.get(p.id)) : p.type === "day" ? dayPop(p.d) : addPop(p.d); }
+function place(el, a) {
+  const r = a.getBoundingClientRect(), W = innerWidth, H = innerHeight, w = Math.min(420, W - 24), h = el.offsetHeight || 300;
+  let x = r.right + 10; if (x + w > W - 12) x = r.left - w - 10; if (x < 12) x = Math.max(12, Math.min(W - w - 12, r.left + r.width / 2 - w / 2));
+  let y = Math.max(12, Math.min(H - h - 12, r.top - 8));
+  el.style.setProperty("--x", Math.round(x) + "px"); el.style.setProperty("--y", Math.round(y) + "px");
+  el.style.setProperty("--ox", Math.round(r.left + r.width / 2 - x) + "px"); el.style.setProperty("--oy", Math.round(r.top + r.height / 2 - y) + "px");
+}
+function openPop(p, anchorEl) {
+  if (p.type === "ev" && !EV_BY.get(p.id)) return closePop();
+  const el = popEl(), was = !el.hidden;
+  ST.pop = { ...p, sel: anchorEl && anchorEl.dataset.ev ? `[data-ev="${CSS.escape(anchorEl.dataset.ev)}"]` : p.type === "day" ? `[data-dayp="${p.d}"]` : null, anchor: anchorEl };
+  el.innerHTML = `<div class="gc-pbar"><button type="button" class="ds-iconbtn" data-close aria-label="Close">${I("x")}</button></div><div class="gc-pb${was ? " gc-swap" : ""}">${popHtml(p)}</div>`;
+  el.classList.toggle("is-wide", p.type === "ev" && EV_BY.get(p.id).kind === "sched");
+  if (!was) { el.hidden = false; el.classList.remove("is-open"); }
+  if (anchorEl) place(el, anchorEl);
+  requestAnimationFrame(() => { el.classList.add("is-open"); if (anchorEl) place(el, anchorEl); });
+  const f = el.querySelector("input[name=title]"); if (f) setTimeout(() => f.focus(), calm() ? 0 : 160); else { el.tabIndex = -1; el.focus({ preventScroll: true }); }
+}
+function closePop(back = true) {
+  const el = POP; const p = ST.pop; ST.pop = null;
+  if (ST.sel) { const old = root() && root().querySelector(`[data-ev="${CSS.escape(ST.sel)}"]`); old && old.classList.remove("on"); ST.sel = null; }
+  if (!el || el.hidden) return;
+  el.classList.remove("is-open");
+  const done = () => { if (!ST.pop) { el.hidden = true; el.innerHTML = ""; } };
+  calm() ? done() : setTimeout(done, 160);
+  if (back && p && p.sel) root()?.querySelector(p.sel)?.focus({ preventScroll: true });
+}
+function popClick(ev) {
+  const t = ev.target.closest("button, a"); if (!t) return;
+  if (t.matches("a")) { closePop(false); return; }   // in-app links are routed by hub.js; outside links open a new tab
+  if (t.hasAttribute("data-close")) return closePop();
+  if (t.dataset.ev) return selectEv(t.dataset.ev, ST.pop && ST.pop.anchor);
+  if (t.dataset.day) { closePop(false); setUrl({ d: t.dataset.day, v: "day" }); return paint(); }
+}
+function selectEv(id, anchorEl) {
+  const r = root(); if (!r) return;
+  r.querySelectorAll(".gc-ev.on, .gc-chip.on, .gc-mi.on, .gc-ar.on").forEach(x => x.classList.remove("on"));
+  ST.sel = id; const a = r.querySelector(`[data-ev="${CSS.escape(id)}"]`) || anchorEl; a && a.classList && a.classList.add("on");
+  openPop({ type: "ev", id }, a && a.isConnected ? a : anchorEl);
 }
 
 /* ---------- render ---------- */
 function inner(D) {
-  const v = view(), d = anchor(), vis = visible(D), e = ST.sel && EV_BY.get(ST.sel);
-  if (ST.sel && !e) ST.sel = null;
-  const body = v === "month" ? month(d, vis) : v === "day" ? grid([d], vis, true) : v === "list" ? dayList(d, vis) : grid(Array.from({ length: 7 }, (_, i) => addD(wkStart(d), i)), vis, false);
-  const pan = ST.add ? addForm(ST.add, ST.who) : e ? detail(e) : "";
+  const v = view(), d = anchor(), vis = visible(D);
+  if (ST.sel && !EV_BY.get(ST.sel)) ST.sel = null;
+  const days = v === "day" ? [d] : v === "3day" ? [d, addD(d, 1), addD(d, 2)] : Array.from({ length: 7 }, (_, i) => addD(wkStart(d), i));
+  const body = v === "month" ? month(d, vis) : v === "agenda" ? agenda(d, vis) : grid(days, vis);
   const first = v === "month" ? wkStart(d.slice(0, 7) + "-01") : v === "week" ? wkStart(d) : d;
-  const warn = (D.callsErr ? `<p class="cal-note">Calls couldn't be read: showing the ones from today on.</p>` : "")
-    + (vStart(first) < Date.now() - 30 * DAY ? `<p class="cal-note">Closed deadlines older than 30 days are not shown here.</p>` : "");
-  return `${sideCol(D, vis)}<section class="cal-main cal-v-${v}" aria-label="Calendar">${bar(v, d)}${warn}${body}
-    <p class="cal-foot">Times in Vilnius. Calls from cal.com. Videos, posting days and renewals from obligations, plus live retainers. Scheduled posts from GoHighLevel (synced hourly). Tasks from the To-dos board.</p></section>
-    ${pan ? `<aside class="cal-pan" role="dialog" aria-label="${ST.add ? "New to-do" : "Details"}">${pan}</aside>` : ""}`;
+  const warn = (D.callsErr ? `<p class="gc-warn">${I("alert")}Calls could not be read. Showing only today's calls from the shared data.</p>` : "")
+    + (vStart(first) < Date.now() - 30 * DAY ? `<p class="gc-warn is-mute">${I("clock")}Closed deadlines older than 30 days are not shown.</p>` : "");
+  return `${top(v, d)}<div class="gc-wrap">${rail(v, d)}<section class="gc-main" aria-label="Calendar">${warn}<div class="gc-view gc-v-${v}">${body}</div></section></div>
+    <button type="button" class="gc-fab" data-add="${esc(d)}" aria-label="Add a to-do">${I("plus")}</button>`;
 }
-function vars(root) { root.querySelectorAll("[data-v]").forEach(el => el.dataset.v.split(";").forEach(p => { const i = p.indexOf(":"); if (i > 0) el.style.setProperty("--" + p.slice(0, i), p.slice(i + 1)); })); }
+function vars(rt) { rt.querySelectorAll("[data-v]").forEach(el => el.dataset.v.split(";").forEach(p => { const i = p.indexOf(":"); if (i > 0) el.style.setProperty("--" + p.slice(0, i), p.slice(i + 1)); })); }
 const root = () => document.getElementById("cal-root");
-function paint(focusSel) {
+function fit(r) { const y = r.getBoundingClientRect().top + scrollY; r.style.setProperty("--gc-y", Math.max(0, Math.round(y)) + "px"); }
+function after(r, dir) {   // after every render: vars, height, scroll, tabs slide, motion
+  vars(r); fit(r);
+  const sc = r.querySelector(".gc-scroll");
+  if (sc) { if (ST.scroll == null) { const hh = parseFloat(getComputedStyle(sc).getPropertyValue("--gc-hh")) || HH, nowH = +new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Vilnius" }).format(new Date());
+    const startH = nowH < 8 ? Math.max(0, nowH - 1) : Math.max(8, nowH - 2);   // like Google: open near now (08:00 in the morning)
+    sc.scrollTop = Math.max(0, startH * hh - 6); }
+  else sc.scrollTop = ST.scroll; sc.addEventListener("scroll", () => { ST.scroll = sc.scrollTop; }, { passive: true }); }
+  const key = view() + "|" + (view() === "month" ? anchor().slice(0, 7) : anchor());
+  const vw = r.querySelector(".gc-view");
+  if (ST.lastKey && ST.lastKey !== key && vw && !calm()) { vw.classList.add(dir > 0 ? "gc-in-r" : dir < 0 ? "gc-in-l" : "gc-in"); }
+  ST.lastKey = key;
+  const tb = r.querySelector(".gc-views");
+  if (tb && ST.tab && window.BEJU_MOTION) { tb.style.setProperty("--ds-ti-x", ST.tab[0]); tb.style.setProperty("--ds-ti-w", ST.tab[1]); requestAnimationFrame(() => requestAnimationFrame(() => window.BEJU_MOTION.tabs(tb))); }
+  if (ST.pop) {   // keep the open popover on its (new) anchor
+    const a = ST.pop.sel && r.querySelector(ST.pop.sel);
+    if (ST.pop.type === "ev" && !EV_BY.get(ST.pop.id)) closePop(false);
+    else if (a) { ST.pop.anchor = a; if (ST.pop.type === "ev") a.classList.add("on"); place(popEl(), a); }
+  }
+}
+function paint(dir = 0) {
   const r = root(); if (!r || !ST.D) return;
-  r.classList.toggle("has-pan", !!(ST.sel || ST.add));
-  r.innerHTML = inner(ST.D); vars(r);
-  if (focusSel) r.querySelector(focusSel)?.focus({ preventScroll: true });
+  const tb = r.querySelector(".gc-views"); ST.tab = tb ? [tb.style.getPropertyValue("--ds-ti-x"), tb.style.getPropertyValue("--ds-ti-w")] : null;
+  const f = r.querySelector(".gc-add[data-form=rail]"), keep = f ? { title: f.title.value, detail: f.detail.value } : null;
+  r.innerHTML = inner(ST.D);
+  const f2 = r.querySelector(".gc-add[data-form=rail]"); if (keep && f2) { f2.title.value = keep.title; f2.detail.value = keep.detail; }
+  after(r, dir);
 }
 function step(n) {
   const v = view(), d = anchor();
-  setUrl({ d: v === "month" ? addM(d, n) : v === "week" ? addD(d, 7 * n) : addD(d, n) });
+  setUrl({ d: v === "month" ? addM(d, n) : v === "week" ? addD(d, 7 * n) : v === "3day" ? addD(d, 3 * n) : v === "agenda" ? addD(d, 14 * n) : addD(d, n) });
 }
-async function openAdd(d) { ST.sel = null; ST.add = isD(d) ? d : anchor(); const me = ST.api ? await ST.api.me().catch(() => null) : null; ST.who = me && me.who; paint(".cal-add input[name=title]"); }
+async function who() { if (ST.who !== undefined || !ST.api) return; const me = await ST.api.me().catch(() => null); ST.who = me && me.who; }
+async function openAdd(d, anchorEl) { closePop(false); await who(); openPop({ type: "add", d: isD(d) ? d : anchor() }, anchorEl); }
 async function save(f) {
-  if (ST.saving) return;
+  if (ST.saving || !ST.api) return;
   const A = ST.api, title = f.title.value.trim(), due = f.due.value, owner = (f.querySelector("input[name=owner]:checked") || {}).value || "Both", detail = f.detail.value.trim() || null;
-  if (!title) { f.title.focus(); return; } if (!isD(due)) { f.due.focus(); return; }
-  ST.saving = true; f.querySelector("[type=submit]").disabled = true;
+  if (!title) { window.BEJU_MOTION?.shake(f.title.closest(".gc-f")); f.title.focus(); return; }
+  if (!isD(due)) { window.BEJU_MOTION?.shake(f.due.closest(".gc-f")); f.due.focus(); return; }
+  const btn = f.querySelector("[type=submit]"); ST.saving = true; btn.disabled = true;
   try {
     const sb = A.sb(), me = await A.me().catch(() => null);
     /* same row as the To-dos board's "Add a to-do" (side.js): todo_cards, column To do, on top of that founder's column (pos - 1024) */
-    const top = await sb.from("tasks").select("pos").in("source", FSRC).in("status", ["todo", "doing"]).eq("owner", owner).order("pos", { ascending: true }).limit(1);
-    const p0 = top && !top.error && top.data && top.data[0] ? +top.data[0].pos : null;
+    const tp = await sb.from("tasks").select("pos").in("source", FSRC).in("status", ["todo", "doing"]).eq("owner", owner).order("pos", { ascending: true }).limit(1);
+    const p0 = tp && !tp.error && tp.data && tp.data[0] ? +tp.data[0].pos : null;
     const row = { title, detail, owner, due, col: "todo", pos: p0 == null || isNaN(p0) ? 1024 : p0 - 1024, created_by: (me && me.name) || null };
     const ins = await sb.from("todo_cards").insert(row).select().single(); if (ins.error) throw ins.error;
     const t = ins.data && ins.data.id != null ? await sb.from("tasks").select(TCOLS).eq("source", "board").eq("source_ref", String(ins.data.id)).maybeSingle() : null;
-    ST.add = null; A.toast("To-do added");
-    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; ST.sel = "task:" + t.data.id; paint(); }
+    window.BEJU_MOTION?.successCheck(btn);
+    A.toast("To-do added");
+    if (f.dataset.form === "rail") { ST.plus = false; f.reset(); } else closePop(false);
+    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; setUrl({ d: due }); paint(); }
     else if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE("calendar", Object.fromEntries(qs().entries()));   // re-read; the DB copies the card into tasks
     else paint();
-  } catch (e) { A.toast("Couldn't add that to-do. Check your connection."); f.querySelector("[type=submit]").disabled = false; }
+  } catch (e) { window.BEJU_MOTION?.shake(btn); A.toast("Couldn't add that to-do. Check your connection."); btn.disabled = false; }
   finally { ST.saving = false; }
 }
 
-/* keys, once: arrows move the day, Esc closes the panel. Not while typing or when another layer is open. */
+/* ---------- once, at module level: keys, outside click, the now-line tick ---------- */
+const onCal = () => !!root() && qs().get("p") === "calendar";
 document.addEventListener("keydown", ev => {
-  const r = root(); if (!r || qs().get("p") !== "calendar" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-  if (document.querySelector("#pal:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden]), #veil:not([hidden]), .rl-peek")) return;
-  if (ev.key === "Escape" && (ST.sel || ST.add)) { ev.preventDefault(); ev.stopPropagation(); const was = ST.sel; ST.sel = null; ST.add = null; paint(was ? `[data-ev="${CSS.escape(was)}"]` : null); return; }
+  if (!onCal() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (document.querySelector("#pal:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden]), #veil:not([hidden]), .rl-peek, .ds-panel:not([hidden])")) return;
+  if (ev.key === "Escape" && (ST.pop || ST.plus)) { ev.preventDefault(); ev.stopPropagation(); if (ST.pop) closePop(); else { ST.plus = false; window.BEJU_MOTION?.plusToggle(root().querySelector(".gc-create"), false); root().querySelector(".gc-add[data-form=rail]")?.removeAttribute("data-keep"); } return; }
   const ae = document.activeElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName || "") || ae?.isContentEditable) return;
-  const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key]; if (!n) return;
-  ev.preventDefault(); setUrl({ d: addD(anchor(), n) }); paint();
+  const n = { ArrowLeft: -1, ArrowRight: 1, j: 1, k: -1 }[ev.key], wk = { ArrowUp: -7, ArrowDown: 7 }[ev.key], vk = { d: "day", w: PHONE.matches ? "3day" : "week", m: "month", a: "agenda" }[ev.key];
+  if (n) { ev.preventDefault(); closePop(false); step(n); return paint(n); }
+  if (wk) { ev.preventDefault(); closePop(false); setUrl({ d: addD(anchor(), wk) }); return paint(Math.sign(wk)); }
+  if (vk) { ev.preventDefault(); closePop(false); setUrl({ v: vk }); return paint(); }
+  if (ev.key === "t") { ev.preventDefault(); closePop(false); setUrl({ d: today() }); return paint(); }
 }, true);
-PHONE.addEventListener?.("change", () => paint());
+document.addEventListener("pointerdown", ev => {
+  if (!ST.pop || !POP || POP.hidden) return;
+  if (POP.contains(ev.target) || ev.target.closest("[data-ev], [data-dayp], [data-add], #toasts")) return;
+  closePop(false);
+}, true);
+addEventListener("resize", () => { const r = root(); if (r && onCal()) { fit(r); if (ST.pop && ST.pop.anchor && ST.pop.anchor.isConnected) place(popEl(), ST.pop.anchor); } });
+let DAYNOW = today();
+setInterval(() => {
+  const r = root(); if (!r || !onCal() || document.hidden) return;
+  if (today() !== DAYNOW) { DAYNOW = today(); EV_FOR = null; return paint(); }   // midnight: move the "today" marks
+  r.querySelectorAll(".gc-now").forEach(el => el.style.setProperty("--t", String(minOf(Date.now()))));
+}, 30000);
+PHONE.addEventListener?.("change", () => { if (onCal()) { closePop(false); paint(); } });
+addEventListener("popstate", () => closePop(false));
 
+let GONE = null;
 function wire(api) {
-  const r = root(); if (!r) return; ST.api = api; vars(r);
+  const r = root(); if (!r) return; ST.api = api;
+  if (POP && !POP.hidden && !ST.pop) closePop(false);
+  after(r, 0);
+  if (!GONE && r.parentNode) { GONE = new MutationObserver(() => { if (!root() && POP && !POP.hidden) closePop(false); }); GONE.observe(api.el || r.parentNode, { childList: true }); }   // left the page: drop the popover
+  who().then(() => { const f = root()?.querySelector(".gc-add[data-form=rail]"), o = ST.who === "Simas" || ST.who === "Benas" ? ST.who : null; if (f && o && !ST.plus) { const x = f.querySelector(`input[name=owner][value="${o}"]`); if (x) x.checked = true; } });
   r.addEventListener("click", ev => {
-    const t = ev.target.closest("button, a, input, [data-slot]"); if (!t || !r.contains(t)) return;
-    if (t.matches("a")) return;   // in-app links (data-hb-p) and Join
-    if (t.matches(".cal-x")) { ST.sel = null; ST.add = null; return paint(); }
-    if (t.dataset.ev) { ST.add = null; ST.sel = ST.sel === t.dataset.ev && !t.dataset.go ? null : t.dataset.ev; if (t.dataset.go) setUrl({ d: t.dataset.go }); return paint(`[data-ev="${CSS.escape(t.dataset.ev)}"]`); }
-    if (t.dataset.add) return openAdd(t.dataset.add);
-    if (t.dataset.view) { setUrl({ v: t.dataset.view }); return paint(); }
-    if (t.dataset.step) { step(+t.dataset.step); return paint(); }
-    if (t.dataset.mm) { setUrl({ d: addM(anchor(), +t.dataset.mm) }); return paint(); }
-    if (t.dataset.go) { setUrl({ d: t.dataset.go }); return paint(); }
-    if (t.dataset.day) { setUrl({ d: t.dataset.day, v: PHONE.matches ? null : "day" }); return paint(); }
-    if (t.dataset.slot && !ev.target.closest("button")) return openAdd(t.dataset.slot);   // an empty slot or day
+    const t = ev.target.closest("button, a, input, label, [data-slot]"); if (!t || !r.contains(t)) return;
+    if (t.matches("a, input, label")) return;   // in-app links (data-hb-p), outside links, the calendar ticks
+    if (t.matches(".ds-plus-btn")) { setTimeout(() => { const box = t.parentNode; ST.plus = box.classList.contains("is-open"); const f = box.querySelector("form"); f && f.toggleAttribute("data-keep", ST.plus); }, 0); return; }
+    if (t.dataset.ev) { if (ST.pop && ST.pop.type === "ev" && ST.pop.id === t.dataset.ev) return closePop(); return selectEv(t.dataset.ev, t); }
+    if (t.dataset.dayp) return openPop({ type: "day", d: t.dataset.dayp }, t);
+    if (t.dataset.add) return openAdd(t.dataset.add, t);
+    if (t.hasAttribute("data-all")) { ST.allOpen = !ST.allOpen; return paint(); }
+    if (t.hasAttribute("data-rail")) { ST.rail = !ST.rail; r.querySelector(".gc-rail")?.classList.toggle("is-open", ST.rail); t.setAttribute("aria-expanded", ST.rail); return; }
+    if (t.dataset.view) { closePop(false); setUrl({ v: t.dataset.view }); return paint(); }
+    if (t.dataset.step) { closePop(false); step(+t.dataset.step); return paint(+t.dataset.step); }
+    if (t.dataset.mm) { setUrl({ d: addM(anchor(), +t.dataset.mm) }); return paint(+t.dataset.mm); }
+    if (t.dataset.go) { closePop(false); const was = anchor(); setUrl({ d: t.dataset.go }); if (PHONE.matches) ST.rail = false; return paint(Math.sign(Date.parse(t.dataset.go) - Date.parse(was))); }
+    if (t.dataset.day) { closePop(false); setUrl({ d: t.dataset.day, v: "day" }); return paint(); }
+    if (t.dataset.slot && !ev.target.closest("button")) {   // an empty slot or day: quick add (to-dos are date only)
+      if (!t.matches(".gc-col")) return openAdd(t.dataset.slot, t);
+      const a = document.createElement("span"); a.className = "gc-ghost";   // a 1 px anchor where the click was (no time is saved)
+      a.style.setProperty("--gy", Math.round(ev.clientY - t.getBoundingClientRect().top) + "px");
+      t.querySelectorAll(".gc-ghost").forEach(x => x.remove()); t.appendChild(a);
+      return openAdd(t.dataset.slot, a);
+    }
   });
-  r.addEventListener("change", ev => { const k = ev.target.dataset && ev.target.dataset.kind; if (k) { toggleKind(k); paint(`[data-kind="${k}"]`); } });
-  r.addEventListener("submit", ev => { if (ev.target.matches(".cal-add")) { ev.preventDefault(); save(ev.target); } });
+  r.addEventListener("change", ev => { const k = ev.target.dataset && ev.target.dataset.kind; if (k) { toggleKind(k); closePop(false); paint(); r.querySelector(`[data-kind="${k}"]`)?.focus(); } });
+  r.addEventListener("submit", ev => { if (ev.target.matches(".gc-add")) { ev.preventDefault(); save(ev.target); } });
 }
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).calendar = {
   title: "Calendar",
-  head: ["Calendar", "Calls, videos due, posting days, renewals and tasks."],
+  head: ["Calendar", ""],
   load: async api => {
     const O = window.BEJU_OPS; if (!O) throw new Error("The calendar needs ops.js. Reload the page.");
     const since = new Date(Date.now() - 400 * DAY).toISOString();
@@ -327,7 +494,7 @@ function wire(api) {
     const fathomUrl = {}; (fcalls || []).forEach(f => { const u = /^https:\/\/fathom\.video\//.test(f.share_url || "") ? f.share_url : /^https:\/\/fathom\.video\//.test(f.url || "") ? f.url : ""; if (u) fathomUrl[String(f.recording_id)] = u; });
     return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, fathomUrl, at: Date.now() };
   },
-  view: d => { ST.D = d; return `<div id="cal-root" class="cal${ST.sel || ST.add ? " has-pan" : ""}">${inner(d)}</div>`; },
+  view: d => { ST.D = d; EV_FOR = null; return `<div id="cal-root" class="gc">${inner(d)}</div>`; },
   wire,
 };
 })();

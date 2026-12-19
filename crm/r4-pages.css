@@ -1,1 +1,188 @@
-/* r4-pages.css: CRM round 4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md in Beju Dashboard). */
+/* r4-pages.css: CRM round 4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md in Beju Dashboard).
+   Restyle of Contacts, Money, Outreach, AI ops, Activity log, Performance, Obligations, Samples and Approvals.
+   Uses only --ds-* tokens (DS.md). Every rule is scoped to html[data-pg=…] or an r4- class, so Today / Clients / Calendar are untouched. */
+
+/* ---------- shared kit (r4-) ---------- */
+/* (i) explanation: a ds-drop popover (title= does not work on a phone) */
+.r4-info>summary{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:var(--ds-r-pill);color:var(--ds-mute);transition:background-color var(--ds-t-fast),color var(--ds-t-fast)}
+.r4-info>summary:hover,.r4-info[open]>summary{background:var(--ds-hover);color:var(--ds-ink)}
+.r4-i{display:inline-grid;place-items:center;width:17px;height:17px;border:1.5px solid currentColor;border-radius:50%;font:600 11px/1 var(--ds-font);font-style:normal}
+.r4-info .ds-drop-pop{width:min(340px,80vw);padding:var(--ds-s3) var(--ds-s4)}
+.r4-info .ds-drop-pop p{margin:0;font-size:var(--ds-fs-sm);line-height:1.5;color:var(--ds-ink-2);white-space:normal}
+.r4-info .ds-drop-pop p+p{margin-top:var(--ds-s2)}
+
+/* clean table */
+.r4-scroll{overflow-x:auto;margin:0 calc(-1 * var(--ds-s2));padding:0 var(--ds-s2)}
+.r4-tbl{width:100%;border-collapse:collapse;font-size:var(--ds-fs-sm);font-variant-numeric:tabular-nums}
+.r4-tbl th{padding:0 var(--ds-s3) var(--ds-s2);font-size:var(--ds-fs-xs);font-weight:600;color:var(--ds-mute);text-align:right;white-space:nowrap;border-bottom:1px solid var(--ds-line)}
+.r4-tbl th:first-child,.r4-tbl td:first-child{text-align:left;padding-left:0}
+.r4-tbl td{padding:var(--ds-s3);text-align:right;color:var(--ds-ink-2);border-bottom:1px solid var(--ds-line);white-space:nowrap}
+.r4-tbl tr:last-child td{border-bottom:0}
+.r4-tbl td b{font-weight:600;color:var(--ds-ink)}
+.r4-tbl td:first-child{color:var(--ds-ink);font-weight:500}
+.r4-tbl .r4-tot td{font-weight:600;color:var(--ds-ink);border-top:1px solid var(--ds-line-2)}
+.r4-tbl .few{color:var(--ds-faint)}
+.r4-tbl th .ds-i,.r4-tbl th .ds-logo{vertical-align:-3px;margin-right:4px}
+.r4-name{display:inline-flex;align-items:center;gap:var(--ds-s2);min-width:0}
+.r4-name>span{overflow:hidden;text-overflow:ellipsis;max-width:34ch}
+.r4-tbl .ds-pill{height:20px;padding:0 8px;font-size:var(--ds-fs-xs);margin-left:var(--ds-s2)}
+
+/* a card-head right side: muted small text or link */
+.r4-kc{font-size:var(--ds-fs-xs);color:var(--ds-mute);white-space:nowrap}
+a.r4-kc{color:var(--ds-accent-2);text-decoration:none;font-weight:500}
+a.r4-kc:hover{text-decoration:underline}
+.r4-bad{color:var(--ds-risk-ink);font-weight:600}
+.ds-hl-sub .r4-bad{font-weight:600}
+
+/* a tiny logo inside a headline label or card title */
+.r4-lg{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.ds-card-h .r4-lg{margin-left:0}
+
+/* side avatar (Simas / Benas) */
+.r4-side{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;color:#fff;background:var(--ds-indigo)}
+.r4-side[data-s="Benas"]{background:var(--ds-orange)}
+.r4-side[data-s="Other"],.r4-side[data-s="unknown"]{background:var(--ds-neutral)}
+
+/* ---------- page headers: one short line at most ---------- */
+html[data-pg="samples"] #spage .sp-h p,html[data-pg="perf"] #spage .sp-h p{display:none}
+
+/* ---------- Outreach ---------- */
+.r4-fun td:first-child{font-weight:600}
+.r4-fun .r4-arrow{color:var(--ds-faint);font-size:var(--ds-fs-xs)}
+@media (max-width:600px){
+  .r4-tbl{font-size:var(--ds-fs-xs)}
+  .r4-tbl td,.r4-tbl th{padding-left:var(--ds-s2);padding-right:var(--ds-s2)}
+  .r4-name>span{max-width:18ch}
+}
+.r4-hl-txt{display:block;font-size:var(--ds-fs-xl);line-height:1.15;letter-spacing:-.02em;white-space:normal}
+.r4-side{font-style:normal}
+/* headline rows on these pages: 4 across in the narrower area next to the second sidebar */
+.r4-pg .ds-hrow{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+@media (max-width:600px){.r4-pg .ds-hrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.r4-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:var(--ds-s4);align-items:start}
+/* lead sources donut: colour per audience */
+.ot-src{grid-template-columns:180px minmax(0,1fr)}
+.ot-src .rl-srcl{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--ds-s2)}
+.ot-src .rl-srcl li{border:0;background:var(--ds-card-2);border-radius:var(--ds-r-sm);padding:var(--ds-s2) var(--ds-s3);align-items:center}
+.ot-src .rl-srcl i{width:10px;height:10px;border-radius:50%}
+.ot-src .rl-dn{fill:var(--ds-ink);font-weight:600} .ot-src .rl-dl2{fill:var(--ds-mute)}
+.ot-src .rl-donut .rl-s0{stroke:var(--ds-accent)} .ot-src .rl-srcl i.rl-s0{background:var(--ds-accent)}
+.ot-src .rl-donut .rl-s1{stroke:var(--ds-pink)} .ot-src .rl-srcl i.rl-s1{background:var(--ds-pink)}
+.ot-src .rl-donut .rl-s2{stroke:var(--ds-teal)} .ot-src .rl-srcl i.rl-s2{background:var(--ds-teal)}
+.ot-src .rl-donut .rl-s3{stroke:var(--ds-orange)} .ot-src .rl-srcl i.rl-s3{background:var(--ds-orange)}
+.ot-src .rl-donut .rl-s4{stroke:var(--ds-money)} .ot-src .rl-srcl i.rl-s4{background:var(--ds-money)}
+.ot-src .rl-donut .rl-s5{stroke:var(--ds-sky)} .ot-src .rl-srcl i.rl-s5{background:var(--ds-sky)}
+.ot-src .rl-donut .rl-s6{stroke:var(--ds-neutral)} .ot-src .rl-srcl i.rl-s6{background:var(--ds-neutral)}
+@media (max-width:600px){.ot-src{grid-template-columns:minmax(0,1fr)} .ot-src .rl-donut{width:180px;margin:0 auto}}
+
+/* ---------- Money ---------- */
+html[data-pg="money"] #spage .rl-foot{display:none}   /* explanations live behind the (i) on "Paid per month" */
+.r4-stripe{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--ds-r-pill);background:var(--ds-card-2);color:var(--ds-ink-2);font-size:var(--ds-fs-sm);font-weight:500;text-decoration:none;white-space:nowrap}
+.r4-stripe:hover{background:var(--ds-hover);color:var(--ds-ink)}
+.r4-find{margin-bottom:var(--ds-s3)}
+.r4-find input{border:0;outline:0;background:none;font:inherit;flex:1;min-width:0;color:var(--ds-ink)}
+.r4-money .rl-expk{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ds-s3)}
+.r4-money .rl-expk>div{min-width:0}
+.r4-money .rl-expk .rl-kv{display:block;font-size:var(--ds-fs-xl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r4-money .rl-two{gap:var(--ds-s4)}
+.r4-money .rl-col2{display:grid;gap:var(--ds-s4);align-content:start}
+.r4-money .ds-card .rl-rows{margin:0}
+.r4-money .ds-card-h .ds-count{font-weight:600;color:var(--ds-mute)}
+.r4-pg .ds-hl-foot .ds-bar{flex:1 0 100%}
+.r4-money .rl-expk .rl-kv{font-size:var(--ds-fs-lg)}
+.r4-paysrc{display:flex!important;align-items:center;gap:6px;min-width:0}
+.r4-paysrc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- Inbox / Brief forms ---------- */
+html[data-pg="inbox"] #spage .ib-list>.rl-foot,html[data-pg="forms"] #spage .ib-list>.rl-foot{display:none}
+.r4-ibr{align-items:flex-start;padding:var(--ds-s3);border-radius:var(--ds-r)}
+.r4-ibr.on{background:var(--ds-accent-soft);box-shadow:none}
+.r4-ibr .ib-rb{display:grid;gap:3px;min-width:0;flex:1}
+.r4-ibr .ib-r1 b{font-weight:600}
+.r4-ibr.in .ib-r1 b::before{background:var(--ds-accent)}
+.r4-ibr .ib-sub{color:var(--ds-ink-2);display:flex;align-items:center;gap:4px}
+.r4-ibr .ib-sub .ds-i{color:var(--ds-ok-ink)}
+.r4-ibr .ib-tags{align-items:center;gap:6px;margin-top:4px}
+.r4-ibr .ib-tags:empty{display:none}
+.r4-ibr .ds-pill{height:20px;padding:0 8px;font-size:11px}
+.r4-ibr .r4-side{width:20px;height:20px;font-size:10px}
+.ib .ib-conv>.ds-empty{height:100%;align-content:center}
+.ib .ib-list .r4-find{margin:0 0 var(--ds-s2)}
+.r4-ibr .ib-r1{display:flex;align-items:center;gap:6px}
+.r4-ibr .ib-r1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib .r4-find{min-height:40px}
+.ds-hl-sub .r4-side{width:18px;height:18px;font-size:9px;vertical-align:-4px}
+
+/* ---------- AI ops (hub.js: Supervisor, Automations, Integrations, Obligations, Activity) ---------- */
+.r4-pg.hb-wrap{max-width:none}
+.r4-pg .hb-oks{list-style:none;margin:0;padding:0}
+.r4-ok{display:flex;align-items:center;gap:var(--ds-s3);padding:var(--ds-s3) 0;border-bottom:1px solid var(--ds-line)}
+.r4-ok:last-child{border-bottom:0}
+.r4-ok .hb-okb{display:grid;gap:2px;flex:1;min-width:0}
+.r4-ok .hb-okb b{font-weight:500;font-size:var(--ds-fs);color:var(--ds-ink)}
+.r4-ok .hb-okb small{font-size:var(--ds-fs-sm);color:var(--ds-mute)}
+.r4-sh td{font-size:var(--ds-fs-sm)}
+.r4-sh .ds-dot{vertical-align:1px;margin-right:2px}
+.r4-sh th .r4-side{width:18px;height:18px;font-size:9px;vertical-align:-4px;margin-right:2px}
+.r4-src{display:inline-block;margin-left:6px;padding:0 6px;border-radius:var(--ds-r-pill);background:var(--ds-card-2);font-size:11px;font-weight:500;color:var(--ds-mute);vertical-align:1px}
+.r4-jobs{gap:0}
+.r4-jobs>li[hidden]{display:none}
+.r4-job .ds-row{grid-template-columns:auto minmax(0,1fr) 110px 96px}
+.r4-job .ds-row-end{justify-content:flex-end}
+.r4-jl{display:grid;text-align:right;font-size:var(--ds-fs-sm);color:var(--ds-ink-2)} .r4-jl b{font-weight:500} .r4-jl small{font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.r4-fold>summary{display:flex;align-items:center;gap:var(--ds-s3);cursor:pointer;font-weight:600;color:var(--ds-ink);list-style:none}
+.r4-fold>summary::-webkit-details-marker{display:none}
+.r4-fold[open]>summary{margin-bottom:var(--ds-s3)}
+.r4-tool{width:32px;height:32px}
+html[data-pg="automations"] .hb-fchips,html[data-pg="activity"] .hb-fchips{display:flex;flex-wrap:wrap;gap:6px}
+.r4-pg .hb-fchip{height:32px;padding:0 12px;border:0;border-radius:var(--ds-r-pill);background:var(--ds-card);box-shadow:var(--ds-ring);font:inherit;font-size:var(--ds-fs-sm);color:var(--ds-ink-2);cursor:pointer}
+.r4-pg .hb-fchip small{margin-left:4px;color:var(--ds-mute)}
+.r4-pg .hb-fchip[aria-pressed="true"]{background:var(--ds-accent);color:var(--ds-accent-ink);box-shadow:var(--ds-sh-accent)}
+.r4-pg .hb-fchip[aria-pressed="true"] small{color:inherit;opacity:.8}
+.r4-pg .hb-more{padding:var(--ds-s3) var(--ds-s4);border-radius:var(--ds-r-card);background:var(--ds-card);box-shadow:var(--ds-ring)}
+@media (max-width:600px){.r4-job .ds-row{grid-template-columns:auto minmax(0,1fr) auto}}
+.r4-tool{display:inline-grid;place-items:center;width:32px!important;height:32px!important}
+.r4-tool svg{width:22px!important;height:22px!important}
+.r4-pg .hb-st.s0{fill:var(--ds-teal)} .r4-pg .hb-st.free{fill:var(--ds-card-2)} .r4-pg .hb-st.red{fill:var(--ds-risk)}
+.r4-pg .hb-stob{border-radius:var(--ds-r-pill);overflow:hidden}
+
+/* ---------- Contacts / GHL ---------- */
+html[data-pg="contacts"] #ct-n{display:none}
+html[data-pg="ghl"] #spage .ib-list>.rl-foot{display:none}
+.ib .ib-f .gh-i{margin-left:auto}
+.ib .ssub-h .ds-logo{vertical-align:-3px}
+
+/* ---------- Free samples ---------- */
+html[data-pg="samples"] #spage,html[data-pg="samples"] #spage *{font-family:var(--ds-font)}
+html[data-pg="samples"] #spage .sm-big,html[data-pg="samples"] #spage .sm-cnt{font-weight:600;letter-spacing:var(--ds-track-num)}
+html[data-pg="samples"] #spage .sm-card .sm-mt{display:none}            /* campaign + builder lines: in the panel */
+html[data-pg="samples"] #spage .sm-card .sm-clk{color:var(--ds-mute);font-size:var(--ds-fs-xs)}
+html[data-pg="samples"] #spage .sm-card .sm-nm{font-weight:600}
+html[data-pg="samples"] #spage .sm-card .sm-sh{color:var(--ds-ink-2)}
+html[data-pg="samples"] #spage .sm-ch h2{font-weight:600;letter-spacing:-.01em}
+
+/* ---------- Approvals ---------- */
+.r4-apok{padding:var(--ds-s7) var(--ds-s4)}
+.r4-apok::before,.r4-apok::after{display:none}
+html[data-pg="approvals"] #spage .ap-dn{margin-top:var(--ds-s4)}
+.r4-apok.ap-empty{margin:0;font-size:var(--ds-fs)}
+
+/* ---------- Performance: one title (the page header), DS numbers ---------- */
+html[data-pg="perf"] #spage .pf-hh h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+html[data-pg="perf"] #spage .pf-hh{justify-content:flex-end}
+html[data-pg="perf"] #spage .pf-hero{font-family:var(--ds-font)}
+html[data-pg="perf"] #spage .pf-hero b,html[data-pg="perf"] #spage .pf-hero strong{font-family:var(--ds-font);font-variant-numeric:tabular-nums;letter-spacing:var(--ds-track-num)}
+
+/* ---------- Email campaigns (side.js view): the header pill already says what is stale ---------- */
+html[data-pg="email"] #spage .ec-asof{display:none}
+
+/* ---------- GHL: missing-connection line stays visible ---------- */
+.ib .gh-miss{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--ds-fs-xs);color:var(--ds-ink-2)}
+html[data-pg="samples"] #spage .sm-card .sm-clk{min-width:0;overflow:hidden}
+html[data-pg="samples"] #spage .sm-card .sm-clk>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib .ib-f .ssub-c{position:relative}
+.ib .ib-f .gh-i{position:absolute;top:var(--ds-s3);right:var(--ds-s3);margin:0}
+
+/* ---------- AI work ---------- */
+html[data-pg="ai"] #spage .aw-wait~.sp-note,html[data-pg="ai"] #spage .aw-none+.sp-note,html[data-pg="ai"] #spage .aw-fold .sp-note{display:none}
+html[data-pg="ai"] #spage .aw-wrap>.ds-hrow{margin-bottom:var(--ds-s4)}

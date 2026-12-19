@@ -19,23 +19,31 @@ const TB = {   // table: [columns whose newest value is the poll signature, coal
   ai_jobs: [["seen_at", "updated_at"], 1500], ai_handoffs: [["updated_at"], 1500],
   sync_status: [["ran_at"], 5000], job_runs: [["started_at", "ended_at"], 5000],
   ops_heartbeats: [["updated_at"], 5000], ops_alerts: [["opened_at", "last_alert_at", "closed_at"], 5000], launchd_state: [["seen_at"], 5000],
+  /* r4 fix (Simas 12-19 "live updates lag"): the business tables the Today / Jobs / Clients / Money / Calendar pages show. Most are not
+     in the realtime publication, so they run on the 60 s poll (one tiny read each). They do not count for the AI pulse chip. */
+  /* 1 = realtime (in the publication), 2 = poll only (not in the publication 12-19: no channel, so no rejected-channel retries) */
+  payments: [["paid_at", "voided_at"], 5000, 1], pipeline: [["updated_at"], 5000, 1], client_items: [["updated_at"], 5000, 1], deliveries: [["updated_at"], 5000, 1],
+  obligations: [["updated_at"], 5000, 2], orders: [["updated_at"], 5000, 2], calls: [["updated_at"], 5000, 2], retainers: [["updated_at"], 5000, 2],
+  scopes: [["updated_at"], 5000, 2], client_mood: [["at"], 5000, 2], ghl_scheduled_posts: [["synced_at"], 5000, 2],
 };
+const CORE = Object.keys(TB).filter(t => !TB[t][2]);   // the AI ops tables the chip reports on
 const POLL_MS = 60000, HIDE_MS = 30000, BACK0 = 30000, BACK_MAX = 15 * 60000;
 const S = Object.fromEntries(Object.keys(TB).map(t => [t, { ch: null, mode: "off", at: 0, back: BACK0, retry: null, t: null, row: null, sig: null, busy: false }]));
 const FN = {};   // table -> Set of listeners
+let GEN = 0;   // Astra M6: bumped on pause / stop; a read or a queued event from an older run is dropped
 let ON = false, sb = null, POLL = null, CLOCK = null, HIDE_T = null, PAUSED = false, AUTH = null, chip = null, blinkT = null;
 
 const emit = (table, row, via) => {
   const at = Date.now(); if (S[table]) S[table].at = at;
   try { dispatchEvent(new CustomEvent("beju:live", { detail: { table, row: row || null, at, via } })); } catch {}
   (FN[table] || []).forEach(f => { try { f({ table, row: row || null, at, via }); } catch {} });
-  if (table !== "clock") blink();
+  if (CORE.includes(table)) blink();
   paint();
 };
 function queue(table, row) {   // coalesce a burst of realtime events into one
   const s = S[table]; s.row = row;
-  if (s.t) return;
-  s.t = setTimeout(() => { s.t = null; const r = s.row; s.row = null; emit(table, r, "realtime"); }, TB[table][1]);
+  if (s.t || !ON || PAUSED) return;
+  s.t = setTimeout(() => { s.t = null; const r = s.row; s.row = null; if (ON && !PAUSED) emit(table, r, "realtime"); }, TB[table][1]);
 }
 
 /* ---- realtime, one channel per table ---- */
@@ -51,6 +59,7 @@ function fail(table, ch) {
 }
 function sub(table) {
   const s = S[table]; drop(table); if (!ON || PAUSED || !sb || typeof sb.channel !== "function") return;
+  if (TB[table][2] === 2) { s.mode = "poll"; paint(); return; }   // r4: poll-only table
   try {
     const ch = s.ch = sb.channel("beju-live-" + table);
     ["INSERT", "UPDATE"].forEach(ev => ch.on("postgres_changes", { event: ev, schema: "public", table }, m => queue(table, m && m.new)));
@@ -76,13 +85,14 @@ async function newest(table) {
   return out.join("|");
 }
 async function pollOne(table, quiet) {
-  const s = S[table]; if (s.busy || !sb) return; s.busy = true;
+  const s = S[table]; if (s.busy || !sb) return; s.busy = true; const g = GEN;
   try {
     const sig = await newest(table);
+    if (g !== GEN || !ON) return;   // paused or stopped while reading
     const moved = s.sig !== null && sig !== s.sig; s.sig = sig;
     if (moved && !quiet) emit(table, null, "poll");
     if (s.mode === "off" && s.ch) s.mode = "poll";
-  } catch { if (!s.ch) s.mode = "off"; }   // not readable here (no table, no rights): stay quiet, never throw
+  } catch { if (g === GEN && !s.ch) s.mode = "off"; }   // not readable here (no table, no rights): stay quiet, never throw
   finally { s.busy = false; }
 }
 function pollAll(all) {
@@ -100,14 +110,14 @@ function start() {
   mountChip(); paint();
 }
 function stop() {
-  ON = false; PAUSED = false; clearInterval(POLL); clearInterval(CLOCK); clearTimeout(HIDE_T); POLL = CLOCK = HIDE_T = null;
+  GEN++; ON = false; PAUSED = false; clearInterval(POLL); clearInterval(CLOCK); clearTimeout(HIDE_T); POLL = CLOCK = HIDE_T = null;
   Object.keys(TB).forEach(t => { const s = S[t]; drop(t); clearTimeout(s.t); s.t = null; s.mode = "off"; s.sig = null; s.back = BACK0; });
   try { AUTH && AUTH.data && AUTH.data.subscription && AUTH.data.subscription.unsubscribe(); } catch {} AUTH = null;
   paint();
 }
 function pause() {
-  PAUSED = true; clearInterval(POLL); clearInterval(CLOCK); POLL = CLOCK = null;
-  Object.keys(TB).forEach(t => { drop(t); S[t].mode = "off"; }); paint();
+  GEN++; PAUSED = true; clearInterval(POLL); clearInterval(CLOCK); POLL = CLOCK = null;
+  Object.keys(TB).forEach(t => { const s = S[t]; drop(t); clearTimeout(s.t); s.t = null; s.row = null; s.mode = "off"; }); paint();
 }
 function resume(first) {
   PAUSED = false; Object.keys(TB).forEach(sub);
@@ -135,7 +145,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 /* ---- the pulse chip (CSS in live.css; shown on the AI ops pages only) ---- */
 function mode() {
   if (!ON || PAUSED) return "off";
-  const m = Object.values(S).map(s => s.mode);
+  const m = CORE.map(t => S[t].mode);
   return m.every(x => x === "live") ? "live" : m.some(x => x !== "off") ? "poll" : "off";
 }
 function mountChip() {
@@ -150,7 +160,7 @@ function mountChip() {
 const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 function paint() {
   if (!chip) return;
-  const m = mode(), last = Math.max(0, ...Object.values(S).map(s => s.at));
+  const m = mode(), last = Math.max(0, ...CORE.map(t => S[t].at));
   chip.dataset.m = m;
   chip.querySelector(".lv-t").textContent = m === "live" ? "Live" : m === "poll" ? "Checks every 60 s" : "Offline";
   chip.title = (m === "live" ? "AI status updates arrive as they happen." : m === "poll" ? "Some live links are down: those parts are checked every 60 s." : "Live updates are off (signed out, or the tab was hidden).")

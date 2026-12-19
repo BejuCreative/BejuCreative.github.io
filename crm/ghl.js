@@ -31,25 +31,25 @@ function view(d, A) {
   const list = live.filter(pick).sort((a, b) => b.w - a.w || String(b.last_at).localeCompare(String(a.last_at)));
   const late = live.filter(r => r.ours && r.w >= lim);
   const fl = FL.map(([k, l, f]) => `<li><a href="?p=ghl${k === "ours" ? "" : "&amp;f=" + k}" data-hb-p="ghl"${k === "ours" ? "" : ` data-hb-x="f=${k}"`}${k === F ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${live.filter(f).length}</i></a></li>`).join("");
-  const row = r => `<li><a class="ib-row${String(r.id) === sel ? " on" : ""}${r.w > 0 ? " in" : ""}" href="?p=ghl${F === "ours" ? "" : "&amp;f=" + F}&amp;t=${esc(encodeURIComponent(r.id))}" data-gh="${esc(r.id)}">
-      <span class="ib-av">${esc((String(r.name || "").replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+  const row = r => `<li><a class="ib-row r4-ibr${String(r.id) === sel ? " on" : ""}${r.w > 0 ? " in" : ""}" href="?p=ghl${F === "ours" ? "" : "&amp;f=" + F}&amp;t=${esc(encodeURIComponent(r.id))}" data-gh="${esc(r.id)}">
+      <span class="ds-avatar" data-c="${[...String(r.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 8}">${esc((String(r.name || "").replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
       <span class="ib-rb"><span class="ib-r1"><b>${esc(r.name || "—")}</b><time>${esc(ago(r.last_at))}</time></span>
-      <span class="ib-sub">${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}</span>
-      ${r.snippet ? `<span class="ib-sn">${r.last_from === "them" ? "" : "Us: "}${esc(r.snippet)}</span>` : ""}
-      <span class="ib-tags">${r.closed ? `<i class="ib-tag">No reply needed</i>` : r.last_from === "them" ? `<i class="ib-tag${r.ours && r.w >= lim ? " w" : ""}">${r.ours ? "Waiting on us" : "They wrote last"} · ${hrs(r.w)}</i>` : `<i class="ib-tag">We replied</i>`}</span></span></a></li>`;
+      <span class="ib-sub">${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}</span>${r.snippet ? `<span class="ib-sn" hidden>${esc(r.snippet)}</span>` : ""}
+      <span class="ib-tags">${r.closed ? `<span class="ds-pill" data-tone="neutral">No reply needed</span>` : r.last_from === "them" ? `<span class="ds-pill" data-tone="${r.ours && r.w >= lim ? "risk" : "watch"}">${r.ours ? "Waiting on us" : "They wrote"} · ${hrs(r.w)}</span>` : `<span class="ds-pill" data-tone="ok">We replied</span>`}</span></span></a></li>`;
   return `<div class="ib gh">
-    <nav class="ssub ib-f" aria-label="GHL filters"><div class="ssub-c"><b class="ssub-h">GHL chats</b><ul>${fl}</ul>
-      <p class="ib-note">Read-only, from GHL every 5 minutes. Ours alert after ${lim} h without a reply.${others.length ? ` ${esc(others.join(", "))} is the client's own inbox: shown, not ours to answer.` : ""}</p>
-      ${(D.missing || []).length ? `<p class="ib-note">Not connected yet: ${esc(D.missing.join("; "))}.</p>` : ""}${(D.errors || []).length ? `<p class="ib-note gh-err">Sync error: ${esc(D.errors.join("; "))}</p>` : ""}</div></nav>
+    <nav class="ssub ib-f" aria-label="GHL filters"><div class="ssub-c"><b class="ssub-h">${window.BEJU_LOGO ? window.BEJU_LOGO("ghl", 16, false) : ""} GHL chats</b><ul>${fl}</ul>
+      <details class="ds-drop r4-info gh-i"><summary aria-label="How this works"><i class="r4-i" aria-hidden="true">i</i></summary><div class="ds-drop-pop"><p>Read-only, from GHL every 5 minutes. Ours alert after ${lim} h without a reply.${others.length ? ` ${esc(others.join(", "))} is the client's own inbox: shown, not ours to answer.` : ""}</p></div></details>
+      ${(D.missing || []).length ? `<p class="ib-note gh-miss"><span class="ds-pill" data-tone="watch">Not connected</span> ${esc(D.missing.join("; "))}</p>` : ""}
+      ${(D.errors || []).length ? `<p class="ib-note gh-err">Sync error: ${esc(D.errors.join("; "))}</p>` : ""}</div></nav>
     <section class="ib-list" aria-label="GHL conversations">${late.length ? `<p class="gh-alert"><b>${late.map(r => esc(r.name)).join(", ")}</b> ${late.length === 1 ? "has" : "have"} waited over ${lim} h for our reply.</p>` : ""}
-      <input class="rl-find" id="gh-q" type="search" placeholder="Find a name, email or message" aria-label="Find a GHL conversation">
+      <label class="ds-field r4-find">${window.BEJU_ICON ? window.BEJU_ICON("search") : ""}<input id="gh-q" type="search" placeholder="Find a name, email or message" aria-label="Find a GHL conversation"></label>
       <ul id="gh-ul">${list.length ? list.map(row).join("") : `<li class="rl-empty">No conversations here.</li>`}</ul>
       <p class="rl-foot">${list.length} conversation${list.length === 1 ? "" : "s"}, waiting longest first.</p></section>
     <section class="ib-conv" id="gh-conv" aria-live="polite">${convHtml(live.find(r => String(r.id) === sel), A, lim)}</section>
   </div>`;
 }
 function convHtml(r, A, lim) {
-  if (!r) return `<p class="rl-empty">Pick a conversation.</p>`;
+  if (!r) return `<div class="ds-empty"><i class="ds-ico lg is-plain">${window.BEJU_LOGO ? window.BEJU_LOGO("ghl", 32, false) : ""}</i><b>Pick a conversation</b></div>`;
   const esc = A.esc, link = /^https:\/\//i.test(r.link || "") ? r.link : "";
   return `<header class="ib-ch"><div><h2>${esc(r.name || "—")}</h2><small>${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}${r.email ? " · " + esc(r.email) : ""}</small></div>
       <div class="rl-acts">${link ? `<a class="rl-pill" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open in GHL</a>` : ""}</div></header>
@@ -84,7 +84,7 @@ function wire(A) {
   q && q.addEventListener("input", () => { const v = q.value.trim().toLowerCase(); root.querySelectorAll("#gh-ul > li").forEach(li => { li.hidden = !!v && !li.textContent.toLowerCase().includes(v); }); });
 }
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ghl = {
-  title: "GHL client chats", head: ["GHL <em class=\"sf\">client chats</em>", "Client conversations in GoHighLevel: who is waiting on us, and for how long."],
+  title: "GHL client chats", head: ["GHL <em class=\"sf\">client chats</em>", "Client chats in GoHighLevel. Who waits on us."],
   src: d => d ? ["GHL API", d.updated_at] : null, load, view, wire
 };
 })();

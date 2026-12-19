@@ -148,7 +148,7 @@ function listHTML() {
   const q = Q();
   if (D.missing && !q.items.length) return `<p class="ap-empty">Approvals are not switched on yet.<br><small>The database side is not live yet. Reply drafts that wait for a founder will still show here.</small></p>` + doneHTML();
   const r = routineMine(), sub = q.count ? `${q.count} waiting${q.money ? ` · ${q.money} about money` : ""}` : "";
-  if (!q.items.length) return `<p class="ap-empty">Nothing waits for a founder.<br><small>When Benas's or Simas's Claude needs an OK, it shows up here and on both phones.</small></p>` + doneHTML();
+  if (!q.items.length) return `<div class="ds-card ds-empty ap-empty r4-apok"><i class="ds-ico lg" data-tone="ok">${window.BEJU_ICON ? window.BEJU_ICON("check") : ""}</i><b>Nothing waits for you</b><p>When a Claude needs an OK, it shows up here and on both phones.</p></div>` + doneHTML();
   return `<div class="ap-top"><b class="ap-sum">${esc(sub || "Only held items are left")}</b>${r.length >= 2 ? `<button type="button" class="act" data-ap-act="batch">${ic("check")}Approve all routine (${r.length})</button>` : ""}</div>
     <div class="ap-list" id="ap-list">${q.items.map(it => cardHTML(it, false)).join("")}</div>${doneHTML()}`;
 }
@@ -292,7 +292,7 @@ window.BEJU_APPROVALS = { queue };
 setTimeout(() => { const x = X(); if (x && x.raw && x.approvals) x.approvals().catch(() => {}); }, 0);   // crm.js drew its cards before this file ran (a fast sign-in): draw the Approvals card again
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).approvals = {
   title: "Approvals",
-  head: ["<em class=\"sf\">Approvals</em>", "What either Claude needs an OK for, and the replies that wait. Either of you can decide."],
+  head: ["<em class=\"sf\">Approvals</em>", "What a Claude needs your OK for. Either of you can decide."],
   src: () => null,
   load, view, wire,
 };

@@ -165,6 +165,28 @@ function mrr(retainers) {
   return { mrr: live.reduce((s, r) => s + monthlyOf(r), 0), live, ending: retainers.filter(retEnding) };
 }
 
+/* ---------- 12-19 round 4 (SIMAS "videos left is wrong"): videos OWED, one rule for every screen. ----------
+   owed = quota of the current paid period (the order) − built in that period; built = the higher of Drive videos in the order folder and
+   done video obligations of the order's payment. A monthly order that a newer monthly order replaced is not current (Judy: order 112 = 60 + the
+   20 left on order 67, so 67 must not count again). A MONTHLY order whose period ended with no newer one is not current either: its rest goes to
+   `ended` (its own number, never mixed in; Deborah 42). A one-off pack stays current until done. Unknown size = unknown (never a fake 0).
+   check = open video obligations of the order's payment; it must equal owed when the payment has video obligations (a mismatch = the order's
+   size or the obligations are wrong; Eleanor: size 6 vs 15 obligations). rows = rpc crm_client_owed (one per open / paused started order).
+   Returns { [client_id]: { owed, ended, unknown, built, quota, mismatch, orders: [...] } }. No rows = {} (the page shows "—"). */
+function owedRow(r) {
+  const q = r.quota == null ? null : +r.quota, built = Math.max(+r.built_drive || 0, +r.built_done || 0), owed = q == null ? null : Math.max(0, q - built);
+  const hasObl = (+r.built_done || 0) + (+r.open_videos || 0) > 0;
+  return { id: r.order_id, kind: r.kind, status: r.status, quota: q, built, owed, ended: r.kind === "monthly" && !!r.period_over, end: r.period_end || null, start: r.opened_at || null,
+    openVideos: hasObl ? +r.open_videos || 0 : null, mismatch: hasObl && owed != null && owed !== (+r.open_videos || 0) };
+}
+function owedByClient(rows) {
+  const out = {};
+  (rows || []).filter(r => !r.superseded).forEach(r => { const x = owedRow(r), c = out[r.client_id] || (out[r.client_id] = { owed: 0, ended: 0, unknown: 0, built: 0, quota: 0, mismatch: 0, orders: [] });
+    c.orders.push(x); if (x.mismatch) c.mismatch++;
+    if (x.owed == null) c.unknown++; else if (x.ended) c.ended += x.owed; else { c.owed += x.owed; c.built += x.built; c.quota += x.quota; } });
+  return out;
+}
+
 /* ---------- 12-19 round 2: the job stages (docs/CRM-GLOSSARY.md). Every Today / Jobs / Clients / Money / Calendar number comes from ops(). ----------
    S = one snapshot (ops.js loads it once; the check script feeds the same shape from founder-RLS rows):
      replies   [{email,name,due}]   crm.js's "waiting on us" list (needs_attention kind reply, minus answered / dismissed / auto / hard pass)
@@ -211,10 +233,22 @@ function ops(S, now, opt) {
     const c = byId[r.client_id] || {};
     cards.push({ id: "order:" + r.id, stage, title: c.name || r.client || "Client", clientId: r.client_id || null, kind: r.kind, bought: r.bought, delivered: del, left, paused: r.status === "paused",
       at: t(stage === "delivered" ? r.last_delivery_at || r.period_end : r.last_delivery_at || r.opened_at), due: t(r.period_end), behind: r.expected_by_now != null && del < +r.expected_by_now ? +r.expected_by_now - del : 0 }); });
-  /* renewal due: open renewal obligations due within 14 days, or late */
+  /* renewal due. 12-19 r4 audit: the date is the Stripe charge (live retainer current_period_end), within 14 days or late. The renewal
+     obligation is only a reminder ~5 days before it: once a founder marks it done the renewal still comes (Judy $1,500 on 12-23 was missing).
+     An open renewal obligation of a client with no live retainer still counts (by its own date). Each row keeps the obligation shape
+     (id = obligation id or null, client_id, due_at, title); card = the job-card id ("obl:<id>" or "ret:<id>"). */
   const obl = S.obligations || [], open = obl.filter(x => x.status === "open");
-  const renewals = open.filter(x => x.kind === "renewal" && x.due_at && t(x.due_at) <= now + RENEW_DAYS * DAYMS).sort((a, b) => t(a.due_at) - t(b.due_at));
-  renewals.forEach(x => { const c = byId[x.client_id] || {}; cards.push({ id: "obl:" + x.id, stage: "renewal", title: c.name || "Client", clientId: x.client_id || null, at: t(x.due_at), due: t(x.due_at), late: t(x.due_at) < now, what: x.title }); });
+  const liveRet = (S.retainers || []).filter(retLive), retCid = r => (byEmail[lc(r.email)] || {}).id || null, oblR = open.filter(x => x.kind === "renewal" && x.due_at), usedObl = new Set();
+  const renewals = [];
+  liveRet.forEach(r => { const due = t(r.current_period_end); if (!due) return; const cid = retCid(r);
+    const ob = cid ? oblR.find(x => !usedObl.has(x.id) && x.client_id === cid && Math.abs(t(x.due_at) - due) <= RENEW_DAYS * DAYMS) : null;
+    if (ob) usedObl.add(ob.id);
+    if (due <= now + RENEW_DAYS * DAYMS) renewals.push({ id: ob ? ob.id : null, card: ob ? "obl:" + ob.id : "ret:" + r.id, ret_id: r.id, client_id: cid, kind: "renewal", status: "open",
+      due_at: new Date(due).toISOString(), title: ob ? ob.title : "Retainer renews", amount: +r.amount || 0, source: "stripe" }); });
+  const retClients = new Set(liveRet.map(retCid).filter(Boolean));
+  oblR.filter(x => !usedObl.has(x.id) && !retClients.has(x.client_id) && t(x.due_at) <= now + RENEW_DAYS * DAYMS).forEach(x => renewals.push({ ...x, card: "obl:" + x.id, source: "obligation" }));
+  renewals.sort((a, b) => t(a.due_at) - t(b.due_at));
+  renewals.forEach(x => { const c = byId[x.client_id] || {}; cards.push({ id: x.card, stage: "renewal", title: c.name || "Client", clientId: x.client_id || null, at: t(x.due_at), due: t(x.due_at), late: t(x.due_at) < now, what: x.title }); });
   const byStage = {}; STAGES.forEach(([k]) => { byStage[k] = []; });
   cards.forEach(c => byStage[c.stage].push(c));
   Object.values(byStage).forEach(a => a.sort((x, y) => (y.waiting ? 1 : 0) - (x.waiting ? 1 : 0) || (x.stage === "renewal" ? x.due - y.due : y.at - x.at)));
@@ -228,11 +262,13 @@ function ops(S, now, opt) {
   const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
     unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => +r.amount || 0),
     recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
-  /* per client */
+  /* per client. 12-19 r4: left = videos OWED this paid period (owedByClient, one rule); leftKnown false = not known (no rpc rows, or no
+     current order has a size): show "—", never 0. leftUnknown = current orders with no size; leftEnded = rest of a monthly period that ended. */
+  const owedOk = Array.isArray(S.owed), OW = owedOk ? owedByClient(S.owed) : {};
   const per = clients.map(c => { const em = new Set((c.emails || []).map(lc)), mine = x => x.client_id === c.id;
     const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || (!p.client_id && em.has(lc(p.email))));
-    const ret = (M ? M.live : []).filter(r => em.has(lc(r.email)));
-    return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: sum(ord, r => r.left_to_deliver), orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
+    const ret = (M ? M.live : []).filter(r => em.has(lc(r.email))), ow = OW[c.id] || null;
+    return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: ow ? ow.owed : 0, leftKnown: !!ow && ow.orders.some(x => x.owed != null && !x.ended), leftUnknown: ow ? ow.unknown : 0, leftEnded: ow ? ow.ended : 0, owed: ow, orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
       next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret, monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
     .sort((a, b) => b.late - a.late || (a.next ? t(a.next.due_at) : Infinity) - (b.next ? t(b.next.due_at) : Infinity) || b.lastPaid - a.lastPaid);
   /* calendar: calls (booked), posting slots, delivery dates (video obligations), renewals; late items first */
@@ -241,18 +277,24 @@ function ops(S, now, opt) {
      it never counts as a booked call. 'superseded' (the real booking arrived) is not shown. */
   (S.calls || []).filter(c => c.status === "agreed" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "agreed", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), uid: c.uid }));
   (S.calls || []).filter(c => c.status === "booked" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "call", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
-  open.filter(x => x.due_at && (x.kind === "posting_day" || x.kind === "video" || x.kind === "renewal")).forEach(x => cal.push({ kind: x.kind === "posting_day" ? "post" : x.kind === "video" ? "video" : "renewal", at: t(x.due_at), title: (byId[x.client_id] || {}).name || "Client", sub: x.title, clientId: x.client_id, late: t(x.due_at) < now, id: x.id }));
+  /* 12-19 r4 audit: 'held' = a Fathom recording with no invite (calls_board.py: Judy's calls set by a bare Meet link). It happened, so it is a call
+     today. Not when a booked call of the same person sits within 2 h (the manual row or the invite already shows it). */
+  const booked = (S.calls || []).filter(c => c.status === "booked");
+  (S.calls || []).filter(c => c.status === "held" && t(c.start_at) >= o.startToday && !booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(t(b.start_at) - t(c.start_at)) <= 2 * 36e5))
+    .forEach(c => cal.push({ kind: "call", held: true, at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
+  open.filter(x => x.due_at && (x.kind === "posting_day" || x.kind === "video" || (x.kind === "renewal" && !retClients.has(x.client_id)))).forEach(x => cal.push({ kind: x.kind === "posting_day" ? "post" : x.kind === "video" ? "video" : "renewal", at: t(x.due_at), title: (byId[x.client_id] || {}).name || "Client", sub: x.title, clientId: x.client_id, late: t(x.due_at) < now, id: x.id }));
+  liveRet.forEach(r => { const at = t(r.current_period_end); if (at) cal.push({ kind: "renewal", at, title: (byId[retCid(r)] || {}).name || r.name || r.email, sub: "Renews (Stripe)", clientId: retCid(r), late: at < now, id: null, ret: r.id }); });   // r4: the charge date, not the reminder
   cal.sort((a, b) => a.at - b.at);
   const goes = S.goes || [];
   /* the numbers, by key: every screen that shows one of these tags it data-m="key"; the check script compares them across screens */
   const n = { "replies.waiting": (S.replies || []).length, "due.videos": videosDue.length, "due.posts": postsDue.length, "renewals.due": renewals.length, "goes.waiting": goes.length,
     "obligations.late": late.length, "money.mrr": money.mrr == null ? null : Math.round(money.mrr), "money.unpaid": Math.round(money.unpaidUsd), "money.overdue": Math.round(money.overdueUsd + money.pastDueUsd),
-    "money.month": Math.round(money.month), "clients.late": per.reduce((s, c) => s + c.late, 0), "clients.left": per.reduce((s, c) => s + c.left, 0) };
+    "money.month": Math.round(money.month), "clients.late": per.reduce((s, c) => s + c.late, 0), "clients.left": owedOk ? per.reduce((s, c) => s + c.left, 0) : null, "clients.left.ended": owedOk ? per.reduce((s, c) => s + c.leftEnded, 0) : null };
   STAGES.forEach(([k]) => { n["jobs." + k] = byStage[k].length; });
   return { cards, byStage, waiting: S.replies || [], videosDue, postsDue, late, renewals, goes, money, clients: per, cal, n };
 }
 
 const api = { STALE_X, INTERVAL_MIN, ageText, hhmm, freshness, freshest, combine, oldestAsOf, DEPS, parseTarget, streak, positives, positivesBetween, inboxStats, sentToday, newLeadsToday, mergeSeries,
-  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, STAGES, SAMPLE_OUT, ops };
+  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, owedRow, owedByClient, STAGES, SAMPLE_OUT, ops };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.BEJU_METRICS = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -44,18 +44,18 @@
 <link rel="stylesheet" href="skin.css?v=20261219d1">
 <link rel="stylesheet" href="live.css?v=20261219d1">
 <link rel="stylesheet" href="w2.css?v=20261219ag1">
-<link rel="stylesheet" href="ds.css?v=20261219r4a">
-<link rel="stylesheet" href="r4-today.css?v=20261219r4a">
-<link rel="stylesheet" href="r4-clients.css?v=20261219r4a">
-<link rel="stylesheet" href="r4-cal.css?v=20261219r4a">
-<link rel="stylesheet" href="r4-pages.css?v=20261219r4a">
-<link rel="stylesheet" href="r4-fix.css?v=20261219r4a">
+<link rel="stylesheet" href="ds.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-today.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-clients.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-cal.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-pages.css?v=20261219r4b">
+<link rel="stylesheet" href="r4-fix.css?v=20261219r4b">
 <!-- 12-13 speed: files that load on first use (lazy.js). This tag is where each one's ?v= key lives; update.js reads it like a script tag. -->
 <link rel="lazy" data-lz="samples" href="samples.js?v=20261219d1">
 <link rel="lazy" data-lz="clientboard" href="clientboard.js?v=20261219h9">
 <link rel="lazy" data-lz="funnel" href="funnel.js?v=20261219h9">
 <link rel="lazy" data-lz="report" href="../report/render.js?v=20261123r2">
-<link rel="lazy" data-lz="perf" href="perf.js?v=20261219d1">
+<link rel="lazy" data-lz="perf" href="perf.js?v=20261219r4b">
 <link rel="lazy" data-lz="health" href="health.js?v=20261219d1">
 <link rel="lazy" data-lz="cycles" href="cycles.js?v=20261207cy1">
 <link rel="lazy" data-lz="expcarry" href="expcarry.js?v=20261213ex3">
@@ -177,7 +177,7 @@
 <nav class="tabs" id="tabs" aria-label="Sections" hidden>
   <button type="button" data-act="tab" data-t="home"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Home</span><i hidden></i></button>
   <button type="button" data-act="page" data-p="todos"><svg aria-hidden="true"><use href="#i-board"/></svg><span>To-dos</span><i hidden></i></button>
-  <button type="button" data-act="page" data-p="clients"><svg aria-hidden="true"><use href="#i-film"/></svg><span>Clients</span><i hidden></i></button>
+  <button type="button" data-act="page" data-p="clients"><svg aria-hidden="true"><use href="#i-users"/></svg><span>Clients</span><i hidden></i></button>
 </nav>
 
 <!-- lead drawer -->
@@ -221,7 +221,6 @@
   <span class="sn-cap"><span class="sn-lbl">Workspace</span></span>
   <ul class="sn-list">
     <li><a href="?p=overview" data-nav="overview" data-tip="Today"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Today</span></a></li>
-    <li><a href="?p=jobs" data-nav="jobs" data-tip="Jobs"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">Jobs</span></a></li>
     <li><a href="?p=calendar" data-nav="calendar" data-tip="Calendar"><svg aria-hidden="true"><use href="#i-cal"/></svg><span class="sn-lbl">Calendar</span></a></li>
     <li class="sn-in2"><a href="?p=todos" data-nav="todos" data-tip="Tasks"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Tasks</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
     <!-- 12-10: BEJÚ Line. Shows only when line.js shows its Talk button (allow-listed founder); tapping it opens the same panel -->
@@ -230,7 +229,7 @@
   <span class="sn-cap"><span class="sn-lbl">People</span></span>
   <ul class="sn-list">
     <li class="sn-in2"><a href="?p=inbox" data-nav="inbox" data-tip="Inbox"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Inbox</span></a></li>
-    <li><a href="?p=clientlist" data-nav="clientlist" data-tip="Clients"><svg aria-hidden="true"><use href="#i-users"/></svg><span class="sn-lbl">Clients</span></a></li>
+    <li><a href="?p=clients" data-nav="clients" data-tip="Clients"><svg aria-hidden="true"><use href="#i-users"/></svg><span class="sn-lbl">Clients</span></a></li>
     <!-- Enquiries = leads + replies: Contacts (everyone we talk to) + the GHL inbox. Replies stays off the menu (BENAS 11-22 "hide it for now"); ?p=replies still works -->
     <li><a href="?p=inbox" data-nav="contacts" data-go="inbox" data-tip="Contacts"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Contacts</span><i class="sn-badge" id="sn-enq-n" hidden></i></a></li>
     <li class="sn-in2"><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span><i class="sn-badge" id="sn-samp-n" hidden></i></a></li>
@@ -287,24 +286,24 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous" defer></script>
 <script src="config.js?v=20261125pu2" defer></script>
-<script src="logos.js?v=20261219r4a" defer></script>
-<script src="motion.js?v=20261219r4a" defer></script>
-<script src="metrics.js?v=20261219ag1" defer></script>
+<script src="logos.js?v=20261219r4b" defer></script>
+<script src="motion.js?v=20261219r4b" defer></script>
+<script src="metrics.js?v=20261219r4b" defer></script>
 <script src="crm.js?v=20261219h9" defer></script>
-<script src="push.js?v=20261128dl1" defer></script>
-<script src="contacts.js?v=20261121zd" defer></script>
+<script src="push.js?v=20261219r4b" defer></script>
+<script src="contacts.js?v=20261219r4b" defer></script>
 <script src="replies.js?v=20261123ww1" defer></script>
-<script src="approvals.js?v=20261125ap2" defer></script>
-<script src="ghl.js?v=20261219h9" defer></script>
-<script src="aiwork.js?v=20261219d1" defer></script>
+<script src="approvals.js?v=20261219r4b" defer></script>
+<script src="ghl.js?v=20261219r4b" defer></script>
+<script src="aiwork.js?v=20261219r4b" defer></script>
 <script src="active.js?v=20261212fx1" defer></script>
-<script src="hub.js?v=20261219d5" defer></script>
-<script src="ops.js?v=20261219ag1" defer></script>
-<script src="calendar.js?v=20261219ag1" defer></script>
-<script src="clients4.js?v=20261219r4a" defer></script>
-<script src="outreach.js?v=20261219d1" defer></script>
-<script src="live.js?v=20261219d1" defer></script>
+<script src="hub.js?v=20261219r4b" defer></script>
+<script src="ops.js?v=20261219r4b" defer></script>
+<script src="calendar.js?v=20261219r4b" defer></script>
+<script src="clients4.js?v=20261219r4b" defer></script>
+<script src="outreach.js?v=20261219r4b" defer></script>
+<script src="live.js?v=20261219r4b" defer></script>
 <script src="lazy.js?v=20261213sp3" defer></script>
-<script src="side.js?v=20261219h9" defer></script>
+<script src="side.js?v=20261219r4b" defer></script>
 </body>
 </html>

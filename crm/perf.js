@@ -61,18 +61,36 @@ const folTip = a => !a ? "" : `${srcN(a.platform, a.source)}, read ${at(a.update
 const empty = (icon, title, sub) => `<div class="pf-empty"><span class="pf-empty-i">${A.ic(icon)}</span><b>${A.esc(title)}</b>${sub ? `<span>${A.esc(sub)}</span>` : ""}</div>`;
 
 /* ---------------- load ---------------- */
-async function load(api) {
+/* r4 fix (Simas 12-19 "Performance is empty on live"): RLS returns NO rows (not an error) when the token is not a 2-step founder one,
+   e.g. an access token that expired while the tab slept. Refresh the session once and read again; if it is still empty, say exactly why. */
+async function load(api, again) {
+  try { return await load1(api); } catch (e) {
+    if (again || !e || !e.emptyRead) throw e;
+    const sb = api.sb(); let ses = null;
+    try { ses = (await sb.auth.getSession()).data.session; } catch (x) {}
+    if (!ses) throw new Error("You are signed out. Reload the page and sign in again.");
+    try { await sb.auth.refreshSession(); } catch (x) {}
+    try { return await load1(api); } catch (e2) {
+      if (!e2 || !e2.emptyRead || e2.readErr) throw e2;   // a read error keeps its own message (table + code)
+      let aal = null; try { aal = JSON.parse(atob(String((await sb.auth.getSession()).data.session.access_token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch (x) {}
+      throw new Error(aal !== "aal2" ? "This sign-in has no 2-step code, so the database shows nothing. Sign out, sign in again with your 2-step code, then press Try again."
+        : "The database sent back no performance rows for this account. Press Try again; if it stays empty, the perf sync has not run (check Integrations).");
+    }
+  }
+}
+async function load1(api) {
   A = api;
-  const q = (t, mod, cols) => api.all(t, cols || "*", mod).catch(() => null);   // null = can't be read → that block shows a calm empty state
+  const ERRS = {};   // r4: each read's own error, shown when the main list can't be read (never a guess)
+  const q = (t, mod, cols) => api.all(t, cols || "*", mod).catch(e => { ERRS[t] = String((e && (e.code || e.message)) || "read failed"); return null; });   // null = can't be read → that block shows a calm empty state
   const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
     q("client_accounts", null, "email,platform,handle,url,followers,posts_count,updated_at,source,followers_rounded"), q("v_perf_share"),
     q("link_suggestions", x => x.eq("status", "open"), "id,client_email,delivery_id"), q("report_clients", x => x.eq("active", true)),
     q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
     q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,delivered"), q("clients", null, "id,emails")]);
-  if (!cl) throw new Error("The performance data can't be read. Sign in again, then retry.");
+  if (!cl) throw Object.assign(new Error(`The performance data can't be read (v_perf_clients: ${ERRS.v_perf_clients || "unknown error"}). Press Try again.`), { emptyRead: true, readErr: true });   // r4: an expired token also lands here: load() refreshes it and reads once more
   /* 12-19: every read came back empty with no error = the database does not see a founder (wrong account, or signed in without the
      2-step code: is_admin() needs it). Say so; never show a calm page of zeros. */
-  if (!cl.length && ![vids, hl, acc, rc].some(r => r && r.length)) throw new Error("No performance data came back. Sign out, sign in again with your 2-step code, then retry.");
+  if (!cl.length && ![vids, hl, acc, rc].some(r => r && r.length)) throw Object.assign(new Error("No performance data came back. Sign out, sign in again with your 2-step code, then retry."), { emptyRead: true });
   const get = (t, cols, k, ids, mod) => ids.length ? (mod || (x => x))(api.sb().from(t).select(cols).in(k, ids)).then(r => r.data || [], () => []) : [];
   const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [stats, titles] = await Promise.all([get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000)),

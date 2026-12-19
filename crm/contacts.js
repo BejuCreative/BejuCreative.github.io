@@ -57,12 +57,20 @@ function form(c) {
 }
 function view(d, api) {
   A = api; D = d;
-  return `<section class="card sp-card ct-card">
+  /* 12-19 round 4 (r4-pages): headline row (DS.md) */
+  const I = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "", cl = d.rows.filter(c => c.is_client);
+  const hl = (icon, tone, label, num, sub) => `<div class="ds-card ds-headline" data-tone="${tone}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(icon)}</i><span>${api.esc(label)}</span></span><b class="ds-hl-num" data-count="ct.${tone}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span></div>`;
+  return `<div class="ds-page r4-pg"><div class="ds-hrow" data-stagger>
+    ${hl("users", "info", "People", api.esc(String(d.rows.length)), "")}
+    ${hl("star", "ok", "Clients", api.esc(String(cl.length)), "")}
+    ${hl("money", "money", "Paid in total", api.esc(api.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))), "by clients")}
+    ${hl("send", "watch", "Open deals", api.esc(String(d.rows.filter(c => OPEN_ST.has(c.stage)).length)), `${d.rows.filter(c => c.on_hold).length} on hold`)}
+  </div><section class="card sp-card ct-card">
     <div class="ct-tools"><input class="cl-q ct-q" id="ct-q" type="search" placeholder="Search a name, email, company or tag" aria-label="Search contacts" autocomplete="off" spellcheck="false" value="${api.esc(Q)}">
       <div class="ct-chips" role="group" aria-label="Show">${FILTERS.map(([k, l, f]) => `<button type="button" class="chip${F === k ? " acc" : ""}" data-ctf="${k}" aria-pressed="${F === k}">${l}<span class="ct-cnt">${d.rows.filter(f).length}</span></button>`).join("")}</div></div>
     <p class="ct-n sp-note" id="ct-n" aria-live="polite"></p>
     <div class="stack ct-list" id="ct-list"></div>
-  </section>`;
+  </section></div>`;
 }
 function paint() {
   const list = A.el.querySelector("#ct-list"), n = A.el.querySelector("#ct-n"); if (!list) return;
@@ -125,7 +133,7 @@ function wire(api) {
 }
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).contacts = {
   title: "Contacts",
-  head: ["All <em class=\"sf\">contacts</em>", "Everyone we talk to, one row per person: clients first by money paid, then the newest conversations."],
+  head: ["All <em class=\"sf\">contacts</em>", "Everyone we talk to. Clients first."],
   src: d => d ? ["CRM database", d.at] : null,
   load: async api => { A = api; const rows = await api.all("contacts", COLS, x => x.order("contact_id")); return { rows: rows.map(prep).sort(byOrder), at: new Date().toISOString() }; },
   view, wire,

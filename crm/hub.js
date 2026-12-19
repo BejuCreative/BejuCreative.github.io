@@ -49,6 +49,20 @@ const go = (p, label, extra = "", cls = "act") => `<a class="${cls}" href="?p=${
 const empty = t => `<p class="hb-empty">${esc(t)}</p>`;
 const tile = (label, val, sub, opt = {}) => `<div class="hb-kpi${opt.cls ? " " + opt.cls : ""}">${opt.ic ? `<span class="rl-ico t-${opt.ic[1]}"><svg class="ic" aria-hidden="true"><use href="#i-${opt.ic[0]}"/></svg></span>` : ""}<span class="hb-kl">${esc(label)}</span><b class="hb-kv">${val}</b>${opt.bar != null ? `<span class="hb-bar"><i class="hb-w${Math.max(0, Math.min(100, Math.round(opt.bar / 5) * 5))}"></i></span>` : ""}<small class="hb-ks">${sub}</small>${opt.p ? go(opt.p, "Open", "", "hb-kgo") : ""}</div>`;
 const card = (title, body, extra = "") => `<section class="hb-card"><header class="hb-ch"><h2>${title}</h2>${extra}</header>${body}</section>`;
+/* 12-19 round 4 (r4-pages): design-system pieces (DS.md). One headline, one number, at most one short line; explanations behind (i). */
+const hI = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
+const hL = (n, sz = 16) => window.BEJU_LOGO ? window.BEJU_LOGO(n, sz, false) : "";
+const hHl = o => `<${o.p ? `a href="?p=${esc(o.p)}" data-hb-p="${esc(o.p)}"` : "div"} class="ds-card ds-headline" data-tone="${o.tone || "info"}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${o.tone || "info"}">${hI(o.icon)}</i><span>${esc(o.label)}</span></span>
+  <b class="ds-hl-num${o.text === "—" ? " ds-missing" : ""}" data-count="hb.${esc(o.key)}">${o.text}</b><span class="ds-hl-foot">${o.sub ? `<span class="ds-hl-sub">${o.sub}</span>` : ""}</span></${o.p ? "a" : "div"}>`;
+const hInfo = ps => `<details class="ds-drop is-right r4-info"><summary aria-label="How this is counted"><i class="r4-i" aria-hidden="true">i</i></summary><div class="ds-drop-pop">${ps.map(t => `<p>${t}</p>`).join("")}</div></details>`;
+const hCard = (title, body, extra = "", icon = "chart", tone = "info", cls = "") => `<section class="ds-card${cls ? " " + cls : ""}"><header class="ds-card-h"><i class="ds-ico" data-tone="${tone}">${icon.startsWith("<") ? icon : hI(icon)}</i><h2>${title}</h2>${extra}</header>${body}</section>`;
+const hPill = (t, tone) => `<span class="ds-pill" data-tone="${tone}">${esc(t)}</span>`;
+const PT = { r: "risk", g: "ok", o: "watch", "": "neutral" };
+/* real tool logos: which tool a sync / table belongs to */
+const toolOf = n => { n = String(n || "").toLowerCase(); return /instantly|interested|lead_adds|lead_campaigns|campaigns_paused|replies|new_lead_target|reply/.test(n) ? "instantly" : /gmail/.test(n) ? "gmail" : /ghl/.test(n) ? "ghl" : /slack/.test(n) ? "slack" : /fathom/.test(n) ? "fathom" : /sheet|deliveries|client_metrics|drive|brief|forms/.test(n) ? "drive" : /stripe|finance|payment|orders/.test(n) ? "stripe" : /push/.test(n) ? "" : ""; };
+const R4_IC = { star: "star", mail: "mail", video: "video", search: "search", board: "board", users: "users", reply: "mail", film: "video", cash: "money", pulse: "bolt" };
+const R4_TONE = { violet: "money", blue: "accent", orange: "orange", teal: "teal", amber: "watch", green: "ok", red: "risk" };
+const dsq = pair => `<i class="ds-ico" data-tone="${R4_TONE[pair[1]] || "info"}">${hI(R4_IC[pair[0]] || pair[0])}</i>`;
 
 /* who did it: real labels only (ai_jobs lane / claimed_by, inbox side, Stripe) */
 const LANES = {
@@ -198,17 +212,16 @@ const SH_ROWS = [["ai_jobs", "AI jobs (tab reports)"], ["push_ledger", "Push led
   ["ai_handoffs", "Hand-offs"], ["experiment_assignments", "Experiments"], ["threads · instantly", "Threads · Instantly"], ["threads · gmail", "Threads · Gmail"], ["threads · ghl", "Threads · GHL"]];
 function syncHealth(h) {
   if (typeof h === "string") try { h = JSON.parse(h); } catch { h = null; }
-  if (!Array.isArray(h)) return card("Sync health", `<p class="hb-foot">Could not read sync health. Sign in again with the 2-step code.</p>`);
+  if (!Array.isArray(h)) return hCard("Sync health", `<div class="ds-empty"><b>Could not read sync health</b><p>Sign in again with the 2-step code.</p></div>`, "", "refresh", "teal");
   const at = {}; h.forEach(r => { at[r.tbl + "|" + r.side] = r; });
   const cell = r => { if (!r) return `<td class="sh-na">—</td>`; const old = Date.now() - ms(r.last_at) > DAY;
-    return `<td class="${old ? "sh-red" : ""}"><b>${esc(ago(r.last_at))}</b><small>${esc(r.n24)} in 24 h</small></td>`; };
+    return `<td title="${esc(r.n24)} rows in 24 h">${old ? hPill(ago(r.last_at), "risk") : `<i class="ds-dot" data-tone="ok"></i> ${esc(ago(r.last_at))}`}</td>`; };
   const known = new Set(SH_ROWS.map(x => x[0])), extra = [...new Set(h.map(r => r.tbl))].filter(t => !known.has(t));
   const rows = [...SH_ROWS, ...extra.map(t => [t, t])].filter(([t]) => h.some(r => r.tbl === t));
   const red = h.filter(r => (r.side === "simas" || r.side === "benas") && Date.now() - ms(r.last_at) > DAY).length;
-  return card("Sync health", `<div class="sh-scroll"><table class="sh-t"><thead><tr><th>Table</th><th>Simas side</th><th>Benas side</th><th>Other / team</th></tr></thead><tbody>${
-    rows.map(([t, l]) => `<tr><th scope="row">${esc(l)}</th>${cell(at[t + "|simas"])}${cell(at[t + "|benas"])}${cell(at[t + "|other"])}</tr>`).join("")}</tbody></table></div>
-    <p class="hb-foot">Last write and rows written in the last 24 h. Red = nothing for over 24 h. Side comes from the side / actor prefix; threads by inbox, timed by the newest message.</p>`,
-    `<span class="hb-sub">${red ? `${red} side${red === 1 ? "" : "s"} silent over 24 h` : "All sides wrote in 24 h"}</span>`);
+  return hCard("Sync health", `<div class="r4-scroll"><table class="r4-tbl r4-sh"><thead><tr><th>Table</th><th><i class="r4-side" data-s="Simas">S</i> Simas</th><th><i class="r4-side" data-s="Benas">B</i> Benas</th><th>Team</th></tr></thead><tbody>${
+    rows.map(([t, l]) => { const tl = toolOf(t); return `<tr><td><span class="r4-name">${tl ? hL(tl, 16) : `<i class="ds-dot" data-tone="neutral"></i>`}<span>${esc(l)}</span></span></td>${cell(at[t + "|simas"])}${cell(at[t + "|benas"])}${cell(at[t + "|other"])}</tr>`; }).join("")}</tbody></table></div>`,
+    `${red ? hPill(`${red} silent over 24 h`, "risk") : hPill("All sides wrote in 24 h", "ok")}${hInfo(["Each cell = the last write from that side, and (on hover) the rows written in 24 h. Red = nothing for over 24 h.", "The side comes from the side / actor prefix. Threads are split by inbox and timed by the newest message."])}`, "refresh", "teal");
 }
 function viewSupervisor(d) {
   const A = agents(d), now = Date.now();
@@ -219,29 +232,36 @@ function viewSupervisor(d) {
   /* one status word per AI: Waiting for you (stuck on a founder) · Down (a job failed in 24 h and nothing ran since) · Working · Idle */
   const word = a => a.blocked.length ? ["Waiting for you", "o"] : a.failed.length && !a.fresh.length ? ["Down", "r"] : a.fresh.length ? ["Working", "g"] : ["Idle", ""];
   const aiRow = a => { const w = word(a), li = LANE_IC[a.lane] || ["star", "blue"], last = a.run[0] || a.last;
-    return `<li class="hb-ai">${sq(li[0], li[1])}<span class="hb-aib"><b>${esc(aiName(a.side, a.lane))}: ${esc(DOES[a.lane] || "an AI helper")}.</b>
-      <small>${last ? `${a.run[0] ? "Doing now" : "Last did"}: ${esc(cut(plain(last.title), 90) || "a job")}, ${esc(ago(last.updated_at))}.` : "Nothing reported this week."}</small></span>${chip(w[0], w[1])}</li>`; };
+    return `<li><div class="ds-row">${dsq(li)}<span class="ds-row-main"><span class="ds-row-t" title="${esc(DOES[a.lane] || "")}">${esc(aiName(a.side, a.lane))}</span>
+      <span class="ds-row-s">${last ? `${esc(cut(plain(last.title), 80) || "a job")} · ${esc(ago(last.updated_at))}` : "Nothing this week"}</span></span><span class="ds-row-end">${w[0] === "Working" ? `<span class="ds-pill" data-tone="ok"><i class="ds-dot is-live" data-tone="ok"></i>Working</span>` : hPill(w[0], PT[w[1]])}</span></div></li>`; };
   /* needs you: every item has ONE action */
   const need = [];
   if (Q) Q.items.forEach(x => need.push({ t: `Approve or change: ${plain(x.title)}`, s: `asked by ${x.requester}, ${ago(x.at)}${x.status === "held" ? " · on hold" : ""}`, a: go("approvals", "Review", "id=" + encodeURIComponent(x.link)), at: ms(x.at) }));
   A.forEach(a => a.blocked.forEach(h => need.push({ t: `${aiName(a.side, a.lane)} is stuck: ${plain(h.title)}`, s: `waiting since ${ago(h.updated_at || h.created_at)}`, a: go("ai", "Answer"), at: ms(h.updated_at) })));
   A.forEach(a => { if (a.failed.length && !a.fresh.length) need.push({ t: `${aiName(a.side, a.lane)} could not finish: ${plain(a.failed[0].title)}`, s: ago(a.failed[0].updated_at), a: go("ai", "See what broke"), at: ms(a.failed[0].updated_at) }); });
   d.cards.forEach(t => need.push({ t: plain(t.title), s: `big to-do for ${t.owner || "both"} · ${ago(t.created_at)}`, a: go("todos", "Open", "t=" + t.id), at: ms(t.created_at) }));
-  const needRow = x => `<li class="hb-ok"><span class="hb-okb"><b>${esc(cut(x.t, 120))}</b><small>${esc(x.s)}</small></span>${x.a}</li>`;
+  const needRow = x => `<li class="hb-ok r4-ok"><span class="hb-okb"><b>${esc(cut(x.t, 110))}</b><small>${esc(cut(x.s, 60))}</small></span>${x.a}</li>`;
   /* tasks for the AIs (ai_handoffs): who asked, what for, status in words. The body text is never shown. */
   const HS = { open: "Waiting to start", claimed: "In progress", blocked: "Stuck: needs you", done: "Done", cancelled: "Cancelled" };
   const asker = h => h.from_side === "simas" || h.from_side === "benas" ? `${SIDE[h.from_side]}'s AI` : "A founder";
   const doer = h => h.claimed_by ? byId(h.claimed_by) : `${SIDE[h.to_side] || "the other"}'s AI`;
-  const handRow = h => `<li class="hb-ok"><span class="hb-okb"><b>${esc(cut(plain(h.title), 120) || "A task")}</b><small>${esc(asker(h))} asked ${esc(doer(h))} · ${esc(ago(h.created_at))}</small></span>${chip(HS[h.status] || h.status, h.status === "blocked" ? "r" : h.status === "claimed" ? "g" : h.status === "done" ? "" : "o")}</li>`;
+  const handRow = h => `<li class="hb-ok r4-ok"><span class="hb-okb"><b>${esc(cut(plain(h.title), 100) || "A task")}</b><small>${esc(ago(h.created_at))}</small></span>${hPill(HS[h.status] || h.status, h.status === "blocked" ? "risk" : h.status === "claimed" ? "ok" : h.status === "done" ? "neutral" : "watch")}</li>`;
   const recentH = d.hand.slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || ms(b.updated_at) - ms(a.updated_at));
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
-  return `<div class="hb-wrap">
-    ${syncHealth(d.health)}
-    ${card("Your AIs", `<ul class="hb-ais">${A.map(aiRow).join("")}</ul>`, `<span class="hb-sub">${A.filter(a => word(a)[0] === "Working").length} working now</span>`)}
-    <div class="hb-two">
-      ${card("Needs you", need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="hb-foot">${need.length - 12} more in Approvals and Tasks.</p>` : ""}` : empty("Nothing waits for you."))}
-      ${card("Tasks for the AIs", recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>` : empty("No tasks between the AIs this week."), `<span class="hb-sub">${openH.length} open</span>`)}
+  const nWork = A.filter(a => word(a)[0] === "Working").length, nDown = A.filter(a => word(a)[0] === "Down").length;
+  return `<div class="ds-page r4-pg hb-wrap">
+    <div class="ds-hrow" data-stagger>
+      ${hHl({ icon: "bolt", tone: nWork ? "ok" : "neutral", key: "sup.work", label: "AIs working", text: nf.format(nWork), sub: `of ${A.length}${nDown ? ` · <span class="r4-bad">${nDown} down</span>` : ""}` })}
+      ${hHl({ icon: "flag", tone: need.length ? "risk" : "ok", key: "sup.need", label: "Needs you", text: nf.format(need.length), sub: need.length ? "oldest first below" : "nothing waits" })}
+      ${hHl({ icon: "board", tone: "money", key: "sup.tasks", label: "AI tasks open", text: nf.format(openH.length) })}
+      ${hHl({ icon: "check", tone: bad > ok ? "risk" : "ok", key: "sup.rate", label: "Jobs worked, 7 d", text: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", sub: `${nf.format(ok)} done · ${nf.format(bad)} failed` })}
     </div>
+    <div class="r4-two">
+      ${hCard(`Needs you <span class="ds-count">${need.length}</span>`, need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="r4-kc">${need.length - 12} more in Approvals and Tasks</p>` : ""}` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>Nothing waits for you</b></div>`, "", "flag", "risk")}
+      ${hCard("Your AIs", `<ul class="ds-list">${A.map(aiRow).join("")}</ul>`, `<span class="ds-shimmer-organic r4-kc">${nWork} working now</span>`, "spark", "money")}
+    </div>
+    ${hCard(`Tasks for the AIs <span class="ds-count">${openH.length} open</span>`, recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>` : `<div class="ds-empty"><b>No tasks between the AIs this week</b></div>`, "", "board", "accent")}
+    ${syncHealth(d.health)}
     <details class="hb-more"><summary>Details</summary>
       <p>This week ${ok} AI jobs worked and ${bad} failed${ok + bad ? ` (${Math.round(100 * ok / (ok + bad))}% worked)` : ""}.</p>
       <p>${ds ? (ds.active ? "Reply drafts send themselves when their send time comes." : "Reply drafts do not send themselves right now: each waits for a founder.") : "Could not read whether reply drafts send themselves."} Offers of $1,000 or more, custom offers and new terms always wait for a founder.</p>
@@ -334,27 +354,24 @@ function viewAutomations(d) {
   const cover = L.map(x => x.since).filter(Boolean).sort()[0];
   const fail24 = d.runs24.filter(r => !r.ok).length + d.cron.reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0);
   const chips = ["All"].concat(CATS).map(c => `<button type="button" class="hb-fchip" data-hb-cat="${esc(c)}" aria-pressed="${c === AUTO_CAT}">${esc(c)} <small>${c === "All" ? L.length : L.filter(x => x.cat === c).length}</small></button>`).join("");
-  const jc = x => { const ci = CAT_IC[x.cat] || ["bolt", "blue"];
-    return `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
-    <header>${sq(ci[0], ci[1])}${x.active === false ? chip("Paused", "o") : x.lastOk === false ? chip("Last run failed", "r") : x.fail24 ? chip(`${x.fail24} failed in 24 h`, "r") : x.late ? chip("Late", "o") : x.runs ? chip("OK", "g") : chip("No run yet")}</header>
-    <b class="hb-jt">${esc(x.name)}</b>
-    <p class="hb-what" title="${esc(x.what)}">${esc(x.why || x.what)}</p>
-    <div class="hb-jl" title="${esc(x.src + (x.sched ? " · " + x.sched : "") + " · " + x.what)}"><span>${nf.format(x.runs)} runs${x.runs ? " · " + Math.round(100 * x.ok / x.runs) + "% OK" : ""}</span><span class="hb-jw">last ${x.last ? esc(ago(x.last)) : "never"}</span></div>
-    ${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : x.late ? `<p class="hb-note">Should run ${esc(everyTxt(everyMin(x.sched)))}; last run ${esc(ago(x.last))}.</p>` : x.note && x.bad ? `<p class="hb-note">${esc(x.note)}</p>` : ""}
-  </article>`; };
+  const jc = x => { const ci = CAT_IC[x.cat] || ["bolt", "blue"], e = everyMin(x.sched);
+    const pill = x.active === false ? hPill("Paused", "watch") : x.lastOk === false ? hPill("Failed", "risk") : x.fail24 ? hPill(`${x.fail24} failed`, "risk") : x.late ? hPill("Late", "watch") : x.runs ? hPill("OK", "ok") : hPill("No run yet", "neutral");
+    return `<li class="r4-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}><div class="ds-row is-4">${dsq(ci)}
+    <span class="ds-row-main"><span class="ds-row-t">${esc(x.name)} <span class="r4-src">${x.src === "Supabase cron" ? "Supabase" : "Mac"}</span></span><span class="ds-row-s" title="${esc(x.what)}">${x.lastMsg ? `<span class="r4-bad">${esc(cut(x.lastMsg, 110))}</span>` : esc(x.why || x.what)}</span></span>
+    <span class="r4-jl ds-hide-phone" title="${esc(x.src + (x.sched ? " · " + x.sched : ""))}"><b>${x.last ? esc(ago(x.last)) : "never"}</b><small>${e ? esc(everyTxt(e)) : x.runs ? `${Math.round(100 * x.ok / x.runs)}% OK` : ""}</small></span>
+    <span class="ds-row-end">${pill}</span></div></li>`; };
   const bad = L.filter(x => x.bad), fine = L.filter(x => !x.bad);
   const hidB = bad.some(x => AUTO_CAT === "All" || x.cat === AUTO_CAT) ? "" : " hidden";   // 12-19 wave 2: failing / late on top, healthy ones folded
-  return `<div class="hb-wrap">
-    <div class="hb-kpis">
-      ${tile("Need a look", nf.format(bad.length), bad.length ? "failed or late, shown first" : "all jobs healthy", { cls: bad.length ? "hb-bad" : "", ic: ["alert", "red"] })}
-      ${tile("Failed runs in 24 h", nf.format(fail24), "sync results are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations", ic: ["alert", "red"] })}
-      ${tile("Ran OK this month", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs)} runs${cover ? " since " + esc(cover.slice(5)) : ""}`, { ic: ["check", "green"] })}
-      ${tile("Jobs", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase · ${L.filter(x => x.src !== "Supabase cron").length} Mac`, { ic: ["board", "violet"] })}
+  return `<div class="ds-page r4-pg hb-wrap">
+    <div class="ds-hrow" data-stagger>
+      ${hHl({ icon: "alert", tone: bad.length ? "risk" : "ok", key: "auto.bad", label: "Need a look", text: nf.format(bad.length), sub: bad.length ? "failed or late" : "all healthy" })}
+      ${hHl({ icon: "x", tone: fail24 ? "risk" : "ok", key: "auto.fail", label: "Failed runs, 24 h", text: nf.format(fail24), p: "integrations" })}
+      ${hHl({ icon: "check", tone: "ok", key: "auto.ok", label: "Ran OK, month", text: runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", sub: `${nf.format(runs)} runs` })}
+      ${hHl({ icon: "bolt", tone: "money", key: "auto.n", label: "Jobs", text: nf.format(L.length), sub: `${L.filter(x => x.src === "Supabase cron").length} Supabase · ${L.filter(x => x.src !== "Supabase cron").length} Mac` })}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
-    ${bad.length ? `<h2 class="w2-h"${hidB}>Need a look</h2><div class="hb-jobs"${hidB}>${bad.map(jc).join("")}</div>` : `<p class="w2-allok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No job failed or is late.</p>`}
-    <details class="w2-fold"><summary>${nf.format(fine.length)} healthy jobs</summary><div class="hb-jobs">${fine.map(jc).join("")}</div></details>
-    <p class="hb-foot">Cron "OK" = the job fired; whether the sync worked shows on Integrations. Late = no run for twice its schedule. Read ${esc(ago(d.at))}.</p>
+    ${bad.length ? `<section class="ds-card r4-badsec"${hidB}><header class="ds-card-h"><i class="ds-ico" data-tone="risk">${hI("alert")}</i><h2 class="w2-h">Need a look <span class="ds-count">${bad.length}</span></h2>${hInfo([`Cron "OK" = the job fired; whether the sync worked shows on Integrations.`, `Late = no run for twice its schedule. Read ${esc(ago(d.at))}.`])}</header><ul class="ds-list r4-jobs">${bad.map(jc).join("")}</ul></section>` : `<div class="ds-card ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No job failed or is late</b></div>`}
+    <section class="ds-card"><details class="r4-fold"><summary><i class="ds-ico" data-tone="ok">${hI("check")}</i>${nf.format(fine.length)} healthy jobs</summary><ul class="ds-list r4-jobs">${fine.map(jc).join("")}</ul></details></section>
   </div>`;
 }
 function wireAutomations(A) {
@@ -362,8 +379,8 @@ function wireAutomations(A) {
   root.querySelectorAll("[data-hb-cat]").forEach(b => b.addEventListener("click", () => {
     AUTO_CAT = b.dataset.hbCat;
     root.querySelectorAll("[data-hb-cat]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-    root.querySelectorAll(".hb-job").forEach(j => { j.hidden = AUTO_CAT !== "All" && j.dataset.cat !== AUTO_CAT; });
-    const h = root.querySelector(".w2-h"), g = h && h.nextElementSibling; if (g) h.hidden = g.hidden = ![...g.children].some(j => !j.hidden);   // 12-19 wave 2: no empty "Need a look"
+    root.querySelectorAll(".r4-job").forEach(j => { j.hidden = AUTO_CAT !== "All" && j.dataset.cat !== AUTO_CAT; });
+    const sec = root.querySelector(".r4-badsec"), g = sec && sec.querySelector(".r4-jobs"); if (g) sec.hidden = ![...g.children].some(j => !j.hidden);   // 12-19 wave 2: no empty "Need a look"
   }));
 }
 
@@ -437,14 +454,13 @@ function actList(d) {
     : empty(ACT_G === "idea" && !ACT_Q ? "No new cards on the To-dos board in this range." : "Nothing in this range.");
 }
 function viewActivity(d) {
-  return `<div class="hb-wrap w2a">
+  return `<div class="ds-page r4-pg hb-wrap w2a">
     <div class="hb-fchips w2a-chips" role="group" aria-label="Show">${actChips(d)}</div>
     <div class="w2a-tools">
-      <label class="hb-find"><span class="sr">Search the log</span><input type="search" id="hb-act-q" placeholder="Search: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
+      <label class="hb-find ds-field">${hI("search")}<span class="sr">Search the log</span><input type="search" id="hb-act-q" placeholder="Search: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
       <label class="w2a-range"><span class="sr">Time range</span><select id="w2a-range">${Object.keys(RANGES).map(r => `<option value="${r}"${r === ACT_RANGE ? " selected" : ""}>${RANGES[r][1]}</option>`).join("")}</select></label>
     </div>
-    <section class="hb-card" id="hb-act-list">${actList(d)}</section>
-    <p class="hb-foot">Times in Vilnius. Read ${esc(ago(d.at))}.</p>
+    <section class="ds-card" id="hb-act-list">${actList(d)}</section>
   </div>`;
 }
 function wireActivity(A) {
@@ -474,13 +490,20 @@ function viewObligations(d) {
   /* 12-19 round 3: plain words for kind and owner; one row = when, client, what, who */
   const KIND = { posting_day: "Post day", video: "Video due", renewal: "Renewal", report: "Report", promise: "Promise", onboarding: "Onboarding", posting_setup: "Posting setup" };
   const WHO = { simas: "Simas", benas: "Benas", "simas-ai": "Simas's Claude", "benas-ai": "Benas's Claude", video: "Video tab" };
-  const row = o => `<tr class="ob-r${o.status === "missed" || late(o) ? " hb-late" : ""}"><td class="ob-due">${o.due_at ? esc(when(o.due_at)) : "no date"}${o.status === "missed" ? `<small class="dn">missed</small>` : late(o) ? `<small class="dn">late ${esc(hrs((now - ms(o.due_at)) / 36e5))}</small>` : ""}</td><td class="ob-what"><b>${esc(o.clients && o.clients.name || "—")}</b> ${chip(KIND[o.kind] || String(o.kind || "").replace(/_/g, " "))}<span class="ob-t">${esc(o.title)}</span>${o.note ? `<small>${esc(cut(o.note, 140))}</small>` : ""}</td><td class="ob-who">${esc(WHO[o.owner] || o.owner || "—")}</td></tr>`;
-  const tbl = rows => `<div class="hb-scroll"><table class="hb-tbl ob-tbl"><thead><tr><th>Due</th><th>Client and what</th><th>Who</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
-  return `<div class="hb-wrap">
-    <p class="ob-ex">An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.</p>
-    <div class="hb-kpis">${Object.entries(g).map(([k, v]) => tile(k, nf.format(v.length), k === "Later" ? "beyond 7 days" : k === "No date" ? "open, no due date set" : "open obligations", { cls: k === "Late or missed" && v.length ? "hb-bad" : "" })).join("")}${tile("Done in 7 days", nf.format(d.recent.length), "closed with proof")}</div>
-    ${Object.entries(g).filter(([, v]) => v.length).map(([k, v]) => card(esc(k), tbl(v))).join("") || card("Open", empty("No open obligations."))}
-    <p class="hb-foot">From public.obligations (scripts/obligations_from_payments.py). Read-only. Read ${esc(ago(d.at))}.</p>
+  const KI = { posting_day: ["send", "pink"], video: ["video", "orange"], renewal: ["renew", "watch"], report: ["chart", "info"], promise: ["flag", "money"], onboarding: ["user", "teal"], posting_setup: ["link", "accent"] };
+  const row = o => { const k = KI[o.kind] || ["flag", "neutral"], bad = o.status === "missed" || late(o);
+    return `<li><div class="ds-row is-4"><i class="ds-ico" data-tone="${k[1]}" title="${esc(KIND[o.kind] || String(o.kind || "").replace(/_/g, " "))}">${hI(k[0])}</i><span class="ds-row-main"><span class="ds-row-t">${esc(o.clients && o.clients.name || "—")} · ${esc(plain(o.title))}</span><span class="ds-row-s">${esc(KIND[o.kind] || String(o.kind || "").replace(/_/g, " "))} · ${esc(WHO[o.owner] || o.owner || "—")}</span></span>
+      <span class="r4-kc">${o.due_at ? esc(when(o.due_at)) : "no date"}</span><span class="ds-row-end">${o.status === "missed" ? hPill("Missed", "risk") : late(o) ? hPill(`Late ${hrs((now - ms(o.due_at)) / 36e5)}`, "risk") : ""}</span></div></li>`; };
+  const tone = { "Late or missed": "risk", "Due today": "watch", "Next 7 days": "info", "Later": "neutral", "No date": "neutral" };
+  const ico = { "Late or missed": "alert", "Due today": "clock", "Next 7 days": "calendar", "Later": "calendar", "No date": "flag" };
+  return `<div class="ds-page r4-pg hb-wrap">
+    <div class="ds-hrow" data-stagger>
+      ${hHl({ icon: "alert", tone: g["Late or missed"].length ? "risk" : "ok", key: "ob.late", label: "Late or missed", text: nf.format(g["Late or missed"].length) })}
+      ${hHl({ icon: "clock", tone: "watch", key: "ob.today", label: "Due today", text: nf.format(g["Due today"].length) })}
+      ${hHl({ icon: "calendar", tone: "info", key: "ob.week", label: "Next 7 days", text: nf.format(g["Next 7 days"].length), sub: `${nf.format(g["Later"].length + g["No date"].length)} later or no date` })}
+      ${hHl({ icon: "check", tone: "ok", key: "ob.done", label: "Done, 7 days", text: nf.format(d.recent.length) })}
+    </div>
+    ${Object.entries(g).filter(([, v]) => v.length).map(([k, v], i) => hCard(`${esc(k)} <span class="ds-count">${v.length}</span>`, k === "Later" || k === "No date" ? `<details class="r4-fold"><summary>Show ${v.length}</summary><ul class="ds-list">${v.map(row).join("")}</ul></details>` : `<ul class="ds-list">${v.map(row).join("")}</ul>`, i === 0 ? hInfo(["An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.", `From the obligations table. Read-only. Read ${esc(ago(d.at))}.`]) : "", ico[k], tone[k])).join("") || hCard("Open", `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No open obligations</b></div>`, "", "check", "ok")}
   </div>`;
 }
 
@@ -495,28 +518,34 @@ async function loadIntegrations(A) {
 const mb = b => b == null ? "—" : b >= 1e9 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB";
 const PLAN = { name: "Free", db: 500 * 1048576, files: 1024 * 1048576 };   // SIMAS 12-19: the project is on Supabase Free (500 MB database, 1 GB files)
 function storageCard(x) {
-  const d = x && x.data; if (!d || !d.db) return card("Supabase storage", `<p class="hb-empty">Storage not measured yet.</p>`);
+  const d = x && x.data; if (!d || !d.db) return hCard("Supabase storage", `<div class="ds-empty"><b>Storage not measured yet</b></div>`, "", "chart", "teal");
   const meter = (label, used, cap) => { const pc = Math.min(100, 100 * used / cap), left = Math.max(0, cap - used);
     return `<div class="hb-stom"><div class="hb-stoh"><div><small>${esc(label)}</small><b>${mb(used)}</b> of ${mb(cap)}</div><div class="hb-stor"><b class="${pc >= 80 ? "hb-red" : ""}">${Math.round(pc)}%</b><small>${mb(left)} left</small></div></div>
     <svg class="hb-stob" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)}: ${Math.round(pc)}% used"><rect x="0" y="0" width="100" height="6" class="hb-st free"></rect><rect x="0" y="0" width="${pc.toFixed(2)}" height="6" class="hb-st ${pc >= 80 ? "red" : "s0"}"></rect></svg></div>`; };
-  return card("Supabase storage", `<div class="hb-sto">${meter("Database", d.db, PLAN.db)}${meter("Files", d.files, PLAN.files)}
-    <table class="hb-tbl"><thead><tr><th>Part of the database</th><th>Size</th><th>Share</th></tr></thead><tbody>${(d.modules || []).map(m => `<tr><td>${esc(m.name)}</td><td>${mb(m.bytes)}</td><td>${Math.round(100 * m.bytes / (d.db || 1))}%</td></tr>`).join("")}</tbody></table>
-    <p class="hb-foot">${PLAN.name} plan limits. ${nf.format(d.files_n || 0)} files. Server disk: ${mb(d.disk_used)} of ${mb(d.disk_total)}. Measured ${esc(ago(x.updated_at))}, refreshed every hour.</p></div>`);
+  return hCard("Supabase storage", `<div class="hb-sto">${meter("Database", d.db, PLAN.db)}${meter("Files", d.files, PLAN.files)}
+    <details class="r4-fold"><summary>What uses the space</summary><table class="r4-tbl"><thead><tr><th>Part</th><th>Size</th><th>Share</th></tr></thead><tbody>${(d.modules || []).map(m => `<tr><td>${esc(m.name)}</td><td>${mb(m.bytes)}</td><td>${Math.round(100 * m.bytes / (d.db || 1))}%</td></tr>`).join("")}</tbody></table></details></div>`,
+    hInfo([`${PLAN.name} plan limits. ${nf.format(d.files_n || 0)} files. Server disk: ${mb(d.disk_used)} of ${mb(d.disk_total)}.`, `Measured ${esc(ago(x.updated_at))}, refreshed every hour.`]), "chart", "teal");
 }
 function viewIntegrations(d) {   // 12-19 wave 2 SIMAS: storage first; one simple list (name, OK / broken, last run, one line); broken first, working folded
   const now = Date.now();
   const stale = r => r.max_age_min && now - ms(r.ran_at) > r.max_age_min * 6e4;
-  const st = r => r.ok === false ? chip("Broken", "r") : stale(r) ? chip("Late", "o") : chip("OK", "g");
+  const st = r => r.ok === false ? hPill("Broken", "risk") : stale(r) ? hPill("Late", "watch") : hPill("OK", "ok");
   const nm = r => { const h = /^hb:([a-z]+):(.+)$/.exec(r.name); const t = (h ? h[2] : r.name).replace(/[_-]+/g, " "); return (h ? `${SIDE[h[1]] || h[1]}'s heartbeat: ` : "") + t.charAt(0).toUpperCase() + t.slice(1); };
   const svc = r => (SVC.find(x => x[1].test(r.name)) || ["CRM jobs"])[0];
-  const row = r => `<li class="hb-ok"><span class="hb-okb"><b title="${esc(r.name)}">${esc(nm(r))}</b><small>${esc(cut(r.detail && !/^\s*[{[]/.test(r.detail) ? r.detail : svc(r), 90))}</small></span><span class="w2-ir">${st(r)}<small>${esc(ago(r.ran_at))}</small></span></li>`;
+  const row = r => { const tl = /^hb:/.test(r.name) ? "" : toolOf(r.name); return `<li><div class="ds-row is-4">${tl ? `<i class="ds-ico is-plain r4-tool">${hL(tl, 22)}</i>` : `<i class="ds-ico" data-tone="${/^hb:/.test(r.name) ? "money" : "neutral"}">${hI(/^hb:/.test(r.name) ? "heart" : "bolt")}</i>`}<span class="ds-row-main"><span class="ds-row-t" title="${esc(r.name)}">${esc(nm(r))}</span><span class="ds-row-s">${esc(cut(r.detail && !/^\s*[{[]/.test(r.detail) ? r.detail : svc(r), 80))}</span></span><span class="r4-kc ds-hide-phone">${esc(ago(r.ran_at))}</span><span class="ds-row-end">${st(r)}</span></div></li>`; };
   const byName = (a, b) => nm(a).localeCompare(nm(b));
   const bad = d.rows.filter(r => r.ok === false || stale(r)).sort(byName), fine = d.rows.filter(r => !(r.ok === false || stale(r))).sort(byName);
-  return `<div class="hb-wrap">
+  const brk = d.rows.filter(r => r.ok === false).length, tools = [...new Set(d.rows.map(r => /^hb:/.test(r.name) ? "" : toolOf(r.name)).filter(Boolean))];
+  return `<div class="ds-page r4-pg hb-wrap">
+    <div class="ds-hrow" data-stagger>
+      ${hHl({ icon: "x", tone: brk ? "risk" : "ok", key: "int.broken", label: "Broken", text: nf.format(brk), sub: brk ? "last run failed" : "none" })}
+      ${hHl({ icon: "clock", tone: bad.length - brk ? "watch" : "ok", key: "int.late", label: "Late", text: nf.format(bad.length - brk), sub: "no run in time" })}
+      ${hHl({ icon: "check", tone: "ok", key: "int.ok", label: "Working", text: nf.format(fine.length), sub: `<span class="ds-logos">${tools.map(t => hL(t, 14)).join("")}</span>` })}
+      ${hHl({ icon: "chart", tone: "teal", key: "int.db", label: "Database used", text: d.sto && d.sto.data && d.sto.data.db ? Math.round(100 * d.sto.data.db / PLAN.db) + "%" : "—", sub: `of ${mb(PLAN.db)}` })}
+    </div>
+    ${hCard(`Syncs <span class="ds-count">${d.rows.length}</span>`, `${bad.length ? `<ul class="ds-list">${bad.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>All ${nf.format(fine.length)} syncs work</b></div>`}
+      ${fine.length ? `<details class="r4-fold"><summary>${nf.format(fine.length)} working</summary><ul class="ds-list">${fine.map(row).join("")}</ul></details>` : ""}`, hInfo(["Each sync writes its own row in sync_status when it runs.", `Late = no run within its expected time. Read ${esc(ago(d.at))}.`]), "link", "accent")}
     ${storageCard(d.sto)}
-    ${card("Integrations", `${bad.length ? `<ul class="hb-oks">${bad.map(row).join("")}</ul>` : `<p class="w2-allok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>All ${nf.format(fine.length)} syncs work.</p>`}
-      ${fine.length ? `<details class="w2-fold"><summary>${nf.format(fine.length)} working</summary><ul class="hb-oks">${fine.map(row).join("")}</ul></details>` : ""}`, `<span class="hb-sub">${bad.length ? `${nf.format(bad.length)} broken or late` : "all fresh"}</span>`)}
-    <p class="hb-foot">Each sync writes its own row in sync_status when it runs. Late = no run within its expected time. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 
@@ -536,7 +565,7 @@ document.addEventListener("click", ev => {
 const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "CRM database");
 P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What is each AI doing, and what does it need from you?"], loadSupervisor, viewSupervisor, null, "AI reports");
-P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Failed or late jobs first. Healthy ones are folded below."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
+P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Failed or late first."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
 P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "What happened, and who did it? Newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
 P.obligations = page("obligations", "Obligations", ["Obli<em class=\"sf\">gations</em>", "Everything we owe a client, with a date. Late first."], loadObligations, viewObligations, null, "obligations");
 P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "Storage, and whether each sync works."], loadIntegrations, viewIntegrations, null, "sync_status");

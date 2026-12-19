@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -78,11 +78,12 @@ async function readSnap(A) {
     A.all("fathom_followups", "id,lead_name,lead_email,slot_start,slot_text,meeting_title,approval_id,action", q => q.eq("action", "card")).catch(() => null),
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
+    sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -97,80 +98,110 @@ function model(S) {
   o.repliesKnown = Array.isArray(S.replies); o.goesKnown = Array.isArray(S.goes); o.at = S.at; o.S = S;
   return o;
 }
-window.BEJU_OPS = { snap, model, readSnap };   // the check script and the menu meter read the same
+window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; TD_JAT = 0; } };   // r4 fix: drop() = the next read is fresh (side.js on a forced refresh)   // the check script and the menu meter read the same
 
 /* ================= Today ================= */
-function viewToday(S, A) {
-  const o = model(S), now = Date.now(), t0 = vDate(now), endToday = vStart(addD(t0, 1)), D = (window.BEJU_CRM_REPLIES || {}).d || null;
-  const firstReply = o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due))[0];
-  const primary = firstReply ? pillGo("job", `Answer ${cut(firstReply.name || firstReply.email, 24)}`, "reply", "id=" + encodeURIComponent("lead:" + lc(firstReply.email)))
-    : o.late.length ? pillGo("obligations", "Open what is late", "alert") : pillGo("jobs", "Open the jobs board", "board");
+/* r4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md): four headlines and one list, nothing else. Lead funnel numbers live on Outreach.
+   1 Money this month vs the $10k goal (USD payments, Vilnius month: data-m money.month, same as Money)
+   2 Calls today (booked + Fathom 'held'; calls agreed on a call but not booked sit apart in an outlined chip, not counted)
+   3 Videos due today (video obligations due before tonight, late ones red; data-m due.videos, same as Calendar). Logos = platforms of
+     today's GHL scheduled posts, only when GHL says so.
+   4 Clients at risk (crm_client_journey: mood 'risk', or a red health flag; lost clients left out). Avatars open the client panel.
+   Below: ONE "Today" list (calls, calls to book, videos and posts due, replies waiting, approvals), late first. */
+let TD_J = null, TD_JAT = 0, TD_JP = null, TD_RING = false;
+const tdHash = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h) % 8; };
+const tdIcon = n => (window.BEJU_ICON ? window.BEJU_ICON(n) : "");
+const tdLogo = (n, sz = 16) => (window.BEJU_LOGO ? window.BEJU_LOGO(n, sz) : "");
+function tdJourney(A) {   // crm_client_journey, cached 60 s; null = not read (the card says so, never a guess)
+  if (TD_J && Date.now() - TD_JAT < 60000) return Promise.resolve(TD_J);
+  if (TD_JP) return TD_JP;
+  TD_JP = A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null)
+    .then(d => { if (d) { TD_J = d; TD_JAT = Date.now(); } return d || TD_J; }).finally(() => { TD_JP = null; });
+  return TD_JP;
+}
+function tdPosts(A) {   // today's GHL scheduled posts (platforms per post); null = not read
+  const t = vDate(Date.now()), a = new Date(vStart(t)).toISOString(), b = new Date(vStart(addD(t, 1))).toISOString();
+  return A.all("ghl_scheduled_posts", "client_id,kind,platforms,status,scheduled_at", q => q.gte("scheduled_at", a).lt("scheduled_at", b)).catch(() => null);
+}
+const tdAvatar = (id, name, href, p, x) => `<a class="ds-avatar" data-c="${tdHash(id || name)}" href="${esc(href)}" data-hb-p="${esc(p)}" data-hb-x="${esc(x)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(initials(name))}</a>`;
+const tdAvatars = (list, max = 4) => list.length ? `<span class="ds-avatars td-avs">${list.slice(0, max).join("")}${list.length > max ? `<span class="ds-avatar ds-more">+${list.length - max}</span>` : ""}</span>` : "";
+const tdPlat = posts => { const s = new Set(); (posts || []).forEach(p => (p.platforms || []).forEach(x => s.add(lc(x)))); return ["instagram", "tiktok", "youtube", "facebook", "linkedin", "x"].filter(x => s.has(x)); };
+function tdRisk(J) {
+  if (!Array.isArray(J)) return null;
+  return J.filter(c => c.stage !== "lost" && ((c.mood && c.mood.mood === "risk") || (c.health_flags || []).some(f => f.level === "red")))
+    .map(c => ({ id: c.id, name: c.name, why: c.mood && c.mood.mood === "risk" ? (c.mood.reason || "Marked at risk") : ((c.health_flags || []).find(f => f.level === "red") || {}).text || "" }));
+}
+function tdRiskCard(J) {
+  const R = tdRisk(J), moods = Array.isArray(J) && J.some(c => c.mood);
+  const head = `<span class="ds-hl-label"><i class="ds-ico" data-tone="risk">${tdIcon("alert")}</i><span>Clients at risk</span></span>`;
+  if (J === undefined) return `<section class="ds-card ds-headline td-risk" id="td-risk" aria-busy="true">${head}<span class="ds-skel ds-skel-num"></span><span class="ds-skel ds-skel-line w60"></span></section>`;
+  if (!R) return `<section class="ds-card ds-headline td-risk" id="td-risk">${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
+  const avs = R.map(c => tdAvatar(c.id, c.name, `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
+  const sub = !R.length ? "Nobody flagged red" : R.length === 1 ? cut(`${R[0].name}: ${R[0].why}`, 44) : moods ? "Mood or a red flag" : "No mood scores yet";
+  return `<section class="ds-card ds-headline td-risk" id="td-risk"${R.length ? ' data-tone="risk"' : ' data-tone="ok"'}>${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
+    <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub">${esc(sub)}</span></span></section>`;
+}
+function tdPaintRisk(A) {
+  tdJourney(A).then(J => { const box = document.getElementById("td-risk"); if (!box) return;   // skeleton -> reveal; a background refresh swaps quietly
+    const busy = box.hasAttribute("aria-busy"), html = tdRiskCard(J || null); if (!busy && box.outerHTML === html) return;
+    box.outerHTML = html; const nb = document.getElementById("td-risk"); if (busy && nb && window.BEJU_MOTION) window.BEJU_MOTION.reveal(nb); });
+}
+function viewToday(D, A) {
+  const S = D.S || D, o = model(S), now = Date.now(), t0 = vDate(now), start = vStart(t0), endToday = vStart(addD(t0, 1));
+  /* 1. money this month */
+  const m = o.money, pct = Math.max(0, Math.min(100, 100 * m.month / GOAL)), other = (m.monthOther || []).length, anim = !TD_RING; TD_RING = true;
+  const ring = `<svg class="td-ring${anim ? " is-anim" : ""}" viewBox="0 0 42 42" aria-hidden="true"><circle class="td-ring-bg" cx="21" cy="21" r="17" pathLength="100"></circle><circle class="td-ring-fg" cx="21" cy="21" r="17" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="${(100 - pct).toFixed(1)}" transform="rotate(-90 21 21)"></circle></svg>`;
+  const c1 = `<a class="ds-card ds-headline td-money" href="?p=money" data-hb-p="money" data-tone="money" data-tilt="3">
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="money">${tdIcon("money")}</i><span>Money this month</span>${ring}</span>
+    <b class="ds-hl-num" data-count="td.money" data-m="money.month">${usd(m.month)}</b>
+    <span class="ds-hl-foot"><span class="ds-hl-sub">${Math.round(pct)}% of $${Math.round(GOAL / 1000)}k goal${other ? ` · ${other} non-USD not counted` : ""}</span></span></a>`;
+  /* 2. calls today */
+  const calls = o.cal.filter(c => c.kind === "call" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
+  const agreed = o.cal.filter(c => c.kind === "agreed" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
+  const leadX = e => "id=" + encodeURIComponent("lead:" + lc(e));
+  const callAv = calls.map(c => c.email ? tdAvatar(c.email, c.title, `?p=job&id=${encodeURIComponent("lead:" + c.email)}`, "job", leadX(c.email)) : `<span class="ds-avatar" data-c="${tdHash(c.title)}" title="${esc(c.title)}">${esc(initials(c.title))}</span>`);
+  const nextC = calls.find(c => (c.end || c.at + 30 * 6e4) > now);
+  const c2 = `<section class="ds-card ds-headline td-calls" data-tone="info">
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="info">${tdIcon("phone")}</i><span>Calls today</span></span>
+    <b class="ds-hl-num" data-count="td.calls" data-m="calls.today">${nf.format(calls.length)}</b>
+    <span class="ds-hl-foot">${tdAvatars(callAv)}${agreed.length ? `<a class="ds-pill td-agreed" href="?p=calendar" data-hb-p="calendar" title="Agreed on a call, no invite yet. Not counted."><span data-m="calls.agreed.today">${nf.format(agreed.length)}</span> to book</a>` : ""}<span class="ds-hl-sub">${calls.length ? (nextC ? `Next ${esc(hm(nextC.at))} ${esc(cut(nextC.title, 18))}` : "All done") : "No calls booked"}</span></span></section>`;
+  /* 3. videos due today */
+  const vids = o.videosDue, vLate = vids.filter(x => ms(x.due_at) < now).length, plats = tdPlat(D.posts);
+  const c3 = `<a class="ds-card ds-headline td-vids" href="?p=calendar" data-hb-p="calendar"${vLate ? ' data-tone="risk"' : ""} data-tilt="3">
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="${vLate ? "risk" : "pink"}">${tdIcon("video")}</i><span>Videos due</span></span>
+    <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span>${vLate ? `<small class="td-late">/ ${nf.format(vLate)} late</small>` : ""}</b>
+    <span class="ds-hl-foot">${plats.length ? `<span class="ds-logos">${plats.map(p => tdLogo(p)).join("")}</span>` : ""}<span class="ds-hl-sub"><span data-m="due.posts">${nf.format(o.n["due.posts"])}</span> posts due</span></span></a>`;
+  /* 4. clients at risk: painted from the cached journey, else a skeleton that reveals */
+  const J = TD_J || undefined;   // last good read stays on screen; a stale one refreshes in the background
+  if (!TD_J || now - TD_JAT > 60000) setTimeout(() => tdPaintRisk(A), 0);
+  const c4 = tdRiskCard(J);
 
-  /* 1. leads emailed today: Instantly's per-inbox count of NEW leads emailed today, split by the inbox's side (simas@/simon@ vs ben@/benas@) */
-  const side = e => { const l = lc(e).split("@")[0]; return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Other"; };
-  const byS = { Simas: 0, Benas: 0, Other: 0 }; (S.inboxDay || []).forEach(r => { byS[side(r.email)] += +r.new_leads || 0; });
-  const emailed = byS.Simas + byS.Benas + byS.Other;
-  const t1 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("send")}</span><small class="rl-kl">Leads emailed today</small>${S.inboxDay ? num("out.today", nf.format(emailed)) : num("out.today", "—")}
-    <small class="rl-kc">Simas ${nf.format(byS.Simas)} · Benas ${nf.format(byS.Benas)}${byS.Other ? ` · other inboxes ${nf.format(byS.Other)}` : ""}</small>${D && D.goOut != null ? `<small class="rl-kc">Planned today: ${nf.format(D.goOut)}${D.target ? ` of ${nf.format(D.target)}` : ""}</small>` : ""}</div>`;
-  /* 2. new leads: pushed into campaigns today (lead_adds), and every lead loaded so far (campaign totals, same as the old home) */
-  /* 12-19: ONE source, push_ledger (every lead email pushed to Instantly, with the founder's side). Side unknown = "not yet attributed". */
-  /* 12-19b: source = push_ledger_daily (hub view). Sides simas / benas; anything else = "unknown" (pusher not proven yet). A side with 0 shows "—". Keys feed the numbers check. */
-  const P = S.push, sv = (k, v) => `<span data-m="${k}">${v ? nf.format(v) : "—"}</span>`, split = (x, w) => `Simas ${sv(`leads.${w}.simas`, x.simas)} · Benas ${sv(`leads.${w}.benas`, x.benas)} · unknown ${sv(`leads.${w}.unknown`, x.unattributed)}`;
-  /* 12-19 HUB: scraped / pushed / emailed per side from view lead_funnel_daily (rpc crm_push_counts -> funnel). Pushed keeps the old keys
-     (leads.<w>.<side>), so it still matches the push_ledger check; scraped and emailed get their own keys for crm_numbers_sql.py. */
-  const F = P && P.funnel && P.funnel.today ? P.funnel : null, SN = { simas: "Simas", benas: "Benas", unknown: "unknown" };
-  const funnel = w => `<small class="rl-kc rl-fun">${["simas", "benas", "unknown"].map(k => { const x = (F[w] || {})[k] || {};
-    return `<span>${SN[k]} ${sv(`leads.${w}.${k}.scraped`, +x.scraped || 0)} / ${sv(`leads.${w}.${k}`, +x.pushed || 0)} / ${sv(`leads.${w}.${k}.emailed`, +x.emailed || 0)}</span>`; }).join("")}<span class="rl-fun-k">scraped / pushed / emailed</span></small>`;
-  const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", P ? nf.format(P.today.all) : "—")}
-    ${F ? funnel("today") : P ? `<small class="rl-kc">${split(P.today, "today")}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${F ? funnel("total") : P ? `<small class="rl-kc">${split(P.total, "total")}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
-  /* 3. calls today, each opens the lead */
-  const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
-  /* 12-19 HUB/SIMAS: calls agreed on a Fathom call but not booked: counted apart, outlined, each with Book (cal.com, prefilled) */
-  const agreedToday = o.cal.filter(c => c.kind === "agreed" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at),
-    agreedNext = o.cal.filter(c => c.kind === "agreed" && c.at >= endToday && c.at < endToday + 7 * DAY).length;
-  const agreedLine = agreedToday.length || agreedNext ? `<small class="rl-kc rl-agreed">Agreed on call, not booked: <b data-m="calls.agreed.today">${nf.format(agreedToday.length)}</b> today${agreedNext ? ` · ${nf.format(agreedNext)} in the next 7 days` : ""}</small>${agreedToday.length ? `<ul class="rl-mini rl-agreed-l">${agreedToday.slice(0, 3).map(c => `<li>${esc(hm(c.at))} ${esc(cut(c.title, 24))} <a class="rl-link" href="${esc(bookUrl(c))}" target="_blank" rel="noopener noreferrer">Book</a></li>`).join("")}</ul>` : ""}` : "";
-  const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
-    ${callsToday.length ? `<ul class="rl-mini">${callsToday.slice(0, 4).map(c => `<li>${c.email ? go("job", `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`, "id=" + encodeURIComponent("lead:" + lc(c.email)), "rl-link") : `${esc(hm(c.at))} ${esc(cut(c.title, 28))}`}</li>`).join("")}</ul>` : `<small class="rl-kc">No calls today</small>`}${agreedLine}</div>`;
-  /* 4. important today: one line each, most urgent first */
-  const imp = [];
-  o.late.filter(x => x.kind !== "renewal").forEach(x => imp.push({ at: ms(x.due_at), late: true, t: `${cname(o, x.client_id)}: ${x.title}`, w: `late ${age(ms(x.due_at))}`, id: "obl:" + x.id }));
-  o.videosDue.concat(o.postsDue).filter(x => ms(x.due_at) >= now).forEach(x => imp.push({ at: ms(x.due_at), t: `${cname(o, x.client_id)}: ${x.title}`, w: `today ${hm(x.due_at)}`, id: "obl:" + x.id }));
-  o.renewals.filter(c => ms(c.due_at) < now + 7 * DAY).forEach(c => { const due = ms(c.due_at); imp.push({ at: due, late: due < now, t: `${cname(o, c.client_id)} renews`, w: due < now ? `late ${age(due)}` : `in ${age(due)}`, id: "obl:" + c.id }); });
-  o.money.pastDue.forEach(r => imp.push({ at: ms(r.current_period_end) || now - DAY, late: true, t: `${r.name || r.email}: retainer charge failed`, w: usd(M().monthlyOf(r)), p: "money" }));
-  o.money.unpaid.forEach(sc => imp.push({ at: ms(sc.sent_at), late: now - ms(sc.sent_at) > 7 * DAY, t: `${sc.client || sc.email}: offer not paid`, w: `${money(sc)} · ${age(ms(sc.sent_at))}`, id: sc.email ? "lead:" + lc(sc.email) : "", p: sc.email ? "" : "money" }));
-  /* 12-19: a follow-up call agreed in a Fathom call (fathom_followups -> a card in Needs your OK). One plain line each; it opens the card, which has the Book link. */
-  const ffBy = new Map((S.fathom || []).filter(f => f.approval_id).map(f => [String(f.approval_id), f]));
-  const ffGoes = o.goes.filter(g => ffBy.has(String(g.approvalId))), otherGoes = o.goes.filter(g => !ffBy.has(String(g.approvalId)));
-  ffGoes.forEach(g => { const f = ffBy.get(String(g.approvalId)), at = f.slot_start ? ms(f.slot_start) : 0;
-    const when = at ? new Date(at).toLocaleString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "") : (f.slot_text || "time not clear");
-    imp.push({ at: 1, late: true, t: `${f.lead_name || f.lead_email || "A lead"} agreed a call ${when}: book it`, w: "Needs your OK", p: "approvals", x: "id=" + encodeURIComponent(String(g.approvalId)) }); });
-  if (otherGoes.length) imp.push({ at: Math.min(...otherGoes.map(g => ms(g.at))), late: true, t: `${otherGoes.length} approval${otherGoes.length === 1 ? "" : "s"} waiting for a founder`, w: `oldest ${age(Math.min(...otherGoes.map(g => ms(g.at))))}`, p: "approvals", key: "goes.waiting", n: otherGoes.length });
-  if (D && D.sampDue && D.sampDue.n) imp.push({ at: now - DAY, late: !!D.sampDue.late, t: `${D.sampDue.n} free sample${D.sampDue.n === 1 ? "" : "s"} to send`, w: D.sampDue.late ? `${D.sampDue.late} over a day old` : "today", p: "samples" });
-  imp.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
-  const impLine = r => `<li class="${r.late ? "late" : ""}">${r.id ? `<a href="?p=job&amp;id=${esc(encodeURIComponent(r.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(r.id))}">` : r.x ? `<a href="?p=${esc(r.p)}&amp;${esc(r.x)}" data-hb-p="${esc(r.p)}" data-hb-x="${esc(r.x)}">` : `<a href="?p=${esc(r.p)}" data-hb-p="${esc(r.p)}">`}<b>${esc(cut(r.t, 60))}</b><em>${esc(r.w)}</em></a></li>`;
-  const t4 = `<div class="rl-kpi rl-big rl-imp"><span class="rl-ico t-${imp.some(r => r.late) ? "red" : "n"}">${ic("alert")}</span><small class="rl-kl">Important today</small>
-    ${imp.length ? `<ul class="rl-mini">${imp.slice(0, 6).map(impLine).join("")}</ul>${imp.length > 6 ? `<small class="rl-kc">${imp.length - 6} more: ${go("calendar", "Calendar", "", "rl-link")} · ${go("money", "Money", "", "rl-link")} · ${go("samples", "Samples", "", "rl-link")}</small>` : ""}` : `<small class="rl-kc">Nothing urgent today.</small>`}</div>`;
-
-  /* below: replies waiting, hot leads + follow-ups, in production, money */
-  const leadRow = (email, name, sub, when, late) => `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(name || email, 60))}</b>${sub ? `<small>${esc(cut(sub, 110))}</small>` : ""}</span><span class="rl-when${late ? " late" : ""}">${esc(when)}</span>${go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(email)))}</li>`;
-  const replies = card(`Replies waiting on us <i class="rl-cnt" data-m="replies.waiting">${o.repliesKnown ? o.n["replies.waiting"] : "—"}</i>`, !o.repliesKnown ? empty("Replies not read yet.")
-    : o.waiting.length ? `<ul class="rl-rows">${o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due)).slice(0, 8).map(r => leadRow(r.email, r.name, r.detail, `waiting ${age(ms(r.due))}`, true)).join("")}</ul>` : empty("Nobody is waiting for a reply."));
-  const hot = D && Array.isArray(D.hot) ? D.hot : null, fu = D && D.att ? D.att.overdue || [] : null;
-  const hotCard = card(`Hot leads <i class="rl-cnt" data-m="leads.hot">${hot ? hot.length : "—"}</i>`, !hot ? empty("Not read yet.")
-    : `${hot.length ? `<ul class="rl-rows">${hot.slice(0, 5).map(h => { const p = h.p || h; return leadRow(p.email, p.name, [p.status && p.status.toLowerCase(), p.owner].filter(Boolean).join(" · "), p.last_reply_at ? ago(p.last_reply_at) : ""); }).join("")}</ul>` : empty("No hot leads.")}
-      ${fu ? `<p class="rl-foot"><b data-m="fu.overdue">${nf.format(fu.length)}</b> follow-ups are past their date.${D.close && D.close.med ? ` A deal takes about ${nf.format(D.close.med)} emails to close.` : ""} ${go("contacts", "All leads", "", "rl-link")}</p>` : ""}`, go("jobs", "Jobs board", "", "rl-link"));
-  const prod = o.byStage.production || [];
-  const prodCard = card(`In production <i class="rl-cnt" data-m="jobs.production">${prod.length}</i>`, prod.length ? `<ul class="rl-rows">${prod.slice(0, 6).map(c => `<li class="rl-row"><span class="rl-rb"><b>${esc(c.title)}</b><small>${nf.format(c.delivered || 0)}${c.bought != null ? " of " + nf.format(c.bought) : ""} delivered${c.behind ? ` · ${c.behind} behind` : ""}</small>${c.bought ? `<span class="rl-bar"><i class="${w5(100 * (c.delivered || 0) / c.bought)}"></i></span>` : ""}</span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No order in production."), go("jobs", "All jobs", "stage=production", "rl-link"));
-  return `<div class="rl-wrap">
-    <div class="rl-hello"><p>${esc(dayName(now))}</p>${primary}</div>
-    <div class="rl-kpis rl-k4 rl-top4">${t1}${t2}${t3}${t4}</div>
-    <div class="rl-two rl-dash">${srcCard(A)}${todaySrcCard(A)}</div>
-    ${runCard(A)}
-    <div class="rl-two">
-      <div class="rl-col2">${replies}${hotCard}</div>
-      <div class="rl-col2">${goalCard(o)}${prodCard}</div>
-    </div>
-  </div>`;
+  /* the Today list */
+  const rows = [];
+  const lateW = at => `late ${age(at)}`;
+  calls.forEach(c => rows.push({ at: c.at, ico: ["phone", "info"], t: c.title, s: c.held ? "Call · Fathom" : "Call", end: hm(c.at), done: (c.end || c.at + 30 * 6e4) < now,
+    href: c.email ? `?p=job&id=${encodeURIComponent("lead:" + c.email)}` : "", p: "job", x: c.email ? leadX(c.email) : "" }));
+  agreed.forEach(c => rows.push({ at: c.at, ico: ["calendar", "watch"], t: c.title, s: "Agreed on a call · book it", end: hm(c.at), book: bookUrl(c) }));
+  const group = (list, kind) => { const g = new Map(); list.forEach(x => { const k = x.client_id || "?"; (g.get(k) || g.set(k, []).get(k)).push(x); }); return [...g.entries()].map(([cid, L]) => {
+    const late = L.filter(x => ms(x.due_at) < now), first = ms(L[0].due_at), posts = kind === "post" ? (D.posts || []).filter(p => p.client_id === cid) : [];
+    const word = kind === "post" ? (L.length === 1 ? "post" : "posts") : (L.length === 1 ? "video" : "videos");
+    return { at: first, late: !!late.length, ico: kind === "post" ? ["send", "teal"] : ["video", "pink"], logos: tdPlat(posts), t: cname(o, cid), s: `${L.length} ${word}${kind === "post" ? " to post" : " to send"}`,
+      end: late.length ? lateW(ms(late[0].due_at)) : hm(first), href: cid !== "?" ? `?p=clients&c=${encodeURIComponent(cid)}` : "", p: "clients", x: cid !== "?" ? "c=" + encodeURIComponent(cid) : "" }; }); };
+  group(o.videosDue, "video").forEach(r => rows.push(r));
+  group(o.postsDue, "post").forEach(r => rows.push(r));
+  o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due)).slice(0, 8).forEach(r => rows.push({ at: ms(r.due), late: true, logo: "gmail", t: r.name || r.email, s: "Reply waiting on us", end: `${age(ms(r.due))}`,
+    href: `?p=job&id=${encodeURIComponent("lead:" + lc(r.email))}`, p: "job", x: leadX(r.email) }));
+  if (o.waiting.length > 8) rows.push({ at: now, ico: ["mail", "neutral"], t: `${o.waiting.length - 8} more replies waiting`, s: "", end: "", href: "?p=inbox", p: "inbox", x: "" });
+  if (o.goes.length) rows.push({ at: Math.min(...o.goes.map(g => ms(g.at) || now)), late: true, ico: ["check", "accent"], t: `${o.goes.length} ${o.goes.length === 1 ? "approval" : "approvals"} waiting`, s: "Needs a founder's OK", end: "", href: "?p=approvals", p: "approvals", x: "" });
+  rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
+  const lead = r => r.logo ? `<i class="ds-ico td-lg">${tdLogo(r.logo, 18)}</i>` : `<i class="ds-ico" data-tone="${r.late && r.ico[0] !== "check" ? "risk" : r.ico[1]}">${tdIcon(r.ico[0])}</i>`;
+  const rowEnd = r => `${r.logos && r.logos.length ? `<span class="ds-logos ds-hide-phone">${r.logos.map(p => tdLogo(p, 15)).join("")}</span>` : ""}${r.book ? `<a class="ds-btn sm" href="${esc(safe(r.book))}" target="_blank" rel="noopener noreferrer">Book</a>` : ""}${r.end ? `<span class="ds-pill" data-tone="${r.late ? "risk" : r.done ? "neutral" : "info"}">${esc(r.end)}</span>` : ""}`;
+  const row = r => { const inner = `${lead(r)}<span class="ds-row-main"><span class="ds-row-t">${esc(cut(r.t, 60))}</span>${r.s ? `<span class="ds-row-s">${esc(r.s)}</span>` : ""}</span><span class="ds-row-end">${rowEnd(r)}</span>`;
+    return `<li>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}</li>`; };
+  const list = `<section class="ds-card td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
+    ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
+    ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
+  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}</div>`;
 }
 function goalCard(o) {
   const m = o.money, pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
@@ -418,7 +449,7 @@ function viewClients(S) {
   const o = model(S);
   const row = c => `<a class="rl-crow" href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}" data-q="${esc(lc(c.name + " " + c.show + " " + c.emails.join(" ")))}">
     <span class="rl-av">${esc(initials(c.name))}</span><span class="rl-rb"><b>${esc(c.name)}</b><small>${esc(c.show || c.emails[0] || "")}</small></span>
-    <span class="rl-cc"><small>Videos left</small><b>${c.orders ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
+    <span class="rl-cc"><small>Videos owed</small><b>${c.leftKnown ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
     ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}${sec === "pack" ? packBar(c) : ""}</a>`;
   /* 12-19 wave 2 (Pack): one small bar per client, videos done / bought on open orders (order_progress). Unknown size = "—", no bar. */
@@ -440,12 +471,12 @@ function viewClients(S) {
     ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
     ${!sec ? `<div class="rl-kpis rl-k3">
       ${kpi("flag", "red", "clients.late", nf.format(o.n["clients.late"]), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
-      ${kpi("film", "teal", "clients.left", nf.format(o.n["clients.left"]), "videos left on open orders")}
+      ${kpi("film", "teal", "clients.left", o.n["clients.left"] == null ? "—" : nf.format(o.n["clients.left"]), o.n["clients.left.ended"] ? `videos owed · <b data-m="clients.left.ended">${nf.format(o.n["clients.left.ended"])}</b> more from ended months` : "videos owed this period")}
       ${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}
     </div>` : sec === "monthly" ? `<div class="rl-kpis cl2-k1">${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}</div>` : ""}
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
     ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
-      return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.orders ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
+      return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.leftKnown ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
     ${sec !== "deliver" && late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
     ${sec === "deliver" || (sec === "past" && !active.length) ? "" : card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
     ${sec !== "deliver" && rest.length ? `<details class="rl-card cl2-past" id="cl2-past"${CL_PAST || sec === "past" || CL_Q ? " open" : ""}><summary class="rl-ch"><h2>Past clients <i class="rl-cnt">${nf.format(rest.length)}</i></h2><span class="rl-link cl2-show" aria-hidden="true"></span></summary><div class="rl-clist">${rest.map(row).join("")}</div></details>` : ""}
@@ -486,7 +517,7 @@ function viewClient(x) {
     ${card("Details", `<dl class="rl-dl" data-ed-view="cl"><div><dt>Plan</dt><dd>${esc(x.c.plan || "—")}</dd></div><div><dt>Drive folder</dt><dd>${esc(x.c.drive_folder || "—")}</dd></div><div><dt>GHL contact</dt><dd>${esc(x.c.ghl_contact_id || "—")}</dd></div><div class="wide"><dt>Notes</dt><dd>${esc(x.c.notes || "—")}</dd></div></dl>${edForm("cl", "clientEdit", { id: x.id }, clientFields(x.c))}`,
       `<span class="rl-acts">${edLink("cl")}${sure("clientArchive", { id: x.id }, "Archive", "Archive this client?")}</span>`)}
     <div class="rl-kpis rl-k4">
-      ${kpi("film", "teal", "client.left", nf.format(c.left), "videos left on open orders")}
+      ${kpi("film", "teal", "client.left", c.leftKnown ? nf.format(c.left) : "—", c.leftEnded ? `videos owed · ${nf.format(c.leftEnded)} more from an ended month` : c.leftUnknown ? "videos owed · an order has no size" : "videos owed this period")}
       ${kpi("flag", "red", "client.late", nf.format(c.late), "obligations late")}
       ${kpi("refresh", "violet", "client.monthly", c.monthly ? usd(c.monthly) : "—", "a month (live retainer)")}
       ${kpi("cash", "green", "client.paid", usd(c.paid), `paid in total${c.lastPaid ? ` · last ${esc(dmy(c.lastPaid))}` : ""}`)}
@@ -585,45 +616,56 @@ function moneyCharts(B, T, eur) {
         <div class="mw-leg"><span><i class="in"></i>in (Stripe, after refunds)</span><span><i class="out"></i>out (spend logged in the Finance sheet)</span></div>
         <p class="rl-foot">EUR. Last column = this month so far. In = the Expenses page's "Money in" rule. Out = logged spend, tracked from ${esc(new Date(T.first + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }))}; earlier months show "—".</p>`; } }
 }
+/* 12-19 round 4 (r4-pages): design-system pieces for Money / Inbox / Forms / Claude tabs. One headline, one number, one short line. */
+const pgI = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
+const pgL = (n, sz = 16) => window.BEJU_LOGO ? window.BEJU_LOGO(n, sz, false) : "";
+const pgHl = o => `<${o.href ? `a href="${esc(o.href)}" data-hb-p="${esc(o.p)}"${o.x ? ` data-hb-x="${esc(o.x)}"` : ""}` : "div"} class="ds-card ds-headline" data-tone="${o.tone || "info"}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${o.tone || "info"}">${pgI(o.icon)}</i><span>${esc(o.label)}</span></span>
+  <b class="ds-hl-num${o.text === "—" ? " ds-missing" : ""}" data-count="pg.${esc(o.key)}"${o.m === false ? "" : ` data-m="${esc(o.key)}"`}>${o.text}</b><span class="ds-hl-foot">${o.bar != null ? `<span class="ds-bar" data-tone="${o.tone || "info"}" data-pct="${Math.max(0, Math.min(100, Math.round(o.bar)))}"><i></i></span>` : ""}${o.sub ? `<span class="ds-hl-sub">${o.sub}</span>` : ""}</span></${o.href ? "a" : "div"}>`;
+const pgInfo = ps => `<details class="ds-drop is-right r4-info"><summary aria-label="How this is counted"><i class="r4-i" aria-hidden="true">i</i></summary><div class="ds-drop-pop">${ps.map(t => `<p>${t}</p>`).join("")}</div></details>`;
+const pgHash = k => { let h = 0; for (const ch of String(k || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
+const pgSide = w => `<i class="r4-side" data-s="${w === "Benas" ? "Benas" : "Simas"}">${w === "Benas" ? "B" : "S"}</i>`;
+const pgCard = (title, body, right = "", icon = "chart", tone = "info", cls = "") => `<section class="ds-card${cls ? " " + cls : ""}"><header class="ds-card-h"><i class="ds-ico" data-tone="${tone}">${icon.startsWith("<") ? icon : pgI(icon)}</i><h2>${title}</h2>${right}</header>${body}</section>`;
 function viewMoney(S, A) {
   if (A) setTimeout(() => moneyExtras(A, S), 0);
   const o = model(S), m = o.money, now = Date.now(), pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
-  const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>${esc(s.offer || "")}${s.monthly ? " · monthly" : ""} · sent ${esc(age(ms(s.sent_at)))} ago</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
-  const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""} · next charge ${esc(dmy(r.current_period_end))}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
+  const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>sent ${esc(age(ms(s.sent_at)))} ago${s.monthly ? " · monthly" : ""}</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
+  const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
   const s = new URLSearchParams(location.search).get("s") || "";   // 12-19 section menu (?p=money&s=unpaid|retainers|paid|links)
-  const C = { unpaid: card("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid.")),
-    ren: card("Renewals in 14 days", o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b><small>${esc(c.what || "")}</small></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), `<i class="rl-cnt" data-m="renewals.due">${o.renewals.length}</i>`),
-    paid: card("Paid in the last 30 days", `${m.recent.length ? `<ul class="rl-rows">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add a bank / PayPal payment")),
-    ret: card("Live retainers", m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="rl-foot">Ending at period end (not in MRR): ${m.ending.map(r => esc(r.name || r.email)).join(", ")}.</p>` : ""}` : empty("No live retainers.")),
-    exp: card("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open Expenses", "", "rl-link")),
-    links: card("Stripe links", `<input class="rl-find" id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="rl-kc" id="rl-sl-n"></span>`) };
+  const C = { unpaid: pgCard("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid."), "", "alert", "risk"),
+    ren: pgCard(`Renewals in 14 days <span class="ds-count" data-m="renewals.due">${o.renewals.length}</span>`, o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), "", "renew", "watch"),
+    paid: pgCard("Paid, last 30 days", `${m.recent.length ? `<ul class="rl-rows r4-pays">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add bank / PayPal"), pgL("stripe", 18), "money"),
+    ret: pgCard(`Live retainers <span class="ds-count">${m.live.length}</span>`, m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="r4-kc">Ending, not in MRR: ${m.ending.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}` : empty("No live retainers."), "", "renew", "ok"),
+    exp: pgCard("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open", "", "r4-kc"), "money", "orange"),
+    links: pgCard("Stripe links", `<label class="ds-field r4-find">${pgI("search")}<input id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"></label><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="r4-kc" id="rl-sl-n"></span>`, pgL("stripe", 18), "money") };
   const two = `<div class="rl-two"><div class="rl-col2">${C.unpaid}${C.ren}${C.paid}</div><div class="rl-col2">${C.ret}${C.exp}${C.links}</div></div>`;
-  return `<div class="rl-wrap">
-    <div class="rl-hello"><div><h2>${m.mrr == null ? "—" : usd(m.mrr)} <span class="rl-of">of ${usd(GOAL)} a month</span></h2><p>MRR from live retainers. ${usd(Math.max(0, GOAL - (m.mrr || 0)))} a month to the goal.</p></div>${pill("https://dashboard.stripe.com/payments", "Open Stripe", "link", true)}</div>
-    <div class="rl-ov"${s ? " hidden" : ""}>
-    ${monthsChart(o)}
-    <div class="rl-kpis rl-k4">
-      ${kpi("cash", "green", "money.mrr", m.mrr == null ? "—" : usd(m.mrr), `MRR · ${Math.round(pct)}% of the goal`)}
-      ${kpi("chart", "blue", "money.month", usd(m.month), `paid this month · ${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` · plus ${esc(m.monthOther.map(money).join(", "))}` : ""}`)}
-      ${kpi("send", "amber", "money.unpaid", usd(m.unpaidUsd), `offers sent, not paid · ${m.unpaid.length}`)}
-      ${kpi("alert", "red", "money.overdue", usd(m.overdueUsd + m.pastDueUsd), `overdue · offers older than 7 days${m.pastDue.length ? " + failed retainer charges" : ""}`)}
+  const over = m.overdueUsd + m.pastDueUsd;
+  const why = pgInfo(["USD. MRR = live Stripe retainers. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance).",
+    "Unpaid = scope pages sent and not paid. Overdue = sent more than 7 days ago, plus failed retainer charges.",
+    `Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}.`]);
+  return `<div class="ds-page r4-pg r4-money">
+    <div class="ds-hrow" data-stagger>
+      ${pgHl({ icon: "renew", tone: "money", key: "money.mrr", label: "Monthly recurring", text: m.mrr == null ? "—" : usd(m.mrr), bar: pct, sub: `${Math.round(pct)}% of ${usd(GOAL)}`, href: "?p=money&s=retainers", p: "money", x: "s=retainers" })}
+      ${pgHl({ icon: "money", tone: "ok", key: "money.month", label: "Paid this month", text: usd(m.month), sub: `${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` + ${esc(m.monthOther.map(money).join(", "))}` : ""}`, href: "?p=money&s=paid", p: "money", x: "s=paid" })}
+      ${pgHl({ icon: "send", tone: over > 0 ? "risk" : "watch", key: "money.unpaid", label: "Unpaid", text: usd(m.unpaidUsd), sub: over > 0 ? `<span class="r4-bad"><span data-m="money.overdue">${usd(over)}</span> overdue</span>` : `<span data-m="money.overdue">${usd(0)}</span> overdue`, href: "?p=money&s=unpaid", p: "money", x: "s=unpaid" })}
+      ${pgHl({ icon: "calendar", tone: "watch", key: "renewals.due", label: "Renewals, 14 days", text: nf.format(o.renewals.length), sub: o.renewals.length ? `next ${esc(dmy(o.byStage.renewal.slice().sort((a, b) => ms(a.due) - ms(b.due))[0].due))}` : "none due", href: "?p=money&s=retainers", p: "money", x: "s=retainers" })}
     </div>
-    <div class="mw-grid">${card("Expenses by category", `<div id="rl-mcat"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="rl-kc">this month · EUR</span>`)}${card("Money in vs out", `<div id="rl-mio"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="rl-kc">last 6 months · EUR</span>`)}</div>
+    <div class="rl-ov"${s ? " hidden" : ""}>
+    ${monthsChart(o, why)}
+    <div class="mw-grid">${pgCard("Expenses by category", `<div id="rl-mcat"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="r4-kc">this month · EUR</span>`, "chart", "orange")}${pgCard("Money in vs out", `<div id="rl-mio"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="r4-kc">6 months · EUR</span>`, "arrow", "money")}</div>
     </div>
     ${s === "unpaid" ? C.unpaid : s === "retainers" ? C.ret + C.ren : s === "paid" ? C.paid : s === "links" ? C.links : two}
-    <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>
   </div>`;
 }
 
 /* paid per month, last 6 Vilnius months (USD, refunds out), against the $10k goal: the reel's bar-chart card */
-function monthsChart(o) {
+function monthsChart(o, extra = "") {
   const now = Date.now(), t = vDate(now), M6 = []; let y = t.slice(0, 7);
   for (let i = 0; i < 6; i++) { M6.unshift(y); const d = new Date(y + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); y = d.toISOString().slice(0, 7); }
   const pays = (o.S.payments || []).filter(p => !p.refunded && (!p.currency || lc(p.currency) === "usd")), by = {};
   pays.forEach(p => { const k = vDate(p.paid_at).slice(0, 7); by[k] = (by[k] || 0) + (+p.amount || 0); });
   const top = Math.max(1, ...M6.map(k => by[k] || 0)) * 1.12;
   const h5 = v => "rl-h" + Math.max(0, Math.min(100, Math.round(100 * v / top / 5) * 5));
-  return card("Paid per month", `<div class="rl-chart">${M6.map(k => `<div class="rl-bc${k === t.slice(0, 7) ? " now" : ""}"><span class="rl-bv"><b>${by[k] ? usd(by[k]) : "$0"}</b><i class="${h5(by[k] || 0)}"></i></span><small>${esc(new Date(k + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }))}</small></div>`).join("")}</div>`, `<span class="rl-kc">USD · refunds out · goal ${usd(GOAL)} a month</span>`);
+  return pgCard("Paid per month", `<div class="rl-chart">${M6.map(k => `<div class="rl-bc${k === t.slice(0, 7) ? " now" : ""}"><span class="rl-bv"><b>${by[k] ? usd(by[k]) : "$0"}</b><i class="${h5(by[k] || 0)}"></i></span><small>${esc(new Date(k + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }))}</small></div>`).join("")}</div>`, `<a class="r4-stripe" href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener noreferrer">${window.BEJU_LOGO ? window.BEJU_LOGO("stripe", 16, false) : ""}Open Stripe</a>${extra}`, "chart", "money");
 }
 
 /* ================= Calendar ================= */
@@ -793,7 +835,7 @@ const payForm = (S, client) => edForm("paynew", "payNew", {}, fld("Client", `<se
   + fld("Paid by", sel("method", [["bank", "Bank transfer"], ["paypal", "PayPal"], ["cash", "Cash"], ["other", "Other"]], "bank")) + fld("Paid on", inp("paid_at", vDate(Date.now()), "type=date data-req"))
   + fld("What for (package)", inp("package", "", 'maxlength=80 placeholder="e.g. 15 Shorts pack"')) + fld("Note", area("note", "", "maxlength=2000"), true), "Add payment");
 const payRow = p => { const manual = /^manual_/.test(p.id);
-  return `<li class="rl-row${p.refunded ? " dim" : ""}"><span class="rl-when">${esc(dmy(p.paid_at))}</span><span class="rl-rb"><b>${esc(p.payer_name || p.email || "")} · ${esc(money(p))}</b><small data-ed-view="pay${esc(p.id)}">${esc([p.package, manual ? (p.source || "manual").replace("manual:", "manual · ") : "Stripe", p.note].filter(Boolean).join(" · "))}</small>${edForm("pay" + p.id, "payNote", { id: p.id }, fld("Note", area("note", p.note, "maxlength=2000"), true))}</span>
+  return `<li class="rl-row${p.refunded ? " dim" : ""}"><span class="rl-when">${esc(dmy(p.paid_at))}</span><span class="rl-rb"><b>${esc(p.payer_name || p.email || "")} · ${esc(money(p))}</b><small data-ed-view="pay${esc(p.id)}" class="r4-paysrc">${manual ? esc((p.source || "manual").replace("manual:", "").replace(/^paypal$/i, "")) + (/paypal/i.test(p.source || "") ? pgL("paypal", 14) : "") : pgL("stripe", 14)}${p.note ? `<span>${esc(cut(p.note, 80))}</span>` : ""}</small>${edForm("pay" + p.id, "payNote", { id: p.id }, fld("Note", area("note", p.note, "maxlength=2000"), true))}</span>
     <span class="rl-acts">${p.voided_at ? chip("voided", "r") : p.refunded ? chip("refunded", "r") : ""}${edLink("pay" + p.id, "Note")}${manual && !p.voided_at ? sure("payVoid", { id: p.id }, "Void", "Void this payment?") : ""}${manual && p.voided_at ? `<button type="button" class="rl-link" data-ed-now="payUnvoid" data-id="${esc(p.id)}">Restore</button>` : ""}</span></li>`; };
 ACT.payUnvoid = async (f, d) => { await rpc("crm_payment_void", { p_id: d.id, p_undo: true }); return { msg: "Payment restored" }; };
 
@@ -803,13 +845,13 @@ const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 const page = (title, head, load, view, wire) => ({ title, head, src: () => null, load: async A => { ME = ME || await A.me().catch(() => null); return load(A); }, view: (d, A) => view(d, A), wire: A => { wireEdits(A); if (wire) wire(A); } });
 /* Today's title is the greeting (the reel's "Good afternoon, James"); side.js reads head[0] when it draws the header */
 const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()); return `${h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc((ME && ME.name ? ME.name.split(/\s+/)[0] : "") || "founders")}`; };
-P.overview = page("Today", ["Today", "What needs doing now?"], A => snap(A, true), viewToday);
-const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); return d; };
+P.overview = page("Today", ["Today", ""], A => { tdJourney(A); return Promise.all([snap(A, true), tdPosts(A)]).then(([S, posts]) => ({ S, posts })); }, viewToday);
+const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); P.overview.head[1] = dayName(Date.now()); return d; };
 P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs);
 P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null; P.job.head[0] = c ? esc(c.title) : ob ? esc(cname(model(x.S), ob.client_id)) : "Job"; return x; }, viewJob);
 P.clientlist = page("Clients", ["Clients", "Who do we work for, and who needs something?"], A => snap(A, true), viewClients, wireClients);
 P.client = page("Client", ["Client", "What do we owe this client, and what have they paid?"], async A => { const x = await loadClient(A); P.client.head[0] = x.c ? esc(x.c.name) : "Client"; return x; }, viewClient);
-P.money = page("Money", ["Money", "What came in, what is unpaid, and how far are we from $10k a month?"], A => snap(A, true), viewMoney);
+P.money = page("Money", ["Money", "Money in, unpaid, and the $10k goal."], A => snap(A, true), viewMoney);
 P.calendar = page("Calendar", ["Calendar", "What is booked or due in the next 14 days?"], A => snap(A, true), viewCalendar);
 
 /* ---------- menu: plan meter (MRR vs goal), signed-in founder in the top bar ---------- */
@@ -860,18 +902,17 @@ function viewInbox(d) {
   const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok, simas: c => c.side === "simas", benas: c => c.side === "benas" };
   const L = d.list.filter(pick[f]);
   const fl = IB_F.map(([k, l]) => `<li><a href="?p=inbox${k === "all" ? "" : "&amp;f=" + k}" data-hb-p="inbox"${k === "all" ? "" : ` data-hb-x="f=${k}"`}${k === f ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(d.list.filter(pick[k]).length)}</i></a></li>`).join("");
-  const row = c => `<li><a class="ib-row${c.email === sel ? " on" : ""}${c.waiting ? " in" : ""}" href="?p=inbox&amp;t=${esc(encodeURIComponent(c.email))}" data-ib="${esc(c.email)}">
-      <span class="ib-av">${esc((c.name.replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
-      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(c.name, 34))}</b><time>${esc(age(ms(c.last.at)))}</time></span>
-      <span class="ib-sub">${esc(cut(c.last.subject || "(no subject)", 48))}</span>
-      ${c.last.snippet ? `<span class="ib-sn">${c.last.direction === "out" ? "You: " : ""}${esc(cut(String(c.last.snippet).replace(/\s+/g, " "), 90))}</span>` : ""}
-      <span class="ib-tags">${c.waiting ? `<i class="ib-tag w">They wrote last</i>` : ""}${c.ok ? `<i class="ib-tag k">${c.ok.draft ? "Draft ready" : "Needs your OK"}</i>` : ""}${c.side ? `<i class="ib-tag">${c.side === "simas" ? "Simas" : "Benas"}</i>` : ""}</span></span></a></li>`;
+  const row = c => `<li><a class="ib-row r4-ibr${c.email === sel ? " on" : ""}${c.waiting ? " in" : ""}" href="?p=inbox&amp;t=${esc(encodeURIComponent(c.email))}" data-ib="${esc(c.email)}">
+      <span class="ds-avatar" data-c="${pgHash(c.email)}">${esc((c.name.replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(c.name, 34))}</b>${c.side ? `<i class="r4-side" data-s="${c.side === "simas" ? "Simas" : "Benas"}" title="${c.side === "simas" ? "Simas" : "Benas"}">${c.side === "simas" ? "S" : "B"}</i>` : ""}<time>${esc(age(ms(c.last.at)))}</time></span>
+      <span class="ib-sub">${esc(cut(c.last.subject || "(no subject)", 60))}</span>
+      <span class="ib-tags">${c.waiting ? `<span class="ds-pill" data-tone="info">${pgI("mail")}They wrote</span>` : ""}${c.ok ? `<span class="ds-pill" data-tone="watch">${pgI("flag")}${c.ok.draft ? "Draft ready" : "Needs OK"}</span>` : ""}</span></span></a></li>`;
   return `<div class="ib">
-    <nav class="ssub ib-f" aria-label="Inbox filters"><div class="ssub-c"><b class="ssub-h">Inbox</b><ul>${fl}</ul><p class="ib-note">Read-only. Replies still go out through the autopilot and middleman.</p></div></nav>
-    <section class="ib-list" aria-label="Conversations"><input class="rl-find" id="ib-q" type="search" placeholder="Find a name, email or subject" aria-label="Find a conversation">
+    <nav class="ssub ib-f" aria-label="Inbox filters"><div class="ssub-c"><b class="ssub-h">Inbox</b><ul>${fl}</ul></div></nav>
+    <section class="ib-list" aria-label="Conversations"><label class="ds-field r4-find">${pgI("search")}<input id="ib-q" type="search" placeholder="Find a name, email or subject" aria-label="Find a conversation"></label>
       <ul id="ib-ul">${L.length ? L.slice(0, 400).map(row).join("") : `<li class="rl-empty">Nothing here.</li>`}</ul>
       <p class="rl-foot">${nf.format(L.length)} conversations${L.length > 400 ? ", newest 400 shown" : ""}. From the threads table, read ${esc(age(ms(d.at)))}.</p></section>
-    <section class="ib-conv" id="ib-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<p class="rl-empty">Pick a conversation.</p>`}</section>
+    <section class="ib-conv" id="ib-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="info">${pgI("mail")}</i><b>Pick a conversation</b></div>`}</section>
   </div>`;
 }
 const IB_MAX = 200;
@@ -899,7 +940,7 @@ function wireInbox(A) {
   q && q.addEventListener("input", () => { const v = lc(q.value.trim()); root.querySelectorAll("#ib-ul > li").forEach(li => { li.hidden = !!v && !lc(li.textContent).includes(v) && !lc(li.querySelector("[data-ib]")?.dataset.ib || "").includes(v); }); });
 }
 let CACHE_IB = null;
-P.inbox = page("Inbox", ["Inbox", "Every lead conversation, newest first. Read-only: replies go out through the autopilot and middleman."], async A => (CACHE_IB = await loadInbox(A)), viewInbox, wireInbox);
+P.inbox = page("Inbox", ["Inbox", "Lead emails, newest first. Read-only."], async A => (CACHE_IB = await loadInbox(A)), viewInbox, wireInbox);
 
 /* ================= Claude tabs per founder + the scraper (12-19 SIMAS: "see Simas's and Benas's Claudes, what each tab is doing;
    the scraper is very important, track its progress"). public.ai_jobs: each tab reports itself with
@@ -934,21 +975,19 @@ function viewClaudes(d) {
   if (s === "scraper") {
     const J = d.jobs.filter(j => j.lane === "scraper"), live = J.find(j => j.status === "running"), last = J[0];
     const tgt = d.sync.find(x => x.name === "new_lead_target"), P = d.push;
-    const state = live ? stOf(live)[0] : last ? `Last report ${ago(last.updated_at)}` : "Not reporting";
     const D = d.daily && d.daily.length ? d.daily : null, pushed = D ? D.reduce((a, r) => a + (+r.simas || 0) + (+r.benas || 0) + (+r.other || 0), 0) : 0;
     const chart = !D ? empty("Push ledger not read.") : !pushed ? empty("No lead pushed in 14 days.")
       : dayBars(D.map(r => ({ day: String(r.day).slice(0, 10), parts: [+r.simas || 0, +r.benas || 0, +r.other || 0] })), ["Simas", "Benas", "Not attributed"], "Leads pushed into campaigns per day, last 14 days");
-    return `<div class="rl-wrap">
-      <div class="rl-hello"><div><h2>Scraper</h2><p>Finds leads, checks they fit, pushes them into campaigns.</p></div></div>
-      <div class="rl-kpis rl-k4">
-        ${kpi("bolt", live ? "green" : "n", "scraper.state", esc(state), live ? esc(cut(live.title || "", 60)) : "no scraper run is open")}
-        ${kpi("chart", "n", "scraper.progress", AJ_OK((live || last || {}).last_line) ? esc(cut((live || last).last_line, 40)) : "—", "scraped · fit · new, not sent yet (from the scraper's own report)")}
-        ${kpi("users", "n", "leads.today", P ? nf.format(P.today.all) : "—", P ? `pushed into campaigns today · Simas ${P.today.simas ? nf.format(P.today.simas) : "—"} · Benas ${P.today.benas ? nf.format(P.today.benas) : "—"}` : "push ledger not read")}
-        ${kpi("flag", tgt && tgt.ok === false ? "red" : "n", "scraper.target", tgt && /^\d+/.test(String(tgt.detail || "")) ? nf.format(+String(tgt.detail).match(/^\d+/)[0]) : "—", tgt ? `today's lead target (${esc(cut(String(tgt.detail || ""), 60))}) · ${tgt.ok === false ? "last run FAILED" : "OK"} · ${esc(ago(tgt.ran_at))}` : "target job has not run")}
+    const tN = tgt && /^\d+/.test(String(tgt.detail || "")) ? +String(tgt.detail).match(/^\d+/)[0] : null;
+    return `<div class="ds-page r4-pg">
+      <div class="ds-hrow" data-stagger>
+        ${pgHl({ icon: "bolt", tone: live ? "ok" : "neutral", key: "scraper.state", m: false, label: "Scraper", text: `<span class="r4-hl-txt">${esc(live ? stOf(live)[0] : last ? "Idle" : "Not reporting")}</span>`, sub: live ? esc(cut(live.title || "", 50)) : last ? `last report ${esc(ago(last.updated_at))}` : "no run in 7 days" })}
+        ${pgHl({ icon: "users", tone: "teal", key: "leads.today", label: "Pushed today", text: P ? nf.format(P.today.all) : "—", sub: P ? `${pgSide("Simas")} ${nf.format(P.today.simas || 0)} · ${pgSide("Benas")} ${nf.format(P.today.benas || 0)}` : "Push ledger not read" })}
+        ${pgHl({ icon: "flag", tone: "watch", key: "scraper.target", m: false, label: "Target today", text: tN != null ? nf.format(tN) : "—", sub: tgt ? (tgt.ok === false ? `<span class="r4-bad">Target job failed</span>` : `set ${esc(ago(tgt.ran_at))}`) : "Target job has not run" })}
+        ${pgHl({ icon: "chart", tone: "info", key: "scraper.14d", m: false, label: "Pushed, 14 days", text: D ? nf.format(pushed) : "—", sub: AJ_OK((live || last || {}).last_line) ? esc(cut((live || last).last_line, 48)) : "" })}
       </div>
       ${card("Leads pushed per day", chart, `<span class="w2-sub">last 14 days</span>`)}
       ${card("Scraper runs", J.length ? rowsFold(J) : empty("No scraper run reported in 7 days."), `<span class="w2-sub">last 7 days</span>`)}
-      <p class="rl-foot">Runs: the scraper tab's own reports (ai_jobs). Pushed: the push ledger. Nothing is estimated.</p>
     </div>`;
   }
   const J = d.jobs.filter(j => (j.side || "simas") === s && j.lane !== "scraper"), who = s === "benas" ? "Benas" : "Simas";
@@ -956,17 +995,20 @@ function viewClaudes(d) {
   const run = J.filter(j => j.status === "running" && (now - ms(j.updated_at)) / 36e5 <= 2).length, fail = J.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
   const D7 = days(7).map(day => ({ day, parts: ["done", "failed"].map(st => J.filter(j => j.status === st && vDate(j.updated_at) === day).length) }));
   const jobsChart = D7.some(r => r.parts[0] + r.parts[1]) ? card("Jobs per day", dayBars(D7, ["Done", "Failed"], `${who}'s Claude jobs per day, last 7 days: done and failed`, "w2-fail"), `<span class="w2-sub">last 7 days</span>`) : "";
-  return `<div class="rl-wrap">
-    <div class="rl-hello"><div><h2>${who}'s Claude</h2><p>What ${who}'s Claude tabs did this week.</p></div></div>
-    <div class="rl-kpis rl-k4">${kpi("bolt", run ? "green" : "n", "ai." + s + ".run", nf.format(run), "working now (update in the last 2 h)")}${kpi("alert", fail ? "red" : "n", "ai." + s + ".fail", nf.format(fail), "failed in 24 h")}${kpi("check", "n", "ai." + s + ".done", nf.format(J.filter(j => j.status === "done").length), "done in 7 days")}${kpi("refresh", "n", "ai." + s + ".q", nf.format(J.filter(j => j.status === "queued").length), "queued")}</div>
+  return `<div class="ds-page r4-pg">
+    <div class="ds-hrow" data-stagger>
+      ${pgHl({ icon: "bolt", tone: run ? "ok" : "neutral", key: "ai." + s + ".run", m: false, label: "Working now", text: nf.format(run), sub: `${pgSide(who)} ${esc(who)}'s tabs` })}
+      ${pgHl({ icon: "alert", tone: fail ? "risk" : "neutral", key: "ai." + s + ".fail", m: false, label: "Failed, 24 h", text: nf.format(fail) })}
+      ${pgHl({ icon: "check", tone: "ok", key: "ai." + s + ".done", m: false, label: "Done, 7 days", text: nf.format(J.filter(j => j.status === "done").length) })}
+      ${pgHl({ icon: "clock", tone: "watch", key: "ai." + s + ".q", m: false, label: "Queued", text: nf.format(J.filter(j => j.status === "queued").length) })}
+    </div>
     ${jobsChart}
     ${J.length ? lanes.map(l => { const L = J.filter(j => (j.lane || "other") === l).sort((a, b) => ord[a.status] - ord[b.status] || ms(b.updated_at) - ms(a.updated_at));
       return L.length ? card(esc(RUN_NAME[l] || l), rowsFold(L)) : ""; }).join("") + (lanes.some(l => !J.some(j => (j.lane || "other") === l)) ? `<p class="rl-foot">No report in 7 days from: ${esc(lanes.filter(l => !J.some(j => (j.lane || "other") === l)).map(l => RUN_NAME[l] || l).join(", "))}.</p>` : "")
       : card(`${who}'s tabs`, empty(`${who}'s Claude tabs do not report yet (scripts/ai_jobs_sync.py set … --side ${s}).`))}
-    <p class="rl-foot">From ai_jobs, read ${esc(ago(d.at))}. No report = "not reporting", never a guess.</p>
   </div>`;
 }
-P.claudes = page("Claude tabs", ["Claude tabs", "What each founder's Claude tabs and the scraper are doing."], loadClaudes, viewClaudes);
+P.claudes = page("Claude tabs", ["Claude tabs", "What each Claude tab is doing."], loadClaudes, viewClaudes);
 
 /* ================= Brief forms (12-19 SIMAS: "the forms they fill after a positive reply"; r3: "one section, recent fills with phone
    numbers, open one to see the conversation with them") =================
@@ -980,18 +1022,18 @@ function viewForms(d) {
   const Q = new URLSearchParams(location.search), lbl = Object.fromEntries(FORM_ST), s = lbl[Q.get("s")] ? Q.get("s") : "", sel = lc(Q.get("t") || "");
   const all = d.rows.slice().sort((a, b) => ms(b.submitted_at) - ms(a.submitted_at)), L = all.filter(r => !s || r.stage === s);
   const fl = [["", "All forms"], ...FORM_ST].map(([k, l]) => `<li><a href="?p=forms${k ? "&amp;s=" + k : ""}" data-hb-p="forms"${k ? ` data-hb-x="s=${k}"` : ""}${k === s ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(k ? all.filter(r => r.stage === k).length : all.length)}</i></a></li>`).join("");
-  const row = r => { const k = fmKey(r), ph = fmPhone(r); return `<li><a class="ib-row${k === sel ? " on" : ""}" href="?p=forms${s ? "&amp;s=" + s : ""}&amp;t=${esc(encodeURIComponent(k))}" data-fm="${esc(k)}">
-      <span class="ib-av">${esc((String(r.name || k).replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
-      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(r.name || k, 34))}</b><time>${esc(dmy(r.submitted_at))}</time></span>
-      <span class="ib-sub">${esc(k)}${ph ? " · " + esc(ph) : ""}</span>
-      ${r.needs ? `<span class="ib-sn">${esc(cut(r.needs, 160))}</span>` : ""}
-      <span class="ib-tags"><i class="ib-tag${r.stage === "paid" || r.stage === "lost" ? " w" : ""}">${esc(lbl[r.stage] || r.stage || "—")}</i>${r.owner ? `<i class="ib-tag">${esc(r.owner)}</i>` : ""}</span></span></a></li>`; };
+  const FT = { form: "neutral", sample: "orange", scope: "watch", paid: "ok", lost: "risk" };
+  const row = r => { const k = fmKey(r), ph = fmPhone(r); return `<li><a class="ib-row r4-ibr${k === sel ? " on" : ""}" href="?p=forms${s ? "&amp;s=" + s : ""}&amp;t=${esc(encodeURIComponent(k))}" data-fm="${esc(k)}">
+      <span class="ds-avatar" data-c="${pgHash(k)}">${esc((String(r.name || k).replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(r.name || k, 34))}</b>${/^(simas|benas)$/i.test(r.owner || "") ? `<i class="r4-side" data-s="${/simas/i.test(r.owner) ? "Simas" : "Benas"}" title="${esc(r.owner)}">${/simas/i.test(r.owner) ? "S" : "B"}</i>` : ""}<time>${esc(dmy(r.submitted_at))}</time></span>
+      <span class="ib-sub">${ph ? `${pgI("phone")} ${esc(ph)}` : esc(k)}</span>
+      <span class="ib-tags"><span class="ds-pill" data-tone="${FT[r.stage] || "neutral"}">${esc(lbl[r.stage] || r.stage || "—")}</span></span></span></a></li>`; };
   return `<div class="ib fm">
-    <nav class="ssub ib-f" aria-label="Brief form filters"><div class="ssub-c"><b class="ssub-h">Brief forms</b><ul>${fl}</ul><p class="ib-note">Read-only. Click a form to see the emails with that person.</p></div></nav>
-    <section class="ib-list" aria-label="Brief forms"><input class="rl-find" id="fm-q" type="search" placeholder="Find a name, email or phone" aria-label="Find a brief form">
+    <nav class="ssub ib-f" aria-label="Brief form filters"><div class="ssub-c"><b class="ssub-h">Brief forms</b><ul>${fl}</ul></div></nav>
+    <section class="ib-list" aria-label="Brief forms"><label class="ds-field r4-find">${pgI("search")}<input id="fm-q" type="search" placeholder="Find a name, email or phone" aria-label="Find a brief form"></label>
       <ul id="fm-ul">${L.length ? L.map(row).join("") : `<li class="rl-empty">No forms here.</li>`}</ul>
       <p class="rl-foot">${nf.format(L.length)} form${L.length === 1 ? "" : "s"}, newest first. From public.form_leads_v2, read ${esc(age(ms(d.at)))} ago.</p></section>
-    <section class="ib-conv" id="fm-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<p class="rl-empty">Pick a form.</p>`}</section>
+    <section class="ib-conv" id="fm-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="teal">${pgI("edit")}</i><b>Pick a form</b></div>`}</section>
   </div>`;
 }
 async function fmOpen(A, key, d) {
@@ -1020,7 +1062,7 @@ function wireForms(A) {
   q && q.addEventListener("input", () => { const v = lc(q.value.trim()); root.querySelectorAll("#fm-ul > li").forEach(li => { li.hidden = !!v && !lc(li.textContent).includes(v); }); });
 }
 let CACHE_FM = null;
-P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief, newest first. Click one to see the emails with them."], async A => (CACHE_FM = await loadForms(A)), viewForms, wireForms);
+P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief, newest first."], async A => (CACHE_FM = await loadForms(A)), viewForms, wireForms);
 
 /* 12-19: Clients "Both / Mine" chip (each founder's choice, kept in this browser) */
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-clmine]"); if (!b) return;

@@ -1,1 +1,434 @@
-/* clients4.js: CRM round 4 (Simas 12-19). */
+/* clients4.js: CRM round 4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md in Beju Dashboard). The Clients page.
+   ?p=clients                 list (search, stage tabs, mood filter, sort by risk). Click a client = right panel (?p=clients&c=<id>).
+   ?p=clients&s=board         journey board: one column per stage, the same panel.
+   ?p=clients&s=renewals      subscriptions by charge date (countdown) + packs that finished.
+   Data: rpc crm_client_journey() (one founder RPC, so every page agrees) + crm_journey_counts() for the pipeline stages.
+   The ONLY write is rpc crm_mood_set (founder mood override). No fake numbers: unknown stays "unknown".
+   Replaces the classic "Client board" at this id (side.js); old ?p=clients&c=<id> links open the same client in the panel.
+   Registered through window.BEJU_SIDE_PAGES (loads before side.js). CSP: no inline styles, classes in r4-clients.css. */
+(() => {
+"use strict";
+const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
+const D = document, W = window;
+const esc = s => String(s ?? "").replace(/[&<>"'`]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" }[c]));
+const I = n => W.BEJU_ICON ? W.BEJU_ICON(n) : "";
+const LOGO = (n, s, l) => W.BEJU_LOGO ? W.BEJU_LOGO(n, s, l) : "";
+const MO = () => W.BEJU_MOTION || null;
+const lc = s => String(s || "").trim().toLowerCase();
+const https = u => /^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "";
+const nf = new Intl.NumberFormat("en-US");
+const money = (v, cur) => v == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: String(cur || "usd").toUpperCase(), maximumFractionDigits: 0 }).format(v);
+const TZ = "Europe/Vilnius";
+const dd = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ }) : "—";
+const ago = t => { if (!t) return ""; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
+const days = n => `${nf.format(n)} ${Math.abs(n) === 1 ? "day" : "days"}`;
+const pg = () => D.documentElement.dataset.pg || "";
+const qs = () => new URLSearchParams(location.search);
+
+/* the journey (plan decision): Lead → Free sample → Call → Paid → Onboarding → Delivering → Renewal due → Renewed / Lost */
+const ST = {
+  lead: ["Lead", "user", "neutral"], sample: ["Free sample", "video", "pink"], call: ["Call", "phone", "info"], paid: ["Paid", "money", "money"],
+  onboarding: ["Onboarding", "flag", "teal"], delivering: ["Delivering", "play", "accent"], renewal_due: ["Renewal due", "renew", "watch"],
+  renewed: ["Renewed", "check", "ok"], lost: ["Lost", "x", "neutral"] };
+const SHORT = { sample: "Sample", onboarding: "Onboard", delivering: "Delivery", renewal_due: "Renewal" };
+const TRACK = ["lead", "sample", "call", "paid", "onboarding", "delivering", "renewal_due", "renewed"];
+const MOOD = { happy: ["Happy", "smile", "ok"], ok: ["OK", "meh", "watch"], risk: ["At risk", "frown", "risk"] };
+const stPill = k => { const s = ST[k] || [k || "Unknown", "spark", "neutral"]; return `<span class="ds-pill" data-tone="${s[2]}">${I(s[1])}${esc(s[0])}</span>`; };
+const face = (m, big) => m && MOOD[m.mood]
+  ? `<span class="c4-face${big ? " lg" : ""}" data-tone="${MOOD[m.mood][2]}" title="${esc(MOOD[m.mood][0] + (m.reason ? ": " + m.reason : ""))}">${I(MOOD[m.mood][1])}</span>`
+  : `<span class="c4-face is-none${big ? " lg" : ""}" title="Not scored yet">${I("meh")}</span>`;
+const av = (c, cls = "") => `<span class="ds-avatar${cls ? " " + cls : ""}" data-c="${hue(c.id)}">${esc(c.initials || "?")}</span>`;
+
+/* state that survives a repaint (5-minute timer, live refresh, Back) */
+let CUR = null, API = null, Q = "", STF = "active", MDF = "", SORT = "risk", FIRST = true, LOST_OPEN = false;
+
+/* ---------- derived facts (never invented) ---------- */
+const flagsOf = c => (c.health_flags || []);
+const redN = c => flagsOf(c).filter(f => f.level === "red").length;
+const isLost = c => c.stage === "lost";
+function riskScore(c) {
+  if (isLost(c)) return -1000;
+  const m = c.mood && c.mood.mood, v = c.videos || {}, r = c.renewal;
+  return (m === "risk" ? 60 : m === "ok" ? 8 : 0) + redN(c) * 25 + (flagsOf(c).length - redN(c)) * 8 + (v.late || 0) * 10
+    + (r && r.days_left != null && r.days_left <= 7 ? 12 : 0) + (r && r.cancel_at_period_end ? 20 : 0) + (r && r.status === "past_due" ? 30 : 0);
+}
+/* videos left this period: unknown size and an ended period are said plainly, never shown as 0 */
+function leftOf(c) {
+  const v = c.videos || {};
+  if (isLost(c)) return { txt: "—", tone: "", why: "Not a client now" };
+  if (v.owed == null || v.paid == null) return { txt: "Size unknown", tone: "missing", why: "The order has no video count" };   // no size = no owed number, never a fake 0
+  if (!v.period_open) return { txt: v.owed > 0 ? `${nf.format(v.owed)} owed, ended` : "Period ended", tone: v.owed > 0 ? "watch" : "missing", why: "This paid period is over" };
+  if (v.late > 0) return { txt: `${nf.format(v.owed)} owed`, tone: "risk", late: v.late };
+  return { txt: v.owed > 0 ? `${nf.format(v.owed)} owed` : "All made", tone: v.owed > 0 ? "" : "ok" };
+}
+function renewOf(c) {
+  const r = c.renewal;
+  if (!r) return c.stage === "renewal_due" ? { txt: "Pack done", tone: "watch" } : { txt: "—", tone: "missing" };
+  const n = r.days_left;
+  if (r.status === "past_due") return { txt: "Past due", tone: "risk" };
+  if (r.cancel_at_period_end) return { txt: `Ends in ${days(n)}`, tone: "risk" };
+  return { txt: n < 0 ? `${days(-n)} late` : n === 0 ? "Today" : `In ${days(n)}`, tone: n <= 3 ? "risk" : n <= 7 ? "watch" : "info" };
+}
+
+/* ---------- load ---------- */
+async function load(A) {
+  API = A; const sb = A.sb();
+  const opt = p => Promise.resolve(p).then(r => r, () => null);
+  const [j, cnt, acc, ret, cl] = await Promise.all([
+    sb.rpc("crm_client_journey").then(r => { if (r.error) throw r.error; return r.data || []; }),
+    opt(sb.rpc("crm_journey_counts").then(r => r.error ? null : r.data)),
+    opt(A.all("client_accounts", "email,platform,url,handle")),
+    opt(A.all("retainers", "id,email,status,current_period_end")),
+    opt(A.all("clients", "id,instagram,youtube")),
+  ]);
+  const byMail = {}; (acc || []).forEach(a => { const e = lc(a.email); if (e) (byMail[e] = byMail[e] || []).push(a); });
+  const ret2 = {}; (ret || []).forEach(r => { const e = lc(r.email); if (e) (ret2[e] = ret2[e] || []).push(r); });
+  const clMap = {}; (cl || []).forEach(r => { clMap[r.id] = r; });
+  (Array.isArray(j) ? j : []).forEach(c => {
+    const em = (c.emails || []).map(lc), links = [], seen = new Set();
+    const add = (pf, url, label) => { const u = https(url); if (!u || seen.has(u)) return; seen.add(u); links.push({ pf: lc(pf), url: u, label }); };
+    em.forEach(e => (byMail[e] || []).forEach(a => add(a.platform, a.url, a.handle ? "@" + String(a.handle).replace(/^@+/, "") : LOGO_LABEL(a.platform))));
+    const x = clMap[c.id] || {};
+    if (x.instagram) add("instagram", /^https:/.test(x.instagram) ? x.instagram : `https://www.instagram.com/${String(x.instagram).replace(/^@/, "").replace(/[^\w.]/g, "")}/`, "@" + String(x.instagram).replace(/^@/, "").replace(/^https:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, ""));
+    if (x.youtube) add("youtube", x.youtube, "YouTube");
+    c._links = links;
+    c._platforms = [...new Set(links.map(l => l.pf).filter(Boolean))];
+    /* the live Stripe subscription for this client's email (a real https link only when we have its id) */
+    const subs = em.flatMap(e => ret2[e] || []).filter(r => /^sub_/.test(r.id || ""));
+    const live = subs.find(r => /active|trialing|past_due/.test(r.status || "")) || null;
+    c._stripe = live ? `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(live.id)}` : "";
+  });
+  return { list: Array.isArray(j) ? j : [], counts: cnt || null, at: (cnt && cnt.at) || new Date().toISOString() };
+}
+const LOGO_LABEL = n => W.BEJU_LOGO && W.BEJU_LOGO.label ? W.BEJU_LOGO.label(n) : String(n || "");
+
+/* ---------- list view ---------- */
+const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due", "Renewal due"], ["attn", "Need attention"], ["lost", "Lost"], ["all", "All"]];
+const inStage = (c, f) => f === "all" ? true : f === "active" ? !isLost(c) : f === "attn" ? !isLost(c) && (flagsOf(c).length > 0 || (c.mood && c.mood.mood === "risk")) : c.stage === f;
+const inMood = (c, f) => !f ? true : f === "none" ? !c.mood : !!c.mood && c.mood.mood === f;
+const SORTS = { risk: ["Risk first", (a, b) => riskScore(b) - riskScore(a) || a.name.localeCompare(b.name)], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
+  renewal: ["Renewal date", (a, b) => (a.renewal ? a.renewal.days_left : 1e6) - (b.renewal ? b.renewal.days_left : 1e6) || a.name.localeCompare(b.name)],
+  left: ["Videos left", (a, b) => ((b.videos || {}).owed ?? -1) - ((a.videos || {}).owed ?? -1) || a.name.localeCompare(b.name)] };
+const MOODF = [["", "All moods", "users"], ["happy", "Happy", "smile"], ["ok", "OK", "meh"], ["risk", "At risk", "frown"], ["none", "Not scored", "spark"]];
+
+function row(c, sel) {
+  const l = leftOf(c), r = renewOf(c), f = flagsOf(c)[0], hay = lc([c.name].concat(c.emails || []).join(" "));
+  return `<li data-c4row="${esc(c.id)}" data-q="${esc(hay)}"><a class="c4-row" href="?p=clients&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}"${sel ? ' aria-current="true"' : ""}>
+    ${av(c)}
+    <span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc((ST[c.stage] || [c.stage])[0])} · ${esc(l.txt)}</span></span>
+    <span class="c4-col c4-st">${stPill(c.stage)}</span>
+    <span class="c4-col c4-md">${face(c.mood)}</span>
+    <span class="c4-col c4-left${l.tone ? " is-" + l.tone : ""}"${l.why ? ` title="${esc(l.why)}"` : ""}>${esc(l.txt)}${l.late ? `<span class="ds-pill" data-tone="risk">${nf.format(l.late)} late</span>` : ""}</span>
+    <span class="c4-col c4-ren${r.tone ? " is-" + r.tone : ""}">${esc(r.txt)}</span>
+    <span class="c4-col c4-flag">${f ? `<span class="ds-pill" data-tone="${f.level === "red" ? "risk" : "watch"}" title="${esc(f.text)}">${I("alert")}<span class="c4-ell">${esc(f.text)}</span></span>` : ""}</span>
+    <span class="c4-mface">${face(c.mood)}</span>
+  </a></li>`;
+}
+function listInner(L) {
+  const rows = L.filter(c => inStage(c, STF) && inMood(c, MDF)).sort(SORTS[SORT][1]);
+  const open = qs().get("c");
+  if (!rows.length) return `<div class="ds-empty"><i class="ds-ico lg" data-tone="neutral">${I("users")}</i><b>No clients here</b><p>Try another tab or mood.</p></div>`;
+  return `<div class="c4-thead" aria-hidden="true"><span></span><span>Client</span><span class="c4-col">Stage</span><span class="c4-col">Mood</span><span class="c4-col">Videos this period</span><span class="c4-col">Renewal</span><span class="c4-col">Watch out</span></div>
+    <ul class="c4-list" id="c4-list">${rows.map(c => row(c, c.id === open)).join("")}</ul>
+    <p class="c4-none" id="c4-none" hidden>No client matches that search.</p>`;
+}
+function headlines(L) {
+  const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
+  const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
+  const late = act.reduce((s, c) => s + ((c.videos || {}).late || 0), 0);
+  const ren = act.filter(c => c.renewal && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const attn = act.filter(c => inStage(c, "attn")).length, scored = L.some(c => c.mood);
+  const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
+    <b class="ds-hl-num" data-count="${key}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span>`;
+    return act === "renewals" ? `<a class="ds-card ds-headline is-link" data-tone="${tone}" href="?p=clients&amp;s=renewals" data-hb-p="clients" data-hb-x="s=renewals" data-tilt="3">${inner}</a>`
+      : `<button type="button" class="ds-card ds-headline is-link c4-hl" data-tone="${tone}" data-c4go="${act}" data-tilt="3">${inner}</button>`; };
+  return `<div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
+    ${hl("accent", "users", "Active clients", nf.format(act.length), "c4.active", `${nf.format(act.filter(c => c.renewal).length)} on a subscription`, "active")}
+    ${hl(late ? "risk" : "info", "video", "Videos owed now", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
+    ${hl("money", "renew", "Renewals in 14 days", nf.format(ren.length), "c4.ren", ren.length ? `${esc(money(renSum))} to charge` : "None due", "renewals")}
+    ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", scored ? "Flags or at-risk mood" : "Mood not scored yet", "attn")}
+  </div>`;
+}
+function viewList(d) {
+  const L = d.list, cnt = k => L.filter(c => inStage(c, k)).length;
+  const md = MOODF.find(m => m[0] === MDF) || MOODF[0];
+  return `<div class="ds-page c4">
+    ${headlines(L)}
+    <section class="ds-card c4-card">
+      <div class="c4-tools">
+        <label class="ds-field c4-q${Q ? " has-value" : ""}">${I("search")}<input id="c4-q" type="text" value="${esc(Q)}" placeholder="Find a client" aria-label="Find a client" autocomplete="off"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear">${I("x")}</button></label>
+        <nav class="ds-tabs c4-tabs" role="tablist" aria-label="Stage">${STABS.map(([k, l]) => `<button type="button" role="tab" data-c4st="${k}" aria-selected="${k === STF}">${esc(l)} <span class="c4-n">${nf.format(cnt(k))}</span></button>`).join("")}</nav>
+        <span class="c4-drops">
+          <details class="ds-drop is-right c4-drop"><summary class="ds-btn sm">${I(md[2])}${esc(md[1])}${I("chevron-down")}</summary><div class="ds-drop-pop">${MOODF.map(([k, l, i]) => `<button type="button" data-c4md="${k}"${k === MDF ? ' aria-current="true"' : ""}>${I(i)}${esc(l)}</button>`).join("")}</div></details>
+          <details class="ds-drop is-right c4-drop"><summary class="ds-btn sm">${I("filter")}${esc(SORTS[SORT][0])}${I("chevron-down")}</summary><div class="ds-drop-pop">${Object.entries(SORTS).map(([k, [l]]) => `<button type="button" data-c4so="${k}"${k === SORT ? ' aria-current="true"' : ""}>${esc(l)}</button>`).join("")}</div></details>
+        </span>
+      </div>
+      <div class="c4-body" id="c4-body">${listInner(L)}</div>
+    </section>
+  </div>`;
+}
+
+/* ---------- board view ---------- */
+const PIPE_LINK = { lead: ["contacts", "Open leads"], sample: ["samples", "Open samples"], call: ["calendar", "Open calendar"] };
+function bcard(c) {
+  const l = leftOf(c), r = renewOf(c);
+  return `<a class="ds-card is-link c4-bc" href="?p=clients&amp;s=board&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}" data-tilt="3">
+    <span class="c4-bc-h">${av(c, "sm")}<b>${esc(c.name)}</b>${face(c.mood)}</span>
+    <span class="c4-bc-s">${c.days_in_stage != null ? `<span>${esc(days(c.days_in_stage))}</span>` : ""}<span class="${l.tone ? "is-" + l.tone : ""}">${esc(c.renewal ? r.txt : l.txt)}</span></span>
+  </a>`;
+}
+function viewBoard(d) {
+  const L = d.list, pipe = (d.counts && d.counts.pipeline) || {};
+  /* lead / sample / call are people in the pipeline, not clients yet: one compact strip with the real counts and a link */
+  const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = pipe[k];
+    return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}" data-hb-p="${PIPE_LINK[k][0]}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
+      <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span></span>${I("arrow")}</a>`; }).join("");
+  const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "lost"].map(k => {
+    const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
+    if (!here.length) return `<section class="c4-colm is-empty" data-st="${k}" title="${esc(lab)}: no clients"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">0</span></header></section>`;
+    const body = k === "lost" && !LOST_OPEN
+      ? `<button type="button" class="c4-stackbtn" data-c4lost aria-expanded="false"><span class="ds-stack">${here.slice(0, 3).map(c => `<span class="ds-card c4-bc"><span class="c4-bc-h">${av(c, "sm")}<b>${esc(c.name)}</b></span></span>`).join("")}</span><span class="c4-stack-l">Show all ${nf.format(here.length)}</span></button>`
+      : here.map(bcard).join("");
+    return `<section class="c4-colm" data-st="${k}"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">${nf.format(here.length)}</span></header><div class="c4-colb">${body}</div></section>`;
+  }).join("");
+  return `<div class="ds-page c4"><div class="c4-pipes"${FIRST ? " data-stagger" : ""}>${strip}</div><div class="c4-board">${cols}</div></div>`;
+}
+
+/* ---------- renewals view ---------- */
+function viewRenewals(d) {
+  const L = d.list.filter(c => !isLost(c));
+  const subs = L.filter(c => c.renewal).sort((a, b) => a.renewal.days_left - b.renewal.days_left);
+  const packs = L.filter(c => !c.renewal && c.stage === "renewal_due").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
+  const in14 = subs.filter(c => c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const srow = c => { const r = c.renewal, t = renewOf(c);
+    return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
+      <span class="c4-cd" data-tone="${t.tone || "info"}"><b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small></span>
+      ${av(c)}<span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc(dd(r.at))} · ${esc(money(c.money?.price, c.money?.currency))} ${esc(c.money?.plan || "")}</span></span>
+      <span class="c4-col c4-rdate">${esc(dd(r.at))}</span>
+      <span class="c4-col c4-rmoney">${esc(money(c.money?.price, c.money?.currency))}<small class="c4-plan">${esc(c.money?.plan || "")}</small></span>
+      <span class="c4-col">${r.cancel_at_period_end ? `<span class="ds-pill" data-tone="risk">${I("x")}Cancels</span>` : r.status === "past_due" ? `<span class="ds-pill" data-tone="risk">${I("alert")}Past due</span>` : `<span class="ds-pill" data-tone="ok">${LOGO("stripe", 14, false)}Auto-charge</span>`}</span>
+      <span class="c4-col c4-md">${face(c.mood)}</span></a></li>`; };
+  const prow = c => `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
+      <span class="c4-cd" data-tone="watch"><b>${c.days_in_stage == null ? "—" : nf.format(c.days_in_stage)}</b><small>days ago</small></span>
+      ${av(c)}<span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc(c.next_step || "Offer the next pack")}</span></span>
+      <span class="c4-col c4-rdate">${esc(dd(c.stage_since))}</span>
+      <span class="c4-col c4-rmoney">${esc(money(c.money?.price, c.money?.currency))}<small class="c4-plan">${esc(c.money?.plan || "")}</small></span>
+      <span class="c4-col"><span class="ds-pill" data-tone="watch">${I("renew")}Offer next pack</span></span>
+      <span class="c4-col c4-md">${face(c.mood)}</span></a></li>`;
+  return `<div class="ds-page c4">
+    <div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
+      <div class="ds-card ds-headline" data-tone="money"><span class="ds-hl-label"><i class="ds-ico" data-tone="money">${I("renew")}</i><span>Renewing in 14 days</span></span><b class="ds-hl-num" data-count="c4.r14">${nf.format(in14.length)}</b><span class="ds-hl-foot"><span class="ds-hl-sub">${in14.length ? esc(money(sum)) + " to charge" : "None due"}</span></span></div>
+      <div class="ds-card ds-headline" data-tone="info"><span class="ds-hl-label"><i class="ds-ico" data-tone="info">${LOGO("stripe", 18, false)}</i><span>Live subscriptions</span></span><b class="ds-hl-num" data-count="c4.rsub">${nf.format(subs.length)}</b><span class="ds-hl-foot"></span></div>
+      <div class="ds-card ds-headline" data-tone="watch"><span class="ds-hl-label"><i class="ds-ico" data-tone="watch">${I("video")}</i><span>Packs finished</span></span><b class="ds-hl-num" data-count="c4.rpk">${nf.format(packs.length)}</b><span class="ds-hl-foot"><span class="ds-hl-sub">Offer the next pack</span></span></div>
+    </div>
+    <section class="ds-card c4-card"><header class="ds-card-h"><i class="ds-ico" data-tone="money">${I("calendar")}</i><h2>Subscriptions <span class="ds-count">${nf.format(subs.length)}</span></h2></header>
+      ${subs.length ? `<ul class="c4-list c4-rlist">${subs.map(srow).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="neutral">${I("renew")}</i><b>No live subscriptions</b><p>Stripe shows no active retainer.</p></div>`}</section>
+    <section class="ds-card c4-card"><header class="ds-card-h"><i class="ds-ico" data-tone="watch">${I("video")}</i><h2>Packs finished <span class="ds-count">${nf.format(packs.length)}</span></h2></header>
+      ${packs.length ? `<ul class="c4-list c4-rlist">${packs.map(prow).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${I("check")}</i><b>No finished packs</b><p>Every pack client still has videos coming.</p></div>`}</section>
+  </div>`;
+}
+
+function view(d) {
+  CUR = d; const s = qs().get("s") || "";
+  const html = s === "board" ? viewBoard(d) : s === "renewals" ? viewRenewals(d) : viewList(d);
+  return html;
+}
+
+/* ---------- the client panel ---------- */
+function journeyHtml(c) {
+  const lost = isLost(c), steps = TRACK.slice(0, 7).concat(lost ? "lost" : "renewed"), cur = steps.indexOf(c.stage);
+  return `<ol class="c4-track${lost ? " is-lost" : ""}">${steps.map((k, i) => {
+    const t = (c.journey || {})[k], state = i === cur ? "cur" : i < cur ? (t ? "done" : "skip") : "todo", [lab, ico, tone] = ST[k];
+    return `<li class="c4-step is-${state}"${state === "cur" ? ` data-tone="${tone}"` : ""}><span class="c4-dot">${state === "done" ? I("check") : state === "cur" ? I(ico) : ""}</span>
+      <span class="c4-step-l">${esc(SHORT[k] || lab)}</span><span class="c4-step-d">${state === "cur" && c.days_in_stage != null ? esc(days(c.days_in_stage)) : t ? esc(dd(t)) : state === "skip" ? "no record" : ""}</span></li>`;
+  }).join("")}</ol>`;
+}
+function moodHead(c) {
+  const m = c.mood, M = m && MOOD[m.mood];
+  const who = m ? `${m.source === "ai" ? "AI" : esc(m.set_by || "A founder")} · ${esc(ago(m.at))}` : "";
+  return `<div class="c4-mood-h">${face(m, true)}<span class="c4-mood-t"><b>${M ? esc(M[0]) : "Not scored yet"}</b><span>${m ? (m.reason ? esc(m.reason) : "No reason given") : "The AI has not scored this client yet."}</span>${who ? `<small>${who}</small>` : ""}</span></div>`;
+}
+function moodHtml(c) {
+  const m = c.mood;
+  return `<div class="c4-mood" id="c4-mood">
+    ${moodHead(c)}
+    <div class="ds-plus c4-mset" data-keep>
+      <button type="button" class="ds-plus-btn" aria-expanded="false">${I("plus")}Change mood</button>
+      <div class="ds-plus-body"><form class="c4-mform" id="c4-mform" novalidate>
+        <div class="c4-faces" role="radiogroup" aria-label="Mood">${Object.entries(MOOD).map(([k, [l, i, t]]) => `<button type="button" role="radio" data-mood="${k}" data-tone="${t}" aria-checked="${!!m && m.mood === k}"><span class="c4-face" data-tone="${t}">${I(i)}</span>${esc(l)}</button>`).join("")}</div>
+        <label class="ds-field">${I("edit")}<input name="why" type="text" maxlength="200" placeholder="Why? One short line" aria-label="Why"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear">${I("x")}</button></label>
+        <div class="c4-mform-f"><span class="c4-mmsg" id="c4-mmsg" role="status"></span><button type="submit" class="ds-btn is-primary sm">Save</button></div>
+      </form></div>
+    </div></div>`;
+}
+function videosHtml(c) {
+  const v = c.videos || {}, paid = v.paid, k = (x) => x == null ? `<b class="ds-missing">—</b>` : `<b>${nf.format(x)}</b>`;
+  const pct = x => paid ? Math.max(0, Math.min(100, Math.round(100 * (x || 0) / paid))) : 0;
+  const per = v.period_start || v.period_end ? `${dd(v.period_start)} to ${dd(v.period_end)}` : "No paid period on record";
+  const pf = c._platforms.length && v.posted > 0 ? `<span class="ds-logos">${c._platforms.slice(0, 5).map(p => LOGO(p, 14)).join("")}</span>` : "";
+  return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="accent">${I("video")}</i><h3>Videos this period</h3>${!v.period_open && (v.period_start || v.period_end) ? `<span class="ds-pill" data-tone="neutral">Ended</span>` : ""}${v.late ? `<span class="ds-pill" data-tone="risk">${nf.format(v.late)} late</span>` : ""}</header>
+    <p class="c4-per">${esc(per)}</p>
+    <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Built</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
+    ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
+      <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
+    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.period_open ? "" : " (period ended)"}</p>` : ""}
+  </section>`;
+}
+function moneyHtml(c) {
+  const m = c.money || {}, r = c.renewal;
+  const cd = r ? `<div class="c4-count" data-tone="${renewOf(c).tone || "info"}"><b>${r.days_left < 0 ? nf.format(-r.days_left) : nf.format(r.days_left)}</b><span>${r.days_left < 0 ? "days late" : Math.abs(r.days_left) === 1 ? "day to renewal" : "days to renewal"}<small>${esc(dd(r.at))}${r.cancel_at_period_end ? " · cancels" : ""}${r.status === "past_due" ? " · past due" : ""}</small></span></div>`
+    : `<p class="c4-note">${c.stage === "renewal_due" ? "No subscription. The pack is done: offer the next one." : isLost(c) ? "No live subscription." : "No subscription on record."}</p>`;
+  return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="money">${I("money")}</i><h3>Money</h3></header>
+    <div class="c4-mgrid"><span><b>${esc(money(m.price, m.currency))}</b><small class="c4-plan">${esc(m.plan || "No plan")}</small></span><span><b>${esc(money(m.paid_total, m.currency))}</b><small>Paid in total</small></span><span><b>${m.payments == null ? "—" : nf.format(m.payments)}</b><small>${m.last_payment_at ? "Last " + esc(dd(m.last_payment_at)) : "Payments"}</small></span></div>
+    ${cd}</section>`;
+}
+function panelBody(c) {
+  const v = c.videos || {}, em = (c.emails || [])[0], ord = (v.order_ids || []).slice(-1)[0];
+  const flags = flagsOf(c);
+  const link = (href, ico, label, inApp) => inApp ? `<a class="c4-link" href="?p=${href}" data-hb-p="${href.split("&")[0]}"${href.includes("&") ? ` data-hb-x="${esc(href.split("&").slice(1).join("&"))}"` : ""}>${ico}<span>${esc(label)}</span></a>`
+    : `<a class="c4-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${ico}<span>${esc(label)}</span>${I("external")}</a>`;
+  const links = [
+    ord != null ? link(`job&id=${encodeURIComponent("order:" + ord)}`, `<i class="ds-ico sm" data-tone="orange">${I("board")}</i>`, "Open job", true) : "",
+    em ? link(`inbox&t=${encodeURIComponent(em)}`, `<i class="ds-ico sm is-plain">${LOGO("gmail", 18, false)}</i>`, "Inbox thread", true) : "",
+    link(`client&c=${encodeURIComponent(c.id)}`, `<i class="ds-ico sm" data-tone="pink">${I("user")}</i>`, "Orders and payments", true),
+    c._stripe ? link(c._stripe, `<i class="ds-ico sm is-plain">${LOGO("stripe", 18, false)}</i>`, "Stripe subscription") : "",
+  ].concat(c._links.slice(0, 4).map(l => link(l.url, `<i class="ds-ico sm is-plain">${LOGO(l.pf, 18, false)}</i>`, l.label || LOGO_LABEL(l.pf)))).filter(Boolean).join("");
+  return `<div class="c4-ptop">${stPill(c.stage)}${c.days_in_stage != null ? `<span class="c4-ptop-d">${esc(days(c.days_in_stage))} in this stage</span>` : ""}</div>
+    <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="accent">${I("journey")}</i><h3>Journey</h3></header>${journeyHtml(c)}</section>
+    <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="pink">${I("heart")}</i><h3>Mood</h3></header>${moodHtml(c)}</section>
+    ${flags.length ? `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="risk">${I("alert")}</i><h3>Watch out</h3></header><ul class="c4-flags">${flags.map(f => `<li><span class="ds-pill" data-tone="${f.level === "red" ? "risk" : "watch"}">${I("alert")}${esc(f.text)}</span></li>`).join("")}</ul></section>` : ""}
+    ${videosHtml(c)}
+    ${moneyHtml(c)}
+    <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="teal">${I("flag")}</i><h3>Next step</h3></header>
+      <p class="c4-next">${c.next_step ? esc(c.next_step) : `<span class="ds-missing">No next step on record</span>`}${c.next_step_due ? `<span class="ds-pill" data-tone="info">${I("clock")}${esc(dd(c.next_step_due))}</span>` : ""}</p>
+      ${c.contact && (c.contact.last_contact_at || c.contact.next_call_at) ? `<p class="c4-note">${c.contact.next_call_at ? `Next call ${esc(dd(c.contact.next_call_at))}. ` : ""}${c.contact.last_contact_at ? `Last contact ${esc(ago(c.contact.last_contact_at))}.` : ""}</p>` : ""}</section>
+    <section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="info">${I("link")}</i><h3>Links</h3></header><div class="c4-links">${links}</div></section>`;
+}
+function setBars(root) {
+  const go = () => root.querySelectorAll(".c4-vbar [data-w]").forEach(el => el.style.setProperty("--w", el.dataset.w + "%"));
+  MO() && MO().calm && MO().calm() ? go() : requestAnimationFrame(() => requestAnimationFrame(go));
+}
+let OPEN_ID = null, SILENT = false;
+const panelEl = () => MO() ? MO().panel("c4-panel") : null;
+function fillPanel(p, c) {
+  p.querySelector(".ds-panel-lead").innerHTML = av(c, "lg");
+  p.querySelector(".ds-panel-t").textContent = c.name;
+  p.querySelector(".ds-panel-b").innerHTML = panelBody(c);
+  p.dataset.c4 = c.id; setBars(p);
+}
+function urlFor(id) { const u = new URL(location.href); u.searchParams.set("p", "clients"); id ? u.searchParams.set("c", id) : u.searchParams.delete("c"); return u; }
+function openClient(id, push) {
+  const c = CUR && CUR.list.find(x => x.id === id), p = panelEl(); if (!c || !p) return false;
+  if (push && qs().get("c") !== id) history.pushState({ p: "clients", c4: id }, "", urlFor(id));
+  fillPanel(p, c); OPEN_ID = id; markRow(id);
+  if (!p.classList.contains("is-open")) MO().openPanel(p, { onClose: onPanelClose, focus: p.querySelector("[data-ds-close]") });
+  return true;
+}
+function onPanelClose() {
+  OPEN_ID = null; markRow(null);
+  if (SILENT) return;
+  if (qs().get("c")) { if (history.state && history.state.c4) history.back(); else history.replaceState({ p: "clients" }, "", urlFor(null)); }
+}
+function closeSilently() { const p = D.getElementById("c4-panel"); if (!p || !p.classList.contains("is-open")) { OPEN_ID = null; return; } SILENT = true; try { MO().closePanel(p); } finally { SILENT = false; } }
+function markRow(id) { D.querySelectorAll("#spage [data-c4]").forEach(a => a.dataset.c4 === id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); }
+/* the URL decides: ?c= opens (or swaps) the panel, no ?c= closes it */
+function syncPanel() {
+  const id = qs().get("c"), p = D.getElementById("c4-panel");
+  if (!id) { closeSilently(); return; }
+  if (OPEN_ID === id && p && p.classList.contains("is-open")) {   // a repaint: refresh the facts, but never wipe an open mood form
+    const c = CUR && CUR.list.find(x => x.id === id); if (c && !p.querySelector(".c4-mset.is-open")) fillPanel(p, c); return; }
+  if (!openClient(id, false)) { closeSilently(); if (CUR) history.replaceState({ p: "clients" }, "", urlFor(null)); }   // an unknown id: drop it from the URL
+}
+/* Back / Forward inside this page (only ?c= changed): handle it here, so side.js does not repaint the whole page */
+addEventListener("popstate", ev => {
+  if (pg() !== "clients") return; const u = qs(), cur = D.querySelector("#spage .c4");
+  if (u.get("p") !== "clients" || !cur || (u.get("s") || "") !== (cur.dataset.s || "")) return;
+  ev.stopImmediatePropagation(); syncPanel();
+});
+/* leaving the page (menu, palette, any link) closes the panel: it lives in <body>, not in the page */
+new MutationObserver(() => { if (pg() !== "clients") closeSilently(); }).observe(D.documentElement, { attributes: true, attributeFilter: ["data-pg"] });
+
+/* ---------- mood override (the only write) ---------- */
+async function saveMood(form) {
+  const p = form.closest(".ds-panel"), id = p && p.dataset.c4, c = CUR && CUR.list.find(x => x.id === id);
+  const pick = form.querySelector('[data-mood][aria-checked="true"]'), why = form.elements.why.value.trim(), msg = form.querySelector("#c4-mmsg");
+  if (!c) return;
+  if (!pick) { msg.textContent = "Pick a face first."; MO() && MO().shake(form.querySelector(".c4-faces")); return; }
+  const prev = c.mood, mood = pick.dataset.mood, btn = form.querySelector('button[type="submit"]');
+  c.mood = { mood, reason: why || null, source: "founder", set_by: "you", at: new Date().toISOString() };   // optimistic
+  const paint = () => {
+    const h = p.querySelector("#c4-mood .c4-mood-h"); if (h) h.outerHTML = moodHead(c);
+    const r = D.querySelector(`#spage [data-c4row="${CSS.escape(id)}"]`); if (r) r.querySelectorAll(".c4-md, .c4-mface").forEach(x => { x.innerHTML = face(c.mood); });
+    D.querySelectorAll(`#spage .c4-bc[data-c4="${CSS.escape(id)}"] .c4-face, #spage .c4-rrow[data-c4="${CSS.escape(id)}"] .c4-md`).forEach(x => { if (x.classList.contains("c4-face")) x.outerHTML = face(c.mood); else x.innerHTML = face(c.mood); });
+  };
+  paint(); btn.disabled = true; msg.textContent = "";
+  try {
+    const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_mood_set", { p_client: id, p_mood: mood, p_reason: why || null });
+    if (r.error) throw r.error;
+    const row = r.data && typeof r.data === "object" ? r.data : null;
+    if (row && MOOD[row.mood]) c.mood = { mood: row.mood, reason: row.reason ?? (why || null), source: row.source || "founder", set_by: row.set_by || "you", at: row.at || c.mood.at };
+    paint();
+    const plus = form.closest(".ds-plus"); if (plus && MO()) MO().plusToggle(plus, false);
+    form.reset(); form.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.mood === c.mood.mood)));
+    const h = p.querySelector(".c4-mood-t b"); if (h && MO()) MO().successCheck(h);
+  } catch (e) {
+    c.mood = prev; paint();
+    msg.textContent = `Couldn't save: ${String(e && e.message || e).slice(0, 120)}`;
+    MO() && MO().shake(form);
+  } finally { btn.disabled = false; }
+}
+D.addEventListener("click", ev => {
+  const t = ev.target; if (!t.closest) return;
+  const f = t.closest("#c4-panel [data-mood]");
+  if (f) { f.parentNode.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b === f))); return; }
+  const a = t.closest("#c4-panel a[data-hb-p]"); if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) closeSilently();   // hub.js then moves to that page
+});
+D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-mform"); if (!f) return; ev.preventDefault(); saveMood(f); });
+
+/* ---------- wire (runs after every paint of this page) ---------- */
+function wire(A) {
+  API = A; const root = A.el, s = qs().get("s") || "", box = root.querySelector(".c4"); if (!box) return;
+  box.dataset.s = s; FIRST = false;
+  const h1 = root.querySelector(".sp-h h1"); if (h1) h1.textContent = s === "board" ? "Journey board" : s === "renewals" ? "Renewals" : "Clients";
+  const q = root.querySelector("#c4-q");
+  if (q) { q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); filterQ(root); }); filterQ(root); }
+  syncPanel();
+}
+/* one delegated click handler for the page (bound once: #spage outlives every repaint) */
+D.addEventListener("click", ev => {
+    const t = ev.target; if (!t.closest || !t.closest("#spage .c4")) return;
+    const root = D.getElementById("spage");
+    const a = t.closest("a[data-c4]");
+    if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.button === 0) { ev.preventDefault(); openClient(a.dataset.c4, true); return; }
+    const st = t.closest("[data-c4st]");
+    if (st) { STF = st.dataset.c4st; st.parentNode.querySelectorAll("[data-c4st]").forEach(b => b.setAttribute("aria-selected", String(b === st))); repaintList(root); return; }
+    const md = t.closest("[data-c4md]");
+    if (md) { MDF = md.dataset.c4md; repaintTools(root); return; }
+    const so = t.closest("[data-c4so]");
+    if (so) { SORT = so.dataset.c4so; repaintTools(root); return; }
+    if (t.closest("[data-c4lost]")) { LOST_OPEN = true; const col = root.querySelector('.c4-colm[data-st="lost"] .c4-colb'); if (col) { col.innerHTML = CUR.list.filter(isLost).sort(SORTS.risk[1]).map(bcard).join(""); MO() && MO().stagger && MO().stagger(col); } return; }
+    const hg = t.closest("[data-c4go]");
+    if (hg) { const k = hg.dataset.c4go; if (k === "left") { SORT = "left"; STF = "active"; } else { STF = k; } MDF = ""; repaintTools(root); root.querySelector(".c4-card")?.scrollIntoView({ behavior: MO() && MO().calm() ? "auto" : "smooth", block: "start" }); }
+});
+function filterQ(root) {
+  const q = lc(Q); let n = 0;
+  root.querySelectorAll("#c4-list > li").forEach(li => { const hit = !q || li.dataset.q.includes(q); li.hidden = !hit; if (hit) n++; });
+  const none = root.querySelector("#c4-none"); if (none) none.hidden = n > 0 || !root.querySelector("#c4-list > li");
+}
+function repaintList(root) { const b = root.querySelector("#c4-body"); if (!b || !CUR) return; b.innerHTML = listInner(CUR.list); filterQ(root); MO() && MO().reveal && MO().reveal(b); }
+function repaintTools(root) {   // a mood / sort change: redraw the card (the dropdown labels change too), keep the search text and focus calm
+  const card = root.querySelector(".c4-card"); if (!card || !CUR) return;
+  const tmp = D.createElement("div"); tmp.innerHTML = viewList(CUR); const fresh = tmp.querySelector(".c4-card");
+  card.replaceWith(fresh); const q = fresh.querySelector("#c4-q");
+  if (q) q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); filterQ(root); });
+  filterQ(root); MO() && MO().tabs && MO().tabs(fresh.querySelector(".ds-tabs"));
+}
+
+P.clients = {
+  title: "Clients",
+  head: ["Clients", ""],
+  src: d => d ? ["CRM database", d.at] : null,
+  load, view, wire,
+};
+})();

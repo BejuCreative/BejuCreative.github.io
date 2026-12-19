@@ -151,7 +151,15 @@ function view(d, A) {
     ${wait.length ? `<ul class="aw-list aw-wait">${wait.slice(0, 15).map(x => `<li><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>${x.a}</li>`).join("")}</ul>${wait.length > 15 ? `<p class="sp-note">${wait.length - 15} more in Needs your OK.</p>` : ""}`
       : `<p class="mut aw-none">${AQ ? "Nothing waits for a founder." : "Could not read Needs your OK."}</p>`}
     <p class="sp-note">Approvals, stuck hand-offs and tabs that could not finish. Big to-dos are on <a href="?p=supervisor" data-hb-p="supervisor">Supervisor</a>.</p></section>`;
-  return `<div class="aw-wrap">
+  /* 12-19 round 4 (r4-pages): headline row from the numbers below (DS.md) */
+  const I = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
+  const hl = (icon, tone, label, n, sub) => `<div class="ds-card ds-headline" data-tone="${tone}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(icon)}</i><span>${esc(label)}</span></span><b class="ds-hl-num" data-count="aw.${icon}">${n}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span></div>`;
+  return `<div class="aw-wrap ds-page r4-pg"><div class="ds-hrow" data-stagger>
+    ${hl("flag", wait.length ? "watch" : "ok", "Waiting on you", AQ ? wait.length : "—", AQ ? "" : "could not read")}
+    ${hl("bolt", "info", "Running now", run.length, "")}
+    ${hl("alert", failed.length ? "risk" : "ok", "Failed, 24 h", failed.length, "")}
+    ${hl("arrow", over.length ? "watch" : "neutral", "Hand-offs open", open.length, over.length ? `<span class="r4-bad">${over.length} overdue</span>` : "")}
+  </div>
   <section class="card sp-card"><h2 class="aw-h">What each AI did today</h2><div class="aw-sides">${sideCol("simas")}${sideCol("benas")}</div></section>
   ${waitSec}
   ${fold(`Hand-offs between the Claudes · ${open.length} open${over.length ? `, ${over.length} overdue` : ""}`, `<div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${open.concat(done).map(hRow).join("") || `<tr><td colspan="5" class="mut">No open hand-offs.</td></tr>`}</tbody></table></div>
@@ -163,7 +171,7 @@ function view(d, A) {
 }
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ai = {
-  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What each AI did today, and what waits on a founder. Details fold below."],
+  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What each AI did today, and what waits on you."],
   src: () => ["ai_handoffs, ai_jobs, scorecard_weekly, experiment_summary, obligations", null], load, view
 };
 })();

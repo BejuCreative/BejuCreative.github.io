@@ -34,7 +34,10 @@ if ("serviceWorker" in navigator) {
     try {   // a tap on a notification: open the same page / client card as the link
       const u = new URL(d.url, location.href); if (u.origin !== location.origin) return;
       const lead = u.searchParams.get("lead"); if (lead) { if (window.BEJU_CRM_LEAD) window.BEJU_CRM_LEAD(lead); return; }   // 11-27 SIMAS: a reply opens the lead's conversation
-      const p = u.searchParams.get("p") || "dashboard", extra = {}, c = u.searchParams.get("c"), id = u.searchParams.get("id"); if (c) extra.c = c; if (id && /^d?\d+$/.test(id)) extra.id = id; const t = u.searchParams.get("t"); if (t && /^\d+$/.test(t)) extra.t = t;   // 11-25: ?p=approvals&id=<n> opens that approval
+      /* r4 fix (Astra M4): an open CRM gets the SAME page and parameters as a cold start (job ids like order:123, calendar / stage / filter
+         keys were dropped). Every short parameter is passed on; go() drops the ones the page does not use. No ?p= = Today. */
+      const p = u.searchParams.get("p") || "overview", extra = {};
+      u.searchParams.forEach((v, k) => { if (k !== "p" && k !== "lead" && /^[a-z]{1,12}$/i.test(k) && v.length <= 200) extra[k] = v; });
       if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE(p, extra);
     } catch {}
   });

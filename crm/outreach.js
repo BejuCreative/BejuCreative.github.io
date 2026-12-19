@@ -25,9 +25,14 @@ const cName = n => String(n || "").replace(/ — test\b/, " (test)").replace(/^T
 const per100 = (n, d) => d > 0 ? (100 * n / d).toFixed(1) : "—";
 const pct = (n, d) => d > 0 ? Math.round(100 * n / d) + "%" : "—";
 const FEW = 200;   // under this many emails sent, a rate is shown grey: too few sends to trust
-const kpi = (A, icon, label, val, cap) => `<div class="rl-kpi"><span class="rl-ico t-n">${A.ic(icon)}</span><small class="rl-kl">${A.esc(label)}</small><b class="rl-kv">${val}</b>${cap.map(c => `<small class="rl-kc">${c}</small>`).join("")}</div>`;
-const card = (title, body, right = "", cls = "") => `<section class="rl-card${cls ? " " + cls : ""}"><header class="rl-ch"><h2>${title}</h2>${right}</header>${body}</section>`;
-const empty = (A, t) => `<p class="rl-empty">${A.esc(t)}</p>`;
+/* 12-19 round 4: design system (DS.md). One headline, one number, at most one short muted line; long text behind (i). */
+const IC = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
+const LG = (n, s = 16) => window.BEJU_LOGO ? window.BEJU_LOGO(n, s, false) : "";
+const hl = (A, o) => `<div class="ds-card ds-headline" data-tone="${o.tone || "info"}"${o.tilt === false ? "" : " data-tilt=\"3\""}><span class="ds-hl-label"><i class="ds-ico" data-tone="${o.tone || "info"}">${IC(o.icon)}</i><span>${A.esc(o.label)}</span>${o.logo ? `<span class="r4-lg">${o.logo}</span>` : ""}</span>
+  <b class="ds-hl-num${o.num === "—" ? " ds-missing" : ""}"${o.key ? ` data-count="${o.key}"` : ""}>${o.num}</b><span class="ds-hl-foot">${o.sub ? `<span class="ds-hl-sub">${o.sub}</span>` : ""}</span></div>`;
+const info = (A, ps) => `<details class="ds-drop is-right r4-info"><summary aria-label="How this is counted"><i class="r4-i" aria-hidden="true">i</i></summary><div class="ds-drop-pop">${ps.map(p => `<p>${p}</p>`).join("")}</div></details>`;
+const card = (title, body, right = "", cls = "", icon = "chart", tone = "info") => `<section class="ds-card${cls ? " " + cls : ""}"><header class="ds-card-h"><i class="ds-ico" data-tone="${tone}">${icon.startsWith("<") ? icon : IC(icon)}</i><h2>${title}</h2>${right}</header>${body}</section>`;
+const empty = (A, t) => `<div class="ds-empty"><i class="ds-ico lg" data-tone="neutral">${IC("search")}</i><b>${A.esc(t)}</b></div>`;
 const ok = r => r && !r.error ? r.data : null;
 
 /* ================= Overview ================= */
@@ -62,27 +67,39 @@ function overviewModel(x) {
   return { days, byDay, today: byDay[x.sd], wk, posAll, shown, hidden: C.length - shown.length, aud, inst, tg, target };
 }
 function viewOverview(x, A) {
-  const { esc, dLabel } = A, o = overviewModel(x), T = o.today, P = x.push, ibOk = Array.isArray(x.ib);
-  const split = (b, k = "") => `Simas ${N(b.Simas)} · Benas ${N(b.Benas)}${b.Other ? ` · other inboxes ${N(b.Other)}` : ""}${k}`;
-  const k1 = kpi(A, "send", "Emails sent today", ibOk ? N(T.all) : "—", ibOk ? [split(T), `${N(T.nl)} were first emails to new leads`] : ["Inbox numbers not read."]);
-  const k2 = kpi(A, "chart", "Emails sent, 7 days", ibOk ? N(o.wk.all) : "—", ibOk ? [split(o.wk)] : ["Inbox numbers not read."]);
-  const k3 = kpi(A, "reply", "Replies, 7 days", ibOk ? N(o.wk.rep) : "—", [ibOk ? `Simas ${N(o.wk.repS.Simas)} · Benas ${N(o.wk.repS.Benas)}${o.wk.repS.Other ? ` · other ${N(o.wk.repS.Other)}` : ""}` : "Inbox numbers not read.",
-    Array.isArray(x.il) ? `${N(o.posAll)} positive · ${per100(o.posAll, o.wk.all)} per 100 sent` : "Positive replies not read."]);
-  const k4 = kpi(A, "users", "Leads pushed today", P ? N(P.today.all) : "—", [P ? `Simas ${N(P.today.simas)} · Benas ${N(P.today.benas)}${P.today.unattributed ? ` · unknown ${N(P.today.unattributed)}` : ""}` : "Push ledger not read.",
-    o.target ? `Target ${N(o.target)} a day${P ? ` · ${pct(P.today.all, o.target)} of it` : ""}` : "Target unknown: the target job has not written it.",
-    ...(o.tg && o.tg.ok === false ? [`<span class="ot-bad">Target job: last run FAILED · ran ${A.esc(ago(o.tg.ran_at))}</span>`] : [])]);
-  const dayRow = d => { const b = o.byDay[d]; return `<tr><td><b>${esc(d === x.sd ? "Today" : dLabel(d))}</b></td><td>${N(b.Simas)}</td><td>${N(b.Benas)}</td><td>${N(b.Other)}</td><td><b>${N(b.all)}</b></td><td>${N(b.nl)}</td><td>${N(b.rep)}</td></tr>`; };
-  const days = ibOk ? `<div class="hb-scroll"><table class="hb-tbl ot-tbl"><thead><tr><th>Day</th><th>Simas</th><th>Benas</th><th>Other</th><th>All sent</th><th>New leads</th><th>Replies</th></tr></thead><tbody>${o.days.slice().reverse().map(dayRow).join("")}</tbody></table></div>` : empty(A, "Inbox numbers not read.");
-  const rate = (n, d) => `<span class="ot-rate${d < FEW ? " few" : ""}"${d < FEW ? ` title="Under ${FEW} emails sent: too few to trust"` : ""}>${per100(n, d)}</span>`;
-  const audT = o.aud.length ? `<div class="hb-scroll"><table class="hb-tbl ot-tbl"><thead><tr><th>Audience</th><th>Sent, 7 d</th><th>Positive, 7 d</th><th>Per 100, 7 d</th><th>Sent, all time</th><th>Positive, all time</th><th>Per 100, all time</th></tr></thead><tbody>${o.aud.map(a => `<tr><td><b>${esc(a.name)}</b><small>${N(a.n)} campaign${a.n === 1 ? "" : "s"}, ${N(a.on)} sending</small></td><td>${N(a.s7)}</td><td>${N(a.p7)}</td><td>${rate(a.p7, a.s7)}</td><td>${N(a.sAll)}</td><td>${N(a.pAll)}</td><td>${rate(a.pAll, a.sAll)}</td></tr>`).join("")}</tbody></table></div>` : empty(A, "Campaign totals not read.");
-  const campT = o.shown.length ? `<div class="hb-scroll"><table class="hb-tbl ot-tbl"><thead><tr><th>Campaign</th><th>Sent, 7 d</th><th>Replies, 7 d</th><th>Positive, 7 d</th><th>Per 100, 7 d</th><th>Per 100, all time</th></tr></thead><tbody>${o.shown.map(c => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.aud)}${c.on ? "" : " · not sending now"}</small></td><td>${N(c.s7)}</td><td>${N(c.r7)}</td><td>${N(c.p7)}</td><td>${rate(c.p7, c.s7)}</td><td>${rate(c.pAll, c.sAll)}</td></tr>`).join("")}</tbody></table></div>${o.hidden ? `<p class="rl-foot">${N(o.hidden)} paused or finished campaigns with no sends in 7 days are not shown. <a href="?p=email" data-hb-p="email">All campaigns</a></p>` : ""}` : empty(A, Array.isArray(x.cl) ? "No campaign is sending." : "Campaign totals not read.");
+  const { esc, dLabel } = A, o = overviewModel(x), T = o.today, P = x.push, ibOk = Array.isArray(x.ib), ilOk = Array.isArray(x.il);
+  const tgBad = o.tg && o.tg.ok === false;
+  const heads = `<div class="ds-hrow" data-stagger>
+    ${hl(A, { icon: "send", tone: "info", label: "Sent today", num: ibOk ? N(T.all) : "—", key: "ot.sent", sub: ibOk ? `${N(o.wk.all)} in 7 days` : "Instantly numbers not read" })}
+    ${hl(A, { icon: "mail", tone: "accent", label: "Replies, 7 d", num: ibOk ? N(o.wk.rep) : "—", key: "ot.rep", sub: ilOk ? `${N(o.posAll)} positive` : "Positive replies not read" })}
+    ${hl(A, { icon: "users", tone: tgBad ? "watch" : "teal", label: "Pushed today", num: P ? N(P.today.all) : "—", key: "ot.push", sub: tgBad ? `<span class="r4-bad">Target job failed</span>` : o.target ? `${pct(P ? P.today.all : 0, o.target)} of ${N(o.target)} target` : "No target set" })}
+    ${hl(A, { icon: "star", tone: "ok", label: "Positive / 100", num: ibOk && ilOk ? per100(o.posAll, o.wk.all) : "—", key: "ot.p100", sub: "last 7 days" })}
+  </div>`;
+  /* lead funnel per side: scraped -> pushed -> emailed (rpc crm_push_counts -> funnel, view lead_funnel_daily) */
+  const F = P && P.funnel && P.funnel.today ? P.funnel : null;
+  const sides = F ? ["simas", "benas", "unknown"].filter(k => k !== "unknown" || ["scraped", "pushed", "emailed"].some(m => +((F.today[k] || {})[m]) > 0)) : [];
+  const SN = { simas: "Simas", benas: "Benas", unknown: "Not known" };
+  const fRow = k => { const t = F.today[k] || {}; return `<tr><td><span class="r4-name"><i class="r4-side" data-s="${k === "unknown" ? "unknown" : SN[k]}">${SN[k][0]}</i><span>${SN[k]}</span></span></td><td>${N(+t.scraped || 0)}</td><td>${N(+t.pushed || 0)}</td><td>${N(+t.emailed || 0)}</td></tr>`; };
+  const sum = m => sides.reduce((a, k) => a + (+((F.today[k] || {})[m]) || 0), 0);
+  const funnel = F ? `<div class="r4-scroll"><table class="r4-tbl r4-fun"><thead><tr><th>Side</th><th>${IC("search")}Scraped</th><th>${LG("instantly", 14)}Pushed</th><th>${IC("send")}Emailed</th></tr></thead><tbody>${sides.map(fRow).join("")}<tr class="r4-tot"><td>Both</td><td>${N(sum("scraped"))}</td><td>${N(sum("pushed"))}</td><td>${N(sum("emailed"))}</td></tr></tbody></table></div>`
+    : empty(A, P ? "No scraped / emailed numbers yet today" : "Push ledger not read");
+  const dayRow = d => { const b = o.byDay[d]; return `<tr><td>${esc(d === x.sd ? "Today" : dLabel(d))}</td><td>${N(b.Simas)}</td><td>${N(b.Benas)}</td><td>${N(b.Other)}</td><td><b>${N(b.all)}</b></td><td>${N(b.rep)}</td></tr>`; };
+  const days = ibOk ? `<div class="r4-scroll"><table class="r4-tbl"><thead><tr><th>Day</th><th><i class="r4-side" data-s="Simas">S</i></th><th><i class="r4-side" data-s="Benas">B</i></th><th>Other</th><th>All sent</th><th>Replies</th></tr></thead><tbody>${o.days.slice().reverse().map(dayRow).join("")}</tbody></table></div>` : empty(A, "Instantly numbers not read");
+  const rate = (n, d) => `<span class="${d < FEW ? "few" : ""}">${per100(n, d)}</span>`;
+  const audT = o.aud.length ? `<div class="r4-scroll"><table class="r4-tbl"><thead><tr><th>Audience</th><th>Sent, 7 d</th><th>Positive, 7 d</th><th>Per 100, 7 d</th><th>Per 100, all time</th></tr></thead><tbody>${o.aud.map(a => `<tr><td><span class="r4-name"><i class="ds-dot" data-tone="${a.on ? "ok" : "neutral"}"></i><span>${esc(a.name)}</span></span></td><td>${N(a.s7)}</td><td>${N(a.p7)}</td><td>${rate(a.p7, a.s7)}</td><td>${rate(a.pAll, a.sAll)}</td></tr>`).join("")}</tbody></table></div>` : empty(A, "Campaign totals not read");
+  const campT = o.shown.length ? `<div class="r4-scroll"><table class="r4-tbl"><thead><tr><th>Campaign</th><th>Sent, 7 d</th><th>Replies, 7 d</th><th>Positive, 7 d</th><th>Per 100, 7 d</th></tr></thead><tbody>${o.shown.map(c => `<tr><td><span class="r4-name"><i class="ds-dot" data-tone="${c.on ? "ok" : "neutral"}"></i><span>${esc(c.name)}</span></span></td><td>${N(c.s7)}</td><td>${N(c.r7)}</td><td>${N(c.p7)}</td><td>${rate(c.p7, c.s7)}</td></tr>`).join("")}</tbody></table></div>` : empty(A, Array.isArray(x.cl) ? "No campaign is sending" : "Campaign totals not read");
   const tg = o.tg;
-  return `<div class="rl-wrap ot-wrap">
-    <div class="rl-kpis rl-k4">${k1}${k2}${k3}${k4}</div>
-    ${card("Sent per day, by side", days, `<span class="rl-kc">last 7 days · Instantly day (US Central)</span>`)}
-    ${card("Positive replies per 100 sent, by audience", audT, `<a class="rl-kc" href="?p=sources" data-hb-p="sources">Lead sources</a>`)}
-    ${card("Positive replies per 100 sent, by campaign", campT, `<a class="rl-kc" href="?p=email" data-hb-p="email">Email campaigns</a>`)}
-    <p class="rl-foot">Emails and replies: Instantly, per inbox (side = inbox name: simas@ and simon@ are Simas, ben@ and benas@ are Benas)${o.inst ? `, synced ${esc(ago(o.inst.ran_at))}` : ""}. Positive = a reply marked interested in Instantly: the 7-day columns count interested leads by the day they were marked, the all-time columns use Instantly's campaign totals. Grey rates have under ${FEW} emails behind them. Leads pushed: the push ledger, same as Today. Target: ${tg ? `the target job, ran ${esc(ago(tg.ran_at))}${tg.ok === false ? ", last run FAILED" : ""}` : "not written yet"}.</p>
+  const why = info(A, [`Emails and replies come from Instantly, per inbox${o.inst ? `, synced ${esc(ago(o.inst.ran_at))}` : ""}. The side is the inbox name: simas@ and simon@ are Simas, ben@ and benas@ are Benas. Days are Instantly days (US Central).`,
+    `Positive = a reply marked interested in Instantly, counted on the day it was marked. Grey rates have under ${FEW} emails behind them.`,
+    `Leads pushed: the push ledger, same as Today. Target: ${tg ? `the target job, ran ${esc(ago(tg.ran_at))}${tg.ok === false ? ", last run failed" : ""}` : "not written yet"}.`]);
+  return `<div class="ds-page r4-pg r4-ot">
+    ${heads}
+    <div class="r4-two">
+      ${card("Lead funnel today", funnel, `<span class="r4-kc">${P ? `${N(P.total.all)} pushed all time` : ""}</span>`, "", "journey", "teal")}
+      ${card("Sent per day", days, why, "", LG("instantly", 18), "neutral")}
+    </div>
+    ${card("Positive replies by audience", audT, `<a class="r4-kc" href="?p=sources" data-hb-p="sources">Lead sources</a>`, "", "users", "pink")}
+    ${card(`Campaigns, last 7 days <span class="ds-count">${N(o.shown.length)}</span>`, campT, `<a class="r4-kc" href="?p=email" data-hb-p="email">All ${N(o.shown.length + o.hidden)}</a>`, "", "send", "accent")}
   </div>`;
 }
 
@@ -93,33 +110,33 @@ async function loadSources(A) {
 }
 function viewSources(x, A) {
   const { esc } = A, L = x.L;
-  if (!L) return `<div class="rl-wrap">${card("Lead sources", empty(A, "Lead sources could not be read. Sign in again, then retry."))}</div>`;
-  if (!L.length) return `<div class="rl-wrap">${card("Lead sources", empty(A, "No pushed leads yet."))}</div>`;
+  if (!L) return `<div class="ds-page">${card("Lead sources", empty(A, "Lead sources could not be read. Sign in again, then retry."), "", "", "users", "pink")}</div>`;
+  if (!L.length) return `<div class="ds-page">${card("Lead sources", empty(A, "No pushed leads yet"), "", "", "users", "pink")}</div>`;
   const tot = L.reduce((a, r) => ({ leads: a.leads + (+r.leads || 0), replied: a.replied + (+r.replied || 0), paid: a.paid + (+r.paid || 0) }), { leads: 0, replied: 0, paid: 0 });
   const R = 15.915, C = 100; let off = 0;
   const arcs = L.map((r, i) => { const pc = 100 * r.leads / (tot.leads || 1), len = Math.max(0, pc - .6), a = `<circle r="${R}" cx="21" cy="21" fill="none" class="rl-s${i % 7}" stroke-width="6" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"></circle>`; off += pc; return a; }).join("");
   const donut = `<div class="rl-src ot-src"><svg viewBox="0 0 42 42" class="rl-donut ot-donut" role="img" aria-label="Pushed leads by audience">${arcs}<text x="21" y="20.5" text-anchor="middle" class="rl-dn">${nf.format(tot.leads)}</text><text x="21" y="25.5" text-anchor="middle" class="rl-dl2">leads</text></svg>
-    <ul class="rl-srcl">${L.map((r, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(r.name)}</b><span>${pct(r.leads, tot.leads)}</span><small>${N(r.leads)} leads · ${N(r.replied)} replied · ${N(r.paid)} paid</small></li>`).join("")}</ul></div>`;
+    <ul class="rl-srcl">${L.map((r, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(r.name)}</b><span>${pct(r.leads, tot.leads)}</span></li>`).join("")}</ul></div>`;
   const best = L.filter(r => r.leads >= 300 && r.paid > 0).sort((a, b) => b.paid / b.leads - a.paid / a.leads)[0];
-  const row = (r, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td><b>${esc(r.name)}</b></td><td>${N(r.leads)}</td><td>${pct(r.leads, tot.leads)}</td><td>${N(r.replied)}</td><td>${per100(r.replied, r.leads)}</td><td>${N(r.paid)}</td><td>${per100(10 * r.paid, r.leads)}</td><td>${r.paid ? N(Math.round(r.leads / r.paid)) : "—"}</td><td>${r.replied ? pct(r.paid, r.replied) : "—"}</td></tr>`;
-  const table = `<div class="hb-scroll"><table class="hb-tbl ot-tbl"><thead><tr><th>Audience</th><th>Leads</th><th>Share</th><th>Replied</th><th>Replied per 100</th><th>Paid</th><th>Paid per 1,000</th><th>Leads per payer</th><th>Replied → paid</th></tr></thead><tbody>${L.map(r => row(r)).join("")}${row({ name: "All audiences", ...tot }, "ot-tot")}</tbody></table></div>`;
-  return `<div class="rl-wrap ot-wrap">
-    <div class="rl-kpis rl-k4">
-      ${kpi(A, "users", "Leads pushed, all time", N(tot.leads), [`${N(L.length)} audiences`])}
-      ${kpi(A, "reply", "Replied", N(tot.replied), [`${per100(tot.replied, tot.leads)} per 100 leads`])}
-      ${kpi(A, "cash", "Became clients", N(tot.paid), [`${per100(10 * tot.paid, tot.leads)} per 1,000 leads`])}
-      ${kpi(A, "star", "Best audience", best ? esc(best.name) : "—", [best ? `${N(Math.round(best.leads / best.paid))} leads per payer (audiences with 300+ leads)` : "No audience with 300+ leads has a payer yet."])}
+  const row = (r, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${esc(r.name)}</td><td>${N(r.leads)}</td><td>${N(r.replied)}</td><td>${per100(r.replied, r.leads)}</td><td><b>${N(r.paid)}</b></td><td>${r.paid ? N(Math.round(r.leads / r.paid)) : "—"}</td></tr>`;
+  const table = `<div class="r4-scroll"><table class="r4-tbl"><thead><tr><th>Audience</th><th>Leads</th><th>Replied</th><th>Per 100</th><th>Paid</th><th>Leads per payer</th></tr></thead><tbody>${L.map(r => row(r)).join("")}${row({ name: "All audiences", ...tot }, "r4-tot")}</tbody></table></div>`;
+  const why = info(A, ["Leads = every lead email pushed into a campaign, counted once, in the audience of its first campaign.", "Replied = sent a reply that needed an answer (auto-replies do not count). Paid = that email is on a client.", `Every lead came from cold email; referrals and inbound are not tracked yet. Read ${esc(ago(x.at))}.`]);
+  return `<div class="ds-page r4-pg r4-ot">
+    <div class="ds-hrow" data-stagger>
+      ${hl(A, { icon: "users", tone: "teal", label: "Leads pushed", num: N(tot.leads), key: "src.leads", sub: "all time" })}
+      ${hl(A, { icon: "mail", tone: "accent", label: "Replied", num: N(tot.replied), key: "src.rep", sub: `${per100(tot.replied, tot.leads)} per 100 leads` })}
+      ${hl(A, { icon: "money", tone: "money", label: "Became clients", num: N(tot.paid), key: "src.paid", sub: `${per100(10 * tot.paid, tot.leads)} per 1,000 leads` })}
+      ${hl(A, { icon: "star", tone: "ok", label: "Best audience", num: best ? `<span class="r4-hl-txt">${esc(best.name)}</span>` : "—", sub: best ? `${N(Math.round(best.leads / best.paid))} leads per payer` : "No audience with 300+ leads has paid yet" })}
     </div>
-    ${card("Leads by audience", donut, `<span class="rl-kc">all time</span>`, "ot-srcc")}
-    ${card("Reply and paid rates by audience", table)}
-    <p class="rl-foot">Leads = every lead email pushed into a campaign, counted once, in the audience of its first campaign. Replied = sent a reply that needed an answer (auto-replies do not count). Paid = that email is on a client. Every lead came from cold email; referrals and inbound are not tracked yet. Read ${esc(ago(x.at))}.</p>
+    ${card("Reply and paid rates", table, why, "", "chart", "money")}
+    ${card("Leads by audience", donut, `<span class="r4-kc">all time</span>`, "ot-srcc", "users", "pink")}
   </div>`;
 }
 
-P.outreach = { title: "Outreach", head: ["Outreach", "Emails sent, replies and leads pushed, by founder. Positive replies per 100 sent, by audience and campaign."],
+P.outreach = { title: "Outreach", head: ["Outreach", "Emails, replies and leads, by side."],
   src: d => d && d.sync ? (s => s ? ["Instantly + push ledger", s.ran_at] : ["Instantly + push ledger", null])(d.sync.find(r => r.name === "instantly")) : null,
   load: loadOverview, view: viewOverview };
-P.sources = { title: "Lead sources", head: ["Lead sources", "Every lead we pushed, by audience: how many replied and how many paid."],
+P.sources = { title: "Lead sources", head: ["Lead sources", "Which audiences reply and pay."],
   src: d => d ? ["Push ledger, replies, clients", null] : null,
   load: loadSources, view: viewSources };
 })();
