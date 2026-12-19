@@ -435,8 +435,17 @@ function viewMoney(S, A) {
   const o = model(S), m = o.money, now = Date.now(), pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
   const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>${esc(s.offer || "")}${s.monthly ? " · monthly" : ""} · sent ${esc(age(ms(s.sent_at)))} ago</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
   const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""} · next charge ${esc(dmy(r.current_period_end))}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
+  const s = new URLSearchParams(location.search).get("s") || "";   // 12-19 section menu (?p=money&s=unpaid|retainers|paid|links)
+  const C = { unpaid: card("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid.")),
+    ren: card("Renewals in 14 days", o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b><small>${esc(c.what || "")}</small></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), `<i class="rl-cnt" data-m="renewals.due">${o.renewals.length}</i>`),
+    paid: card("Paid in the last 30 days", `${m.recent.length ? `<ul class="rl-rows">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add a bank / PayPal payment")),
+    ret: card("Live retainers", m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="rl-foot">Ending at period end (not in MRR): ${m.ending.map(r => esc(r.name || r.email)).join(", ")}.</p>` : ""}` : empty("No live retainers.")),
+    exp: card("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open Expenses", "", "rl-link")),
+    links: card("Stripe links", `<input class="rl-find" id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="rl-kc" id="rl-sl-n"></span>`) };
+  const two = `<div class="rl-two"><div class="rl-col2">${C.unpaid}${C.ren}${C.paid}</div><div class="rl-col2">${C.ret}${C.exp}${C.links}</div></div>`;
   return `<div class="rl-wrap">
     <div class="rl-hello"><div><h2>${m.mrr == null ? "—" : usd(m.mrr)} <span class="rl-of">of ${usd(GOAL)} a month</span></h2><p>MRR from live retainers. ${usd(Math.max(0, GOAL - (m.mrr || 0)))} a month to the goal.</p></div>${pill("https://dashboard.stripe.com/payments", "Open Stripe", "link", true)}</div>
+    <div class="rl-ov"${s ? " hidden" : ""}>
     ${monthsChart(o)}
     <div class="rl-kpis rl-k4">
       ${kpi("cash", "green", "money.mrr", m.mrr == null ? "—" : usd(m.mrr), `MRR · ${Math.round(pct)}% of the goal`)}
@@ -444,18 +453,8 @@ function viewMoney(S, A) {
       ${kpi("send", "amber", "money.unpaid", usd(m.unpaidUsd), `offers sent, not paid · ${m.unpaid.length}`)}
       ${kpi("alert", "red", "money.overdue", usd(m.overdueUsd + m.pastDueUsd), `overdue · offers older than 7 days${m.pastDue.length ? " + failed retainer charges" : ""}`)}
     </div>
-    <div class="rl-two">
-      <div class="rl-col2">
-        ${card("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid."))}
-        ${card("Renewals in 14 days", o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b><small>${esc(c.what || "")}</small></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), `<i class="rl-cnt" data-m="renewals.due">${o.renewals.length}</i>`)}
-        ${card("Paid in the last 30 days", `${m.recent.length ? `<ul class="rl-rows">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add a bank / PayPal payment"))}
-      </div>
-      <div class="rl-col2">
-        ${card("Live retainers", m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="rl-foot">Ending at period end (not in MRR): ${m.ending.map(r => esc(r.name || r.email)).join(", ")}.</p>` : ""}` : empty("No live retainers."))}
-        ${card("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open Expenses", "", "rl-link"))}
-        ${card("Stripe links", `<input class="rl-find" id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="rl-kc" id="rl-sl-n"></span>`)}
-      </div>
     </div>
+    ${s === "unpaid" ? C.unpaid : s === "retainers" ? C.ret + C.ren : s === "paid" ? C.paid : s === "links" ? C.links : two}
     <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>
   </div>`;
 }
@@ -475,6 +474,8 @@ function monthsChart(o) {
 const CAL_KIND = { call: ["phone", "green", "Call"], post: ["send", "violet", "Post"], video: ["video", "orange", "Video due"], renewal: ["refresh", "red", "Renewal"] };
 function viewCalendar(S) {
   const o = model(S), now = Date.now(), t0 = vDate(now), end = vStart(addD(t0, 14));
+  const s = new URLSearchParams(location.search).get("s") || "", want = { calls: ["call"], due: ["video", "post"], renewals: ["renewal"] }[s];   // 12-19 section menu
+  if (want) o.cal = o.cal.filter(e => want.includes(e.kind));
   const late = o.cal.filter(e => e.late), next = o.cal.filter(e => !e.late && e.at < end && (e.kind !== "call" || (e.end || e.at) > now - 36e5));
   const days = {}; next.forEach(e => (days[vDate(e.at)] = days[vDate(e.at)] || []).push(e));
   const row = e => { const k = CAL_KIND[e.kind];

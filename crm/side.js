@@ -98,7 +98,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   p === "dashboard" ? u.searchParams.delete("p") : u.searchParams.set("p", p);
-  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage");   // 12-19 round 2: job / client / stage params (ops.js)
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s");   // 12-19 round 2: job / client / stage params (ops.js)
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -192,18 +192,31 @@ function header(p, d) {
   const [h, sub] = HEAD[p], s = srcOf(p, d), old = s && (/expired/.test(s[0]) || (s[2] != null ? s[2] : s[1] && Date.now() - new Date(s[1]) > 3 * 36e5));
   return `<header class="sp-h"><div><h1>${h}</h1>${sub ? `<p>${SUB_HTML[p] || esc(sub)}</p>` : ""}</div>${s ? `<span class="sp-src${old ? " old" : ""}"${old ? ` title="${esc(s[3] || "Older than 3 hours: the numbers may be out of date")}"` : ""}><i></i>${esc(s[0])}${s[1] ? ` · synced ${esc(ago(s[1]))}${old ? " · may be out of date" : ""}` : " · live"}</span>` : ""}</header>`;
 }
+/* 12-19 SIMAS (CloseCRM "second sidebar"): a section menu for grouped tabs. [label, page, extra query] */
+const SUBNAV = [
+  ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid"], ["Live retainers", "money", "s=retainers"], ["Paid", "money", "s=paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
+  ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls"], ["Videos & posts due", "calendar", "s=due"], ["Renewals", "calendar", "s=renewals"]]],
+  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Tasks", "todos", ""], ["Needs your OK", "approvals", ""], ["Free samples", "samples", ""], ["Obligations", "obligations", ""]]],
+  ["AI ops", [["Supervisor", "supervisor", ""], ["Automations", "automations", ""], ["AI work", "ai", ""], ["Activity log", "activity", ""], ["Integrations & storage", "integrations", ""]]]];
+function subnav(p) {
+  const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
+  const s = param("s") || "";
+  return `<nav class="ssub" aria-label="${esc(g[0])} sections"><b class="ssub-h">${esc(g[0])}</b><ul>${g[1].map(([l, q, x]) => { const on = q === p && (x ? x === "s=" + s : !s);
+    return `<li><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}>${esc(l)}</a></li>`; }).join("")}</ul></nav>`;
+}
+const wrapSub = (p, html) => { const sub = subnav(p); PAGE_EL.classList.toggle("has-sub", !!sub); return sub ? `${sub}<div class="sp-main">${html}</div>` : html; };
 async function renderPage(quiet) {
   const p = PAGE; if (p === "dashboard" || !sb()) return;
   const seq = ++SEQ;
-  if (!quiet || !CACHE[p]) PAGE_EL.innerHTML = `${header(p, null)}<div class="sp-sk" aria-label="Loading"><i></i><i></i><i></i></div>`;
+  if (!quiet || !CACHE[p]) PAGE_EL.innerHTML = wrapSub(p, `${header(p, null)}<div class="sp-sk" aria-label="Loading"><i></i><i></i><i></i></div>`);
   try {
     const d = CACHE[p] || (CACHE[p] = await LOAD[p]());
     if (seq !== SEQ || p !== PAGE) return;
-    PAGE_EL.innerHTML = header(p, d) + VIEW[p](d);
+    PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d));
     applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL);
   } catch (e) {
     if (seq !== SEQ) return; delete CACHE[p];
-    PAGE_EL.innerHTML = `${header(p, null)}<p class="sp-err">Couldn't load this page. ${esc(String(e && e.message || e).slice(0, 160))}</p><div><button type="button" class="act" id="sp-retry">${ic("refresh")}Try again</button></div>`;
+    PAGE_EL.innerHTML = wrapSub(p, `${header(p, null)}<p class="sp-err">Couldn't load this page. ${esc(String(e && e.message || e).slice(0, 160))}</p><div><button type="button" class="act" id="sp-retry">${ic("refresh")}Try again</button></div>`);
     $("#sp-retry")?.addEventListener("click", () => renderPage());
   }
 }
