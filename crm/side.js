@@ -1647,11 +1647,14 @@ function wireBoard() {
     if (t.hasAttribute("data-wait")) { await saveCard(id, { st: c.st === "waiting" ? "todo" : "waiting" }); return; }
     if (t.hasAttribute("data-reopen")) { await saveCard(id, { st: "todo" }); return; }
     if (t.hasAttribute("data-del")) {
-      if (!confirm(`${c.source === "board" ? "Delete" : "Drop"} "${c.title}"?`)) return;
+      if (!confirm(`Remove "${c.title}"? You can undo it right after.`)) return;
       const list = CACHE.todos; EDIT = null; CACHE.todos = list.filter(x => x.id !== id); renderTodos(true);
       try {
-        if (c.source === "board" && c.ref) { await must(sb().from("todo_cards").delete().eq("id", +c.ref)); await must(sb().from("tasks").delete().eq("id", id)); }
-        else { const tt = { status: "dropped", done_at: new Date().toISOString(), updated_at: new Date().toISOString() }; try { await mirror(c, { st: "done" }, tt); } catch {} const ok = await must(sb().from("tasks").update(tt).eq("id", id).select("id")); if (!ok || !ok.length) throw new Error("not allowed"); }
+        /* 12-19 round 2 (SIMAS "CRUD"): never a hard delete. The task is dropped (status 'dropped'), its board card goes to done, and Undo brings both back. */
+        const tt = { status: "dropped", done_at: new Date().toISOString(), updated_at: new Date().toISOString() }; try { await mirror(c, { st: "done" }, tt); } catch {}
+        const ok = await must(sb().from("tasks").update(tt).eq("id", id).select("id")); if (!ok || !ok.length) throw new Error("not allowed");
+        const undo = async () => { const back = { status: c.st, done_at: null, updated_at: new Date().toISOString() }; try { await mirror({ ...c, st: "done" }, { st: c.st }, back); } catch {} await must(sb().from("tasks").update(back).eq("id", id).select("id")); delete CACHE.todos; };
+        if (window.BEJU_UNDO) window.BEJU_UNDO(`Removed "${c.title.slice(0, 60)}"`, undo, ["todos", {}]); else toast("Removed");
       } catch (e) { CACHE.todos = list; renderTodos(); toast("Couldn't remove that to-do."); }
     }
   });

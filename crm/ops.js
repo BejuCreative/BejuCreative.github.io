@@ -194,6 +194,8 @@ async function loadJob(A) {
       sb.from("threads").select("at,direction,subject,snippet,inbox").eq("lead_email", x.key).order("at", { ascending: false }).limit(30),
       sb.from("stage_log").select("from_status,to_status,actor,at").eq("lead_email", x.key).order("at", { ascending: false }).limit(20)]);
     x.thr = must(thr); x.log = must(log);
+    const fl = await sb.from("lead_flags").select("lost_reason,lost_note,note").eq("email", x.key).maybeSingle();
+    x.flag = fl.error ? null : fl.data || {};
   }
   return x;
 }
@@ -204,6 +206,8 @@ function stepper(stage) {
 function viewJob(x) {
   const o = model(x.S), c = o.cards.find(k => k.id === x.id);
   const head = `<div class="rl-bk">${back("jobs", "Jobs")}</div>`;
+  const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null;
+  if (ob && (!c || ob.status !== "open" || ob.kind !== "renewal")) return viewObligation(x, ob, head);
   if (!c) return `<div class="rl-wrap">${head}${card("Not on the board", empty("This job is not on the board now: it moved on, went quiet for 30 days, or the link is old."))}</div>`;
   const label = M().STAGES.find(s => s[0] === c.stage)[1];
   let body = "", side = "";
@@ -213,12 +217,16 @@ function viewJob(x) {
     body = card("Emails", thr ? `<ol class="rl-thread">${thr}</ol>` : empty("No emails stored for this lead."));
     side = card("Facts", `<dl class="rl-dl"><div><dt>Email</dt><dd>${esc(x.key)}</dd></div>${c.owner ? `<div><dt>Owner</dt><dd>${esc(c.owner)}</dd></div>` : ""}${c.sampleStatus ? `<div><dt>Sample</dt><dd>${esc(c.sampleStatus.toLowerCase())}</dd></div>` : ""}${c.scope ? `<div><dt>Offer</dt><dd>${esc(c.scope.offer || "")} · ${usd(c.scope.amount)} · sent ${esc(dmy(c.scope.sent_at))}</dd></div>` : ""}${c.waiting ? `<div><dt>Waiting on us</dt><dd>${esc(age(c.waiting))}</dd></div>` : ""}</dl>
       ${drive || (c.scope && safe(c.scope.url)) ? `<p class="rl-links">${drive ? `<a class="rl-open" href="${esc(drive)}" target="_blank" rel="noopener noreferrer">Sample video</a>` : ""}${c.scope && safe(c.scope.url) ? `<a class="rl-open" href="${esc(safe(c.scope.url))}" target="_blank" rel="noopener noreferrer">Scope page</a>` : ""}</p>` : ""}`)
+      + leadEditCard(x, p)
       + card("Stage log", x.log.length ? `<ul class="rl-log">${x.log.map(l => `<li><span>${esc(dmy(l.at))}</span>${esc((l.from_status || "—") + " → " + l.to_status)}${l.actor ? ` <small>${esc(l.actor)}</small>` : ""}</li>`).join("")}</ul>` : empty("No stage changes logged."));
   } else {
     const cl = (x.S.clients || []).find(k => k.id === c.clientId), r = x.kind === "order" ? (x.S.orders || []).find(k => String(k.id) === x.key) : null;
     const obl = (x.S.obligations || []).filter(k => k.client_id === c.clientId && k.status === "open").sort((a, b) => ms(a.due_at) - ms(b.due_at));
     body = (r ? card("Order", `<div class="rl-ord"><span class="rl-kc">${esc(r.kind || "order")}${r.status === "paused" ? " · paused" : ""}</span><b class="rl-kv">${nf.format(+r.delivered || 0)}${r.bought != null ? " / " + nf.format(r.bought) : ""}</b><small class="rl-kc">videos delivered${r.left_to_deliver != null ? ` · ${nf.format(r.left_to_deliver)} left` : ""}${r.expected_by_now != null ? ` · ${nf.format(r.expected_by_now)} expected by now` : ""}</small>${r.bought ? `<span class="rl-bar big"><i class="${w5(100 * (+r.delivered || 0) / r.bought)}"></i></span>` : ""}
-      <dl class="rl-dl"><div><dt>Opened</dt><dd>${esc(dmy(r.opened_at))}</dd></div><div><dt>Period ends</dt><dd>${esc(dmy(r.period_end))}</dd></div><div><dt>Last delivery</dt><dd>${r.last_delivery_at ? esc(dmy(r.last_delivery_at)) : "none yet"}</dd></div></dl></div>`) : card("Renewal", `<p class="rl-lead">${esc(c.what || "")}</p><p class="rl-kc">${c.late ? `late ${esc(age(c.due))}` : `due ${esc(dmy(c.due))}`}</p>`))
+      <dl class="rl-dl"><div><dt>Opened</dt><dd>${esc(dmy(r.opened_at))}</dd></div><div><dt>Period ends</dt><dd>${esc(dmy(r.period_end))}</dd></div><div><dt>Last delivery</dt><dd>${r.last_delivery_at ? esc(dmy(r.last_delivery_at)) : "none yet"}</dd></div></dl></div>
+      ${edForm("ord" + r.id, "orderEdit", { id: r.id, st: r.status, end: dIn(r.period_end), n: r.bought ?? "" }, fld("Status", sel("status", ORD_ST, r.status)) + fld("Videos bought", inp("shorts", r.bought ?? "", "type=number min=0 max=1000 inputmode=numeric"))
+        + fld("Period ends", inp("period_end", dIn(r.period_end), "type=date")) + fld("Note", area("note", "", 'maxlength=2000 placeholder="Leave empty to keep the old note"'), true))}`,
+      `<span class="rl-acts">${edLink("ord" + r.id, "Edit")}${r.status !== "canceled" ? sure("orderCancel", { id: r.id, was: r.status }, "Cancel order", "Cancel this order?") : ""}</span>`) : card("Renewal", `<p class="rl-lead">${esc(c.what || "")}</p><p class="rl-kc">${c.late ? `late ${esc(age(c.due))}` : `due ${esc(dmy(c.due))}`}</p>${ob ? oblForm(ob) : ""}`, ob ? edLink("obl" + ob.id, "Close") : ""))
       + card("Open obligations for this client", obl.length ? `<ul class="rl-rows">${obl.map(k => `<li class="rl-row"><span class="rl-when${ms(k.due_at) < Date.now() ? " late" : ""}">${esc(dmy(k.due_at))}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}</small></span></li>`).join("")}</ul>` : empty("Nothing open."));
     side = card("Client", cl ? `<p class="rl-lead">${esc(cl.name)}</p>${cl.show ? `<p class="rl-kc">${esc(cl.show)}</p>` : ""}<p class="rl-links">${go("client", "Client page", "c=" + cl.id)}${r && safe(r.folder) ? `<a class="rl-open" href="${esc(safe(r.folder))}" target="_blank" rel="noopener noreferrer">Order folder</a>` : ""}</p>` : empty("No client row linked."));
   }
@@ -226,6 +234,26 @@ function viewJob(x) {
     <div class="rl-jh"><span class="rl-sq big t-${STAGE_ICON[c.stage][1]}">${ic(STAGE_ICON[c.stage][0])}</span><div><h2>${esc(label)}</h2><p>${esc(c.stage === "renewal" ? (c.late ? "late " + age(c.due) : "due " + dmy(c.due)) : c.at ? "last move " + age(c.at) + " ago" : "")}</p></div></div>
     ${stepper(c.stage)}
     <div class="rl-two">${`<div class="rl-col2">${body}</div>`}<div class="rl-col2">${side}</div></div>
+  </div>`;
+}
+
+function leadEditCard(x, p) {
+  const f = x.flag || {}, fu = p ? p.fu_stage || "" : null;
+  const view = `<dl class="rl-dl" data-ed-view="lead"><div><dt>Follow-up stage</dt><dd>${esc((FU.find(k => k[0] === (fu || "")) || ["", fu || "—"])[1])}</dd></div><div><dt>Lost</dt><dd>${f.lost_reason ? esc((LOST.find(k => k[0] === f.lost_reason) || [0, f.lost_reason])[1]) + (f.lost_note ? " · " + esc(f.lost_note) : "") : "no"}</dd></div><div class="wide"><dt>Our note</dt><dd>${esc(f.note || "—")}</dd></div></dl>`;
+  const form = edForm("lead", "leadEdit", { email: x.key, fu: fu || "", lost: f.lost_reason || "" },
+    (fu === null ? `<p class="rl-kc wide">This lead is not in the Samples list, so it has no follow-up stage. Lost reason and note still save.</p>` : fld("Follow-up stage", sel("fu_stage", FU, fu)))
+    + fld("Lost reason", sel("lost_reason", LOST, f.lost_reason || "")) + fld("Why lost (short)", inp("lost_note", f.lost_note, "maxlength=500"), true)
+    + fld("Our note", area("note", f.note, "maxlength=2000"), true)
+    + `<p class="rl-kc wide">A follow-up stage restarts that stage's follow-up clock today, the same as crm.py set_stage. "Stop follow-ups" stops them.</p>`);
+  return card("Lead", x.flag === null ? empty("Lead flags could not be read.") : view + form, x.flag === null ? "" : edLink("lead"));
+}
+function viewObligation(x, ob, head) {
+  const cl = (x.S.clients || []).find(k => k.id === ob.client_id), now = Date.now(), late = ob.status === "open" && ms(ob.due_at) < now;
+  return `<div class="rl-wrap">${head}
+    <div class="rl-jh"><span class="rl-sq big t-${late ? "red" : "n"}">${ic(ob.kind === "video" ? "video" : ob.kind === "posting_day" ? "send" : ob.kind === "renewal" ? "refresh" : "flag")}</span><div><h2>${esc(ob.title)}</h2><p>${esc(ob.kind.replace(/_/g, " "))} · ${ob.status === "open" ? (late ? "late " + age(ms(ob.due_at)) : "due " + dmy(ob.due_at)) : ob.status}</p></div></div>
+    <div class="rl-two"><div class="rl-col2">${card("Obligation", `<dl class="rl-dl"><div><dt>Due</dt><dd>${esc(dmy(ob.due_at))} ${esc(hm(ob.due_at))}</dd></div><div><dt>Owner</dt><dd>${esc(ob.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(ob.status)}</dd></div>${ob.proof ? `<div class="wide"><dt>Proof</dt><dd>${esc(ob.proof)}</dd></div>` : ""}${ob.note ? `<div class="wide"><dt>Notes</dt><dd>${esc(ob.note)}</dd></div>` : ""}</dl>${ob.status === "open" ? oblForm(ob) : ""}`,
+      ob.status === "open" ? edLink("obl" + ob.id, "Close") : chip(ob.status, ob.status === "missed" ? "r" : "g"))}</div>
+    <div class="rl-col2">${card("Client", cl ? `<p class="rl-lead">${esc(cl.name)}</p><p class="rl-links">${go("client", "Client page", "c=" + cl.id)}</p>` : empty("No client row linked."))}</div></div>
   </div>`;
 }
 
@@ -426,7 +454,8 @@ const ACT = {
     return { msg: "Order added", go: ["job", { id: "order:" + r.id }] };
   },
   async orderEdit(f, d) {
-    await rpc("crm_order_set", { p_id: +d.id, p_status: f.status || null, p_period_end: dOut(f.period_end), p_shorts: f.shorts ? +f.shorts : null, p_note: f.note ?? null });
+    await rpc("crm_order_set", { p_id: +d.id, p_status: f.status && f.status !== d.st ? f.status : null, p_period_end: f.period_end && f.period_end !== d.end ? dOut(f.period_end) : null,
+      p_shorts: f.shorts && f.shorts !== d.n ? +f.shorts : null, p_note: f.note ? f.note : null });
     return { msg: "Order saved" };
   },
   async orderCancel(f, d) {
@@ -459,13 +488,14 @@ const ACT = {
 };
 const here = () => { const q = new URLSearchParams(location.search); return [q.get("p") || "overview", Object.fromEntries([...q].filter(([k]) => k !== "p"))]; };
 const reload = to => { SNAP = null; const [p, x] = to || here(); window.BEJU_CRM_PAGE ? window.BEJU_CRM_PAGE(p, x) : location.reload(); };
+window.BEJU_UNDO = (msg, undo, to) => undoToast(msg, undo && (async () => { await undo(); return to; }));
 function undoToast(msg, undo) {
   const box = document.getElementById("toasts"); if (!box) return;
   const el = document.createElement("div"); el.className = "toast rl-undo";
   el.innerHTML = `<div><b>${esc(msg)}</b></div>${undo ? '<button type="button" class="rl-link strong">Undo</button>' : ""}`;
   if (undo) el.querySelector("button").addEventListener("click", async () => {
     el.remove();
-    try { const to = await undo(); A_ && A_.toast("Undone"); reload(to); } catch (e) { A_ && A_.toast("Undo failed: " + (e.message || e)); }
+    try { const to = await undo(); reload(to); } catch (e) { const b = document.getElementById("toasts"); if (b) { const x = document.createElement("div"); x.className = "toast"; x.textContent = "Undo failed: " + errText(e); b.append(x); setTimeout(() => x.remove(), 6000); } }
   });
   box.append(el); setTimeout(() => el.remove(), undo ? 9000 : 4200);
 }
@@ -527,7 +557,7 @@ const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ
 P.overview = page("Today", ["Today", "What needs doing now?"], A => snap(A, true), viewToday);
 const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); return d; };
 P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs);
-P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); P.job.head[0] = c ? esc(c.title) : "Job"; return x; }, viewJob);
+P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null; P.job.head[0] = c ? esc(c.title) : ob ? esc(cname(model(x.S), ob.client_id)) : "Job"; return x; }, viewJob);
 P.clientlist = page("Clients", ["Clients", "Who do we work for, and who needs something?"], A => snap(A, true), viewClients, wireClients);
 P.client = page("Client", ["Client", "What do we owe this client, and what have they paid?"], async A => { const x = await loadClient(A); P.client.head[0] = x.c ? esc(x.c.name) : "Client"; return x; }, viewClient);
 P.money = page("Money", ["Money", "What came in, what is unpaid, and how far are we from $10k a month?"], A => snap(A, true), viewMoney);

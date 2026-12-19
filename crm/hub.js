@@ -317,12 +317,12 @@ function wireAutomations(A) {
 /* ================= Activity log ================= */
 const RANGES = { "24h": 1, "7d": 7, "30d": 30 };
 let ACT_RANGE = "7d", ACT_KIND = "all", ACT_Q = "";
-const KINDS = { send: "Emails", payment: "Payments", delivery: "Videos and samples", obligation: "Client promises", handoff: "Tasks for the AIs", job: "AI jobs" };
+const KINDS = { edit: "Changes we made", send: "Emails", payment: "Payments", delivery: "Videos and samples", obligation: "Client promises", handoff: "Tasks for the AIs", job: "AI jobs" };
 const WHO = { all: "Everyone", Simas: "Simas", Benas: "Benas", AI: "The AIs", Clients: "Clients" };
 let ACT_WHO = "all";
 async function loadActivity(A) {
   const since = new Date(Date.now() - RANGES[ACT_RANGE] * DAY).toISOString();
-  const [thr, hand, pay, del, obd, obm, jobs] = await Promise.all([
+  const [thr, hand, pay, del, obd, obm, jobs, aud] = await Promise.all([
     A.all("threads", "lead_email,at,inbox,subject", q => q.eq("direction", "out").gte("at", since)),
     A.all("ai_handoffs", "id,from_side,to_side,title,status,claimed_by,created_at,done_at,updated_at", q => q.gte("updated_at", since)),
     A.all("payments", "id,payer_name,email,amount,currency,package,paid_at,refunded", q => q.gte("paid_at", since)),
@@ -330,6 +330,7 @@ async function loadActivity(A) {
     A.all("obligations", "id,kind,title,done_at,owner,clients(name)", q => q.eq("status", "done").gte("done_at", since)),
     A.all("obligations", "id,kind,title,due_at,owner,clients(name)", q => q.eq("status", "missed").gte("due_at", since)),
     A.all("ai_jobs", "id,side,lane,title,status,updated_at,last_line", q => q.in("status", ["done", "failed"]).gte("updated_at", since)),
+    A.all("audit_log", "id,at,table_name,row_key,op,actor,source,changed", q => q.eq("source", "page").gte("at", since).in("table_name", ["clients", "orders", "payments", "obligations", "tasks", "todo_cards", "pipeline", "lead_flags"])).catch(() => []),
   ]);
   const ev = [], N = NAMES(), nm = e => N[String(e || "").toLowerCase()] || e || "a lead";
   const sideOf = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Team"; };
@@ -342,6 +343,20 @@ async function loadActivity(A) {
   del.forEach(p => ev.push({ k: "delivery", p: p.owner === "Benas" ? "Benas" : p.owner === "Simas" ? "Simas" : "AI", at: p.delivered_at, who: "Sample", txt: `Free sample sent to ${p.name || p.email}` }));
   obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", p: "AI", at: o.done_at, who: o.kind === "video" ? "Video" : "Promise kept", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "g" }));
   obm.forEach(o => ev.push({ k: "obligation", p: "AI", at: o.due_at, who: "Promise missed", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "r" }));
+  /* founder edits made in the CRM (audit_log, source = page): one sentence each */
+  const ch = a => a.changed || {}, nw = (a, k) => { const v = ch(a)[k]; return Array.isArray(v) ? v[1] : v; }, keys = a => Object.keys(ch(a)).filter(k => !/^(updated_at|pos|id|created_at)$/.test(k));
+  const ED = {
+    clients: a => a.op === "insert" ? `added client ${nw(a, "name") || ""}` : "archived_at" in ch(a) ? `${nw(a, "archived_at") ? "archived" : "restored"} client ${((R() && R().raw && R().raw.clients) || []).find(c => c.id === a.row_key)?.name || ""}` : `edited a client (${keys(a).join(", ").replace(/_/g, " ")})`,
+    orders: a => a.op === "insert" ? `added an order (${nw(a, "kind") || ""}${nw(a, "shorts_bought") ? ", " + nw(a, "shorts_bought") + " videos" : ""})` : "status" in ch(a) ? `set an order to ${nw(a, "status")}` : `edited an order (${keys(a).join(", ").replace(/_/g, " ")})`,
+    payments: a => a.op === "insert" ? `added a payment of ${money({ amount: nw(a, "amount"), currency: nw(a, "currency") })} from ${nw(a, "payer_name") || "a client"}` : "voided_at" in ch(a) ? `${nw(a, "voided_at") ? "voided" : "restored"} a payment` : "edited a payment note",
+    obligations: a => "status" in ch(a) ? `marked “${cut(nw(a, "title") || "an obligation", 60)}” ${nw(a, "status")}` : a.op === "insert" ? "added an obligation" : "added a note to an obligation",
+    tasks: a => a.op === "insert" ? `added a to-do` : "status" in ch(a) ? `${({ done: "finished", dropped: "removed", todo: "reopened", doing: "started", waiting: "parked" })[nw(a, "status")] || "moved"} a to-do` : "edited a to-do",
+    todo_cards: a => a.op === "insert" ? `added a card: ${cut(nw(a, "title") || "", 60)}` : "edited a board card",
+    pipeline: a => a.op === "insert" ? `added lead ${nw(a, "name") || a.row_key}` : "fu_stage" in ch(a) ? `set ${firstName(nm(a.row_key))}'s follow-up stage to ${String(nw(a, "fu_stage") || "none").replace(/_/g, " ")}` : `edited lead ${firstName(nm(a.row_key))}`,
+    lead_flags: a => "lost_reason" in ch(a) ? (nw(a, "lost_reason") ? `marked ${firstName(nm(a.row_key))} lost (${String(nw(a, "lost_reason")).replace(/_/g, " ")})` : `marked ${firstName(nm(a.row_key))} not lost`) : `wrote a note on ${firstName(nm(a.row_key))}`,
+  };
+  (aud || []).forEach(a => { const f = ED[a.table_name]; if (!f) return; const who = String(a.actor || "A founder").split(/\s+/)[0];
+    ev.push({ k: "edit", p: /^benas/i.test(who) ? "Benas" : /^simas/i.test(who) ? "Simas" : "AI", at: a.at, who, txt: `${who} ${f(a)}` }); });
   jobs.forEach(j => ev.push({ k: "job", p: "AI", at: j.updated_at, who: aiName(j.side, j.lane), txt: `${j.status === "failed" ? "Could not finish" : "Finished"}: ${cut(plain(j.title), 110) || "a job"}`, cls: j.status === "failed" ? "r" : "" }));
   return { ev: ev.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)), since, at: new Date().toISOString() };
 }
