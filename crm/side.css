@@ -707,6 +707,13 @@ button.clc-m{cursor:pointer} button.clc-m:hover{background:var(--tile)}
 .sd-col{min-width:0;min-height:180px}
 .sd-col-h>span:first-child{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sd-c-waiting .sd-col-h,.sd-c-done .sd-col-h{color:var(--mute)}
+/* r9: on desktop each column scrolls on its own (Done was 25,000 px tall); its header stays on top while the cards scroll under it */
+@media (min-width:601px){
+  .sd-col{max-height:max(360px,calc(100dvh - 190px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .sd-col-h{position:sticky;top:-14px;z-index:2;margin:-14px -14px 0;padding:16px 18px 6px;background:var(--solid);border-radius:22px 22px 0 0}
+  .sd-col.drop>.sd-col-h{box-shadow:inset 0 2px 0 var(--focus),inset 2px 0 0 var(--focus),inset -2px 0 0 var(--focus)}
+  .sd-col.sd-c-fixing>.sd-col-h{--fx:color-mix(in srgb,var(--red) 55%,transparent);background:color-mix(in srgb,var(--red) 9%,var(--solid));box-shadow:inset 0 2px 0 var(--fx),inset 2px 0 0 var(--fx),inset -2px 0 0 var(--fx)}
+}
 .sd-card{padding:11px 12px;gap:8px;cursor:pointer;min-width:0}
 .sd-card .tt{font-size:14px;font-weight:500;line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .sd-card .ft{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}

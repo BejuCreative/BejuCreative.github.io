@@ -47,3 +47,12 @@
 
 /* r8 QA: the phone Today tab no longer repeats the bell's unread count (the bell already shows it) */
 #tabs button[data-t="home"]>i{display:none}
+
+/* r9 QA: To-dos and Jobs boards wider than the page fade at the right edge while more columns sit off screen (side.js fadeSync toggles .fade-r) */
+@media (min-width:601px){ .sd-board.fade-r,.rl-board.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 64px),transparent)} }
+
+/* r9 QA: the search palette's live result count (index.html #pal-status, filled by crm.js) is for screen readers only */
+.pal-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* r9 QA: a link inside a page moves focus to the new page's title (side.js); the title shows no ring for that */
+#spage h1[tabindex="-1"]:focus{outline:none}

@@ -24,6 +24,9 @@ const vday = t => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ });   /
 const ago = t => { if (!t) return ""; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
 const days = n => `${nf.format(n)} ${Math.abs(n) === 1 ? "day" : "days"}`;
+/* r9 #34: a renewal total per currency (USD first), never USD + EUR added as one number */
+const sumCur = L => { const t = {}; L.forEach(c => { const v = c.money && c.money.price; if (v == null || isNaN(+v)) return; const k = lc(c.money.currency) || "usd"; t[k] = (t[k] || 0) + +v; });
+  const ks = Object.keys(t).sort((a, b) => (b === "usd") - (a === "usd") || a.localeCompare(b)); return ks.length ? ks.map(k => money(t[k], k)).join(" + ") : "—"; };
 const pg = () => D.documentElement.dataset.pg || "";
 const syncClear = inp => { const b = inp.closest(".ds-field")?.querySelector("[data-clear]"); if (b) b.tabIndex = inp.value ? 0 : -1; };   // empty field: Clear is invisible, so out of the tab order
 const qs = () => new URLSearchParams(location.search);
@@ -39,7 +42,7 @@ const MOOD = { happy: ["Happy", "smile", "ok"], ok: ["OK", "meh", "watch"], risk
 const stPill = k => { const s = ST[k] || [k || "Unknown", "spark", "neutral"]; return `<span class="ds-pill" data-tone="${s[2]}">${I(s[1])}${esc(s[0])}</span>`; };
 const face = (m, big) => m && MOOD[m.mood]
   ? `<span class="c4-face${big ? " lg" : ""}" data-tone="${MOOD[m.mood][2]}" role="img" aria-label="${esc("Mood: " + MOOD[m.mood][0])}" title="${esc(MOOD[m.mood][0] + (m.reason ? ": " + m.reason : ""))}">${I(MOOD[m.mood][1])}</span>`
-  : `<span class="c4-face is-none${big ? " lg" : ""}" role="img" aria-label="Mood: not scored yet" title="Not scored yet">${I("meh")}</span>`;
+  : `<span class="c4-face is-none ds-missing${big ? " lg" : ""}" role="img" aria-label="Mood: not scored yet" title="Not scored yet">—</span>`;   // r9 #17: no mood = a muted dash, the meh face is only the OK mood
 const av = (c, cls = "") => `<span class="ds-avatar${cls ? " " + cls : ""}" data-c="${hue(c.id)}">${esc(c.initials || "?")}</span>`;
 
 /* state that survives a repaint (5-minute timer, live refresh, Back) */
@@ -108,6 +111,8 @@ async function load(A) {
     const subs = em.flatMap(e => ret2[e] || []).filter(r => /^sub_/.test(r.id || ""));
     const live = subs.find(r => /active|trialing|past_due/.test(r.status || "")) || null;
     c._stripe = live ? `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(live.id)}` : "";
+    /* r9 #21: days to renewal = Vilnius calendar days (charge date minus today), not a ceil of the millisecond gap */
+    if (c.renewal && c.renewal.at && !isNaN(+new Date(c.renewal.at))) c.renewal.days_left = Math.round((Date.parse(vday(c.renewal.at)) - Date.parse(vday(Date.now()))) / 864e5);
   });
   return { list: Array.isArray(j) ? j : [], counts: cnt || null, at: (cnt && cnt.at) || new Date().toISOString() };
 }
@@ -147,7 +152,7 @@ function headlines(L) {
   const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
   const late = open.reduce((s, c) => s + (c.videos.late || 0), 0);   // r8 #36: the same open periods as owed
-  const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = sumCur(ren);
   const attn = act.filter(c => inStage(c, "attn")).length;
   const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
     <b class="ds-hl-num" data-count="${key}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span>`;
@@ -156,7 +161,7 @@ function headlines(L) {
   return `<div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
     ${hl("accent", "users", "Active clients", nf.format(act.length), "c4.active", `${nf.format(act.filter(c => c.renewal).length)} on a subscription`, "active")}
     ${hl(late ? "risk" : "info", "video", "Videos still to make", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
-    ${hl("money", "renew", "Renewals in 14 days", nf.format(ren.length), "c4.ren", ren.length ? `${esc(money(renSum))} to charge` : "None due", "renewals")}
+    ${hl("money", "renew", "Renewals in 14 days", nf.format(ren.length), "c4.ren", ren.length ? `${esc(renSum)} to charge` : "None due", "renewals")}
     ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", "Flags or at-risk mood", "attn")}
   </div>`;
 }
@@ -182,7 +187,7 @@ function viewList(d) {
 }
 
 /* ---------- board view ---------- */
-const PIPE_LINK = { lead: ["contacts", "Opens all contacts"], sample: ["samples", "Opens samples"], call: ["calendar", "Opens the calendar"] };   // r8 #24: Contacts has no stage filter, so the lead card says it opens every contact
+const PIPE_LINK = { lead: ["contacts", "Opens these leads", "st=lead"], sample: ["samples", "Opens samples"], call: ["calendar", "Opens the calendar"] };   // r9 #22: Contacts ?st=lead lists the same leads (contacts.js)
 function bcard(c) {
   const l = leftOf(c), r = renewOf(c);
   return `<a class="ds-card is-link c4-bc" href="?p=clients&amp;s=board&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}" data-tilt="3">
@@ -194,7 +199,7 @@ function viewBoard(d) {
   const L = d.list, pipe = (d.counts && d.counts.pipeline) || {};
   /* lead / sample / call are people in the pipeline, not clients yet: one compact strip with the real counts and a link */
   const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = pipe[k];
-    return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}" data-hb-p="${PIPE_LINK[k][0]}" title="${esc(PIPE_LINK[k][1])}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
+    return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}${PIPE_LINK[k][2] ? "&amp;" + PIPE_LINK[k][2] : ""}" data-hb-p="${PIPE_LINK[k][0]}"${PIPE_LINK[k][2] ? ` data-hb-x="${PIPE_LINK[k][2]}"` : ""} title="${esc(PIPE_LINK[k][1])}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
       <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span>${k === "lead" ? `<small>${esc(PIPE_LINK[k][1])}</small>` : ""}</span>${I("arrow")}</a>`; }).join("");
   const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "lost"].map(k => {
     const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
@@ -212,7 +217,7 @@ function viewRenewals(d) {
   const L = d.list.filter(c => !isLost(c));
   const subs = L.filter(c => c.renewal).sort((a, b) => (a.renewal.days_left ?? 1e6) - (b.renewal.days_left ?? 1e6));
   const packs = L.filter(c => !c.renewal && c.stage === "renewal_due").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
-  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = sumCur(in14);
   const srow = c => { const r = c.renewal, t = renewOf(c);
     return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
       <span class="c4-cd" data-tone="${t.tone || "info"}">${r.days_left == null ? `<b class="ds-missing">—</b><small>no date</small>` : `<b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small>`}</span>
@@ -230,7 +235,7 @@ function viewRenewals(d) {
       <span class="c4-col c4-md">${face(c.mood)}</span></a></li>`;
   return `<div class="ds-page c4">
     <div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
-      <div class="ds-card ds-headline" data-tone="money"><span class="ds-hl-label"><i class="ds-ico" data-tone="money">${I("renew")}</i><span>Renewing in 14 days</span></span><b class="ds-hl-num" data-count="c4.r14">${nf.format(in14.length)}</b><span class="ds-hl-foot"><span class="ds-hl-sub">${in14.length ? esc(money(sum)) + " to charge" : "None due"}</span></span></div>
+      <div class="ds-card ds-headline" data-tone="money"><span class="ds-hl-label"><i class="ds-ico" data-tone="money">${I("renew")}</i><span>Renewing in 14 days</span></span><b class="ds-hl-num" data-count="c4.r14">${nf.format(in14.length)}</b><span class="ds-hl-foot"><span class="ds-hl-sub">${in14.length ? esc(sum) + " to charge" : "None due"}</span></span></div>
       <div class="ds-card ds-headline" data-tone="info"><span class="ds-hl-label"><i class="ds-ico" data-tone="info">${LOGO("stripe", 18, false)}</i><span>Live subscriptions</span></span><b class="ds-hl-num" data-count="c4.rsub">${nf.format(subs.length)}</b><span class="ds-hl-foot"></span></div>
       <div class="ds-card ds-headline" data-tone="watch"><span class="ds-hl-label"><i class="ds-ico" data-tone="watch">${I("video")}</i><span>Packs finished</span></span><b class="ds-hl-num" data-count="c4.rpk">${nf.format(packs.length)}</b><span class="ds-hl-foot"><span class="ds-hl-sub">Offer the next pack</span></span></div>
     </div>
@@ -251,7 +256,8 @@ function view(d) {
 function journeyHtml(c) {
   const lost = isLost(c), steps = TRACK.slice(0, 7).concat(lost ? "lost" : "renewed"), cur = steps.indexOf(c.stage);
   return `<ol class="c4-track${lost ? " is-lost" : ""}">${steps.map((k, i) => {
-    const t = (c.journey || {})[k], state = i === cur ? "cur" : i < cur ? (t ? "done" : "skip") : "todo", [lab, ico, tone] = ST[k];
+    /* r9 #16: no journey call date, but a past call on record (the Next step card's source): the Call step shows it */
+    const nc = c.contact && c.contact.next_call_at, t = (c.journey || {})[k] || (k === "call" && nc && +new Date(nc) <= Date.now() ? nc : null), state = i === cur ? "cur" : i < cur ? (t ? "done" : "skip") : "todo", [lab, ico, tone] = ST[k];
     return `<li class="c4-step is-${state}"${state === "cur" ? ` data-tone="${tone}"` : ""}><span class="c4-dot">${state === "done" ? I("check") : state === "cur" ? I(ico) : ""}</span>
       <span class="c4-step-l">${esc(SHORT[k] || lab)}</span><span class="c4-step-d">${state === "cur" && c.days_in_stage != null ? esc(days(c.days_in_stage)) : t ? esc(dd(t)) : state === "skip" ? "no record" : ""}</span></li>`;
   }).join("")}</ol>`;
@@ -275,7 +281,9 @@ function moodHtml(c) {
     </div></div>`;
 }
 function videosHtml(c) {
-  const v = c.videos || {}, paid = v.paid, k = (x) => x == null ? `<b class="ds-missing">—</b>` : `<b>${nf.format(x)}</b>`;
+  const v0 = c.videos || {}, paid = v0.paid, k = (x) => x == null ? `<b class="ds-missing">—</b>` : `<b>${nf.format(x)}</b>`;
+  /* r9 #11: a posted video was sent, so Sent shows at least Posted (display only; owed keeps the server's numbers) */
+  const raise = v0.sent != null && v0.posted != null && v0.posted > v0.sent, v = raise ? Object.assign({}, v0, { sent: v0.posted }) : v0;
   const pct = x => paid ? Math.max(0, Math.min(100, Math.round(100 * (x || 0) / paid))) : 0;
   const per = v.period_start || v.period_end ? `${dd(v.period_start)} to ${dd(v.period_end)}` : "No paid period on record";
   const pf = c._platforms.length && v.posted > 0 ? `<span class="ds-logos">${c._platforms.slice(0, 5).map(p => LOGO(p, 14)).join("")}</span>` : "";
@@ -284,20 +292,22 @@ function videosHtml(c) {
     <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Built</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
     ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
       <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
-    ${v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
-    ${v.posted != null && v.sent != null && v.posted > v.sent ? `<p class="c4-note">Posted comes from the video promises (published), Sent from the board, so the two can differ.</p>` : ""}
-    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
+    ${!raise && v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
+    ${raise ? `<p class="c4-note">Sent counts the ${nf.format(v0.posted)} posted videos. The board had ${nf.format(v0.sent)}.</p>` : ""}
+    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v0.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v0.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
     ${sizeHtml(c)}
   </section>`;
 }
-/* r4b: founders set an order's video count (rpc crm_order_set p_shorts; the orders audit trigger logs who/old/new). Empty field: never a guess. */
+/* r4b: founders set an order's video count (rpc crm_order_set p_shorts; the orders audit trigger logs who/old/new). Empty field: never a guess
+   (r9 #19: the current count is only placeholder text, the value stays empty). */
+const sizePh = (ord, paid) => paid == null ? `Videos paid on order #${ord}` : `Now ${nf.format(paid)}. New count for order #${ord}`;
 function sizeHtml(c) {
   const ord = ((c.videos || {}).order_ids || []).slice(-1)[0];
   if (!ord) return "";
   return `<div class="ds-plus c4-sset" data-keep>
       <button type="button" class="ds-plus-btn" aria-expanded="false">${I("edit")}${c.videos.paid == null ? "Set the video count" : "Fix the video count"}</button>
       <div class="ds-plus-body"><form class="c4-sform" id="c4-sform" data-ord="${esc(ord)}" novalidate>
-        <label class="ds-field">${I("video")}<input name="n" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="Videos paid on order #${esc(ord)}" aria-label="Videos paid on order ${esc(ord)}"></label>
+        <label class="ds-field">${I("video")}<input name="n" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="${esc(sizePh(ord, c.videos.paid))}" aria-label="Videos paid on order ${esc(ord)}"></label>
         <div class="c4-mform-f"><span class="c4-mmsg" id="c4-smsg" role="status"></span><button type="submit" class="ds-btn is-primary sm">Save</button></div>
       </form></div>
     </div>`;
@@ -310,7 +320,7 @@ async function saveSize(form) {
   try {
     const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_order_set", { p_id: ord, p_shorts: n });
     if (r.error) throw r.error;
-    form.reset();
+    form.reset(); form.elements.n.placeholder = sizePh(ord, n);
     /* show the new size now (the live refresh confirms it later). owed follows the server rule (crm_client_journey):
        with a video list it is the open videos (the size does not change it); without one it is paid - sent, never below 0. */
     const c = CUR && CUR.list.find(x => x.id === id);

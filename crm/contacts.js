@@ -8,7 +8,14 @@
 const COLS = "contact_id,primary_email,emails,name,company,role,phone,linkedin,tags,notes,client_id,is_client,lifetime_usd,stage,owner,next_step,next_at,last_contact_at,open_orders,open_tasks,open_promises,on_hold";
 const STAGE_L = { replied: "Replied", engaged: "Engaged", proposal: "Proposal", committed: "Committed", won: "Won", parked: "Parked", lost: "Lost" };
 const OPEN_ST = new Set(["replied", "engaged", "proposal", "committed"]);
-const FILTERS = [["all", "All", () => true], ["clients", "Client contacts", c => c.is_client], ["open", "Open deals", c => OPEN_ST.has(c.stage)], ["hold", "On hold", c => c.on_hold], ["simas", "Simas", c => c.owner === "Simas"], ["benas", "Benas", c => c.owner === "Benas"]];
+const FILTERS = [["all", "All", () => true], ["clients", "Client contacts", c => c.is_client], ["lead", "Leads", c => c._lead], ["open", "Open deals", c => OPEN_ST.has(c.stage)], ["hold", "Sends held", c => c.on_hold], ["simas", "Simas", c => c.owner === "Simas"], ["benas", "Benas", c => c.owner === "Benas"]];
+/* r9 #22: ?p=contacts&st=lead (Journey board "Lead" card) = the same rule as crm_journey_counts: an interested reply in the last 30 days,
+   not a client, no free-sample row yet. Computed here from interested_leads + pipeline + clients; the chip hides if those reads fail.
+   r9 #26: on_hold is an open founder send-hold (desk_items), not a client status: it reads "Sends held", and a client with a live
+   Stripe retainer reads "Live client" (the same retainers Clients and Money use). */
+const LIVE_RE = /active|trialing|past_due/;
+let ST_SEEN = null;
+new MutationObserver(() => { if (document.documentElement.dataset.pg !== "contacts") ST_SEEN = null; }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pg"] });   // the next ?st= link picks its chip again
 const PAGE = 100;   // rows drawn at a time (r5 #37: all 598 at once made the page 41,000 px tall); search and filters still run over every row
 let A = null, D = null, Q = "", F = "all", QFOCUS = false, LIM = PAGE;
 
@@ -35,7 +42,7 @@ function row(c) {
   return `<div class="ct-row tile" data-id="${esc(c.contact_id)}">
     <button type="button" class="ct-main" ${open}>
       <span class="av">${esc(initials(nm))}</span>
-      <span class="ct-who"><span class="ct-nl"><b>${esc(nm)}</b>${c.is_client ? `<span class="chip g">Client</span>` : ""}${c.on_hold ? `<span class="chip r">${ic("flag")}On hold</span>` : ""}</span>${sub ? `<small>${esc(sub)}</small>` : ""}${c.tags.length ? `<span class="ct-tags">${c.tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</span>` : ""}</span>
+      <span class="ct-who"><span class="ct-nl"><b>${esc(nm)}</b>${c.is_client ? `<span class="chip g">${c._live ? "Live client" : "Client"}</span>` : ""}${c._lead ? `<span class="chip b">Lead</span>` : ""}${c.on_hold ? `<span class="chip r" title="A founder hold is open: no automatic emails to this person">${ic("flag")}Sends held</span>` : ""}</span>${sub ? `<small>${esc(sub)}</small>` : ""}${c.tags.length ? `<span class="ct-tags">${c.tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</span>` : ""}</span>
       <span class="ct-next">${c.next_step ? `<span class="ct-nx" title="${esc(c.next_step)}">${c.next_at ? `<i class="${late ? "late" : ""}">${esc(dLabel(dayOf(c.next_at)))}</i>` : ""}${esc(c.next_step)}</span>` : ""}${counts.length ? `<small class="ct-cn">${esc(counts.join(" · "))}</small>` : ""}</span>
       <span class="ct-meta">${st}${c.owner ? `<small>${esc(c.owner)}</small>` : ""}</span>
       <span class="ct-usd">${c.lifetime_usd > 0 ? esc(usd(c.lifetime_usd)) : ""}</span>
@@ -65,10 +72,10 @@ function view(d, api) {
     ${hl("users", "info", "Contacts", api.esc(String(d.rows.length)), "everyone we talk to")}
     ${hl("star", "ok", "Client contacts", api.esc(String(cl.length)), "all time, not only active")}
     ${hl("money", "money", "Paid in total", api.esc(api.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))), "by clients")}
-    ${hl("send", "watch", "Open deals", api.esc(String(d.rows.filter(c => OPEN_ST.has(c.stage)).length)), `${d.rows.filter(c => c.on_hold).length} on hold`)}
+    ${hl("send", "watch", "Open deals", api.esc(String(d.rows.filter(c => OPEN_ST.has(c.stage)).length)), `${d.rows.filter(c => c.on_hold).length} with sends held`)}
   </div><section class="card sp-card ct-card">
     <div class="ct-tools"><input class="cl-q ct-q" id="ct-q" type="search" placeholder="Search a name, email, company or tag" aria-label="Search contacts" autocomplete="off" spellcheck="false" value="${api.esc(Q)}">
-      <div class="ct-chips" role="group" aria-label="Show">${FILTERS.map(([k, l, f]) => `<button type="button" class="chip${F === k ? " acc" : ""}" data-ctf="${k}" aria-pressed="${F === k}">${l}<span class="ct-cnt">${d.rows.filter(f).length}</span></button>`).join("")}</div></div>
+      <div class="ct-chips" role="group" aria-label="Show">${FILTERS.filter(([k]) => k !== "lead" || d.leads).map(([k, l, f]) => `<button type="button" class="chip${F === k ? " acc" : ""}" data-ctf="${k}" aria-pressed="${F === k}">${l}<span class="ct-cnt">${d.rows.filter(f).length}</span></button>`).join("")}</div></div>
     <p class="ct-n sp-note" id="ct-n" aria-live="polite"></p>
     <div class="stack ct-list" id="ct-list"></div>
   </section></div>`;
@@ -144,7 +151,22 @@ function wire(api) {
   title: "Contacts",
   head: ["All <em class=\"sf\">contacts</em>", "Everyone we talk to. Clients first."],
   src: d => d ? ["CRM database", d.at] : null,
-  load: async api => { A = api; const rows = await api.all("contacts", COLS, x => x.order("contact_id")); return { rows: rows.map(prep).sort(byOrder), at: new Date().toISOString() }; },
+  load: async api => {
+    A = api; const opt = p => Promise.resolve(p).then(r => r, () => null), since = Date.now() - 30 * 864e5;
+    const [rows, il, pl, cl, ret] = await Promise.all([api.all("contacts", COLS, x => x.order("contact_id")),
+      opt(api.all("interested_leads", "email,last_reply_at,created_at")), opt(api.all("pipeline", "email")), opt(api.all("clients", "emails,archived_at")), opt(api.all("retainers", "email,status"))]);
+    let leads = null;
+    if (il && pl && cl) {
+      const no = new Set(); pl.forEach(p => p.email && no.add(A.lc(p.email).trim())); cl.forEach(c => { if (!c.archived_at) (c.emails || []).forEach(e => no.add(A.lc(e).trim())); });
+      leads = new Set(il.filter(x => x.email && +new Date(x.last_reply_at || x.created_at) > since && !no.has(A.lc(x.email).trim())).map(x => A.lc(x.email).trim()));
+    }
+    const live = ret ? new Set(ret.filter(r => r.email && LIVE_RE.test(r.status || "")).map(r => A.lc(r.email).trim())) : null;
+    rows.forEach(c => { const em = [c.primary_email, ...(Array.isArray(c.emails) ? c.emails : [])].filter(Boolean).map(e => A.lc(e).trim());
+      c._lead = !!leads && !c.is_client && em.some(e => leads.has(e)); c._live = !!live && !!c.is_client && em.some(e => live.has(e)); });
+    const st = new URLSearchParams(location.search).get("st");
+    if (st !== ST_SEEN) { ST_SEEN = st; if (st === "lead" && leads) { F = "lead"; Q = ""; LIM = PAGE; } }   // the link picks the chip once; chip clicks rule after that
+    return { rows: rows.map(prep).sort(byOrder), leads: !!leads, at: new Date().toISOString() };
+  },
   view, wire,
 };
 })();

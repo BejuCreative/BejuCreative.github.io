@@ -285,7 +285,7 @@ function setTab(i) {
 }
 
 /* ---------------- the sample panel ---------------- */
-const STEPS = [["Said yes", p => ms(p.yes_at)], ["Ready", p => ms(p.public_at)], ["Sent", p => ms(p.delivered_at)], ["Replied", p => ms(p.last_reply_at)], ["Paid", p => up(p.status) === "WON" ? wonAt(p) || -1 : 0]];   // the won date parsed from "paid" (see wonAt)
+const STEPS = [["Said yes", p => ms(p.yes_at)], ["Ready", p => ms(p.public_at)], ["Sent", p => ms(p.delivered_at)], ["Replied", p => { const r = ms(p.last_reply_at), d = ms(p.delivered_at); return !r ? 0 : d ? (r > d ? r : 0) : ["REPLIED", "HOT", "WON"].includes(up(p.status)) ? r : 0; }], ["Paid", p => up(p.status) === "WON" ? wonAt(p) || -1 : 0]];   // the won date parsed from "paid" (see wonAt); Replied only counts a reply AFTER the send (r4 #8: last_reply_at is often the yes itself)
 function history(c) {
   const p = c.p;
   return `<ol class="sm-hist">${STEPS.map(([l, f]) => { const t = f(p), on = t !== 0; return `<li class="${on ? "on" : ""}"><i aria-hidden="true"></i><b>${l}</b><small>${t > 0 ? esc(when(t)) : on ? "paid" : "—"}</small></li>`; }).join("")}</ol>`;

@@ -12,7 +12,7 @@
    The url is relative to /crm/ (e.g. "?p=todos"). Nothing sensitive goes in a payload: a first name or an amount. */
 "use strict";
 const ICON = "icon-192.png";
-const CACHE = "beju-crm-assets-8";   // change the number to throw every cached file away
+const CACHE = "beju-crm-assets-9";   // change the number to throw every cached file away
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
@@ -75,7 +75,10 @@ self.addEventListener("push", e => {
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  let u; try { u = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope); } catch { u = null; }
+  const sc = new URL(self.registration.scope);
+  if (!u || u.origin !== sc.origin || !u.pathname.startsWith(sc.pathname)) u = sc;   // only this app's own pages (a push payload can't open another site)
+  const url = u.href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const mine = wins.find(w => w.url.startsWith(self.registration.scope));

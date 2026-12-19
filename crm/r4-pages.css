@@ -13,6 +13,15 @@
 
 /* clean table */
 .r4-scroll{overflow-x:auto;margin:0 calc(-1 * var(--ds-s2));padding:0 var(--ds-s2)}
+/* r4 #23: a table wider than its card fades at the edge it scrolls to, so a cut column reads as "more this way".
+   Scroll-driven: a table that fits has no active timeline, so no fade. Browsers without it just scroll, as before. */
+@property --r4-fl{syntax:"<length>";inherits:false;initial-value:0px}
+@property --r4-fr{syntax:"<length>";inherits:false;initial-value:0px}
+@supports (animation-timeline:scroll()){
+  .r4-scroll{-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--r4-fl),#000 calc(100% - var(--r4-fr)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--r4-fl),#000 calc(100% - var(--r4-fr)),transparent);
+    animation:r4-edge linear both;animation-timeline:scroll(self inline)}
+  @keyframes r4-edge{0%{--r4-fl:0px;--r4-fr:32px}6%{--r4-fl:32px}94%{--r4-fr:32px}100%{--r4-fl:32px;--r4-fr:0px}}
+}
 .r4-tbl{width:100%;border-collapse:collapse;font-size:var(--ds-fs-sm);font-variant-numeric:tabular-nums}
 .r4-tbl th{padding:0 var(--ds-s3) var(--ds-s2);font-size:var(--ds-fs-xs);font-weight:600;color:var(--ds-mute);text-align:right;white-space:nowrap;border-bottom:1px solid var(--ds-line)}
 .r4-tbl th:first-child,.r4-tbl td:first-child{text-align:left;padding-left:0}
@@ -53,6 +62,7 @@ html[data-pg="samples"] #spage .sp-h p,html[data-pg="perf"] #spage .sp-h p{displ
   .r4-tbl{font-size:var(--ds-fs-xs)}
   .r4-tbl td,.r4-tbl th{padding-left:var(--ds-s2);padding-right:var(--ds-s2)}
   .r4-name>span{max-width:18ch}
+  .r4-ot .r4-tbl th{white-space:normal;vertical-align:bottom}   /* r4 #23: two-line headers keep Outreach's tables near the card width */
 }
 .r4-hl-txt{display:block;font-size:var(--ds-fs-xl);line-height:1.15;letter-spacing:-.02em;white-space:normal}
 .r4-side{font-style:normal}
@@ -188,3 +198,5 @@ html[data-pg="samples"] #spage .sm-card .sm-clk>span{overflow:hidden;text-overfl
 /* ---------- AI work ---------- */
 html[data-pg="ai"] #spage .aw-wait~.sp-note,html[data-pg="ai"] #spage .aw-none+.sp-note,html[data-pg="ai"] #spage .aw-fold .sp-note{display:none}
 html[data-pg="ai"] #spage .aw-wrap>.ds-hrow{margin-bottom:var(--ds-s4)}
+/* r4 #14: the newest Instantly day is the US sending day, not the Vilnius date */
+.r4-tbl .r4-us{font-size:var(--ds-fs-xs);font-weight:500;color:var(--ds-mute)}

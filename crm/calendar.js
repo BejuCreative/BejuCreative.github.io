@@ -95,11 +95,18 @@ function events(D) {
   cl.forEach(c => (c.emails || []).forEach(e => byEm.set(lc(e), c)));
   const cn = id => (byId.get(id) || {}).name || "Client";
   const calls = (D.calls || []).filter(c => c.status !== "superseded"), booked = calls.filter(c => c.status === "booked");
+  /* r4 #25: a bare email reads as the contact's name when a client, a pipeline row or another call knows it (else the email stays) */
+  const nm = new Map(), okN = n => typeof n === "string" && n.trim() && !n.includes("@");
+  const tName = t => { const m = /^(.+?) x BEJ[UÚ](?:\s|$)/i.exec(t || "") || /\bbetween Beju Creative and (.+)$/i.exec(t || ""); return m && okN(m[1]) ? m[1].trim() : ""; };   // cal.com's own event names
+  (D.calls || []).forEach(c => { const n = okN(c.name) ? c.name : tName(c.title); if (lc(c.email) && n && (!nm.has(lc(c.email)) || /^[a-z]/.test(nm.get(lc(c.email))))) nm.set(lc(c.email), n.trim()); });
+  (S.pipeline || []).forEach(p => { if (lc(p.email) && okN(p.name)) nm.set(lc(p.email), p.name.trim()); });
+  byEm.forEach((c, e) => { if (okN(c.name)) nm.set(e, c.name.trim()); });
+  const deEm = t => String(t || "").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, m => nm.get(lc(m)) || m);
   calls.forEach(c => { const at = ms(c.start_at); if (!at) return;
     if (c.status === "held" && booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(ms(b.start_at) - at) <= 2 * 36e5)) return;   // the booking already shows it
     const end = Math.max(ms(c.end_at) || 0, at + 15 * MIN), x = byEm.get(lc(c.email));
     const cancelled = /^cancel/i.test(c.status || ""), agreed = c.status === "agreed", rid = agreed ? (/^fathom-(\d+)/.exec(c.uid || "") || [])[1] || "" : "";
-    out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, title: c.name || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
+    out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, title: (okN(c.name) && c.name) || nm.get(lc(c.email)) || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
       cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at,
       organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
   const O = window.BEJU_OPS, live = O && D.S ? (O.model(D.S).money.live || []) : [], retClients = new Set();
@@ -119,7 +126,7 @@ function events(D) {
     out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: "Retainer renews", clientId: x ? x.id : null,
       amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
-    out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: t.title || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
+    out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: deEm(t.title) || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id, doneAt: ms(t.done_at) }); });
   /* GHL: one chip per client per Vilnius day, with the platforms' logos; the popover lists each post */
   const SG = new Map();
@@ -223,12 +230,14 @@ function grid(days, vis) {
     <div class="gc-all"><span class="gc-gut">${most > max && n > 1 ? `<button type="button" class="ds-iconbtn gc-allbtn${ST.allOpen ? " is-open" : ""}" data-all aria-label="${ST.allOpen ? "Show less" : "Show all"}">${I("chevron-down")}</button>` : ""}</span>${all}</div>
     <div class="gc-scroll"><div class="gc-body"><div class="gc-hrs">${hrs}</div>${cols}</div></div></div>`;
 }
+/* phone month (r4 #23): a 48 px cell can't hold a readable chip, so one tap target per day: a dot per kind + the count; it opens the day's list */
+const mDots = (x, Lx) => Lx.length ? `<button type="button" class="gc-more gc-mdots" data-dayp="${x}" aria-label="${esc(`${Lx.length} on ${fd(x, { weekday: "long", day: "numeric", month: "long" })}, open the list`)}">${[...new Set(Lx.map(e => e.kind))].slice(0, 3).map(k => `<i class="gc-dot k-${k}" aria-hidden="true"></i>`).join("")}<b>${Lx.length}</b></button>` : "";
 function month(d, vis) {
   const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), m = byDay(vis);
   const weeks = addD(g0, 35).slice(0, 7) === m0.slice(0, 7) ? 6 : 5;
   const cells = Array.from({ length: weeks * 7 }, (_, i) => addD(g0, i)).map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
     return `<div class="gc-mc${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}" data-slot="${x}"><button type="button" class="gc-dn" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${x.slice(8) === "01" ? esc(fd(x, { day: "numeric", month: "short" })) : +x.slice(8)}</button>
-      <div class="gc-mcl">${Lx.slice(0, Lx.length > 3 ? 2 : 3).map(mItem).join("")}${Lx.length > 3 ? `<button type="button" class="gc-more" data-dayp="${x}">+${Lx.length - 2}<span class="gc-mw2"> more</span></button>` : ""}</div></div>`; }).join("");
+      <div class="gc-mcl">${PHONE.matches ? mDots(x, Lx) : Lx.slice(0, Lx.length > 3 ? 2 : 3).map(mItem).join("") + (Lx.length > 3 ? `<button type="button" class="gc-more" data-dayp="${x}">+${Lx.length - 2}<span class="gc-mw2"> more</span></button>` : "")}</div></div>`; }).join("");
   return `<div class="gc-month gc-w${weeks}"><div class="gc-mw">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<small>${x}</small>`).join("")}</div><div class="gc-mb">${cells}</div></div>`;
 }
 function agRow(e) {
@@ -401,8 +410,9 @@ function paint(dir = 0) {
   const tb = r.querySelector(".gc-views"); ST.tab = tb ? [tb.style.getPropertyValue("--ds-ti-x"), tb.style.getPropertyValue("--ds-ti-w")] : null;
   const f = r.querySelector(".gc-add[data-form=rail]"), keep = f ? { title: f.title.value, detail: f.detail.value, due: f.due.value, owner: (f.querySelector("input[name=owner]:checked") || {}).value } : null;
   r.innerHTML = inner(ST.D);
-  const f2 = r.querySelector(".gc-add[data-form=rail]"); if (keep && f2) { f2.title.value = keep.title; f2.detail.value = keep.detail; f2.due.value = keep.due;   // date and owner survive a redraw too (r3 #9)
-    const o = keep.owner && f2.querySelector(`input[name=owner][value="${keep.owner}"]`); if (o) o.checked = true; }
+  const f2 = r.querySelector(".gc-add[data-form=rail]"); if (keep && f2) { f2.title.value = keep.title; f2.detail.value = keep.detail;
+    if (ST.plus || keep.title.trim() || keep.detail.trim()) {   // a draft keeps its date and owner (r3 #9); an empty closed form follows the shown day (r4 #3)
+      f2.due.value = keep.due; const o = keep.owner && f2.querySelector(`input[name=owner][value="${keep.owner}"]`); if (o) o.checked = true; } }
   after(r, dir);
 }
 function step(n) {
@@ -425,6 +435,7 @@ async function save(f) {
   if (!title) return bad(f, f.title, "Write what the to-do is.");
   if (!isD(due)) return bad(f, f.due, "Pick a date.");
   const btn = f.querySelector("[type=submit]"); ST.saving = true; btn.disabled = true;
+  const at0 = qs().get("d") + "|" + view();   // where the user was at submit: a slow save must not move them if they moved on (r4 #32)
   try {
     const sb = A.sb(), me = await A.me().catch(() => null);
     /* same row as the To-dos board's "Add a to-do" (side.js): todo_cards, column To do, on top of that founder's column (pos - 1024) */
@@ -438,7 +449,8 @@ async function save(f) {
     /* the save is slow: if the user opened another popover meanwhile, leave it and the date alone (r3 #38) */
     const mine = f.dataset.form === "rail" || (f.isConnected && ST.pop && ST.pop.type === "add");
     if (f.dataset.form === "rail") { ST.plus = false; f.reset(); } else if (mine) closePop(false);
-    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; if (mine) setUrl({ d: due }); paint(); }
+    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; if (mine && onCal() && qs().get("d") + "|" + view() === at0) setUrl({ d: due }); if (onCal()) paint(); }
+    else if (!onCal()) {}   // the user left the calendar meanwhile: don't pull them back (r4 #32)
     else if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE("calendar", Object.fromEntries(qs().entries()));   // re-read; the DB copies the card into tasks
     else paint();
   } catch (e) { window.BEJU_MOTION?.shake(btn); A.toast("Couldn't add that to-do. Check your connection."); btn.disabled = false; }

@@ -515,8 +515,11 @@ li.rl-pk{cursor:pointer} li.rl-pk:hover{background:var(--rl-card-2)} li.rl-pk:fo
 @supports (corner-shape: squircle) { .rl-peek{corner-shape:squircle} }
 .rl-peek .rl-back{display:none}
 
-/* 12-19 SIMAS: a page that lives in a second sidebar is not repeated in the main one */
-#snav li.sn-in2{display:none}
+/* 12-19 SIMAS: a page that lives in a second sidebar is not repeated in the main one.
+   r9: only where the second sidebar shows (wider than a phone); the phone drawer lists them (Approvals, Samples, To-dos one tap away).
+   The second "Inbox" (data-nav="inbox") repeats the People > Inbox item, so it stays hidden everywhere. */
+@media (min-width:601px){ #snav li.sn-in2{display:none} }
+#snav li.sn-in2:has(> a[data-nav="inbox"]){display:none}
 
 /* 12-19 Inbox (Instantly style): filters | conversations | the conversation */
 .ib{display:grid;grid-template-columns:200px minmax(280px,360px) minmax(0,1fr);gap:var(--rl-s4);height:calc(100vh - var(--rl-top) - 150px);min-height:520px}

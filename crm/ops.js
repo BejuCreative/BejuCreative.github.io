@@ -117,7 +117,15 @@ const tdLogo = (n, sz = 16) => (window.BEJU_LOGO ? window.BEJU_LOGO(n, sz) : "")
 function tdJourney(A) {   // crm_client_journey, cached 60 s; null = not read (the card says so, never a guess)
   if (TD_J && Date.now() - TD_JAT < 60000) return Promise.resolve(TD_J);
   if (TD_JP && TD_JP.gen === TD_GEN) return TD_JP;   // r7: a read started before drop() is not shared, and never stamps the cache fresh
-  const gen = TD_GEN, p = A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null)
+  /* r9 #0: the same guard as clients4.js load (r8 #16): a video obligation marked done inside the client's period is a delivery, so
+     "nothing_sent" goes when the latest one is in the period. Same read (kind video, status done, last 400 days); if it fails the flags stay. */
+  const since = new Date(Date.now() - 400 * 864e5).toISOString();
+  const obd = A.all("obligations", "client_id,done_at", q => q.eq("kind", "video").eq("status", "done").gte("done_at", since)).then(r => r, () => null);
+  const gen = TD_GEN, p = Promise.all([A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null), obd])
+    .then(([d, ob]) => { if (!d) return null; const last = {};
+      (ob || []).forEach(o => { if (o.client_id && o.done_at && !(last[o.client_id] >= o.done_at)) last[o.client_id] = o.done_at; });
+      return d.map(c => { const ld = last[c.id], ps = (c.videos || {}).period_start;
+        return ld && ps && +new Date(ld) >= +new Date(ps) ? { ...c, health_flags: (c.health_flags || []).filter(f => f.key !== "nothing_sent") } : c; }); })
     .then(d => { if (d && gen === TD_GEN) { TD_J = d; TD_JAT = Date.now(); } return d || TD_J; }).finally(() => { if (TD_JP === p) TD_JP = null; });
   p.gen = gen; TD_JP = p;
   return p;
@@ -169,7 +177,7 @@ function viewToday(D, A) {
   const c1 = `<a class="ds-card ds-headline td-money" href="?p=money" data-hb-p="money" data-tone="money" data-tilt="3">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="money">${tdIcon("money")}</i><span>Cash in this month</span>${ring}</span>
     <b class="ds-hl-num" data-count="td.money" data-m="money.month">${usd(m.month)}</b>
-    <span class="ds-hl-foot"><span class="ds-hl-sub">${m.mrr != null ? `MRR <span data-m="money.mrr">${usd(m.mrr)}</span> · ${Math.round(100 * m.mrr / GOAL)}% of $${Math.round(GOAL / 1000)}k` : "MRR —"}${other ? ` · ${other} non-USD not counted` : ""}</span></span></a>`;
+    <span class="ds-hl-foot"><span class="ds-hl-sub">${m.mrr != null ? `MRR <span data-m="money.mrr">${usd(m.mrr)}</span> · ${Math.round(100 * m.mrr / GOAL)}% of $${Math.round(GOAL / 1000)}k` : "MRR —"}${other ? ` · ${other} non-USD not counted` : ""}${(m.mrrOther || []).length ? ` · ${m.mrrOther.length} non-USD retainer${m.mrrOther.length === 1 ? "" : "s"} not in MRR` : ""}</span></span></a>`;
   /* 2. calls today */
   const calls = o.cal.filter(c => c.kind === "call" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
   const agreed = o.cal.filter(c => c.kind === "agreed" && c.at >= start && c.at < endToday).sort((a, b) => a.at - b.at);
@@ -663,12 +671,12 @@ function viewMoney(S, A) {
   if (A) setTimeout(() => moneyExtras(A, S), 0);
   const o = model(S), m = o.money, now = Date.now(), pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
   const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>sent ${esc(age(ms(s.sent_at)))} ago${s.monthly ? " · monthly" : ""}</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
-  const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
+  const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${esc(money({ amount: Math.round(M().monthlyOf(r)), currency: r.currency }))} a month${r.status === "past_due" ? " · payment failed" : ""}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
   const s = new URLSearchParams(location.search).get("s") || "";   // 12-19 section menu (?p=money&s=unpaid|retainers|paid|links)
   const C = { unpaid: pgCard("Unpaid", m.unpaid.length || m.pastDue.length ? `<ul class="rl-rows">${m.pastDue.map(retRow).join("")}${m.unpaid.map(unpaidRow).join("")}</ul>` : empty("Nothing unpaid."), "", "alert", "risk"),
     ren: pgCard(`Renewals in 14 days <span class="ds-count" data-m="renewals.due">${o.renewals.length}</span>`, o.renewals.length ? `<ul class="rl-rows">${o.byStage.renewal.map(c => `<li class="rl-row"><span class="rl-when${c.late ? " late" : ""}">${esc(dmy(c.due))}</span><span class="rl-rb"><b>${esc(c.title)}</b></span>${go("job", "Open", "id=" + encodeURIComponent(c.id))}</li>`).join("")}</ul>` : empty("No renewal due in 14 days."), "", "renew", "watch"),
     paid: pgCard("Paid, last 30 days", `${m.recent.length ? `<ul class="rl-rows r4-pays">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add bank / PayPal"), pgL("stripe", 18), "money"),
-    ret: pgCard(`Live retainers <span class="ds-count">${m.live.length}</span>`, m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="r4-kc">Ending, not in MRR: ${m.ending.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}` : empty("No live retainers."), "", "renew", "ok"),
+    ret: pgCard(`Live retainers <span class="ds-count">${m.live.length}</span>`, m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="r4-kc">Ending, not in MRR: ${m.ending.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}${(m.mrrOther || []).length ? `<p class="r4-kc">Not USD, not in MRR: ${m.mrrOther.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}` : empty("No live retainers."), "", "renew", "ok"),
     exp: pgCard("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open", "", "r4-kc"), "money", "orange"),
     links: pgCard("Stripe links", `<label class="ds-field r4-find">${pgI("search")}<input id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"></label><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="r4-kc" id="rl-sl-n"></span>`, pgL("stripe", 18), "money") };
   const two = `<div class="rl-two"><div class="rl-col2">${C.unpaid}${C.ren}${C.paid}</div><div class="rl-col2">${C.ret}${C.exp}${C.links}</div></div>`;
@@ -914,9 +922,12 @@ addEventListener("beju-crm:data", who);
    Right: the whole conversation. Replies still go out through the autopilot / middleman; a waiting draft or approval links to Needs your OK. */
 /* r7: status (?f=) and side (?side=) are two filters that AND together, so Benas can see his own leads who wrote last.
    Old ?f=simas / ?f=benas links still work: they set the side. */
-const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"]], IB_S = [["", "Both sides"], ["simas", "Simas"], ["benas", "Benas"]];
-/* r8: no card owner = the inbox's owner. Same map as crm.js ownerOfInbox (team/editor/studio = Simas, hello/official/info = Benas), plus the old prefix tests. */
-const ibSide = (c, inbox) => { if (c && /^(simas|benas)$/i.test(c.owner || "")) return c.owner.toLowerCase();
+/* r9 #2: "No side" = threads no owner rule places (e.g. the shared bejusipe@ inbox with no lead record), so the three sides add up to Both. */
+const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"]], IB_S = [["", "Both sides"], ["simas", "Simas"], ["benas", "Benas"], ["none", "No side"]];
+/* r8: no card owner = the inbox's owner. Same map as crm.js ownerOfInbox (team/editor/studio = Simas, hello/official/info = Benas), plus the old prefix tests.
+   r9 #2: between the two, the founder on the lead's pipeline record (po), the same owner Clients uses. */
+const ibSide = (c, inbox, po) => { if (c && /^(simas|benas)$/i.test(c.owner || "")) return c.owner.toLowerCase();
+  if (/^(simas|benas)$/i.test(po || "")) return po.toLowerCase();
   const ib = lc(inbox), lp = ib.split("@")[0];
   return /^(simas|simon|team|editor|studio)@/i.test(ib) || /^(simas|simon)/.test(lp) ? "simas" : /^(ben|benas|hello|official|info)@/i.test(ib) || /^(ben|benas)/.test(lp) ? "benas" : ""; };
 async function loadInbox(A) {
@@ -929,18 +940,22 @@ async function loadInbox(A) {
   const o = model(S), byEm = {}; o.cards.forEach(c => { if (c.email && !byEm[c.email]) byEm[c.email] = c; });
   const okBy = {}; (ap.data || []).forEach(a => { if (a.lead_email) okBy[lc(a.lead_email)] = { aid: a.id, title: a.title }; });
   (dr.data || []).forEach(d => { const k = lc(d.lead_email); if (k && !okBy[k]) okBy[k] = { draft: true }; });
+  const pOwn = {}; (S.pipeline || []).forEach(k => { const e = lc(k.email); if (e && /^(Simas|Benas)$/.test(k.owner || "") && !pOwn[e]) pOwn[e] = k.owner; });
+  /* r9 #10: threads carry no auto-reply flag, so "They wrote last" uses Home's own rule (crm.js autoText via BEJU_CRM_REPLIES.auto) on the
+     last message's subject, then its snippet (each on its own, so a pitch quoted in the snippet cannot hide an auto-reply subject). Out-of-office and "thanks for contacting us" drop out; All conversations still lists them. */
+  const R = window.BEJU_CRM_REPLIES, isAuto = m => !!(R && typeof R.auto === "function" && (R.auto(m.subject || "") || R.auto(m.snippet || "")));
   const conv = new Map();
   (th.data || []).forEach(m => { const k = lc(m.lead_email); if (!k) return; let c = conv.get(k);
     if (!c) { c = { email: k, last: m, n: 0, inbox: m.inbox }; conv.set(k, c); } c.n++; });
   const list = [...conv.values()].map(c => { const card = byEm[c.email];
-    return { ...c, name: (card && card.title) || c.email, side: ibSide(card, c.inbox), waiting: c.last.direction === "in", ok: okBy[c.email] || null, stage: card ? card.stage : "" }; });
+    return { ...c, name: (card && card.title) || c.email, side: ibSide(card, c.inbox, pOwn[c.email]), waiting: c.last.direction === "in" && !isAuto(c.last), auto: c.last.direction === "in" && isAuto(c.last), ok: okBy[c.email] || null, stage: card ? card.stage : "" }; });
   return { list, at: new Date().toISOString() };
 }
 function viewInbox(d) {
   const P = new URLSearchParams(location.search), f0 = P.get("f"), sel = lc(P.get("t") || "");
-  const f = IB_F.some(([k]) => k === f0) ? f0 : "all", sd = /^(simas|benas)$/.test(P.get("side") || "") ? P.get("side") : /^(simas|benas)$/.test(f0 || "") ? f0 : "";
-  const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok }, side = k => c => !k || c.side === k;
-  const L = d.list.filter(c => pick[f](c) && side(sd)(c));
+  const f = IB_F.some(([k]) => k === f0) ? f0 : "all", sd = /^(simas|benas|none)$/.test(P.get("side") || "") ? P.get("side") : /^(simas|benas)$/.test(f0 || "") ? f0 : "";
+  const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok }, side = k => c => !k || (k === "none" ? !c.side : c.side === k);
+  const L = d.list.filter(c => pick[f](c) && side(sd)(c)), nAuto = d.list.filter(c => c.auto && side(sd)(c)).length;
   const qx = (ff, ss) => [ff !== "all" ? "f=" + ff : "", ss ? "side=" + ss : ""].filter(Boolean).join("&");
   const li = (x, l, on, n) => `<li><a href="?p=inbox${x ? "&amp;" + esc(x) : ""}" data-hb-p="inbox"${x ? ` data-hb-x="${esc(x)}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(n)}</i></a></li>`;
   const fl = IB_F.map(([k, l]) => li(qx(k, sd), l, k === f, d.list.filter(c => pick[k](c) && side(sd)(c)).length)).join("")
@@ -954,7 +969,7 @@ function viewInbox(d) {
     <nav class="ssub ib-f" aria-label="Inbox filters"><div class="ssub-c"><b class="ssub-h">Inbox</b><ul>${fl}</ul></div></nav>
     <section class="ib-list" aria-label="Conversations"><label class="ds-field r4-find">${pgI("search")}<input id="ib-q" type="search" placeholder="Find a name, email or subject" aria-label="Find a conversation"></label>
       <ul id="ib-ul">${L.length ? L.slice(0, 400).map(row).join("") : `<li class="rl-empty">Nothing here.</li>`}</ul>
-      <p class="rl-foot">${nf.format(L.length)} conversations${L.length > 400 ? ", newest 400 shown" : ""}. From the threads table, read ${esc(age(ms(d.at)))}.</p></section>
+      <p class="rl-foot">${nf.format(L.length)} conversations${L.length > 400 ? ", newest 400 shown" : ""}${f === "waiting" && nAuto ? `, ${nf.format(nAuto)} auto-replies left out (out of office, "thanks for contacting us")` : ""}. From the threads table, read ${esc(age(ms(d.at)))}.</p></section>
     <section class="ib-conv" id="ib-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="info">${pgI("mail")}</i><b>Pick a conversation</b></div>`}</section>
   </div>`;
 }

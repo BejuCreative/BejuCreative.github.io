@@ -116,7 +116,7 @@ document.addEventListener("click", ev => { if (!ON || !ev.target.closest('[data-
 function show(p) {
   if (p === "clientlist" && param("c") && EXT.clients) { go("clients", { c: param("c") }, true); return; }   // r4 QA: DS.md's ?p=clientlist&c=<id> opens the client panel
   window.BEJU_PEEK_CLOSE?.();
-  const was = PAGE; PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
+  const was = PAGE; NAVF = was !== p && PAGE_EL.contains(document.activeElement); PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
   const lit = SUB_PARENT[p] || p;   // 12-19: a page in a second sidebar lights its group in the main one
   $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === lit && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
@@ -251,7 +251,7 @@ function subCounts() {   // fills the counts from the shared snapshot (the same 
 }
 /* r4 fix (Simas 12-19 "live updates lag or stale"): every page says when its data was read, as a button that refreshes it now.
    UPD[p] = when the page's data was read; UPD_FAIL = when the last background refresh failed (the page keeps the older data). */
-let PAINTED = null, UPD = {}, UPD_FAIL = 0, LASTD = {};   // LASTD[p] = the data now painted for page p
+let PAINTED = null, UPD = {}, UPD_FAIL = 0, LASTD = {}, NAVF = false;   // NAVF (r9) = a link inside the page opened this page: its h1 takes focus once painted   // LASTD[p] = the data now painted for page p
 const updAgo = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 10 ? "just now" : s < 60 ? `${s} s ago` : ago(t); };
 function updTxt(p) {   // [label, tooltip]
   const t = UPD[p], tm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(t));
@@ -280,9 +280,11 @@ async function renderPage(quiet, force) {   // force = read again even when the 
   try {
     const d = !force && CACHE[p] ? CACHE[p] : await LOAD[p]();
     if (seq !== SEQ || p !== PAGE) return;   // Astra M2: a late, older read never enters the cache
+    if (keep && (DRAG || SAVING || EDIT || held())) return;   // r9: a form opened (or a drag / save started) while this read ran is never wiped; the next refresh paints
     if (CACHE[p] !== d) { CACHE[p] = d; UPD[p] = Date.now(); } UPD_FAIL = 0; LASTD[p] = d;
     PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d)); subCounts(); PAINTED = p; updTick();
-    applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL);
+    if (NAVF && !keep) { NAVF = false; const a = document.activeElement, h = $(".sp-h h1", PAGE_EL) || $("h1", PAGE_EL); if (h && (!a || a === document.body || !a.isConnected)) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }   // r9: keyboard focus lands on the new page, not on <body>
+    applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL); fadeSync(); requestAnimationFrame(fadeSync);
   } catch (e) {
     if (seq !== SEQ || p !== PAGE) return;
     if (keep && PAINTED === p) { UPD_FAIL = Date.now(); updTick(); return; }   // r4 fix: a failed background refresh keeps the page (and its cache) and says so in the header
@@ -291,6 +293,11 @@ async function renderPage(quiet, force) {   // force = read again even when the 
     $("#sp-retry")?.addEventListener("click", () => renderPage());
   }
 }
+/* r9: a kanban board (To-dos, Jobs) wider than the page fades at its right edge while more columns sit off screen; the fade goes once scrolled to the end */
+const fadeSync = () => $$(".sd-board,.rl-board", PAGE_EL).forEach(b => b.classList.toggle("fade-r", b.scrollLeft + b.clientWidth < b.scrollWidth - 4));
+document.addEventListener("scroll", ev => { const t = ev.target; if (t && t.classList && (t.classList.contains("sd-board") || t.classList.contains("rl-board"))) t.classList.toggle("fade-r", t.scrollLeft + t.clientWidth < t.scrollWidth - 4); }, true);
+addEventListener("resize", () => { if (ON && PAGE !== "dashboard") fadeSync(); });
+PAGE_EL.addEventListener("click", () => requestAnimationFrame(fadeSync));   // a filter that redraws the board in place (Jobs stages)
 function applyVars(root) {
   const els = $$("[data-v]", root);
   const go2 = () => els.forEach(el => el.dataset.v.split(";").forEach(pair => { const i = pair.indexOf(":"); if (i > 0) el.style.setProperty("--" + pair.slice(0, i), pair.slice(i + 1)); }));
@@ -503,17 +510,20 @@ function wireExpenses() {
   ["ex-q", "ex-cat", "ex-mo"].forEach(id => $("#" + id)?.addEventListener("input", filt)); if ($("#ex-q")) filt();
   $$("[data-exs]", PAGE_EL).forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); EXS = b.dataset.exs; rer(); }));
   $$("[data-mo]", PAGE_EL).forEach(b => b.addEventListener("click", () => { const n = +b.dataset.mo, now = dayOf(Date.now()).slice(0, 7); EXM = n ? ymAdd(EXM, n) : now; const u = new URL(location.href); EXM === now ? u.searchParams.delete("m") : u.searchParams.set("m", EXM); history.replaceState({ p: "expenses" }, "", u); rer(); }));
+  const unrow = (row, old) => {   // r9: a failed tick puts back only its own row, and only if no newer change replaced it
+    const L = CACHE.expenses && CACHE.expenses.status; if (!Array.isArray(L) || !L.includes(row)) return;
+    const prev = old.find(r => r.month === row.month && r.key === row.key); CACHE.expenses.status = [...L.filter(r => r !== row), ...(prev ? [prev] : [])]; rer(); };
   $$("[data-tick]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
     if (!Array.isArray(CACHE.expenses.status)) return;   // ticks could not be read: ticking is off (never write on top of unknown data)
     const key = b.dataset.tick, paid = b.getAttribute("aria-pressed") !== "true", row = { month: EXM, key, paid, paid_at: paid ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
     const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-tick="${CSS.escape(key)}"]`)?.focus();
-    try { await must(sb().from("expense_status").upsert(row)); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that tick. Check your connection."); }
+    try { await must(sb().from("expense_status").upsert(row)); } catch (e) { unrow(row, old); toast("Couldn't save that tick. Check your connection."); }
   }));
   $$("[data-stop]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
     if (!Array.isArray(CACHE.expenses.status)) return;
     const id = b.dataset.stop, on = b.dataset.on === "1", key = "stop:" + id, row = { month: EXM, key, paid: on, paid_at: on ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
     const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-stop="${CSS.escape(id)}"]`)?.focus();
-    try { await must(sb().from("expense_status").upsert(row)); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { CACHE.expenses.status = old; rer(); toast("Couldn't save that. Check your connection."); }
+    try { await must(sb().from("expense_status").upsert(row)); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { unrow(row, old); toast("Couldn't save that. Check your connection."); }
   }));
   $("#ex-add")?.addEventListener("click", () => { EXE = EXE ? null : {}; rer(); $("#ex-form input[name=vendor]")?.focus(); });
   $$("[data-exe]", PAGE_EL).forEach(b => b.addEventListener("click", () => { EXE = (CACHE.expenses.entries || []).find(e => e.id === +b.dataset.exe) || null; rer(); scrollTo(0, 0); }));
@@ -693,7 +703,7 @@ function ecPanel(E, x) {
     top = `${ecPill(t.pill, t.pk)}${t.on ? "" : `<span class="mut">${esc((t.m && t.m.status_label) || "paused")}</span>`}`; title = esc(t.name); body = ecCamp(E, x, t);
   } else if (k === "changes") {
     title = "Changes to make";
-    body = E.due.length ? `<div class="ec-list">${E.due.map(z => { const t = E.tileOf(z.c); return li(`<b>${esc(t ? t.name : z.c.name)}</b> · ${esc(z.s.step)}: ${z.st.w} beat ${z.st.l}${z.st.req ? " · challenger requested" : ""}`, t ? go(t.id) : ""); }).join("")}</div>` : `<p class="ec-p">No test has a winner waiting. Past changes are in History.</p>`;
+    body = E.due.length ? `<div class="ec-list">${E.due.map(z => { const t = E.tileOf(z.c); return li(`<b>${esc(t ? t.name : z.c.name)}</b> · ${esc(z.s.step)}: ${esc(z.st.w)} beat ${esc(z.st.l)}${z.st.req ? " · challenger requested" : ""}`, t ? go(t.id) : ""); }).join("")}</div>` : `<p class="ec-p">No test has a winner waiting. Past changes are in History.</p>`;
   } else if (k === "supply") {
     title = "New leads left"; const rows = [...E.out, ...E.low];
     body = `<p class="ec-p">${esc(ecSupT(E))} Left = leads in the campaign not emailed yet (Instantly); usual = its median new leads a day over the last 2 weeks.</p><div class="ec-list">${rows.map(t => li(`<b>${esc(t.name)}</b><small>${t.left != null ? `${int(t.left)} of ${int(t.m.leads)} left` : "no lead count"}${t.norm ? ` · usually ${int(t.norm)} a day` : ""}</small>`, `${ecPill(t.out ? "Out" : "Low", t.out ? "warn" : "")}${go(t.id)}`)).join("")}</div>`;
@@ -735,7 +745,7 @@ function ecCamp(E, x, t) {
   if (fl.length) out.push(`<div class="ec-flags">${fl.map(f => `<div class="ec-f k-${f.kind}"><i aria-hidden="true"></i><span>${esc(f.text.charAt(0).toUpperCase() + f.text.slice(1))}</span></div>`).join("")}</div>`);
   /* the change to make, with its two actions */
   (c ? E.due.filter(z => z.c === c) : []).forEach(z => { const st = z.st;
-    out.push(`<div class="ec-do"><p><b>${esc(z.s.step)}: ${st.w} beat ${st.l}.</b> Drop ${st.l} and write a new challenger against ${st.w}. Switch it in Instantly by hand, then mark it done.</p>
+    out.push(`<div class="ec-do"><p><b>${esc(z.s.step)}: ${esc(st.w)} beat ${esc(st.l)}.</b> Drop ${esc(st.l)} and write a new challenger against ${esc(st.w)}. Switch it in Instantly by hand, then mark it done.</p>
       <div class="ec-acts"><button type="button" class="act go" data-abdone="${esc(c.key)}|${esc(z.s.step)}">${ic("check")}Mark change done</button>${st.req ? `<span class="ec-req">Challenger requested ${esc(ecWhen(st.a.decided_at))}: waiting for Claude</span><button type="button" class="act" data-abcancel="${esc(st.a.id)}">Cancel request</button>` : `<button type="button" class="act" data-abreq="${esc(c.key)}|${esc(z.s.step)}">${ic("send")}Draft a challenger</button>`}</div></div>`); });
   /* numbers */
   const t0 = dayOf(Date.now()), cn = from => { const r = (x.cd || []).filter(z => String(z.campaign_id) === t.id && z.day >= from && z.day <= t0), sm = k => r.reduce((a, z) => a + (+z[k] || 0), 0); return { sent: sm("sent"), nl: sm("new_leads"), rep: sm("replies"), opp: sm("opportunities") }; };
@@ -1664,7 +1674,8 @@ function flipCards(root, before, from) {   // from = { id, rect } of the ghost f
 function renderTodos(panel = false) {
   const bd = $("#sd-board"); if (PAGE !== "todos" || !CACHE.todos || !bd || (DRAG && DRAG.on)) return;
   const before = cardRects(bd), from = GHOST_FROM; GHOST_FROM = null;
-  const sx = bd.scrollLeft; bd.innerHTML = boardHtml(CACHE.todos); bd.scrollLeft = sx; flipCards(bd, before, from);
+  const sx = bd.scrollLeft, tops = {}; $$(".sd-col", bd).forEach(c => { tops[c.dataset.col] = c.scrollTop; });   // r9: each column scrolls on its own; a save keeps its place
+  bd.innerHTML = boardHtml(CACHE.todos); bd.scrollLeft = sx; $$(".sd-col", bd).forEach(c => { if (tops[c.dataset.col]) c.scrollTop = tops[c.dataset.col]; }); fadeSync(); flipCards(bd, before, from);
   if (panel) { const p = $("#sd-pan"); p.innerHTML = panelHtml(); const ta = $("textarea[name=fix]", p) || $("textarea[name=title]", p); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
   todoBadge();
 }
@@ -1693,12 +1704,17 @@ async function writeTask(c, patch) {   // c = the card before the change. tasks 
 /* 11-24 (BENAS): "Waiting on a founder" ticks a "Check:" card or a founder to-do Done with this board's own write (crm.js wofWrite):
    the tasks row (done, done_at) plus the same mirror onto the list it came from. t = the tasks row as crm.js reads it. */
 window.BEJU_CRM_TODOS = { done: t => writeTask({ id: t.id, st: t.status, source: t.source, ref: t.source_ref ?? null }, { st: "done" }) };
-async function saveCard(id, patch) {
-  const c = CACHE.todos.find(x => x.id === id); if (!c) return; const before = { ...c };
+async function saveCard(id, patch) {   // true = saved (r9: callers toast success only then)
+  const c = CACHE.todos.find(x => x.id === id); if (!c) return false; const before = { ...c };
   Object.assign(c, patch); c.col = colOf(c.st, c.owner); if ("st" in patch) c.done = patch.st === "done" ? new Date().toISOString() : null;
+  const mine = {}; Object.keys(patch).concat("st" in patch ? ["done"] : []).forEach(k => { mine[k] = c[k]; });
   renderTodos(!!EDIT);
   SAVING++;
-  try { await writeTask(before, patch); } catch (e) { Object.assign(c, before); renderTodos(!!EDIT); toast("Couldn't save that to-do. Check your connection."); }
+  try { await writeTask(before, patch); return true; }
+  catch (e) {   // r9: revert only what this call changed, and only where it still holds this call's value (a newer edit that saved stays)
+    const cur = CACHE.todos && CACHE.todos.find(x => x.id === id);
+    if (cur) { Object.keys(mine).forEach(k => { if (cur[k] === mine[k]) cur[k] = before[k]; }); cur.col = colOf(cur.st, cur.owner); renderTodos(!!EDIT); }
+    toast("Couldn't save that to-do. Check your connection."); return false; }
   finally { SAVING--; if (!SAVING && RT_LATER) { RT_LATER = false; rtHit(); } }   // one reload once every write landed, not mid-write
 }
 const colPatch = col => col === "done" ? { st: "done" } : col === "waiting" ? { st: "waiting" } : col === "fixing" ? { st: "fixing" } : { st: "todo", owner: col === "general" ? "Both" : col };
@@ -1743,7 +1759,7 @@ function wireBoard() {
     if (t.dataset.own) { $$("[data-own]", t.parentElement).forEach(b => { b.classList.toggle("on", b === t); b.setAttribute("aria-pressed", b === t); }); return; }
     const f = t.closest("[data-form]"), id = f && f.dataset.form !== "new" ? +f.dataset.form : null, c = id ? CACHE.todos.find(x => x.id === id) : null;
     if (!c) return;
-    if (t.hasAttribute("data-tick")) { EDIT = null; renderTodos(true); await saveCard(id, { st: "done" }); toast("Done"); return; }
+    if (t.hasAttribute("data-tick")) { EDIT = null; renderTodos(true); if (await saveCard(id, { st: "done" })) toast("Done"); return; }
     if (t.hasAttribute("data-wait")) { await saveCard(id, { st: c.st === "waiting" ? "todo" : "waiting" }); return; }
     if (t.hasAttribute("data-reopen")) { await saveCard(id, { st: "todo" }); return; }
     if (t.hasAttribute("data-del")) {
@@ -1753,7 +1769,7 @@ function wireBoard() {
         /* 12-19 round 2 (SIMAS "CRUD"): never a hard delete. The task is dropped (status 'dropped'), its board card goes to done, and Undo brings both back. */
         const tt = { status: "dropped", done_at: new Date().toISOString(), updated_at: new Date().toISOString() }; try { await mirror(c, { st: "done" }, tt); } catch {}
         const ok = await must(sb().from("tasks").update(tt).eq("id", id).select("id")); if (!ok || !ok.length) throw new Error("not allowed");
-        const undo = async () => { const back = { status: c.st, done_at: null, updated_at: new Date().toISOString() }; try { await mirror({ ...c, st: "done" }, { st: c.st }, back); } catch {} await must(sb().from("tasks").update(back).eq("id", id).select("id")); delete CACHE.todos; };
+        const undo = async () => { const back = { status: c.st, done_at: c.st === "done" ? c.done : null, updated_at: new Date().toISOString() }; try { await mirror({ ...c, st: "done" }, { st: c.st }, back); } catch {} await must(sb().from("tasks").update(back).eq("id", id).select("id")); delete CACHE.todos; };
         if (window.BEJU_UNDO) window.BEJU_UNDO(`Removed "${c.title.slice(0, 60)}"`, undo, ["todos", {}]); else toast("Removed");
       } catch (e) { CACHE.todos = list; renderTodos(); toast("Couldn't remove that to-do."); }
     }
@@ -1774,7 +1790,7 @@ function wireBoard() {
       EDIT = null; renderTodos(true);
       try { const ins = await must(sb().from("todo_cards").insert(row).select().single()), t = await must(sb().from("tasks").select(TCOLS).eq("source", "board").eq("source_ref", String(ins.id)).maybeSingle());
         if (t) CACHE.todos.push(tCard(t)); else CACHE.todos = await loadTaskList(); renderTodos(); } catch (e) { renderTodos(); toast("Couldn't add that to-do. Check your connection."); }
-    } else { const id = +f.dataset.form; delete FIXDRAFT[id]; EDIT = null; renderTodos(true); await saveCard(id, { title, detail, owner, due }); if (note) toast("Note sent to Simas's Claude"); }
+    } else { const id = +f.dataset.form; delete FIXDRAFT[id]; EDIT = null; renderTodos(true); if (await saveCard(id, { title, detail, owner, due }) && note) toast("Note sent to Simas's Claude"); }
   });
   pan.addEventListener("change", ev => {
     if (ev.target.name !== "move") return;
@@ -1810,8 +1826,10 @@ function edgeTick() {
   const D = DRAG; if (!D || !D.on) return;
   const bd = $("#sd-board"), y0 = scrollY, x0 = bd ? bd.scrollLeft : 0;
   if (D.ly < 60) scrollBy(0, -12); else if (D.ly > innerHeight - 60) scrollBy(0, 12);
+  const cu = bd && $$(".sd-col", bd).find(c => { const b = c.getBoundingClientRect(); return D.lx >= b.left && D.lx <= b.right && D.ly >= b.top && D.ly <= b.bottom; }), cy0 = cu ? cu.scrollTop : 0;   // r9: a tall column scrolls itself near its top / bottom edge
+  if (cu && cu.scrollHeight > cu.clientHeight) { const b = cu.getBoundingClientRect(); if (D.ly < b.top + 48) cu.scrollTop -= 12; else if (D.ly > b.bottom - 48) cu.scrollTop += 12; }
   if (bd) { const bb = bd.getBoundingClientRect(), e = Math.min(48, bb.width * .12); if (D.lx < bb.left + e) bd.scrollLeft -= 12; else if (D.lx > bb.right - e) bd.scrollLeft += 12; }
-  if (scrollY !== y0 || (bd && bd.scrollLeft !== x0)) place(D, D.lx, D.ly);
+  if (scrollY !== y0 || (bd && bd.scrollLeft !== x0) || (cu && cu.scrollTop !== cy0)) place(D, D.lx, D.ly);
   D.raf = requestAnimationFrame(edgeTick);
 }
 function place(D, x, y) {
@@ -1911,12 +1929,13 @@ function slackLive(on) {
 window.BEJU_CRM_PAGE = (p, extra = {}) => { if (!ON || !PAGES[p]) return; if (p === "slack" && extra.ts) SLF = "all"; delete CACHE[p]; go(p, extra); };
 
 /* live updates from the other founder (board + the menu badge) */
-let RT_T = null;
+let RT_T = null, RT_SEQ = 0;
 function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-22: tasks too, so crm-api / Claude adds show live
     todoBadge();
     if (PAGE !== "todos") return;
     if (DRAG || EDIT || SAVING) { RT_LATER = RT_LATER || !!SAVING; return; }   // a write of ours in flight: reload once it lands (a half-written row made cards jump)
-    try { const L = await loadTaskList(); if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; renderTodos(); } catch {}
+    const sq = ++RT_SEQ;   // r9: only the newest read paints (an older, slower one never overwrites it)
+    try { const L = await loadTaskList(); if (sq !== RT_SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; renderTodos(); } catch {}
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;

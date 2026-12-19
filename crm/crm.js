@@ -699,7 +699,7 @@ function derive() {
   /* 11-24 audit (F4): a subscription set to cancel at period end is not recurring revenue: it is "ending", shown apart, never in MRR */
   const retAll = (R.retainers || []).map(r => ({ ...r, live: window.BEJU_METRICS.retLive(r), ending: window.BEJU_METRICS.retEnding(r), monthly: mo(r), e: lc(r.email || "") }));
   d.ret = { all: retAll.sort((a, b) => (b.live - a.live) || String(b.started_at || "").localeCompare(String(a.started_at || ""))), live: retAll.filter(r => r.live) };
-  d.ret.mrr = sum(d.ret.live, r => r.monthly); d.ret.total = sum(retAll, r => +r.paid_total || 0); d.ret.ended = retAll.filter(r => !r.live && !r.ending).length;
+  d.ret.mrr = sum(d.ret.live.filter(r => !r.currency || String(r.currency).toLowerCase() === "usd"), r => r.monthly);   /* 12-20 r9 #34: USD only, the same rule as metrics.mrr() */ d.ret.total = sum(retAll, r => +r.paid_total || 0); d.ret.ended = retAll.filter(r => !r.live && !r.ending).length;
   d.ret.ending = retAll.filter(r => r.ending); d.ret.endingMrr = sum(d.ret.ending, r => r.monthly);
   d.paidC.forEach(c => { c.ret = d.ret.live.find(r => c.emails.has(r.e)) || null; });
   const live = d.paidC.filter(c => !c.parted && !c.nopay); d.paidLive = live.length; d.paidParted = d.paidC.filter(c => c.parted).length; d.paidNoPay = d.paidC.filter(c => c.nopay).length;
@@ -1511,14 +1511,18 @@ function syncChrome() {   // header owner switch + tab badges
   const bd = { home: D.todoN }; $$("#tabs button").forEach(b => { const n = bd[b.dataset.t] || 0, i = $("i", b); i.hidden = !n; i.textContent = n > 99 ? "99+" : n; });   // 11-22: Home · To-dos · Clients (To-dos keeps the menu's own badge)
 }
 /* 12-10: Home and More are both the dashboard page (side.js marks every a[data-nav="dashboard"]); only the open tab's link is current */
-function tabMark() { if (document.documentElement.classList.contains("paged")) return; $$('#snav .sn-list a[data-nav="dashboard"][data-t]').forEach(a => { const on = a.dataset.t === (STATE.tab || "home"); if (on && a.getAttribute("aria-current") !== "page") a.setAttribute("aria-current", "page"); else if (!on && a.hasAttribute("aria-current")) a.removeAttribute("aria-current"); }); }
+function tabMark() { tabsMark(); if (document.documentElement.classList.contains("paged")) return; $$('#snav .sn-list a[data-nav="dashboard"][data-t]').forEach(a => { const on = a.dataset.t === (STATE.tab || "home"); if (on && a.getAttribute("aria-current") !== "page") a.setAttribute("aria-current", "page"); else if (!on && a.hasAttribute("aria-current")) a.removeAttribute("aria-current"); }); }
+/* 12-20 r9 #4: the phone tabs mark the open page (To-dos and Clients are side pages: data-p), not only the dashboard tab */
+function tabsMark() { const h = document.documentElement, pg = h.classList.contains("paged") ? h.dataset.pg || "" : "";   // side.js sets html[data-pg] to the open page (the menu only lights its group: To-dos lights Clients)
+  $$("#tabs button").forEach(b => { const on = pg ? (b.dataset.p ? b.dataset.p === pg : b.dataset.t === "home" && pg === "overview") : b.dataset.t === (STATE.tab || "home"); b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); }); }
+new MutationObserver(tabsMark).observe(document.documentElement, { attributes: true, attributeFilter: ["data-pg"] });
 /* 12-10: the BEJÚ Line (line.js) puts its Talk button in the top bar for an allow-listed founder; the menu's Talk item shows with it */
 function talkSync() { const lb = $("#line-btn"), li = $("#sn-talk-li"); if (li) li.hidden = !lb || lb.hidden; }
 { const sn = $("#snav"); if (sn) new MutationObserver(tabMark).observe(sn, { subtree: true, attributes: true, attributeFilter: ["aria-current"] }); }   // side.js re-marks on every page change
 { const tt = $(".top-tools"); if (tt) new MutationObserver(talkSync).observe(tt, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] }); }
 function setTab(t, quiet) {
   if (!TABS[t] || t === "none" || t === "cut" || (t === "clients" && !PORTAL_ON)) t = "home"; STATE.tab = t; document.documentElement.dataset.tab = t; store.set("beju-crm-tab", t);
-  $$("#tabs button").forEach(b => { const on = b.dataset.t === t; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
+  tabsMark();
   setTimeout(tabMark, 0);   // after side.js's own click handler marked the page
   if (!quiet) scrollTo(0, 0);
   requestAnimationFrame(() => { fitCards(); Object.values(PLOT).forEach(p => { try { p.paint(clamp(p.i, 0, p.n - 1)); } catch {} }); });
@@ -1529,6 +1533,8 @@ function setPeriod(p) { STATE.period = p; STATE.range = p === "30d" || p === "al
 const tbl = (heads, rows) => `<div class="tblw"><table class="tbl"><thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 const stackOf = (rows, none) => rows.length ? `<div class="stack">${rows.join("")}</div>` : empty(none || "Nothing here.");
 const grp = (label, right = "") => `<div class="grp"><span>${label}</span><b>${right}</b></div>`;
+const keysOn = () => store.get("beju-crm-keys") !== "off";   // r9 #28 (WCAG 2.1.4): the single-key shortcuts (/, W, N) can be turned off
+const keysRow = () => `<div class="tile swrow"><span><b>Single-key shortcuts: <span data-keys-l>${keysOn() ? "On" : "Off"}</span></b><small>/ search, W wall mode, N notifications. ⌘K / Ctrl K always works.</small></span><button type="button" class="sw" role="switch" data-act="keys" aria-checked="${keysOn()}" aria-label="Single-key shortcuts"></button></div>`;
 const motionRow = () => `<div class="tile swrow"><span><b>Motion: <span data-motion-l>${motionFull() ? "Full" : "Calm"}</span></b><small>${RM ? "Your device asks for less motion, so the loops stay off." : "Full keeps the glass moving. Calm stops the loops."}</small></span><button type="button" class="sw" role="switch" data-act="motion" aria-checked="${motionFull()}" aria-label="Ambient motion"${RM ? " disabled" : ""}></button></div>`;
 const lookBox = () => `${grp("Look", "saved on this device")}<div class="looks" role="group" aria-label="Colour theme">${THEMES.map(t => `<button type="button" class="lkb" data-act="look" data-t="${t[0]}" aria-pressed="${t[0] === lookOf()[0]}" aria-label="${t[1]} look" title="${t[1]}"><span class="thsw" data-th="${t[0]}"></span></button>`).join("")}</div>${motionRow()}`;
 const facts = arr => `<div class="hero-facts mfacts">${arr.map(([l, v]) => `<div class="hf"><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
@@ -1626,10 +1632,10 @@ const DR = {
   me() { return { title: ME ? (ME.name || ME.email) : "You", sub: ME ? ME.email : "", html: `${facts([["Role", "Founder"], ["Connection", RT === "live" ? "Live" : "Polling"], ["Look", `<span data-look-name>${lookOf()[1]}</span>`]])}
       ${lookBox()}
       ${window.BEJU_PUSH ? window.BEJU_PUSH.section() : ""}
-      ${grp("Shortcuts")}<div class="stack">${[["⌘K / Ctrl K", "Search leads and clients, jump to a card, run an action"], ["/", "Search leads"], ["← →", "In a chart: move through the days. In a lead: previous and next lead of the list"], ["Enter", "Open what is selected"], ["Esc", "Close the top layer"], ["W", "Wall mode"]].map(x => `<div class="tile row"><span class="kbd">${x[0]}</span><span class="row-main"><small>${x[1]}</small></span></div>`).join("")}</div>
+      ${grp("Shortcuts")}<div class="stack">${[["⌘K / Ctrl K", "Search leads and clients, jump to a card, run an action"], ["/", "Search leads"], ["← →", "In a chart: move through the days. In a lead: previous and next lead of the list"], ["Enter", "Open what is selected"], ["Esc", "Close the top layer"], ["W", "Wall mode"]].map(x => `<div class="tile row"><span class="kbd">${x[0]}</span><span class="row-main"><small>${x[1]}</small></span></div>`).join("")}${keysRow()}</div>
       <div class="acts sp">${PORTAL_ON ? `<a class="act" href="${esc(PORTAL)}">${ic("link")}Client portal</a>` : ""}<a class="act" href="${esc(SITE)}">${ic("link")}Website</a>${dB("look", "", ic("sun") + "All looks", "act")}<button type="button" class="act" data-act="refresh">${ic("refresh")}Refresh now</button><button type="button" class="act" data-act="chpw">${ic("user")}Change password</button><button type="button" class="act" data-act="mfa">${ic("check")}2-step login</button><button type="button" class="act no" data-act="signout">${ic("out")}Sign out</button></div>` }; },
   look(a) { const first = a === "first"; return { title: first ? "Pick your look" : "Look", sub: first ? "Five kinds of glass. Change it any time from the account menu." : "Saved on this device", html:
-    `<div class="thg" role="group" aria-label="Colour theme">${THEMES.map(t => `<button type="button" class="thp" data-act="look" data-t="${t[0]}" aria-pressed="${t[0] === lookOf()[0]}"><span class="thsw" data-th="${t[0]}" aria-hidden="true"><i></i><i></i><i></i></span><b>${t[1]}</b><small>${t[4]}</small></button>`).join("")}</div>${motionRow()}${first ? `<div class="acts sp"><button type="button" class="act go" data-act="mclose">Done</button></div>` : ""}` }; },
+    `<div class="thg" role="group" aria-label="Colour theme">${THEMES.map(t => `<button type="button" class="thp" data-act="look" data-t="${t[0]}" aria-pressed="${t[0] === lookOf()[0]}"><span class="thsw" data-th="${t[0]}" aria-hidden="true"><i></i><i></i><i></i></span><b>${t[1]}</b><small>${t[4]}</small></button>`).join("")}</div>${motionRow()}${keysRow()}${first ? `<div class="acts sp"><button type="button" class="act go" data-act="mclose">Done</button></div>` : ""}` }; },
   todaylist() { const I = { call: ["phone", "c-blue"], payment_failed: ["alert", "c-red"], action: ["check", "c-green"], partner: ["flag", "c-orange"] };
     return { title: `Today, ${dLong(D.t)}`, sub: `${D.todayItems.length} items`, html: stackOf(D.todayItems.map(x => { const [icon, c] = I[x.kind] || ["clock", "c-grey"], inner = `<span class="it ${c}"><svg><use href="#i-${icon}"/></svg></span><span class="row-main"><b>${esc(cut(x.title, 90))}</b><small>${esc(cut(x.detail || x.kind, 160))}</small></span>${x.at ? `<span class="row-end"><small>${timeOf(x.at)}</small></span>` : ""}`; return x.lead_email ? leadBtn(x.lead_email, inner) : dB("item", x.id, inner, "tile row"); }), "Nothing on the list for today.") }; },
   next() { const G = ["", "Approvals", "Replies waiting", "Calls today", "Due: deliveries, promises, to-dos", "Follow-ups due", "Hot leads with no next step"];   // one ranked list, labelled by reason
@@ -2271,10 +2277,11 @@ function palItems(q) {
 window.BEJU_PAL_RENDER = () => palRender();
 function palRender() { if (!PAL) return; PAL.items = palItems($("#pal-q").value); PAL.sel = clamp(PAL.sel, 0, Math.max(0, PAL.items.length - 1)); let g = "";
   $("#pal-list").innerHTML = PAL.items.map((x, i) => `${x.g !== g ? `<div class="pal-g">${g = x.g}</div>` : ""}<button type="button" role="option" id="pal-o${i}" aria-selected="${i === PAL.sel}" class="pal-i${i === PAL.sel ? " sel" : ""}" data-act="palrun" data-i="${i}" tabindex="-1">${ic(x.icon)}<span>${esc(x.label)}</span><small>${esc(x.hint || "")}</small></button>`).join("") || empty("Nothing matches. Try a lead's name, a card or an action.");
-  $("#pal-q").setAttribute("aria-activedescendant", PAL.items.length ? "pal-o" + PAL.sel : ""); const sel = $(".pal-i.sel"); if (sel) sel.scrollIntoView({ block: "nearest" }); }
+  $("#pal-q").setAttribute("aria-activedescendant", PAL.items.length ? "pal-o" + PAL.sel : "");
+  const st = $("#pal-status"), n = PAL.items.length, cnt = n ? `${n} result${n === 1 ? "" : "s"}` : "No results"; if (st && st.textContent !== cnt) st.textContent = cnt;   /* r9 #29: a polite count (index.html's role=status) */ const sel = $(".pal-i.sel"); if (sel) sel.scrollIntoView({ block: "nearest" }); }
 function openPal() { if (PAL) return; PAL = { items: [], sel: 0, prev: document.activeElement }; $("#pal").hidden = false; const q = $("#pal-q"); q.value = ""; palRender(); q.focus(); }   // 12-10: opens before (or without) the data too, so search works on every page
 function closePal() { if (!PAL) return; const prev = PAL.prev; PAL = null; $("#pal").hidden = true; if (prev && prev.isConnected) prev.focus(); }
-function palRun(i) { const x = PAL && PAL.items[i]; if (!x) return; PAL.prev = null; closePal(); try { x.run(); } catch {} }
+function palRun(i) { const x = PAL && PAL.items[i]; if (!x) return; const prev = PAL.prev; PAL.prev = null; closePal(); if (prev && prev.isConnected && prev !== document.body) prev.focus({ preventScroll: true }); try { x.run(); } catch {} }   // r9 #7: back on the opener first, so a drawer opened from here returns focus to it
 
 /* ---------------- export ---------------- */
 
@@ -2558,6 +2565,7 @@ document.addEventListener("click", ev => {
   else if (a === "cncancel") { const f = b.closest("form"), add = f && f.previousElementSibling; if (f) f.remove(); if (add && add.dataset.act === "cnadd") { add.hidden = false; add.focus(); } }
   else if (a === "look") setTheme(b.dataset.t, true);
   else if (a === "motion") setMotion(motionFull() ? "calm" : "full", true);
+  else if (a === "keys") { store.set("beju-crm-keys", keysOn() ? "off" : "on"); const on = keysOn(); $$('[data-act="keys"]').forEach(x => x.setAttribute("aria-checked", on)); $$("[data-keys-l]").forEach(x => { x.textContent = on ? "On" : "Off"; }); }
   else if (a === "refresh") refresh(true).catch(() => {});
   else if (a === "talk") { const lb = $("#line-btn"); if (lb && !lb.hidden) lb.click(); }
   else if (a === "convretry") { const dr = b.closest("#drawer"), s = STATE.drill; if (dr && dr.dataset.email) openLead(dr.dataset.email, null, true); else if (s) openDrill(s.k, s.a, null, true); }   // 12-10: retry a failed threads read
@@ -2611,7 +2619,7 @@ document.addEventListener("keydown", ev => {
   if (L && L.id === "veil" && ae && ae.closest && ae.closest(".modal-top") && /^(PageDown|PageUp|ArrowDown|ArrowUp|Home|End)$/.test(ev.key)) {   // 12-20 r8 #10: focus opens on Close; scroll keys move into the list and scroll it
     const mb = $("#m-body"); if (mb.scrollHeight > mb.clientHeight) { ev.preventDefault(); mb.focus({ preventScroll: true }); const pg = mb.clientHeight * 0.9; mb.scrollBy({ top: ({ PageDown: pg, PageUp: -pg, ArrowDown: 40, ArrowUp: -40, Home: -mb.scrollHeight, End: mb.scrollHeight })[ev.key] }); return; } }
   if (!$("#drawer").hidden && !typing && !ASK && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) { ev.preventDefault(); return navLead(ev.key === "ArrowRight" ? 1 : -1); }
-  if (!typing && !L && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !$("#app").hidden) {
+  if (!typing && !L && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !$("#app").hidden && keysOn()) {
     if (ev.key === "/") { ev.preventDefault(); return openPal(); }
     if (lc(ev.key) === "w") return toggleWall();
     if (lc(ev.key) === "n" && NT) { ev.preventDefault(); return openDrill("notifs", "", $("#nt-btn")); }

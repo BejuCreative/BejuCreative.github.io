@@ -159,10 +159,12 @@ function monthlyOf(r) {
 const RET_ON = /^(active|past_due|trialing)$/;
 const retLive = r => RET_ON.test((r && r.status) || "") && !r.cancel_at_period_end;
 const retEnding = r => RET_ON.test((r && r.status) || "") && !!r.cancel_at_period_end;
+const retUsd = r => !(r && r.currency) || /^usd$/i.test(r.currency);
 function mrr(retainers) {
   if (!Array.isArray(retainers)) return null;   // read failed = unknown, never 0
   const live = retainers.filter(retLive);
-  return { mrr: live.reduce((s, r) => s + monthlyOf(r), 0), live, ending: retainers.filter(retEnding) };
+  /* r9 #34: USD only (no currency = USD, the payments rule). A live retainer in another currency stays in live, listed apart in other, never added as dollars. */
+  return { mrr: live.filter(retUsd).reduce((s, r) => s + monthlyOf(r), 0), live, other: live.filter(r => !retUsd(r)), ending: retainers.filter(retEnding) };
 }
 
 /* ---------- 12-19 round 4 (SIMAS "videos left is wrong"): videos OWED, one rule for every screen. ----------
@@ -264,8 +266,8 @@ function ops(S, now, opt) {
   const M = mrr(S.retainers), goal = o.goal || 10000, mo = dayOf(now).slice(0, 7);
   const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";
   const overdue = scopesOut.filter(s => now - t(s.sent_at) > OVERDUE_DAYS * DAYMS), pastDue = (S.retainers || []).filter(r => r.status === "past_due");
-  const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
-    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue, r => +r.amount || 0),
+  const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], mrrOther: M ? M.other : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
+    unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue.filter(usdOnly), r => +r.amount || 0),
     recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
   /* per client. 12-19 r4: left = videos OWED this paid period (owedByClient, one rule); leftKnown false = not known (no rpc rows, or no
      current order has a size): show "—", never 0. leftUnknown = current orders with no size; leftEnded = rest of a monthly period that ended. */
@@ -274,7 +276,7 @@ function ops(S, now, opt) {
     const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || (!p.client_id && em.has(lc(p.email))));
     const ret = (M ? M.live : []).filter(r => em.has(lc(r.email))), ow = OW[c.id] || null;
     return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: ow ? ow.owed : 0, leftKnown: !!ow && ow.orders.some(x => x.owed != null && !x.ended), leftUnknown: ow ? ow.unknown : 0, leftEnded: ow ? ow.ended : 0, owed: ow, orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
-      next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret, monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
+      next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret.filter(usdOnly), monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
     .sort((a, b) => b.late - a.late || (a.next ? t(a.next.due_at) : Infinity) - (b.next ? t(b.next.due_at) : Infinity) || b.lastPaid - a.lastPaid);
   /* calendar: calls (booked), posting slots, delivery dates (video obligations), renewals; late items first */
   const cal = [];

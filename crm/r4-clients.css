@@ -53,8 +53,8 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 /* mood face (no row in client_mood = a dashed, faint face: "Not scored yet") */
 .c4-face{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--tone-soft);color:var(--tone);transition:transform var(--ds-t) var(--ds-spring)}
 .c4-face svg{width:18px;height:18px}
-.c4-face.is-none{background:none;color:var(--ds-faint);box-shadow:inset 0 0 0 1.5px var(--ds-line-2)}
-.c4-face.is-none svg{opacity:.55}
+.c4-face.is-none{background:none;color:var(--ds-faint);font-weight:500;font-size:var(--ds-fs)}   /* r9 #17: no mood = a muted dash, no face */
+.c4-face.is-none.lg{font-size:var(--ds-fs-xl)}
 .c4-row:hover .c4-face:not(.is-none){transform:scale(1.12) rotate(-6deg)}
 .c4-face.lg{width:52px;height:52px} .c4-face.lg svg{width:30px;height:30px}
 
@@ -72,7 +72,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-step{display:grid;justify-items:center;gap:4px;text-align:center;position:relative;min-width:0}
 .c4-step::before{content:"";position:absolute;top:13px;left:-50%;right:50%;height:2px;background:var(--ds-line-2);z-index:0}
 .c4-step:first-child::before{display:none}
-.c4-step.is-done::before,.c4-step.is-cur::before,.c4-step.is-skip::before{background:var(--ds-accent)}
+.c4-step.is-done+.c4-step.is-done::before,.c4-step.is-done+.c4-step.is-cur::before{background:var(--ds-accent)}   /* r9 #16: a connector is blue only between two reached steps */
 .c4-dot{position:relative;z-index:1;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ds-card);box-shadow:inset 0 0 0 2px var(--ds-line-2);color:#fff}
 .c4-dot svg{width:14px;height:14px}
 .c4-step.is-done .c4-dot{background:var(--ds-accent);box-shadow:none}
@@ -96,6 +96,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-mood-t small{font-size:var(--ds-fs-xs);color:var(--ds-mute)}
 .c4-mset{box-shadow:none;background:var(--ds-card-2)}
 .c4-mform{display:grid;gap:var(--ds-s3)}
+.ds-plus>.ds-plus-body>.c4-sform{display:grid;gap:var(--ds-s3);padding-top:4px}   /* r9 #19: a gap above Save, and room so the field's shadow is not clipped */
 .c4-faces{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--ds-s2)}
 .c4-faces>button{display:grid;justify-items:center;gap:6px;padding:var(--ds-s3) var(--ds-s2);border:0;border-radius:var(--ds-r);background:var(--ds-card);box-shadow:var(--ds-sh-1);font:inherit;font-size:var(--ds-fs-sm);font-weight:600;color:var(--ds-ink-2);cursor:pointer;transition:transform var(--ds-t-fast) var(--ds-spring),box-shadow var(--ds-t)}
 .c4-faces>button:hover{transform:translateY(-2px);box-shadow:var(--ds-sh-2)}
