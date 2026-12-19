@@ -396,3 +396,46 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .rl-st.g{color:var(--rl-green)} .rl-st.r{color:var(--rl-red)}
 @media (max-width:600px){ .rl-run{grid-template-columns:minmax(0,1fr)} }
 .rl-card:has(> form[hidden]:only-child){display:none}
+
+/* 12-19 Simas: Apple-style squircles. Every rounded square (cards, tiles, icon squares, buttons, menu items) gets a
+   continuous superellipse corner where the browser supports corner-shape (Chrome 139+). Circles and pills stay round.
+   The radius grows a little, because a squircle corner of the same radius looks tighter. Other browsers keep plain round corners. */
+@supports (corner-shape: squircle) {
+  :root{--rl-r-panel:30px;--rl-r-card:24px;--rl-r-tile:22px;--rl-r-sm:14px}
+  .rl-sq{border-radius:12px} .rl-col>header .rl-sq{border-radius:9px}
+  html.sn-x .app::before,
+  html.sn-m .app::before,
+  .top .pal-btn,
+  .sn-logo,
+  .sn-logo img,
+  .sn-tog,
+  .sn-list a,
+  .sn-list button,
+  .rl-meter,
+  .snav,
+  .app::before,
+  .rl-card,
+  .spage .hb-card,
+  .rl-sq,
+  .rl-sq.big,
+  .rl-kpi,
+  .rl-col,
+  .rl-col>header .rl-sq,
+  .rl-job,
+  .rl-steps,
+  .rl-msg,
+  .rl-find,
+  .rl-crow,
+  .rl-bv i,
+  .rl-strip,
+  .rl-strip li,
+  .spage .hb-kpi,
+  .spage .hb-agent,
+  .spage .hb-job,
+  .spage .hb-find input,
+  .rl-form,
+  .rl-f input,
+  .rl-f select,
+  .rl-f textarea,
+  .spage .hb-more{corner-shape:squircle}
+}
