@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, inboxDay, addsDay] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, inboxDay, push] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -76,12 +76,12 @@ async function readSnap(A) {
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     A.all("drafts_waiting", "*").catch(() => null),
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
-    A.all("lead_adds", "day,tab,n", q => q.eq("day", vDate(now))).catch(() => null),
+    sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, addsDay, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -112,9 +112,10 @@ function viewToday(S, A) {
   const t1 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("send")}</span><small class="rl-kl">Leads emailed today</small>${S.inboxDay ? num("out.today", nf.format(emailed)) : num("out.today", "—")}
     <small class="rl-kc">Simas ${nf.format(byS.Simas)} · Benas ${nf.format(byS.Benas)}${byS.Other ? ` · other inboxes ${nf.format(byS.Other)}` : ""}</small>${D && D.goOut != null ? `<small class="rl-kc">Planned today: ${nf.format(D.goOut)}${D.target ? ` of ${nf.format(D.target)}` : ""}</small>` : ""}</div>`;
   /* 2. new leads: pushed into campaigns today (lead_adds), and every lead loaded so far (campaign totals, same as the old home) */
-  const added = (S.addsDay || []).reduce((a, r) => a + (+r.n || 0), 0);
-  const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", S.addsDay ? nf.format(added) : "—")}
-    <small class="rl-kc">New leads total: <b data-m="leads.total">${D && D.loaded != null ? nf.format(D.loaded) : "—"}</b></small><small class="rl-kc">Both founders, scraped, checked and pushed</small></div>`;
+  /* 12-19: ONE source, push_ledger (every lead email pushed to Instantly, with the founder's side). Side unknown = "not yet attributed". */
+  const P = S.push, split = x => `Simas ${nf.format(x.simas)} · Benas ${nf.format(x.benas)}${x.unattributed ? ` · not yet attributed ${nf.format(x.unattributed)}` : ""}`;
+  const t2 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("users")}</span><small class="rl-kl">New leads today</small>${num("leads.today", P ? nf.format(P.today.all) : "—")}
+    ${P ? `<small class="rl-kc">${split(P.today)}</small>` : ""}<small class="rl-kc">New leads total: <b data-m="leads.total">${P ? nf.format(P.total.all) : "—"}</b></small>${P ? `<small class="rl-kc">${split(P.total)}</small>` : `<small class="rl-kc">Push ledger not read.</small>`}</div>`;
   /* 3. calls today, each opens the lead */
   const callsToday = o.cal.filter(c => c.kind === "call" && c.at >= vStart(t0) && c.at < endToday).sort((a, b) => a.at - b.at);
   const t3 = `<div class="rl-kpi rl-big"><span class="rl-ico t-n">${ic("phone")}</span><small class="rl-kl">Calls booked today</small>${num("calls.today", nf.format(callsToday.length))}
