@@ -2248,8 +2248,10 @@ function palItems(q) {
   const leads = q && RAW ? RAW.pipeline.filter(p => [p.name, p.show, p.email].some(v => lc(v).includes(q))).slice(0, 7).map(p => ({ g: "Leads", label: p.name || p.email, hint: cut(p.show || p.email, 40), icon: "user", run: () => openLead(p.email) })) : [];
   const cls = q && D ? D.pClients.filter(c => [c.name, c.email].some(v => lc(v).includes(q))).slice(0, 4).map(c => ({ g: "Portal clients", label: c.name || c.email, hint: c.email, icon: "user", run: () => openDrill("client", "e:" + lc(c.email)) })) : [];
   const f = x => !q || lc(x.label + " " + x.hint).includes(q);
-  return [...leads, ...cls, ...pages.filter(f).slice(0, q ? 6 : 0), ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
+  let more = []; try { more = q && window.BEJU_PAL_MORE ? window.BEJU_PAL_MORE(q) || [] : []; } catch {}   // 12-19 hub.js: clients, tasks and threads (fetched async; it calls BEJU_PAL_RENDER when they arrive)
+  return [...leads, ...cls, ...more, ...pages.filter(f).slice(0, q ? 6 : 0), ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
 }
+window.BEJU_PAL_RENDER = () => palRender();
 function palRender() { if (!PAL) return; PAL.items = palItems($("#pal-q").value); PAL.sel = clamp(PAL.sel, 0, Math.max(0, PAL.items.length - 1)); let g = "";
   $("#pal-list").innerHTML = PAL.items.map((x, i) => `${x.g !== g ? `<div class="pal-g">${g = x.g}</div>` : ""}<button type="button" role="option" id="pal-o${i}" aria-selected="${i === PAL.sel}" class="pal-i${i === PAL.sel ? " sel" : ""}" data-act="palrun" data-i="${i}" tabindex="-1">${ic(x.icon)}<span>${esc(x.label)}</span><small>${esc(x.hint || "")}</small></button>`).join("") || empty("Nothing matches. Try a lead's name, a card or an action.");
   $("#pal-q").setAttribute("aria-activedescendant", PAL.items.length ? "pal-o" + PAL.sel : ""); const sel = $(".pal-i.sel"); if (sel) sel.scrollIntoView({ block: "nearest" }); }

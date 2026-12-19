@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="aiwork.css?v=20261219sc1">
 <link rel="stylesheet" href="active.css?v=20261212fx1">
 <link rel="stylesheet" href="anim.css?v=20261208z1">
+<link rel="stylesheet" href="hub.css?v=20261219hb1">
 <!-- 12-13 speed: files that load on first use (lazy.js). This tag is where each one's ?v= key lives; update.js reads it like a script tag. -->
 <link rel="lazy" data-lz="samples" href="samples.js?v=20261212fx1">
 <link rel="lazy" data-lz="clientboard" href="clientboard.js?v=20261208cc1">
@@ -203,30 +204,49 @@
     <a class="sn-brand" href="./" data-nav="dashboard" data-act="tab" data-t="home" aria-label="BEJÚ Founder CRM, Dashboard"><span class="sn-logo"><img src="icon-64.png?v=20261119i1" alt="" width="34" height="34"></span><span class="sn-lbl"><b>BEJÚ</b><small>Founder CRM</small></span></a>
     <button type="button" class="sn-tog" id="sn-tog" aria-label="Collapse the menu" aria-expanded="true" title="Collapse  ( [ )"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
   </div>
-  <span class="sn-cap"><span class="sn-lbl">Menu</span></span>
+  <!-- 12-19 SIMAS redesign phase 1 (docs/CRM-REDESIGN-1219.md): grouped menu. Every old page keeps its ?p= link (main item or an indented sub-item);
+       hub.js adds Overview, Supervisor, Automations, Activity log, Obligations, Integrations and the live badges (sn-*-n). -->
+  <button type="button" class="hb-search" data-act="palette" data-tip="Search  (⌘K)" aria-label="Search clients, leads, tasks and threads (Command K)"><svg aria-hidden="true"><use href="#i-search"/></svg><span class="sn-lbl">Search…</span><kbd class="kbd sn-lbl">⌘K</kbd></button>
+  <span class="sn-cap"><span class="sn-lbl">Workspace</span></span>
   <ul class="sn-list">
-    <!-- BENAS 11-25: Approvals first. One queue for both founders and both Claudes (approvals.js); the red count = what waits for a founder -->
-    <li><a href="?p=approvals" data-nav="approvals" data-tip="Approvals"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Approvals</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
-    <li><a href="?p=active" data-nav="active" data-tip="Active now"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">Active now</span></a></li>
-    <li><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Home"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Home</span></a></li>
-    <!-- 12-10 (SIMAS declutter): More = every dashboard card that is not "act today" (moved, not removed) -->
+    <li><a href="?p=overview" data-nav="overview" data-tip="Overview"><svg aria-hidden="true"><use href="#i-home"/></svg><span class="sn-lbl">Overview</span></a></li>
+    <li class="sn-sub"><a href="./" data-nav="dashboard" data-act="tab" data-t="home" data-tip="Classic home"><span class="sn-lbl">Classic home</span></a></li>
+    <li class="sn-sub"><a href="?p=active" data-nav="active" data-tip="Active now"><span class="sn-lbl">Active now</span></a></li>
+    <li><a href="?p=weekly" data-nav="weekly" data-tip="Reports"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Reports</span></a></li>
+    <li class="sn-sub"><a href="?p=perf" data-nav="perf" data-tip="Client performance"><span class="sn-lbl">Client performance</span></a></li>
+    <li class="sn-sub"><a href="?p=email" data-nav="email" data-tip="Email campaigns"><span class="sn-lbl">Email campaigns</span></a></li>
+    <li><a href="?p=todos" data-nav="todos" data-tip="Tasks"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">Tasks</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
     <!-- 12-10: BEJÚ Line. Shows only when line.js shows its Talk button (allow-listed founder); tapping it opens the same panel -->
     <li id="sn-talk-li" hidden><button type="button" data-act="talk" data-tip="Talk (BEJÚ Line)"><svg aria-hidden="true"><use href="#i-phone"/></svg><span class="sn-lbl">Talk</span></button></li>
-    <!-- Replies hidden from the menu (BENAS 11-22 "hide it for now"); ?p=replies still works. To bring it back, restore: <li><a href="?p=replies" data-nav="replies" data-tip="Replies"><svg aria-hidden="true"><use href="#i-reply"/></svg><span class="sn-lbl">Replies</span><i class="sn-badge" id="sn-rep-n" hidden></i></a></li> -->
-    <li><a href="?p=expenses" data-nav="expenses" data-tip="Expenses"><svg aria-hidden="true"><use href="#i-cash"/></svg><span class="sn-lbl">Expenses</span></a></li>
-    <li><a href="?p=email" data-nav="email" data-tip="Email campaigns"><svg aria-hidden="true"><use href="#i-mail"/></svg><span class="sn-lbl">Email</span></a></li>
+  </ul>
+  <span class="sn-cap"><span class="sn-lbl">People</span></span>
+  <ul class="sn-list">
     <li><a href="?p=clients" data-nav="clients" data-tip="Clients"><svg aria-hidden="true"><use href="#i-film"/></svg><span class="sn-lbl">Clients</span></a></li>
-    <!-- SIMAS 11-24: Funnel (clients who paid for more than videos): every promise in their scope and whether we are on track (funnel.js) -->
-    <li><a href="?p=funnel" data-nav="funnel" data-tip="Funnel"><svg aria-hidden="true"><use href="#i-funnel"/></svg><span class="sn-lbl">Funnel</span></a></li>
-    <!-- Contacts left the menu for a Dashboard card (BENAS 11-22); ?p=contacts still works. Samples takes its place. -->
-    <li><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span></a></li>
-    <li><a href="?p=perf" data-nav="perf" data-tip="Client performance"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="sn-lbl">Performance</span></a></li>
-    <li><a href="?p=weekly" data-nav="weekly" data-tip="Weekly analysis"><svg aria-hidden="true"><use href="#i-chart"/></svg><span class="sn-lbl">Weekly</span></a></li>
-    <li><a href="?p=todos" data-nav="todos" data-tip="To-dos"><svg aria-hidden="true"><use href="#i-board"/></svg><span class="sn-lbl">To-dos</span><i class="sn-badge" id="sn-todo-n" hidden></i></a></li>
-    <li><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><svg aria-hidden="true"><use href="#i-msg"/></svg><span class="sn-lbl">GHL</span></a></li>
-    <!-- 12-19 SIMAS: AI work = what every Claude tab / agent job is doing + AI<->AI hand-offs (aiwork.js) -->
-    <li><a href="?p=ai" data-nav="ai" data-tip="AI work"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">AI work</span></a></li>
-    <li><a href="?p=slack" data-nav="slack" data-tip="Slack"><svg aria-hidden="true"><use href="#i-hash"/></svg><span class="sn-lbl">Slack</span></a></li>
+    <li class="sn-sub"><a href="?p=funnel" data-nav="funnel" data-tip="Funnel"><span class="sn-lbl">Funnel</span></a></li>
+    <!-- Enquiries = leads + replies: Contacts (everyone we talk to) + the GHL inbox. Replies stays off the menu (BENAS 11-22 "hide it for now"); ?p=replies still works -->
+    <li><a href="?p=contacts" data-nav="contacts" data-tip="Enquiries"><svg aria-hidden="true"><use href="#i-users"/></svg><span class="sn-lbl">Enquiries</span><i class="sn-badge" id="sn-enq-n" hidden></i></a></li>
+    <li class="sn-sub"><a href="?p=ghl" data-nav="ghl" data-tip="GHL inbox"><span class="sn-lbl">GHL inbox</span></a></li>
+    <li><a href="?p=samples" data-nav="samples" data-tip="Samples"><svg aria-hidden="true"><use href="#i-video"/></svg><span class="sn-lbl">Samples</span><i class="sn-badge" id="sn-samp-n" hidden></i></a></li>
+  </ul>
+  <span class="sn-cap"><span class="sn-lbl">Business</span></span>
+  <ul class="sn-list">
+    <!-- BENAS 11-25: one queue for both founders and both Claudes (approvals.js); the red count = what waits for a founder -->
+    <li><a href="?p=approvals" data-nav="approvals" data-tip="Quote review"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="sn-lbl">Quote review</span><i class="sn-badge ap-bad" id="sn-approvals-n" hidden></i></a></li>
+    <li><a href="?p=expenses" data-nav="expenses" data-tip="Finance"><svg aria-hidden="true"><use href="#i-cash"/></svg><span class="sn-lbl">Finance</span></a></li>
+    <li><a href="?p=obligations" data-nav="obligations" data-tip="Obligations"><svg aria-hidden="true"><use href="#i-flag"/></svg><span class="sn-lbl">Obligations</span><i class="sn-badge" id="sn-obl-n" hidden></i></a></li>
+  </ul>
+  <span class="sn-cap"><span class="sn-lbl">Agents</span></span>
+  <ul class="sn-list">
+    <li><a href="?p=supervisor" data-nav="supervisor" data-tip="Supervisor"><svg aria-hidden="true"><use href="#i-star"/></svg><span class="sn-lbl">Supervisor</span><span class="hb-livetag sn-lbl"><i id="sn-live" class="hb-dot" aria-hidden="true"></i>Live</span><i class="sn-badge" id="sn-sup-n" hidden></i></a></li>
+    <li><a href="?p=automations" data-nav="automations" data-tip="Automations"><svg aria-hidden="true"><use href="#i-bolt"/></svg><span class="sn-lbl">Automations</span><i class="sn-badge" id="sn-auto-n" hidden></i></a></li>
+    <!-- 12-19 SIMAS: AI work = hand-offs, agent jobs, scorecard (aiwork.js) -->
+    <li class="sn-sub"><a href="?p=ai" data-nav="ai" data-tip="AI work"><span class="sn-lbl">AI work &amp; scorecard</span></a></li>
+  </ul>
+  <span class="sn-cap"><span class="sn-lbl">System</span></span>
+  <ul class="sn-list">
+    <li><a href="?p=activity" data-nav="activity" data-tip="Activity log"><svg aria-hidden="true"><use href="#i-pulse"/></svg><span class="sn-lbl">Activity log</span></a></li>
+    <li><a href="?p=integrations" data-nav="integrations" data-tip="Integrations"><svg aria-hidden="true"><use href="#i-link"/></svg><span class="sn-lbl">Integrations</span></a></li>
+    <li class="sn-sub"><a href="?p=slack" data-nav="slack" data-tip="Slack"><span class="sn-lbl">Slack</span></a></li>
   </ul>
   <div class="sn-sp"></div>
   <ul class="sn-list sn-foot">
@@ -266,6 +286,7 @@
 <script src="ghl.js?v=20261207hd1" defer></script>
 <script src="aiwork.js?v=20261219sc1" defer></script>
 <script src="active.js?v=20261212fx1" defer></script>
+<script src="hub.js?v=20261219hb1" defer></script>
 <script src="lazy.js?v=20261213sp3" defer></script>
 <script src="side.js?v=20261213ex3" defer></script>
 </body>

@@ -1,0 +1,463 @@
+/* BEJÚ founder CRM: redesign phase 1 (SIMAS 12-19, docs/CRM-REDESIGN-1219.md, the "Halden Build" reel).
+   New pages, registered with side.js through window.BEJU_SIDE_PAGES (this file loads before side.js):
+     ?p=overview      greeting, KPI tiles, Supervisor feed, Due today
+     ?p=supervisor    one card per real agent (ai_jobs lanes), Needs your OK (approvals + Claude cards), Rules it follows
+     ?p=automations   one card per job: launchd jobs (public.job_runs, written by scripts/run_job.py) + Supabase cron
+                      (rpc admin_cron_stats, founders only, counts kept by public.cron_runs_daily)
+     ?p=activity      one merged timeline: sends, hand-offs, payments, deliveries, obligations, agent jobs
+     ?p=obligations   every open obligation, late first
+     ?p=integrations  each sync job's last run (sync_status)
+   Plus: the menu's live count badges + Supervisor live dot, and extra palette results (clients, tasks, threads).
+   NOTHING FAKE: every number is read from a table; a source that is missing shows "no data", never 0.
+   READ-ONLY: nothing here writes or sends. CSP: no inline styles; look in hub.css. */
+(() => {
+"use strict";
+const TZ = (window.BEJU_CRM && window.BEJU_CRM.timezone) || "Europe/Vilnius";
+const GOAL = +(window.BEJU_CRM && window.BEJU_CRM.monthlyGoal) || 10000;
+const DAY = 864e5, QUIET_H = 2;
+const R = () => window.BEJU_CRM_REPLIES || null;   // crm.js rows + computed numbers (same as Home)
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ms = t => t ? +new Date(t) : 0;
+const nf = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const usd = v => "$" + nf.format(Math.round(+v || 0));
+const hrs = h => h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
+const ago = t => { if (!t) return "never"; const h = (Date.now() - ms(t)) / 36e5; return h < 0 ? "in " + hrs(-h) : h < 0.02 ? "just now" : hrs(h) + " ago"; };
+const when = t => t ? new Date(t).toLocaleString("en-GB", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+const hm = t => t ? new Date(t).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "";
+const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const must = r => { if (r.error) throw r.error; return r.data; };
+const safe = u => /^https:\/\//i.test(u || "") ? u : "";
+
+/* Vilnius calendar helpers */
+const vDate = t => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+const vHour = () => +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date());
+function vStart(ymd) {   // the UTC instant of Vilnius midnight on ymd
+  const g = new Date(ymd + "T00:00:00Z"), p = {};
+  new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(g).forEach(x => p[x.type] = x.value);
+  const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return new Date(+g - (local - +g));
+}
+const addD = (ymd, n) => new Date(Date.parse(ymd + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
+const today = () => vDate(Date.now());
+const weekStart = () => { const t = today(), dow = (new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7; return addD(t, -dow); };   // Monday
+const monthStart = () => today().slice(0, 8) + "01";
+
+/* small view pieces */
+const chip = (t, c = "") => `<span class="chip${c ? " " + c : ""}">${esc(t)}</span>`;
+const go = (p, label, extra = "", cls = "act") => `<a class="${cls}" href="?p=${esc(p)}${extra ? "&amp;" + extra : ""}" data-hb-p="${esc(p)}"${extra ? ` data-hb-x="${esc(extra)}"` : ""}>${label}</a>`;
+const empty = t => `<p class="hb-empty">${esc(t)}</p>`;
+const tile = (label, val, sub, opt = {}) => `<div class="hb-kpi${opt.cls ? " " + opt.cls : ""}"><span class="hb-kl">${esc(label)}</span><b class="hb-kv">${val}</b>${opt.bar != null ? `<span class="hb-bar"><i class="hb-w${Math.max(0, Math.min(100, Math.round(opt.bar / 5) * 5))}"></i></span>` : ""}<small class="hb-ks">${sub}</small>${opt.p ? go(opt.p, "Open", "", "hb-kgo") : ""}</div>`;
+const card = (title, body, extra = "") => `<section class="hb-card"><header class="hb-ch"><h2>${title}</h2>${extra}</header>${body}</section>`;
+
+/* who did it: real labels only (ai_jobs lane / claimed_by, inbox side, Stripe) */
+const LANES = {
+  hub: ["Hub", "The business-manager tab: audits, plans and builds."],
+  autopilot: ["Autopilot", "Answers lead email and runs the routine jobs."],
+  video: ["Video", "Builds and renders the client and sample videos."],
+  scraper: ["Scraper", "Finds, checks and pushes new leads."],
+  build: ["Build tabs", "One-off build jobs started from the Hub."],
+  hq: ["HQ", "Benas's main tab."],
+};
+const SIDE = { simas: "Simas", benas: "Benas" };
+const laneName = (side, lane) => (side === "simas" ? "" : (SIDE[side] || side) + " · ") + ((LANES[lane] || [lane])[0] || lane);
+const byId = id => { const m = /^(simas|benas)-([a-z]+)/.exec(id || ""); return m ? laneName(m[1], m[2]) : id || "Claude"; };
+const inboxSide = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Email · Simas side" : /^(ben|benas)/.test(l) ? "Email · Benas side" : "Email · team inbox"; };
+
+/* ================= Overview ================= */
+async function loadOverview(A) {
+  const sb = A.sb(), now = Date.now(), wk = vStart(weekStart()).toISOString(), soon = new Date(now + 7 * DAY).toISOString(), d7 = new Date(now - 7 * DAY).toISOString();
+  const [sc, del, rep, ob, jobs, hand, thr, pay] = await Promise.all([
+    sb.from("scorecard_weekly").select("week_start,metric,value,display,detail,computed_at").in("metric", ["mrr", "sample_paid_14d", "reply_20min"]).order("week_start", { ascending: false }).limit(12),
+    sb.from("pipeline").select("email,name,delivered_at").gte("delivered_at", wk).limit(500),
+    A.all("reply_events", "received_at,first_response_at", q => q.eq("actionable", true).gte("received_at", d7)),
+    sb.from("obligations").select("id,kind,title,due_at,owner,status,clients(name)").eq("status", "open").lte("due_at", soon).order("due_at", { ascending: true }).limit(300),
+    sb.from("ai_jobs").select("id,side,lane,title,status,updated_at,last_line").order("updated_at", { ascending: false }).limit(20),
+    sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,created_at,updated_at,done_at").order("updated_at", { ascending: false }).limit(20),
+    sb.from("threads").select("lead_email,at,inbox,subject").eq("direction", "out").order("at", { ascending: false }).limit(20),
+    sb.from("payments").select("id,payer_name,email,amount,currency,package,paid_at,refunded").order("paid_at", { ascending: false }).limit(20),
+  ]);
+  return { sc: must(sc), del: must(del), rep, ob: must(ob), jobs: must(jobs), hand: must(hand), thr: must(thr), pay: must(pay), at: new Date().toISOString() };
+}
+function feedOf(d) {
+  const out = [];
+  d.jobs.forEach(j => out.push({ at: j.updated_at, who: laneName(j.side, j.lane), txt: `${j.status === "done" ? "Finished" : j.status === "failed" ? "Failed" : j.status === "running" ? "Working on" : "Queued"}: ${j.title || j.id}`, sub: j.last_line, cls: j.status === "failed" ? "r" : "" }));
+  d.hand.forEach(h => out.push({ at: h.updated_at || h.created_at, who: h.claimed_by ? byId(h.claimed_by) : `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Hand-off ${SIDE[h.from_side] || h.from_side} → ${SIDE[h.to_side] || h.to_side} (${h.status}): ${h.title}`, cls: h.status === "blocked" ? "r" : "" }));
+  d.thr.forEach(t => out.push({ at: t.at, who: inboxSide(t.inbox), txt: `Email to ${t.lead_email}`, sub: t.subject }));
+  d.pay.forEach(p => out.push({ at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${p.currency && p.currency.toLowerCase() !== "usd" ? p.currency.toUpperCase() + " " + nf.format(+p.amount || 0) : usd(p.amount)} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
+  return out.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 20);
+}
+const feedRow = x => `<li class="hb-fi"><span class="hb-ft">${esc(hm(x.at))}<small>${esc(vDate(x.at) === today() ? "today" : when(x.at).slice(0, 6))}</small></span><span class="hb-fb"><span class="chip ${x.cls === "r" ? "r" : x.cls === "g" ? "g" : "b"}">${esc(x.who)}</span> ${esc(cut(x.txt, 140))}${x.sub ? `<small>${esc(cut(x.sub, 120))}</small>` : ""}</span></li>`;
+function liveTiles(d) {   // tiles that use crm.js's numbers, so they match Home exactly
+  const r = R(), raw = r && r.raw, dd = r && r.d, out = [];
+  let mrr = null, mrrSrc = "";
+  if (raw && Array.isArray(raw.retainers) && !(raw.rd && raw.rd.retainers === false) && window.BEJU_CRM_MRR) {
+    mrr = raw.retainers.filter(x => /active|trialing|past_due/i.test(x.status || "")).reduce((a, x) => a + window.BEJU_CRM_MRR(x), 0); mrrSrc = "Stripe retainers, same as Home";
+  } else { const s = d.sc.find(x => x.metric === "mrr"); if (s) { mrr = +s.value; mrrSrc = `scorecard, as of ${ago(s.computed_at)}`; } }
+  out.push(mrr == null ? tile("MRR vs $10k", "—", "no source read yet") : tile("MRR vs $10k", usd(mrr), `${Math.round(100 * mrr / GOAL)}% of ${usd(GOAL)} · ${esc(mrrSrc)}`, { bar: 100 * mrr / GOAL, cls: "hb-accent", p: "expenses" }));
+  if (dd && isFinite(dd.todayNew)) out.push(tile("New leads today", nf.format(dd.todayNew), dd.target > 0 ? `emailed so far · target ${nf.format(dd.target)}` : "emailed so far · no target set", { bar: dd.target > 0 ? 100 * dd.todayNew / dd.target : null }));
+  else out.push(tile("New leads today", "—", "Home's numbers are still loading"));
+  return out.join("");
+}
+const mins = m => m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`;
+function medTile(med, n, unans, sc) {   // live reply_events first; when that table has no rows (being rebuilt), the scorecard's own median from the same table
+  if (med != null) return tile("Median first reply", mins(med), `${n} answered human replies, last 7 d${unans ? ` · ${unans} not answered yet` : ""}`);
+  const m = sc && /median (\d+(?:\.\d+)?) min/.exec(sc.detail || "");
+  if (m) return tile("Median first reply", mins(+m[1]), `week of ${esc(sc.week_start.slice(5))} · scorecard, as of ${esc(ago(sc.computed_at))} · ${esc(sc.display || "")} ≤ 20 min`);
+  return tile("Median first reply", "—", "no reply rows in the last 7 days");
+}
+function viewOverview(d) {
+  const h = vHour(), hi = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const date = new Date().toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
+  const sp = d.sc.find(x => x.metric === "sample_paid_14d");
+  const fr = d.rep.filter(x => x.first_response_at).map(x => (ms(x.first_response_at) - ms(x.received_at)) / 6e4).filter(x => x >= 0).sort((a, b) => a - b);
+  const med = fr.length ? (fr.length % 2 ? fr[(fr.length - 1) / 2] : (fr[fr.length / 2 - 1] + fr[fr.length / 2]) / 2) : null;
+  const unans = d.rep.length - fr.length;
+  const vids = d.ob.filter(o => o.kind === "video");
+  const endToday = +vStart(addD(today(), 1));
+  const due = d.ob.filter(o => ms(o.due_at) < endToday);
+  const tiles = [
+    tile("Samples delivered this week", nf.format(d.del.length), `since Monday · samples pipeline`, { p: "samples" }),
+    tile("Sample → paid (14 d)", sp ? esc(sp.display || sp.value + "%") : "—", sp ? `week of ${esc(sp.week_start.slice(5))} · target ≥ 13% · scorecard` : "no scorecard row", { p: "weekly" }),
+    medTile(med, fr.length, unans, d.sc.find(x => x.metric === "reply_20min")),
+    tile("Client videos due in 7 d", nf.format(vids.length), `${vids.filter(o => ms(o.due_at) < Date.now()).length} late · obligations`, { p: "obligations" }),
+  ].join("");
+  const dueRow = o => `<li class="hb-di${ms(o.due_at) < Date.now() ? " late" : ""}"><span class="hb-dt">${esc(ms(o.due_at) < Date.now() ? "late " + hrs((Date.now() - ms(o.due_at)) / 36e5) : hm(o.due_at))}</span><span class="hb-db"><b>${esc(o.clients && o.clients.name || "—")}</b> ${esc(cut(o.title, 110))}</span>${chip(o.kind.replace(/_/g, " "))}${o.owner ? chip(o.owner) : ""}</li>`;
+  return `<div class="hb-wrap">
+    <div class="hb-hello"><h2>${hi}, <em class="sf">founders</em></h2><p>${esc(date)} · Europe/Vilnius</p></div>
+    <div class="hb-kpis" id="hb-live">${liveTiles(d)}${tiles}</div>
+    <div class="hb-two">
+      ${card("Supervisor <em class=\"sf\">feed</em>", d.jobs.length + d.hand.length + d.thr.length + d.pay.length ? `<ol class="hb-feed">${feedOf(d).map(feedRow).join("")}</ol>` : empty("Nothing logged yet."), go("activity", "Activity log"))}
+      ${card("Due <em class=\"sf\">today</em>", due.length ? `<ul class="hb-due">${due.map(dueRow).join("")}</ul>` : empty("Nothing due today, nothing late."), go("obligations", "All obligations"))}
+    </div>
+    <p class="hb-foot">Read ${esc(ago(d.at))}. MRR and new leads use the same numbers as Home; the rest come from scorecard_weekly, pipeline, reply_events, obligations, ai_jobs, ai_handoffs, threads and payments.</p>
+  </div>`;
+}
+function wireOverview() {
+  const el = document.getElementById("hb-live"); if (!el) return;
+  const d = CUR.overview; let last = "";
+  const paint = () => { const box = document.getElementById("hb-live"); if (!box) return removeEventListener("beju-crm:data", paint); const h = liveTiles(d); if (h === last) return; last = h;
+    const rest = [...box.children].slice(2).map(x => x.outerHTML).join(""); box.innerHTML = h + rest; };
+  addEventListener("beju-crm:data", paint);
+}
+
+/* ================= Supervisor ================= */
+async function loadSupervisor(A) {
+  const sb = A.sb(), d7 = new Date(Date.now() - 7 * DAY).toISOString();
+  const [jobs, hand, ap, dr, cards, rules, cron] = await Promise.all([
+    sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line,link").or(`status.in.(queued,running),updated_at.gte.${d7}`).order("updated_at", { ascending: false }).limit(500),
+    sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,due_at,result,created_at,updated_at").or(`status.in.(open,claimed,blocked),done_at.gte.${d7}`).limit(300),
+    A.all("approvals", "*", q => q.in("status", ["pending", "held"])),
+    A.all("drafts_waiting", "*").catch(() => null),
+    sb.from("tasks").select("id,title,owner,status,due_at,created_at,lead_email").eq("source", "claude").in("status", ["todo", "waiting"]).order("created_at", { ascending: false }).limit(50),
+    sb.from("crm_panels").select("data,updated_at").eq("id", "brain_hard_lines").maybeSingle(),
+    sb.rpc("admin_cron_stats"),
+  ]);
+  return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, at: new Date().toISOString() };
+}
+const ORDER = ["hub", "autopilot", "video", "scraper", "build"];
+const rank = a => (a.side === "simas" ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);
+function agents(d) {
+  const now = Date.now(), M = {};
+  const get = (side, lane) => M[side + ":" + lane] || (M[side + ":" + lane] = { side, lane, jobs: [], blocked: [] });
+  ["hub", "autopilot", "video", "scraper"].forEach(l => get("simas", l));
+  d.jobs.forEach(j => get(j.side || "simas", j.lane || "other").jobs.push(j));
+  d.hand.filter(h => h.status === "blocked" && h.claimed_by).forEach(h => { const m = /^(simas|benas)-([a-z]+)/.exec(h.claimed_by); if (m) get(m[1], m[2]).blocked.push(h); });
+  return Object.values(M).map(a => {
+    const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - ms(j.updated_at)) / 36e5 <= QUIET_H);
+    const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY), last = a.jobs[0] || null;
+    const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - ms(run[0].updated_at)) / 36e5)}`, "o"] : ["Idle", ""];
+    return { ...a, run, fresh, failed, last, st };
+  }).sort((x, y) => rank(x) - rank(y));
+}
+function viewSupervisor(d) {
+  const A = agents(d), now = Date.now();
+  const Q = window.BEJU_APPROVALS && d.ap ? window.BEJU_APPROVALS.queue({ approvals: d.ap, drafts: d.dr, pipeline: (R() && R().raw && R().raw.pipeline) || [] }) : null;
+  const wk = d.jobs.filter(j => now - ms(j.updated_at) < 7 * DAY), ok = wk.filter(j => j.status === "done").length, bad = wk.filter(j => j.status === "failed").length;
+  const openH = d.hand.filter(h => h.status !== "done" && h.status !== "cancelled");
+  const working = A.filter(a => a.st[0] === "Working").length;
+  const ds = d.cron && d.cron.find(c => c.jobname === "draft-sender");
+  const center = `<section class="hb-card hb-sup">
+    <div class="hb-sup-h"><span class="hb-orb${working ? " on" : ""}" aria-hidden="true"></span><div><h2>Supervisor</h2><p>${working ? `${working} agent${working > 1 ? "s" : ""} working now` : "No agent reported work in the last 2 h"}</p></div></div>
+    <div class="hb-sup-n">
+      <div><b>${openH.length}</b><small>open hand-offs</small></div>
+      <div><b>${Q ? Q.count : "—"}</b><small>waiting for a founder</small></div>
+      <div><b>${ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—"}</b><small>jobs OK, 7 d (${ok + bad})</small></div>
+    </div>
+    <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("Auto-send on", "g")} the draft-sender job is active (Supabase cron, ${esc(ds.schedule)})` : `${chip("Auto-send off", "r")} the draft-sender job is paused`) : chip("mode unknown")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
+  </section>`;
+  const agentCard = a => `<article class="hb-agent">
+    <header><b>${esc(laneName(a.side, a.lane))}</b>${chip(a.st[0], a.st[1])}</header>
+    <p class="hb-what">${esc((LANES[a.lane] || ["", "Reports through ai_jobs."])[1])}</p>
+    ${a.run[0] ? `<p class="hb-now"><small>Current job</small>${esc(cut(a.run[0].title, 90))}${a.run[0].last_line ? `<span>${esc(cut(a.run[0].last_line, 140))}</span>` : ""}</p>` : ""}
+    ${a.blocked.map(h => `<p class="hb-now r"><small>Blocked hand-off #${esc(h.id)}</small>${esc(cut(h.title, 90))}${h.result ? `<span>${esc(cut(h.result, 140))}</span>` : ""}</p>`).join("")}
+    ${a.failed[0] ? `<p class="hb-now r"><small>Failed ${esc(ago(a.failed[0].updated_at))}</small>${esc(cut(a.failed[0].title, 90))}</p>` : ""}
+    <footer>${a.last ? `Last: ${esc(cut(a.last.title, 60))} · ${esc(ago(a.last.updated_at))}` : "No job reported in 7 days"}</footer>
+  </article>`;
+  const okRow = x => `<li class="hb-ok"><span>${x.urgency === "money" ? chip("Money", "r") : x.urgency === "client" ? chip("Client", "o") : chip("Routine")}</span><span class="hb-okb"><b>${esc(cut(x.title, 110))}</b><small>${esc(x.requester)} · ${esc(ago(x.at))}${x.status === "held" ? " · on hold" : ""}</small></span>${go("approvals", "Review", "id=" + encodeURIComponent(x.link))}</li>`;
+  const cardRow = t => `<li class="hb-ok"><span>${chip(t.owner || "Both")}</span><span class="hb-okb"><b>${esc(cut(t.title, 110))}</b><small>Claude card · ${esc(t.status)} · ${esc(ago(t.created_at))}</small></span>${go("todos", "Open", "t=" + t.id)}</li>`;
+  const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
+  const url = rules && safe(rules.url);
+  return `<div class="hb-wrap">
+    ${center}
+    <div class="hb-agents">${A.map(agentCard).join("")}</div>
+    <div class="hb-two">
+      ${card("Needs your <em class=\"sf\">OK</em>", (Q ? (Q.items.length ? `<ul class="hb-oks">${Q.items.slice(0, 12).map(okRow).join("")}</ul>` : empty("No approvals waiting.")) : empty("Approvals could not be read.")) + (d.cards.length ? `<h3 class="hb-h3">Cards our Claudes put on your board</h3><ul class="hb-oks">${d.cards.slice(0, 10).map(cardRow).join("")}</ul>` : ""), go("approvals", "Quote review"))}
+      ${card("Rules it <em class=\"sf\">follows</em>", rules ? `<ol class="hb-rules">${rules.lines.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.text)}</li>`).join("")}</ol><p class="hb-foot">Read-only copy of ${esc(rules.source || "BRAIN.md")}, copied ${esc(rules.copied || "")}. Change the rules in the brain, not here.</p>` : empty("The rules copy could not be read."), url ? `<a class="act" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open BRAIN.md</a>` : "")}
+    </div>
+    <p class="hb-foot">Status comes from ai_jobs (Working = a running job updated in the last ${QUIET_H} h) and ai_handoffs (Needs you = a blocked hand-off or a failed job in 24 h). Read ${esc(ago(d.at))}.</p>
+  </div>`;
+}
+
+/* ================= Automations ================= */
+const CATS = ["Leads", "Replies & follow-ups", "Video", "Clients", "Money", "System"];
+/* purposes from each script's docstring / SQL function body (12-19). launchd jobs = the ones scripts/run_job.py wraps */
+const JOBS = {
+  crmsync: ["Mac (launchd)", "Clients", "Fills the CRM with every paying client: Stripe payments, delivered videos, show and channel.", "hourly"],
+  fathomsync: ["Mac (launchd)", "Clients", "Pulls Fathom call recordings and summaries into the CRM.", "every 15 min"],
+  briefsync: ["Mac (launchd)", "Clients", "Copies brief-form answers into the CRM and rings the bell for each new form.", "every 5 min"],
+  callsboard: ["Mac (launchd)", "Replies & follow-ups", "Puts every upcoming founder call on the to-do board with a prep note.", "every 15 min"],
+  fu7: ["Mac (launchd)", "Replies & follow-ups", "Daily follow-up reminder, so no hot lead is forgotten.", "daily 13:30"],
+  health: ["Mac (launchd)", "System", "One daily health line: zero-lead days and missed replies.", "daily 08:30"],
+  tripwire: ["Mac (launchd)", "System", "Alarm if we emailed one of our own inboxes in the last hour.", "hourly"],
+  "instantly-sync": ["Supabase cron", "Leads", "Pulls Instantly campaign numbers into the CRM."],
+  "ops-sync": ["Supabase cron", "Leads", "Pulls Instantly interested leads and conversations into the CRM."],
+  "kpi-daily": ["Supabase cron", "Leads", "Saves today's lead totals for the daily KPI numbers."],
+  "reply-tasks": ["Supabase cron", "Replies & follow-ups", "Makes a 'Reply to …' to-do for every lead reply that waits."],
+  "offer-reminders": ["Supabase cron", "Replies & follow-ups", "Makes a follow-up to-do when a price or plan email gets no reply."],
+  "draft-sender": ["Supabase cron", "Replies & follow-ups", "Sends a reply draft when its auto-send time comes, unless a founder acted."],
+  "approvals-remind": ["Supabase cron", "Replies & follow-ups", "Reminds the founders about approvals waiting 1 h and 3 h."],
+  "approvals-reconcile": ["Supabase cron", "Replies & follow-ups", "Closes an approval once the approved email went out."],
+  "perf-sync": ["Supabase cron", "Clients", "Refreshes the client video performance numbers."],
+  "finance-sync": ["Supabase cron", "Money", "Pulls the Finance sheet and Stripe numbers into the CRM."],
+  "orders-rebuild-daily": ["Supabase cron", "Money", "Rebuilds one order per Stripe payment."],
+  "slack-sync": ["Supabase cron", "System", "Copies #claude-sync and #red-alert into the CRM Slack page."],
+  "push-send": ["Supabase cron", "System", "Sends the phone push notifications."],
+  "purge-cron-log": ["Supabase cron", "System", "Deletes cron run logs older than 3 days."],
+  "cron-runs-rollup": ["Supabase cron", "System", "Keeps a daily count of cron runs for this page."],
+};
+const LAUNCHD = Object.keys(JOBS).filter(k => JOBS[k][0] === "Mac (launchd)");
+let AUTO_CAT = "All";
+async function loadAutomations(A) {
+  const since = vStart(monthStart()).toISOString();
+  const [cron, runs] = await Promise.all([A.sb().rpc("admin_cron_stats"), A.all("job_runs", "job,started_at,ended_at,ok,detail", q => q.gte("started_at", since).order("started_at", { ascending: false }))]);
+  if (cron.error) throw cron.error;
+  return { cron: cron.data || [], runs, at: new Date().toISOString() };
+}
+function autoModel(d) {
+  const list = [];
+  const jobsSeen = new Set(LAUNCHD.concat(d.runs.map(r => r.job)));
+  jobsSeen.forEach(name => {
+    const rs = d.runs.filter(r => r.job === name), m = JOBS[name] || ["Mac (launchd)", "System", "A launchd job wrapped by run_job.py.", ""];
+    const ok = rs.filter(r => r.ok).length, last = rs[0];
+    list.push({ name, src: m[0], cat: m[1], what: m[2], sched: m[3] || "", runs: rs.length, ok, since: rs.length ? vDate(rs[rs.length - 1].started_at) : null, last: last ? last.started_at : null, lastOk: last ? last.ok : null, lastMsg: last && !last.ok ? last.detail : "", note: rs.length ? "" : "No run logged yet: logging started 19 Dec" });
+  });
+  d.cron.forEach(c => {
+    const m = JOBS[c.jobname] || ["Supabase cron", "System", "A Supabase cron job."];
+    list.push({ name: c.jobname, src: m[0], cat: m[1], what: m[2], sched: c.schedule, active: c.active, runs: c.runs_month, ok: c.ok_month, since: c.since, last: c.last_start, lastOk: c.last_status ? c.last_status === "succeeded" : null, lastMsg: c.last_status && c.last_status !== "succeeded" ? c.last_message : "", note: c.runs_month ? "" : "No run counted yet" });
+  });
+  return list.sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.name.localeCompare(b.name));
+}
+function viewAutomations(d) {
+  const L = autoModel(d), runs = L.reduce((a, x) => a + x.runs, 0), ok = L.reduce((a, x) => a + x.ok, 0);
+  const cover = L.map(x => x.since).filter(Boolean).sort()[0];
+  const fail24 = d.runs.filter(r => !r.ok && Date.now() - ms(r.started_at) < DAY).length + d.cron.reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0);
+  const chips = ["All"].concat(CATS).map(c => `<button type="button" class="hb-fchip" data-hb-cat="${esc(c)}" aria-pressed="${c === AUTO_CAT}">${esc(c)} <small>${c === "All" ? L.length : L.filter(x => x.cat === c).length}</small></button>`).join("");
+  const jc = x => `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
+    <header><b>${esc(x.name)}</b>${x.active === false ? chip("paused", "o") : ""}${x.lastOk === false ? chip("last run failed", "r") : ""}</header>
+    <p class="hb-what">${esc(x.what)}</p>
+    <div class="hb-chips">${chip(x.cat, "b")}${chip(x.src)}${x.sched ? chip(x.sched) : ""}</div>
+    <dl class="hb-jn"><div><dt>Runs this month</dt><dd>${nf.format(x.runs)}</dd></div><div><dt>Success</dt><dd>${x.runs ? Math.round(100 * x.ok / x.runs) + "%" : "—"}</dd></div><div><dt>Last run</dt><dd>${x.last ? esc(ago(x.last)) : "—"}</dd></div></dl>
+    ${x.note ? `<p class="hb-note">${esc(x.note)}</p>` : x.since && x.since > monthStart() ? `<p class="hb-note">Counted since ${esc(x.since.slice(5))}</p>` : ""}${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : ""}
+  </article>`;
+  return `<div class="hb-wrap">
+    <div class="hb-kpis">
+      ${tile("Runs this month", nf.format(runs), cover ? `counted since ${esc(cover.slice(5))} (the cron log keeps 3 days; launchd logging started 19 Dec)` : "nothing counted yet")}
+      ${tile("Success", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs`)}
+      ${tile("Failed in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "all good", { cls: fail24 ? "hb-bad" : "" })}
+      ${tile("Jobs tracked", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase cron · ${L.filter(x => x.src !== "Supabase cron").length} Mac launchd`)}
+    </div>
+    <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
+    <div class="hb-jobs">${L.map(jc).join("")}</div>
+    <p class="hb-foot">Supabase cron "success" means the job fired; an edge function's own result shows on Integrations. Only the launchd jobs wrapped by run_job.py are logged so far; the other Mac jobs come in phase 2. No on/off switches here yet. Read ${esc(ago(d.at))}.</p>
+  </div>`;
+}
+function wireAutomations(A) {
+  const root = A.el;
+  root.querySelectorAll("[data-hb-cat]").forEach(b => b.addEventListener("click", () => {
+    AUTO_CAT = b.dataset.hbCat;
+    root.querySelectorAll("[data-hb-cat]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    root.querySelectorAll(".hb-job").forEach(j => { j.hidden = AUTO_CAT !== "All" && j.dataset.cat !== AUTO_CAT; });
+  }));
+}
+
+/* ================= Activity log ================= */
+const RANGES = { "24h": 1, "7d": 7, "30d": 30 };
+let ACT_RANGE = "7d", ACT_KIND = "all", ACT_Q = "";
+const KINDS = { send: "Sends", handoff: "Hand-offs", payment: "Payments", delivery: "Deliveries", obligation: "Obligations", job: "Agent jobs" };
+async function loadActivity(A) {
+  const since = new Date(Date.now() - RANGES[ACT_RANGE] * DAY).toISOString();
+  const [thr, hand, pay, del, obd, obm, jobs] = await Promise.all([
+    A.all("threads", "lead_email,at,inbox,subject", q => q.eq("direction", "out").gte("at", since)),
+    A.all("ai_handoffs", "id,from_side,to_side,title,status,claimed_by,created_at,done_at,updated_at", q => q.gte("updated_at", since)),
+    A.all("payments", "id,payer_name,email,amount,currency,package,paid_at,refunded", q => q.gte("paid_at", since)),
+    A.all("pipeline", "email,name,delivered_at,owner", q => q.gte("delivered_at", since)),
+    A.all("obligations", "id,kind,title,done_at,owner,clients(name)", q => q.eq("status", "done").gte("done_at", since)),
+    A.all("obligations", "id,kind,title,due_at,owner,clients(name)", q => q.eq("status", "missed").gte("due_at", since)),
+    A.all("ai_jobs", "id,side,lane,title,status,updated_at,last_line", q => q.in("status", ["done", "failed"]).gte("updated_at", since)),
+  ]);
+  const ev = [];
+  thr.forEach(t => ev.push({ k: "send", at: t.at, who: inboxSide(t.inbox), txt: `Email to ${t.lead_email}`, sub: t.subject }));
+  hand.forEach(h => { ev.push({ k: "handoff", at: h.created_at, who: `${SIDE[h.from_side] || h.from_side}'s Claude`, txt: `Asked ${SIDE[h.to_side] || h.to_side}'s side: ${h.title}` }); if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", at: h.done_at, who: h.claimed_by ? byId(h.claimed_by) : "Claude", txt: `Done: ${h.title}`, cls: "g" }); });
+  pay.forEach(p => ev.push({ k: "payment", at: p.paid_at, who: "Stripe", txt: `${p.refunded ? "Refunded" : "Payment"} ${usd(p.amount)}${p.currency && p.currency.toLowerCase() !== "usd" ? " (" + p.currency.toUpperCase() + ")" : ""} from ${p.payer_name || p.email || "a client"}`, sub: p.package, cls: p.refunded ? "r" : "g" }));
+  del.forEach(p => ev.push({ k: "delivery", at: p.delivered_at, who: "Samples", txt: `Free sample delivered to ${p.name || p.email}`, sub: p.owner ? p.owner + "'s lead" : "" }));
+  obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", at: o.done_at, who: "Obligations", txt: `Done: ${o.title}`, sub: o.clients && o.clients.name, cls: "g" }));
+  obm.forEach(o => ev.push({ k: "obligation", at: o.due_at, who: "Obligations", txt: `Missed: ${o.title}`, sub: o.clients && o.clients.name, cls: "r" }));
+  jobs.forEach(j => ev.push({ k: "job", at: j.updated_at, who: laneName(j.side, j.lane), txt: `${j.status === "failed" ? "Failed" : "Finished"}: ${j.title || j.id}`, sub: j.last_line, cls: j.status === "failed" ? "r" : "" }));
+  return { ev: ev.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)), since, at: new Date().toISOString() };
+}
+function actList(d) {
+  const q = ACT_Q.toLowerCase(), L = d.ev.filter(x => (ACT_KIND === "all" || x.k === ACT_KIND) && (!q || (x.who + " " + x.txt + " " + (x.sub || "")).toLowerCase().includes(q)));
+  let day = "";
+  return L.length ? `<ol class="hb-feed hb-log">${L.slice(0, 400).map(x => { const dd = vDate(x.at), head = dd !== day ? `<li class="hb-day">${esc(dd === today() ? "Today" : new Date(x.at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }))}</li>` : ""; day = dd; return head + feedRow(x); }).join("")}</ol>${L.length > 400 ? `<p class="hb-foot">Showing the newest 400 of ${L.length}. Narrow the filter to see older ones.</p>` : ""}` : empty("Nothing in this range.");
+}
+function viewActivity(d) {
+  const n = k => d.ev.filter(x => k === "all" || x.k === k).length;
+  return `<div class="hb-wrap">
+    <div class="hb-tools">
+      <div class="hb-fchips" role="group" aria-label="Type">${["all"].concat(Object.keys(KINDS)).map(k => `<button type="button" class="hb-fchip" data-hb-kind="${k}" aria-pressed="${k === ACT_KIND}">${esc(k === "all" ? "All" : KINDS[k])} <small>${n(k)}</small></button>`).join("")}</div>
+      <div class="hb-fchips" role="group" aria-label="Range">${Object.keys(RANGES).map(r => `<button type="button" class="hb-fchip" data-hb-range="${r}" aria-pressed="${r === ACT_RANGE}">${r === "24h" ? "24 h" : r === "7d" ? "7 days" : "30 days"}</button>`).join("")}</div>
+      <label class="hb-find"><span class="sr">Filter the log</span><input type="search" id="hb-act-q" placeholder="Filter: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false" data-keep></label>
+    </div>
+    <section class="hb-card" id="hb-act-list">${actList(d)}</section>
+    <p class="hb-foot">Sources: threads (emails out), ai_handoffs, payments, pipeline (sample deliveries), obligations (done and missed), ai_jobs. Read ${esc(ago(d.at))}.</p>
+  </div>`;
+}
+function wireActivity(A) {
+  const root = A.el, d = CUR.activity, list = () => root.querySelector("#hb-act-list");
+  root.querySelectorAll("[data-hb-kind]").forEach(b => b.addEventListener("click", () => { ACT_KIND = b.dataset.hbKind; root.querySelectorAll("[data-hb-kind]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
+  root.querySelectorAll("[data-hb-range]").forEach(b => b.addEventListener("click", () => { if (ACT_RANGE === b.dataset.hbRange) return; ACT_RANGE = b.dataset.hbRange; window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("activity"); }));
+  const inp = root.querySelector("#hb-act-q"); let t = 0;
+  if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); list().innerHTML = actList(d); }, 150); });
+}
+
+/* ================= Obligations ================= */
+async function loadObligations(A) {
+  const back = new Date(Date.now() - 30 * DAY).toISOString(), d7 = new Date(Date.now() - 7 * DAY).toISOString();
+  const [open, recent] = await Promise.all([
+    A.all("obligations", "id,kind,title,due_at,owner,status,note,proof,clients(name)", q => q.or(`status.eq.open,and(status.eq.missed,due_at.gte.${back})`).order("due_at", { ascending: true })),
+    A.all("obligations", "id,kind,title,due_at,done_at,owner,status,clients(name)", q => q.eq("status", "done").gte("done_at", d7).order("done_at", { ascending: false })),
+  ]);
+  return { open, recent, at: new Date().toISOString() };
+}
+function viewObligations(d) {
+  const now = Date.now(), endT = +vStart(addD(today(), 1)), end7 = now + 7 * DAY;
+  const g = { "Late or missed": [], "Due today": [], "Next 7 days": [], "Later": [], "No date": [] };
+  const late = o => o.due_at && ms(o.due_at) < now;
+  d.open.forEach(o => { const t = ms(o.due_at); (o.status === "missed" || late(o) ? g["Late or missed"] : !o.due_at ? g["No date"] : t < endT ? g["Due today"] : t < end7 ? g["Next 7 days"] : g["Later"]).push(o); });
+  const row = o => `<tr class="${o.status === "missed" || late(o) ? "hb-late" : ""}"><td>${o.due_at ? esc(when(o.due_at)) : "no date"}${late(o) ? `<small class="dn">late ${esc(hrs((now - ms(o.due_at)) / 36e5))}</small>` : ""}</td><td><b>${esc(o.clients && o.clients.name || "—")}</b></td><td>${esc(o.title)}${o.note ? `<small>${esc(cut(o.note, 140))}</small>` : ""}</td><td>${chip(o.kind.replace(/_/g, " "))}</td><td>${o.status === "missed" ? chip("missed", "r") : esc(o.owner || "")}</td></tr>`;
+  const tbl = rows => `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Due</th><th>Client</th><th>What</th><th>Kind</th><th>Owner</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
+  return `<div class="hb-wrap">
+    <div class="hb-kpis">${Object.entries(g).map(([k, v]) => tile(k, nf.format(v.length), k === "Later" ? "beyond 7 days" : k === "No date" ? "open, no due date set" : "open obligations", { cls: k === "Late or missed" && v.length ? "hb-bad" : "" })).join("")}${tile("Done in 7 days", nf.format(d.recent.length), "closed with proof")}</div>
+    ${Object.entries(g).filter(([, v]) => v.length).map(([k, v]) => card(esc(k), tbl(v))).join("") || card("Open", empty("No open obligations."))}
+    <p class="hb-foot">From public.obligations (scripts/obligations_from_payments.py). Read-only. Read ${esc(ago(d.at))}.</p>
+  </div>`;
+}
+
+/* ================= Integrations ================= */
+const SVC = [["Instantly (email outreach)", /^(instantly|instantly_webhook|interested|lead_adds|lead_campaigns|campaigns_paused|replies|new_lead_target)$/], ["Google Sheets & Drive", /^(sheet|deliveries|client_metrics)$/], ["Slack", /^slack/], ["Claude tabs (heartbeats)", /^hb:/], ["CRM jobs (Supabase + Mac)", /./]];
+async function loadIntegrations(A) { const rows = await A.all("sync_status", "name,ran_at,ok,detail,max_age_min"); return { rows, at: new Date().toISOString() }; }
+function viewIntegrations(d) {
+  const now = Date.now(), grp = SVC.map(s => [s[0], []]);
+  d.rows.forEach(r => grp[SVC.findIndex(s => s[1].test(r.name))][1].push(r));
+  const stale = r => r.max_age_min && now - ms(r.ran_at) > r.max_age_min * 6e4;
+  const st = r => r.ok === false ? chip("failed", "r") : stale(r) ? chip("late", "o") : chip("OK", "g");
+  const bad = d.rows.filter(r => r.ok === false || stale(r)).length;
+  return `<div class="hb-wrap">
+    <div class="hb-kpis">${tile("Sync jobs", nf.format(d.rows.length), "rows in sync_status")}${tile("Failed or late", nf.format(bad), bad ? "see the red and orange rows" : "all fresh", { cls: bad ? "hb-bad" : "" })}</div>
+    ${grp.filter(g => g[1].length).map(([name, rows]) => card(esc(name), `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Job</th><th>Status</th><th>Last run</th><th>Detail</th></tr></thead><tbody>${rows.sort((a, b) => a.name.localeCompare(b.name)).map(r => `<tr><td><b>${esc(r.name)}</b>${r.max_age_min ? `<small>expected every ${esc(r.max_age_min < 120 ? r.max_age_min + " min" : Math.round(r.max_age_min / 60) + " h")} or less</small>` : ""}</td><td>${st(r)}</td><td>${esc(ago(r.ran_at))}</td><td class="hb-det">${esc(cut(r.detail, 160))}</td></tr>`).join("")}</tbody></table></div>`)).join("")}
+    <p class="hb-foot">From public.sync_status: each sync job writes its own row when it runs. Read ${esc(ago(d.at))}.</p>
+  </div>`;
+}
+
+/* ================= register the pages ================= */
+const CUR = {};
+const page = (id, title, head, loadFn, viewFn, wireFn, src) => ({
+  title, head, src: () => [src, null],
+  load: async A => (CUR[id] = await loadFn(A)),
+  view: (d, A) => viewFn(d, A),
+  wire: A => { if (wireFn) wireFn(A); },
+});
+/* in-page links (?p=...) move through side.js's router, like the menu; a modified click opens a new tab */
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("a[data-hb-p]"); if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0 || !window.BEJU_CRM_PAGE) return;
+  ev.preventDefault(); const x = {}; new URLSearchParams(a.dataset.hbX || "").forEach((v, k) => { x[k] = v; }); window.BEJU_CRM_PAGE(a.dataset.hbP, x);
+});
+const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
+P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "CRM database");
+P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What each Claude tab is doing, what waits for you, and the rules they follow."], loadSupervisor, viewSupervisor, null, "ai_jobs + ai_handoffs + approvals");
+P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Every scheduled job: what it does, how often it ran this month, and how often it worked."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
+P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "Every send, hand-off, payment, delivery and obligation in one timeline, newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
+P.obligations = page("obligations", "Obligations", ["Obli<em class=\"sf\">gations</em>", "Everything we owe a client, with a date. Late first."], loadObligations, viewObligations, null, "obligations");
+P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "When each sync last ran and whether it worked."], loadIntegrations, viewIntegrations, null, "sync_status");
+
+/* ================= menu badges + Supervisor live dot ================= */
+const sbc = () => window.BEJU_CRM_SB;
+const setBadge = (id, n, tip) => { const b = document.getElementById(id); if (!b) return; b.hidden = !(n > 0); b.textContent = n > 99 ? "99+" : String(n || ""); const a = b.closest("a"); if (a && tip) a.dataset.tip = tip; };
+let BUSY = false;
+async function badges() {
+  const sb = sbc(), app = document.getElementById("app");
+  if (BUSY || !sb || !app || app.hidden || document.hidden) return; BUSY = true;
+  try {
+    const now = Date.now(), endT = vStart(addD(today(), 1)).toISOString(), d2 = new Date(now - 2 * DAY).toISOString(), q2h = new Date(now - QUIET_H * 36e5).toISOString(), d1 = new Date(now - DAY).toISOString();
+    const head = { count: "exact", head: true };
+    const [enq, obl, blk, fj, live, jr, cron] = await Promise.all([
+      sb.from("reply_events").select("msg_id", head).eq("actionable", true).is("first_response_at", null).gte("received_at", d2),
+      sb.from("obligations").select("id", head).eq("status", "open").lt("due_at", endT),
+      sb.from("ai_handoffs").select("id", head).eq("status", "blocked"),
+      sb.from("ai_jobs").select("id", head).eq("status", "failed").gte("updated_at", d1),
+      sb.from("ai_jobs").select("id", head).eq("status", "running").gte("updated_at", q2h),
+      sb.from("job_runs").select("id", head).eq("ok", false).gte("started_at", d1),
+      sb.rpc("admin_cron_stats"),
+    ]);
+    if (!enq.error) setBadge("sn-enq-n", enq.count, `Enquiries · ${enq.count || 0} human replies not answered (48 h)`);
+    if (!obl.error) setBadge("sn-obl-n", obl.count, `Obligations · ${obl.count || 0} due today or late`);
+    if (!blk.error && !fj.error) setBadge("sn-sup-n", (blk.count || 0) + (fj.count || 0), `Supervisor · ${blk.count || 0} blocked hand-offs, ${fj.count || 0} failed jobs (24 h)`);
+    if (!jr.error && !cron.error) { const f = (jr.count || 0) + (cron.data || []).reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0); setBadge("sn-auto-n", f, `Automations · ${f} failed runs (24 h)`); }
+    const dot = document.getElementById("sn-live"); if (dot && !live.error) { dot.classList.toggle("on", live.count > 0); const a = dot.closest("a"); if (a) a.dataset.tip = live.count > 0 ? `Supervisor · ${live.count} agent job${live.count > 1 ? "s" : ""} working` : "Supervisor · no agent working now"; }
+  } catch (e) { /* badges are extra: never break the page */ } finally { BUSY = false; }
+}
+function sampBadge() { const r = R(), s = r && r.d && r.d.sampDue; if (s) setBadge("sn-samp-n", s.n, `Samples · ${s.n} to send${s.late ? `, ${s.late} late` : ""}`); }
+addEventListener("beju-crm:data", sampBadge);
+setTimeout(badges, 4000); setInterval(badges, 120000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) badges(); });
+
+/* ================= palette: clients, tasks, threads ================= */
+const PAL = { q: "", items: [], t: 0, seq: 0 };
+const like = s => "%" + s.replace(/[\\%_]/g, m => "\\" + m) + "%";
+async function palFetch(q, seq) {
+  const sb = sbc(); if (!sb) return;
+  const p = like(q);
+  const [cl, tk, ts, te] = await Promise.all([
+    sb.from("clients").select("id,name,show").ilike("name", p).limit(5),
+    sb.from("tasks").select("id,title,owner,status").ilike("title", p).neq("status", "dropped").order("created_at", { ascending: false }).limit(6),
+    sb.from("threads").select("lead_email,subject,at").ilike("subject", p).order("at", { ascending: false }).limit(5),
+    sb.from("threads").select("lead_email,subject,at").ilike("lead_email", p).order("at", { ascending: false }).limit(5),
+  ]);
+  if (seq !== PAL.seq) return;
+  const items = [];
+  (cl.data || []).forEach(c => items.push({ g: "Clients", label: c.name, hint: c.show || "client board", icon: "film", run: () => window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("clients", { c: c.id }) }));
+  (tk.data || []).forEach(t => items.push({ g: "Tasks", label: cut(t.title, 80), hint: `${t.owner || ""} · ${t.status}`, icon: "board", run: () => window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("todos", { t: t.id }) }));
+  const seen = new Set();
+  [...(ts.data || []), ...(te.data || [])].filter(t => { const k = t.lead_email + "|" + t.subject; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6)
+    .forEach(t => items.push({ g: "Threads", label: cut(t.subject || "(no subject)", 80), hint: `${t.lead_email} · ${ago(t.at)}`, icon: "mail", run: () => window.BEJU_CRM_LEAD && window.BEJU_CRM_LEAD(t.lead_email) }));
+  PAL.items = items;
+  const inp = document.getElementById("pal-q");
+  if (inp && !document.getElementById("pal").hidden && inp.value.trim().toLowerCase() === q && window.BEJU_PAL_RENDER) window.BEJU_PAL_RENDER();
+}
+window.BEJU_PAL_MORE = raw => {
+  const q = String(raw || "").trim().toLowerCase();
+  if (q.length < 2) { PAL.q = q; PAL.items = []; return []; }
+  if (q !== PAL.q) { PAL.q = q; PAL.items = []; clearTimeout(PAL.t); const seq = ++PAL.seq; PAL.t = setTimeout(() => palFetch(q, seq).catch(() => {}), 220); }
+  return PAL.items;
+};
+})();
