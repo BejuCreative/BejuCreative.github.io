@@ -476,3 +476,5 @@ button.rl-link{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .hb-stol li{display:flex;align-items:center;gap:var(--rl-s1)} .hb-stol b{color:var(--rl-ink);font-weight:500} .hb-stol i{width:10px;height:10px;border-radius:3px;display:inline-block}
 rect.hb-st.s0{fill:var(--rl-ink)} rect.hb-st.s2{fill:color-mix(in srgb,var(--rl-ink) 55%,var(--rl-card))} rect.hb-st.s4{fill:color-mix(in srgb,var(--rl-ink) 25%,var(--rl-card))} rect.hb-st.free{fill:var(--rl-line)}
 i.hb-st.s0{background:var(--rl-ink)} i.hb-st.s2{background:color-mix(in srgb,var(--rl-ink) 55%,var(--rl-card))} i.hb-st.s4{background:color-mix(in srgb,var(--rl-ink) 25%,var(--rl-card))} i.hb-st.free{background:var(--rl-line)}
+.hb-stom{display:grid;gap:var(--rl-s2)} .hb-stoh small{display:block;color:var(--rl-mute);font-size:var(--rl-fs-sm)} .hb-red{color:var(--rl-red)}
+rect.hb-st.red{fill:var(--rl-red)}

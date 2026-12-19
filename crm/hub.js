@@ -236,6 +236,7 @@ const CATS = ["Leads", "Replies & follow-ups", "Video", "Clients", "Money", "Sys
 const JOBS = {
   crmsync: ["Mac (launchd)", "Clients", "Fills the CRM with every paying client: Stripe payments, delivered videos, show and channel.", "hourly"],
   fathomsync: ["Mac (launchd)", "Clients", "Pulls Fathom call recordings and summaries into the CRM.", "every 15 min"],
+  crmextras: ["Mac (launchd)", "System", "Refreshes the CRM's Stripe links list and the Supabase storage card.", "hourly"],
   fathomfollowups: ["Mac (launchd)", "Replies & follow-ups", "Finds follow-up calls agreed in Fathom calls; asks a founder to book them (Needs your OK).", "hourly"],
   briefsync: ["Mac (launchd)", "Clients", "Copies brief-form answers into the CRM and rings the bell for each new form.", "every 5 min"],
   callsboard: ["Mac (launchd)", "Replies & follow-ups", "Puts every upcoming founder call on the to-do board with a prep note.", "every 15 min"],
@@ -420,16 +421,15 @@ async function loadIntegrations(A) {
 }
 /* 12-19 Simas: "see Supabase storage and what's left". crm_panels 'storage' (scripts/crm_storage.py: Supabase disk API + database sizes). */
 const mb = b => b == null ? "—" : b >= 1e9 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB";
+const PLAN = { name: "Free", db: 500 * 1048576, files: 1024 * 1048576 };   // SIMAS 12-19: the project is on Supabase Free (500 MB database, 1 GB files)
 function storageCard(x) {
-  const d = x && x.data; if (!d || !d.disk_total) return card("Supabase storage", `<p class="hb-empty">Storage not measured yet.</p>`);
-  const T = d.disk_total, pc = v => (100 * v / T), sys = Math.max(0, d.disk_used - d.db - d.files), used = 100 * d.disk_used / T;
-  const seg = [["Database", d.db, "s0"], ["Files", d.files, "s2"], ["System & backups", sys, "s4"]];
-  let at = 0; const bar = seg.map(([n, v, c]) => { const w = pc(v), r = `<rect x="${at.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="6" class="hb-st ${c}"><title>${esc(n)}: ${mb(v)}</title></rect>`; at += w; return r; }).join("");
-  return card("Supabase storage", `<div class="hb-sto"><div class="hb-stoh"><div><b>${mb(d.disk_used)}</b> used of ${mb(T)}</div><div class="hb-stor"><b>${Math.round(used)}%</b><small>${mb(d.disk_free)} left</small></div></div>
-    <svg class="hb-stob" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${Math.round(used)}% of the disk used"><rect x="0" y="0" width="100" height="6" class="hb-st free"></rect>${bar}</svg>
-    <ul class="hb-stol">${seg.map(([n, v, c]) => `<li><i class="hb-st ${c}"></i>${esc(n)}: <b>${mb(v)}</b></li>`).join("")}<li><i class="hb-st free"></i>Left: <b>${mb(d.disk_free)}</b></li></ul>
+  const d = x && x.data; if (!d || !d.db) return card("Supabase storage", `<p class="hb-empty">Storage not measured yet.</p>`);
+  const meter = (label, used, cap) => { const pc = Math.min(100, 100 * used / cap), left = Math.max(0, cap - used);
+    return `<div class="hb-stom"><div class="hb-stoh"><div><small>${esc(label)}</small><b>${mb(used)}</b> of ${mb(cap)}</div><div class="hb-stor"><b class="${pc >= 80 ? "hb-red" : ""}">${Math.round(pc)}%</b><small>${mb(left)} left</small></div></div>
+    <svg class="hb-stob" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)}: ${Math.round(pc)}% used"><rect x="0" y="0" width="100" height="6" class="hb-st free"></rect><rect x="0" y="0" width="${pc.toFixed(2)}" height="6" class="hb-st ${pc >= 80 ? "red" : "s0"}"></rect></svg></div>`; };
+  return card("Supabase storage", `<div class="hb-sto">${meter("Database", d.db, PLAN.db)}${meter("Files", d.files, PLAN.files)}
     <table class="hb-tbl"><thead><tr><th>Part of the database</th><th>Size</th><th>Share</th></tr></thead><tbody>${(d.modules || []).map(m => `<tr><td>${esc(m.name)}</td><td>${mb(m.bytes)}</td><td>${Math.round(100 * m.bytes / (d.db || 1))}%</td></tr>`).join("")}</tbody></table>
-    <p class="hb-foot">Files: ${nf.format(d.files_n || 0)} in Supabase storage. Measured ${esc(ago(x.updated_at))} by scripts/crm_storage.py.</p></div>`);
+    <p class="hb-foot">${PLAN.name} plan limits. ${nf.format(d.files_n || 0)} files. Server disk: ${mb(d.disk_used)} of ${mb(d.disk_total)}. Measured ${esc(ago(x.updated_at))}, refreshed every hour.</p></div>`);
 }
 function viewIntegrations(d) {
   const now = Date.now(), grp = SVC.map(s => [s[0], []]);
