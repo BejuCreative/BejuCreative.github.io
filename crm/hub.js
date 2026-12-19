@@ -104,7 +104,7 @@ const mins = m => m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`;
 function medTile(med, n, unans, sc) {   // live reply_events first; when that table has no rows (being rebuilt), the scorecard's own median from the same table
   if (med != null) return tile("Median first reply", mins(med), `${n} answered human replies, last 7 d${unans ? ` · ${unans} not answered yet` : ""}`);
   const m = sc && /median (\d+(?:\.\d+)?) min/.exec(sc.detail || "");
-  if (m) return tile("Median first reply", mins(+m[1]), `week of ${esc(sc.week_start.slice(5))} · scorecard, as of ${esc(ago(sc.computed_at))} · ${esc(sc.display || "")} ≤ 20 min`);
+  if (m && +m[1] > 0) return tile("Median first reply", mins(+m[1]), `week of ${esc(sc.week_start.slice(5))} · scorecard, as of ${esc(ago(sc.computed_at))} · ${esc(sc.display || "")} ≤ 20 min`);
   return tile("Median first reply", "—", "no reply rows in the last 7 days");
 }
 function viewOverview(d) {
@@ -185,7 +185,7 @@ function viewSupervisor(d) {
       <div><b>${Q && d.dr !== null ? Q.count : "—"}</b><small>waiting for a founder</small></div>
       <div><b>${ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—"}</b><small>jobs OK, 7 d (${ok + bad})</small></div>
     </div>
-    <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("Auto-send on", "g")} the draft-sender job is active (Supabase cron, ${esc(ds.schedule)})` : `${chip("Auto-send off", "r")} the draft-sender job is paused`) : chip("mode unknown")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
+    <p class="hb-mode">Mode: ${ds ? (ds.active ? `${chip("draft-sender cron: active", "g")} it sends reply drafts whose auto-send time has come (${esc(ds.schedule)})` : `${chip("draft-sender cron: paused", "r")} no draft sends itself`) : chip("draft-sender cron: not readable")} · $1k+, custom offers and new terms always wait for a founder (hard lines 2–3).</p>
   </section>`;
   const agentCard = a => `<article class="hb-agent">
     <header><b>${esc(laneName(a.side, a.lane))}</b>${chip(a.st[0], a.st[1])}</header>
@@ -268,19 +268,19 @@ function viewAutomations(d) {
     <header><b>${esc(x.name)}</b>${x.active === false ? chip("paused", "o") : ""}${x.lastOk === false ? chip("last run failed", "r") : ""}</header>
     <p class="hb-what">${esc(x.what)}</p>
     <div class="hb-chips">${chip(x.cat, "b")}${chip(x.src)}${x.sched ? chip(x.sched) : ""}</div>
-    <dl class="hb-jn"><div><dt>Runs this month</dt><dd>${nf.format(x.runs)}</dd></div><div><dt>Success</dt><dd>${x.runs ? Math.round(100 * x.ok / x.runs) + "%" : "—"}</dd></div><div><dt>Last run</dt><dd>${x.last ? esc(ago(x.last)) : "—"}</dd></div></dl>
+    <dl class="hb-jn"><div><dt>Runs this month</dt><dd>${nf.format(x.runs)}</dd></div><div><dt>${x.src === "Supabase cron" ? "Fired OK" : "Worked"}</dt><dd>${x.runs ? Math.round(100 * x.ok / x.runs) + "%" : "—"}</dd></div><div><dt>Last run</dt><dd>${x.last ? esc(ago(x.last)) : "—"}</dd></div></dl>
     ${x.note ? `<p class="hb-note">${esc(x.note)}</p>` : x.since && x.since > monthStart() ? `<p class="hb-note">Counted since ${esc(x.since.slice(5))}</p>` : ""}${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : ""}
   </article>`;
   return `<div class="hb-wrap">
     <div class="hb-kpis">
       ${tile("Runs this month", nf.format(runs), cover ? `counted since ${esc(cover.slice(5))} (the cron log keeps 3 days; launchd logging started 19 Dec)` : "nothing counted yet")}
-      ${tile("Success", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs`)}
-      ${tile("Failed in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "all good", { cls: fail24 ? "hb-bad" : "" })}
+      ${tile("Ran OK", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs · for a cron job OK = it fired`)}
+      ${tile("Failed runs in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "none failed to run; results of the synced data are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations" })}
       ${tile("Jobs tracked", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase cron · ${L.filter(x => x.src !== "Supabase cron").length} Mac launchd`)}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
     <div class="hb-jobs">${L.map(jc).join("")}</div>
-    <p class="hb-foot">Supabase cron "success" means the job fired; an edge function's own result shows on Integrations. Only the launchd jobs wrapped by run_job.py are logged so far; the other Mac jobs come in phase 2. No on/off switches here yet. Read ${esc(ago(d.at))}.</p>
+    <p class="hb-foot">For Supabase cron jobs "fired OK" means pg_cron started the call; whether the sync itself worked shows on Integrations. Only the launchd jobs wrapped by run_job.py are logged so far; the other Mac jobs come in phase 2. No on/off switches here yet. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 function wireAutomations(A) {
