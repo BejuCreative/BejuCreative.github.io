@@ -53,7 +53,7 @@ html[data-mode="dark"] .gc [class*="k-"],html[data-mode="dark"] .gc-pop [class*=
 .gc-md{position:relative;height:30px;border:0;border-radius:50%;background:none;font-size:12px;font-weight:500;cursor:pointer;color:var(--ds-ink-2)}
 .gc-md:hover{background:var(--ds-hover)}
 .gc-md.out{color:var(--ds-faint)}
-.gc-md.rng{background:var(--ds-accent-soft);border-radius:8px}
+.gc-md.rng{display:block;padding:0;background:var(--ds-accent-soft);border-radius:8px}   /* crm.css .rng (range switch) is display:flex + padding; undo it so the date stays centred */
 .gc-md.sel{background:var(--ds-accent-soft);color:var(--ds-accent-2);font-weight:700;border-radius:50%}
 .gc-md.now{background:var(--ds-accent);color:var(--ds-accent-ink);font-weight:700;border-radius:50%}
 .gc-md.has::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ds-accent)}
@@ -351,3 +351,6 @@ html[data-mode="dark"] .gc [class*="k-"],html[data-mode="dark"] .gc-pop [class*=
 .gc-sq.cx{background:var(--ds-faint)}
 .gc-chip{overflow:hidden}
 @container (max-width:80px){.gc-chip.k-sched .gc-lg,.gc-chip.k-sched:hover .gc-lg{width:14px;height:14px;margin-left:-5px} .gc-chip .gc-lg .ds-logo{width:9px;height:9px}}
+
+/* r7: calendar form errors read as errors */
+.gc-ferr{color:var(--ds-risk-ink);font-weight:600}

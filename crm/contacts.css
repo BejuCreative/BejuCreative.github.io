@@ -25,7 +25,7 @@
 :root[data-mode="dark"] .ct-nx i.late{color:var(--orange)}
 .ct-meta{justify-items:start}
 .ct-meta small{color:var(--mute);font-size:12px}
-.ct-usd{font-family:var(--mono);font-weight:500;font-size:14px;text-align:right;white-space:nowrap;color:var(--green)}
+.ct-usd{font-family:var(--ds-font);font-variant-numeric:tabular-nums;font-weight:500;font-size:14px;text-align:right;white-space:nowrap;color:var(--green)}
 .ct-ed{flex:none;width:40px;height:40px;border-radius:12px}
 .ct-ed[aria-expanded="true"]{color:var(--key);border-color:var(--focus)}
 

@@ -220,7 +220,8 @@ function ops(S, now, opt) {
   const scopesOut = (S.scopes || []).filter(s => s.status === "sent" && !s.paid_at);
   scopesOut.forEach(s => { const k = lc(s.email); if (!k) return; const cur = L.get(k);
     if (isClient(k)) return;   // an upsell to a client shows on Money and the client page, not as a new lead
-    L.set(k, { ...(cur || {}), email: k, name: (cur && cur.name) || s.client, stage: "offer", at: Math.max(t(s.sent_at), cur ? cur.at : 0), scope: s }); });
+    const keep = cur && cur.scope && t(cur.scope.sent_at) > t(s.sent_at);   // r7: the newest scope wins, so its date, amount and link stay together (rows are unordered)
+    L.set(k, { ...(cur || {}), email: k, name: (cur && cur.name) || s.client, stage: "offer", at: Math.max(t(s.sent_at), cur ? cur.at : 0), scope: keep ? cur.scope : s }); });
   const cards = [...L.values()].map(x => ({ id: "lead:" + x.email, stage: x.stage, title: nameOf(x.email, x.name), email: x.email, at: x.at, owner: x.owner || "",
     waiting: waiting.has(x.email) ? t(waiting.get(x.email).due) : 0, sampleStatus: x.sampleStatus || "", leadStage: x.leadStage || "", scope: x.scope || null }));
   /* order stages: one card per order (order_progress, legacy rows left out) */

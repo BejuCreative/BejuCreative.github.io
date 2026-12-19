@@ -25,6 +25,7 @@ const ago = t => { if (!t) return ""; const d = Math.floor((Date.now() - new Dat
 const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 8; };
 const days = n => `${nf.format(n)} ${Math.abs(n) === 1 ? "day" : "days"}`;
 const pg = () => D.documentElement.dataset.pg || "";
+const syncClear = inp => { const b = inp.closest(".ds-field")?.querySelector("[data-clear]"); if (b) b.tabIndex = inp.value ? 0 : -1; };   // empty field: Clear is invisible, so out of the tab order
 const qs = () => new URLSearchParams(location.search);
 
 /* the journey (plan decision): Lead → Free sample → Call → Paid → Onboarding → Delivering → Renewal due → Renewed / Lost */
@@ -37,8 +38,8 @@ const TRACK = ["lead", "sample", "call", "paid", "onboarding", "delivering", "re
 const MOOD = { happy: ["Happy", "smile", "ok"], ok: ["OK", "meh", "watch"], risk: ["At risk", "frown", "risk"] };
 const stPill = k => { const s = ST[k] || [k || "Unknown", "spark", "neutral"]; return `<span class="ds-pill" data-tone="${s[2]}">${I(s[1])}${esc(s[0])}</span>`; };
 const face = (m, big) => m && MOOD[m.mood]
-  ? `<span class="c4-face${big ? " lg" : ""}" data-tone="${MOOD[m.mood][2]}" title="${esc(MOOD[m.mood][0] + (m.reason ? ": " + m.reason : ""))}">${I(MOOD[m.mood][1])}</span>`
-  : `<span class="c4-face is-none${big ? " lg" : ""}" title="Not scored yet">${I("meh")}</span>`;
+  ? `<span class="c4-face${big ? " lg" : ""}" data-tone="${MOOD[m.mood][2]}" role="img" aria-label="${esc("Mood: " + MOOD[m.mood][0])}" title="${esc(MOOD[m.mood][0] + (m.reason ? ": " + m.reason : ""))}">${I(MOOD[m.mood][1])}</span>`
+  : `<span class="c4-face is-none${big ? " lg" : ""}" role="img" aria-label="Mood: not scored yet" title="Not scored yet">${I("meh")}</span>`;
 const av = (c, cls = "") => `<span class="ds-avatar${cls ? " " + cls : ""}" data-c="${hue(c.id)}">${esc(c.initials || "?")}</span>`;
 
 /* state that survives a repaint (5-minute timer, live refresh, Back) */
@@ -59,15 +60,16 @@ function leftOf(c) {
   const v = c.videos || {};
   if (isLost(c)) return { txt: "—", tone: "", why: "Not a client now" };
   if (v.owed == null || v.paid == null) return { txt: "Size unknown", tone: "missing", why: "The order has no video count" };   // no size = no owed number, never a fake 0
-  if (!v.period_open) return { txt: v.owed > 0 ? `${nf.format(v.owed)} owed, ended` : "Period ended", tone: v.owed > 0 ? "watch" : "missing", why: "This paid period is over" };
-  if (v.late > 0) return { txt: `${nf.format(v.owed)} owed`, tone: "risk", late: v.late };
-  return { txt: v.owed > 0 ? `${nf.format(v.owed)} owed` : "All made", tone: v.owed > 0 ? "" : "ok" };
+  if (!v.period_open) return { txt: v.owed > 0 ? `${nf.format(v.owed)} to make, ended` : "Period ended", tone: v.owed > 0 ? "watch" : "missing", why: "This paid period is over" };
+  if (v.late > 0) return { txt: `${nf.format(v.owed)} to make`, tone: "risk", late: v.late };
+  return { txt: v.owed > 0 ? `${nf.format(v.owed)} to make` : "All made", tone: v.owed > 0 ? "" : "ok" };
 }
 function renewOf(c) {
   const r = c.renewal;
   if (!r) return c.stage === "renewal_due" ? { txt: "Pack done", tone: "watch" } : { txt: "—", tone: "missing" };
   const n = r.days_left;
   if (r.status === "past_due") return { txt: "Past due", tone: "risk" };
+  if (n == null) return { txt: "—", tone: "missing" };   // no charge date on record: never "0 days"
   if (r.cancel_at_period_end) return { txt: `Ends in ${days(n)}`, tone: "risk" };
   return { txt: n < 0 ? `${days(-n)} late` : n === 0 ? "Today" : `In ${days(n)}`, tone: n <= 3 ? "risk" : n <= 7 ? "watch" : "info" };
 }
@@ -109,7 +111,7 @@ const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due
 const inStage = (c, f) => f === "all" ? true : f === "active" ? !isLost(c) : f === "attn" ? !isLost(c) && (flagsOf(c).length > 0 || (c.mood && c.mood.mood === "risk")) : c.stage === f;
 const inMood = (c, f) => !f ? true : f === "none" ? !c.mood : !!c.mood && c.mood.mood === f;
 const SORTS = { risk: ["Risk first", (a, b) => riskScore(b) - riskScore(a) || a.name.localeCompare(b.name)], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
-  renewal: ["Renewal date", (a, b) => (a.renewal ? a.renewal.days_left : 1e6) - (b.renewal ? b.renewal.days_left : 1e6) || a.name.localeCompare(b.name)],
+  renewal: ["Renewal date", (a, b) => (a.renewal?.days_left ?? 1e6) - (b.renewal?.days_left ?? 1e6) || a.name.localeCompare(b.name)],
   left: ["Videos left", (a, b) => ((b.videos || {}).owed ?? -1) - ((a.videos || {}).owed ?? -1) || a.name.localeCompare(b.name)] };
 const MOODF = [["", "All moods", "users"], ["happy", "Happy", "smile"], ["ok", "OK", "meh"], ["risk", "At risk", "frown"], ["none", "Not scored", "spark"]];
 
@@ -139,16 +141,16 @@ function headlines(L) {
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
   const late = act.reduce((s, c) => s + ((c.videos || {}).late || 0), 0);
   const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = ren.reduce((s, c) => s + (+c.money?.price || 0), 0);
-  const attn = act.filter(c => inStage(c, "attn")).length, scored = L.some(c => c.mood);
+  const attn = act.filter(c => inStage(c, "attn")).length;
   const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
     <b class="ds-hl-num" data-count="${key}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span>`;
     return act === "renewals" ? `<a class="ds-card ds-headline is-link" data-tone="${tone}" href="?p=clients&amp;s=renewals" data-hb-p="clients" data-hb-x="s=renewals" data-tilt="3">${inner}</a>`
       : `<button type="button" class="ds-card ds-headline is-link c4-hl" data-tone="${tone}" data-c4go="${act}" data-tilt="3">${inner}</button>`; };
   return `<div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
     ${hl("accent", "users", "Active clients", nf.format(act.length), "c4.active", `${nf.format(act.filter(c => c.renewal).length)} on a subscription`, "active")}
-    ${hl(late ? "risk" : "info", "video", "Videos owed now", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
+    ${hl(late ? "risk" : "info", "video", "Videos still to make", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
     ${hl("money", "renew", "Renewals in 14 days", nf.format(ren.length), "c4.ren", ren.length ? `${esc(money(renSum))} to charge` : "None due", "renewals")}
-    ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", scored ? "Flags or at-risk mood" : "Mood not scored yet", "attn")}
+    ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", "Flags or at-risk mood", "attn")}
   </div>`;
 }
 let S_SEEN = null;   // r5: ?p=clients&s=<tab key> (e.g. attn from Today's at-risk card) picks the tab once per link, then clicks rule
@@ -160,7 +162,7 @@ function viewList(d) {
     ${headlines(L)}
     <section class="ds-card c4-card">
       <div class="c4-tools">
-        <label class="ds-field c4-q${Q ? " has-value" : ""}">${I("search")}<input id="c4-q" type="text" value="${esc(Q)}" placeholder="Find a client" aria-label="Find a client" autocomplete="off"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear">${I("x")}</button></label>
+        <label class="ds-field c4-q${Q ? " has-value" : ""}">${I("search")}<input id="c4-q" type="text" value="${esc(Q)}" placeholder="Find a client" aria-label="Find a client" autocomplete="off"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear"${Q ? "" : ' tabindex="-1"'}>${I("x")}</button></label>
         <nav class="ds-tabs c4-tabs" role="tablist" aria-label="Stage">${STABS.map(([k, l]) => `<button type="button" role="tab" data-c4st="${k}" aria-selected="${k === STF}">${esc(l)} <span class="c4-n">${nf.format(cnt(k))}</span></button>`).join("")}</nav>
         <span class="c4-drops">
           <details class="ds-drop is-right c4-drop"><summary class="ds-btn sm">${I(md[2])}${esc(md[1])}${I("chevron-down")}</summary><div class="ds-drop-pop">${MOODF.map(([k, l, i]) => `<button type="button" data-c4md="${k}"${k === MDF ? ' aria-current="true"' : ""}>${I(i)}${esc(l)}</button>`).join("")}</div></details>
@@ -201,12 +203,12 @@ function viewBoard(d) {
 /* ---------- renewals view ---------- */
 function viewRenewals(d) {
   const L = d.list.filter(c => !isLost(c));
-  const subs = L.filter(c => c.renewal).sort((a, b) => a.renewal.days_left - b.renewal.days_left);
+  const subs = L.filter(c => c.renewal).sort((a, b) => (a.renewal.days_left ?? 1e6) - (b.renewal.days_left ?? 1e6));
   const packs = L.filter(c => !c.renewal && c.stage === "renewal_due").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
-  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
+  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = in14.reduce((s, c) => s + (+c.money?.price || 0), 0);
   const srow = c => { const r = c.renewal, t = renewOf(c);
     return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
-      <span class="c4-cd" data-tone="${t.tone || "info"}"><b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small></span>
+      <span class="c4-cd" data-tone="${t.tone || "info"}">${r.days_left == null ? `<b class="ds-missing">—</b><small>no date</small>` : `<b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small>`}</span>
       ${av(c)}<span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc(dd(r.at))} · ${esc(money(c.money?.price, c.money?.currency))} ${esc(c.money?.plan || "")}</span></span>
       <span class="c4-col c4-rdate">${esc(dd(r.at))}</span>
       <span class="c4-col c4-rmoney">${esc(money(c.money?.price, c.money?.currency))}<small class="c4-plan">${esc(c.money?.plan || "")}</small></span>
@@ -260,7 +262,7 @@ function moodHtml(c) {
       <button type="button" class="ds-plus-btn" aria-expanded="false">${I("plus")}Change mood</button>
       <div class="ds-plus-body"><form class="c4-mform" id="c4-mform" novalidate>
         <div class="c4-faces" role="radiogroup" aria-label="Mood">${Object.entries(MOOD).map(([k, [l, i, t]]) => `<button type="button" role="radio" data-mood="${k}" data-tone="${t}" aria-checked="${!!m && m.mood === k}"><span class="c4-face" data-tone="${t}">${I(i)}</span>${esc(l)}</button>`).join("")}</div>
-        <label class="ds-field">${I("edit")}<input name="why" type="text" maxlength="200" placeholder="Why? One short line" aria-label="Why"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear">${I("x")}</button></label>
+        <label class="ds-field">${I("edit")}<input name="why" type="text" maxlength="200" placeholder="Why? One short line" aria-label="Why"><button type="button" class="ds-iconbtn" data-clear aria-label="Clear" tabindex="-1">${I("x")}</button></label>
         <div class="c4-mform-f"><span class="c4-mmsg" id="c4-mmsg" role="status"></span><button type="submit" class="ds-btn is-primary sm">Save</button></div>
       </form></div>
     </div></div>`;
@@ -276,7 +278,7 @@ function videosHtml(c) {
     ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
       <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
     ${v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
-    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.period_open ? "" : " (period ended)"}</p>` : ""}
+    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
     ${sizeHtml(c)}
   </section>`;
 }
@@ -294,14 +296,28 @@ function sizeHtml(c) {
 }
 async function saveSize(form) {
   const msg = form.querySelector("#c4-smsg"), btn = form.querySelector('button[type="submit"]'), ord = +form.dataset.ord, n = +form.elements.n.value;
+  const id = form.closest(".ds-panel")?.dataset.c4;   // captured before the await: a refill mid-save can detach this form
   if (!ord || !Number.isInteger(n) || n < 1 || n > 500) { msg.classList.remove("is-ok"); msg.textContent = "Type a whole number from 1 to 500."; MO() && MO().shake(form); return; }
   btn.disabled = true; msg.textContent = ""; msg.classList.remove("is-ok");
   try {
     const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_order_set", { p_id: ord, p_shorts: n });
     if (r.error) throw r.error;
-    msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos. Numbers update within a minute.`;
-    MO() && MO().successCheck && MO().successCheck(msg);
     form.reset();
+    /* show the new size now (the live refresh confirms it later). owed follows the server rule (crm_client_journey):
+       with a video list it is the open videos (the size does not change it); without one it is paid - sent, never below 0. */
+    const c = CUR && CUR.list.find(x => x.id === id);
+    if (c && c.videos) {
+      const v = c.videos; v.paid = n;
+      if (v.built == null) v.owed = v.sent != null ? Math.max(0, n - v.sent) : null;
+      const sec = form.closest(".c4-sec"), tmp = D.createElement("div"); tmp.innerHTML = videosHtml(c);
+      const fresh = tmp.firstElementChild, keep = form.closest(".c4-sset"), slot = fresh.querySelector(".c4-sset");
+      if (sec && keep && slot && sec.isConnected) { slot.replaceWith(keep); sec.replaceWith(fresh); setBars(fresh); const lb = keep.querySelector(".ds-plus-btn"); if (lb) lb.innerHTML = `${I("edit")}Fix the video count`; }
+      const root = D.getElementById("spage"), r = root && root.querySelector(`[data-c4row="${CSS.escape(id)}"]`);
+      if (r) { const t = D.createElement("ul"); t.innerHTML = row(c, true); r.replaceWith(t.firstElementChild); filterQ(root); }
+      const hr = root && !root.querySelector(".c4")?.dataset.s && root.querySelector(".c4-hrow"); if (hr) { const t = D.createElement("div"); t.innerHTML = headlines(CUR.list); hr.replaceWith(t.firstElementChild); }
+    }
+    msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos.`;
+    MO() && MO().successCheck && MO().successCheck(msg);
   } catch (e) {
     msg.textContent = `Couldn't save: ${String(e && e.message || e).slice(0, 120)}`;
     MO() && MO().shake(form);
@@ -309,7 +325,7 @@ async function saveSize(form) {
 }
 function moneyHtml(c) {
   const m = c.money || {}, r = c.renewal;
-  const cd = r ? `<div class="c4-count" data-tone="${renewOf(c).tone || "info"}"><b>${r.days_left < 0 ? nf.format(-r.days_left) : nf.format(r.days_left)}</b><span>${r.days_left < 0 ? "days late" : Math.abs(r.days_left) === 1 ? "day to renewal" : "days to renewal"}<small>${esc(dd(r.at))}${r.cancel_at_period_end ? " · cancels" : ""}${r.status === "past_due" ? " · past due" : ""}</small></span></div>`
+  const cd = r ? `<div class="c4-count" data-tone="${renewOf(c).tone || "info"}"><b${r.days_left == null ? ' class="ds-missing"' : ""}>${r.days_left == null ? "—" : r.days_left < 0 ? nf.format(-r.days_left) : nf.format(r.days_left)}</b><span>${r.days_left == null ? "renewal date unknown" : r.days_left < 0 ? "days late" : Math.abs(r.days_left) === 1 ? "day to renewal" : "days to renewal"}<small>${esc(dd(r.at))}${r.cancel_at_period_end ? " · cancels" : ""}${r.status === "past_due" ? " · past due" : ""}</small></span></div>`
     : `<p class="c4-note">${c.stage === "renewal_due" ? "No subscription. The pack is done: offer the next one." : isLost(c) ? "No live subscription." : "No subscription on record."}</p>`;
   return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="money">${I("money")}</i><h3>Money</h3></header>
     <div class="c4-mgrid"><span><b>${esc(money(m.price, m.currency))}</b><small class="c4-plan">${esc(m.plan || "No plan")}</small></span><span><b>${esc(money(m.paid_total, m.currency))}</b><small>Paid in total</small></span><span><b>${m.payments == null ? "—" : nf.format(m.payments)}</b><small>${m.last_payment_at ? "Last " + esc(dd(m.last_payment_at)) : "Payments"}</small></span></div>
@@ -368,8 +384,8 @@ function markRow(id) { D.querySelectorAll("#spage [data-c4]").forEach(a => a.dat
 function syncPanel() {
   const id = qs().get("c"), p = D.getElementById("c4-panel");
   if (!id) { closeSilently(); return; }
-  if (OPEN_ID === id && p && p.classList.contains("is-open")) {   // a repaint: refresh the facts, but never wipe an open mood form
-    const c = CUR && CUR.list.find(x => x.id === id); if (c && !p.querySelector(".c4-mset.is-open")) fillPanel(p, c); return; }
+  if (OPEN_ID === id && p && p.classList.contains("is-open")) {   // a repaint: refresh the facts, but never wipe an open form (mood or video count) or a focused field
+    const c = CUR && CUR.list.find(x => x.id === id); if (c && !p.querySelector(".ds-plus.is-open") && !(p.contains(D.activeElement) && D.activeElement.matches("input, textarea, select"))) fillPanel(p, c); return; }
   if (!openClient(id, false)) { closeSilently(); if (CUR) history.replaceState({ p: "clients" }, "", urlFor(null)); }   // an unknown id: drop it from the URL
 }
 /* Back / Forward inside this page (only ?c= changed): handle it here, so side.js does not repaint the whole page */
@@ -409,7 +425,7 @@ async function saveMood(form) {
     paint(); counts();
     if (p.dataset.c4 !== id) return;
     const plus = form.closest(".ds-plus"); if (plus && MO()) MO().plusToggle(plus, false);
-    form.reset(); form.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.mood === c.mood.mood)));
+    form.reset(); syncClear(form.elements.why); form.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.mood === c.mood.mood)));
     const h = p.querySelector(".c4-mood-t b"); if (h && MO()) MO().successCheck(h);
   } catch (e) {
     c.mood = prev; paint(); counts();
@@ -424,6 +440,7 @@ D.addEventListener("click", ev => {
   if (f) { f.parentNode.querySelectorAll("[data-mood]").forEach(b => b.setAttribute("aria-checked", String(b === f))); return; }
   const a = t.closest("#c4-panel a[data-hb-p]"); if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) closeSilently();   // hub.js then moves to that page
 });
+D.addEventListener("input", ev => { const t = ev.target; if (t.closest && t.closest('#c4-panel .ds-field input[name="why"]')) syncClear(t); });
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-mform"); if (!f) return; ev.preventDefault(); saveMood(f); });
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-sform"); if (!f) return; ev.preventDefault(); saveSize(f); });
 
@@ -433,7 +450,7 @@ function wire(A) {
   box.dataset.s = s; FIRST = false;
   const h1 = root.querySelector(".sp-h h1"); if (h1) h1.textContent = s === "board" ? "Journey board" : s === "renewals" ? "Renewals" : "Clients";
   const q = root.querySelector("#c4-q");
-  if (q) { q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); filterQ(root); }); filterQ(root); }
+  if (q) { q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); syncClear(q); filterQ(root); }); filterQ(root); }
   syncPanel();
 }
 /* one delegated click handler for the page (bound once: #spage outlives every repaint) */
@@ -462,7 +479,7 @@ function repaintTools(root) {   // a mood / sort change: redraw the card (the dr
   const card = root.querySelector(".c4-card"); if (!card || !CUR) return;
   const tmp = D.createElement("div"); tmp.innerHTML = viewList(CUR); const fresh = tmp.querySelector(".c4-card");
   card.replaceWith(fresh); const q = fresh.querySelector("#c4-q");
-  if (q) q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); filterQ(root); });
+  if (q) q.addEventListener("input", () => { Q = q.value; q.closest(".ds-field").classList.toggle("has-value", !!Q); syncClear(q); filterQ(root); });
   filterQ(root); MO() && MO().tabs && MO().tabs(fresh.querySelector(".ds-tabs"));
 }
 

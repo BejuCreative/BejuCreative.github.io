@@ -135,6 +135,7 @@ html.sn-m .snav .sn-badge{box-shadow:0 0 0 2px var(--rl-shell)}
 .top .pal-btn svg{color:var(--ds-accent)}
 .top .nt-n,.top .nt-btn i{background:var(--ds-risk);color:#fff}
 .top .stat{box-shadow:none}
+.top .stat small{font-family:var(--ds-font);font-variant-numeric:tabular-nums}   /* DS: numbers are Geist + tabular-nums, never mono */
 .rl-me .rl-av{background:var(--ds-accent-soft);color:var(--ds-accent-2);border-color:var(--ds-card)}
 /* the work panel and the page head */
 .sp-h h1{font-size:var(--rl-fs-xl);font-weight:600;letter-spacing:-.025em}
@@ -331,6 +332,7 @@ a.ds-row:hover,button.ds-row:hover,.ds-row.is-link:hover,.ds-row[aria-current="t
 .ds-field>svg{width:16px;height:16px;flex:none}
 .ds-field input,.ds-field select{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;font:inherit;font-size:var(--ds-fs);color:var(--ds-ink)}
 .ds-field input:focus-visible{outline:0}
+.ds-field :is(input,select,textarea):is(:focus,:focus-visible){outline:0}   /* one ring: the field wrapper's :focus-within shadow */
 .ds-field [data-clear]{opacity:0;pointer-events:none;width:26px;height:26px;transition:opacity var(--ds-t-fast)}
 .ds-field.has-value [data-clear]{opacity:1;pointer-events:auto}
 

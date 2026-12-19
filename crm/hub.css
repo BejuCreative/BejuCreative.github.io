@@ -46,6 +46,8 @@ html.sn-m .hb-search .sn-lbl{display:none}
 .hb-livetag + .sn-badge{margin-left:6px}
 .snav .sn-list a:has(.hb-livetag) .hb-livetag{padding:2px 6px}
 .snav .sn-list a:has(.hb-livetag) .hb-livetag + .sn-badge{margin-left:-6px}
+.hb-livetag[hidden]{display:none}   /* 12-19 r7 #6: hub.js shows "Live" only while an AI job runs */
+.snav .sn-list a:has(.hb-livetag) .hb-livetag[hidden] + .sn-badge{margin-left:auto}
 .snav .sn-list>li{min-width:0}
 .snav .sn-list a{min-width:0;overflow:hidden}
 .snav .sn-list a>.sn-lbl:not(.hb-livetag){min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -178,3 +180,7 @@ html.sn-m .hb-search .sn-lbl{display:none}
 .hb-sup .chip{background:rgba(255,255,255,.14);color:#fff}
 .hb-sup .chip.g{background:rgba(61,220,132,.22);color:#c9f7dc}
 .hb-sup .chip.r{background:rgba(232,37,26,.3);color:#ffd9d6}
+/* 12-19 r7 #35: a sideways table scroller is a focusable region with an edge shadow while more columns are hidden (covers ride with the content) */
+.r4-scroll[role=region]{background:linear-gradient(to right,var(--ds-card) 40%,transparent) left center/28px 100% no-repeat local,linear-gradient(to left,var(--ds-card) 40%,transparent) right center/28px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.16),transparent) left center/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.16),transparent) right center/12px 100% no-repeat scroll}
+.r4-scroll[role=region]:focus-visible{outline:2px solid var(--ds-accent,currentColor);outline-offset:2px;border-radius:6px}
+.r4-kc.hb-alerts{white-space:normal;margin-top:var(--ds-s3,12px)}   /* 12-19 r7 #6: the Supervisor badge sum, in words, under Your AIs */

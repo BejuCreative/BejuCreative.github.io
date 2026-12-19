@@ -6,8 +6,8 @@
 /* side.js still runs the classic health strip on ?p=clients: the new page shows mood and flags per client instead */
 html[data-pg="clients"] #spage .ch{display:none}
 /* the top bar must match every other page: skin.css swaps --mono to the sans on ?p=clients and crm.css zeroes the bar's side margins
-   for the classic clients layout. Put back the mono sync text and the reel's bleed (reel.css .top) */
-html.paged[data-pg="clients"] .top .stat small{font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+   for the classic clients layout. Keep the sync text in Geist with tabular numbers (as ds.css) and put back the reel's bleed (reel.css .top) */
+html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-variant-numeric:tabular-nums}
 @media (min-width:601px){html.paged[data-pg="clients"]:is(.sn-x,.sn-m) #app>.top{margin-left:calc(-1 * var(--rl-s6));margin-right:calc(-1 * (var(--rl-s3) + var(--rl-s6)))}}
 @media (max-width:600px){html.paged[data-pg="clients"] #app>.top{margin-left:calc(-1 * var(--rl-s4));margin-right:calc(-1 * var(--rl-s4))}}
 
@@ -188,6 +188,8 @@ html.paged[data-pg="clients"] .top .stat small{font-family:'Geist Mono',ui-monos
   .c4-thead{display:none}
   .c4-row{grid-template-columns:36px minmax(0,1fr) auto;min-height:64px}
   .c4-row .c4-col{display:none}
+  .c4-row .c4-col.c4-flag:not(:empty){display:flex;grid-column:2/-1;grid-row:2;margin-top:-2px}   /* keep the "Watch out" reason on phones, one line under the name */
+  .c4-row .c4-flag .c4-ell{display:block;white-space:nowrap}
   .c4-ph{display:block}
   .c4-mface{display:inline-grid}
   .c4-rrow .c4-col{display:none}

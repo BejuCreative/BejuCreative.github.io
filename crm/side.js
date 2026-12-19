@@ -85,11 +85,13 @@ NAV.addEventListener("focusout", hideTip);
 /* phones: the rail is a drawer */
 function drawer(open) {
   NAV.classList.toggle("open", open); MENU.setAttribute("aria-expanded", open ? "true" : "false");
+  [APP, $("#tabs")].forEach(el => { if (el) el.inert = open; });   // r7: the page, top bar and tab bar behind the open drawer take no focus
   if (open) { SCRIM.hidden = false; requestAnimationFrame(() => SCRIM.classList.add("on")); setTimeout(() => $('[aria-current="page"]', NAV)?.focus(), RM ? 0 : 200); }
   else { SCRIM.classList.remove("on"); setTimeout(() => { if (!NAV.classList.contains("open")) SCRIM.hidden = true; }, 300); }
 }
 MENU.addEventListener("click", () => drawer(!NAV.classList.contains("open")));
 SCRIM.addEventListener("click", () => drawer(false));
+PHONE.addEventListener("change", () => { if (!PHONE.matches && NAV.classList.contains("open")) drawer(false); });   // r7: never leave the page inert after a resize
 NAV.addEventListener("click", ev => { if (PHONE.matches && ev.target.closest("[data-act]")) drawer(false); });
 
 /* ---------------- router (?p=) ---------------- */
@@ -98,7 +100,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   u.searchParams.set("p", p);   // Astra M3: the classic home keeps ?p=dashboard (a bare URL opens Today), so reload / Back show the same screen
-  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f");   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f");   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -219,9 +221,9 @@ function header(p, d) {
    Item: [label, page, extra query, count key (filled from the same model as Today), indent]. Old ?p= URLs are unchanged. */
 const SUBNAV = [
   ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
-  /* 12-19 round 4 SIMAS: Jobs left the main menu and lives here (clients4.js = All clients / Journey board / Renewals). Tasks and Needs your OK came with it. */
+  /* 12-19 round 4 SIMAS: Jobs left the main menu and lives here (clients4.js = All clients / Journey board / Renewals). To-dos and Approvals came with it. */
   ["Clients", [["All clients", "clients", ""], ["Journey board", "clients", "s=board"], ["Jobs", "jobs", ""], ["Renewals", "clients", "s=renewals"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"],
-    ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Client table", "clientlist", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
+    ["To-dos", "todos", "", "#sn-todo-n"], ["Approvals", "approvals", "", "#sn-approvals-n"], ["Client table", "clientlist", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
   ["Contacts", [["Inbox", "inbox", ""], ["All contacts", "contacts", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"]]],
   ["Outreach", [["Overview", "outreach", ""], ["Campaigns", "email", ""], ["Lead sources", "sources", ""], ["Weekly review", "weekly", ""]]],   // 12-19 r3: Inbox first; form stages are chips inside Brief forms (?s= still works)
   ["AI ops", [["Supervisor", "supervisor", ""], ["Simas's Claude", "claudes", "s=simas"], ["Benas's Claude", "claudes", "s=benas"], ["Scraper", "claudes", "s=scraper"], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Slack", "slack", ""], ["Integrations & storage", "integrations", ""]]]];
@@ -370,7 +372,7 @@ async function loadExpenses() {
     must(sb().from("finance_snapshot").select("data,updated_at").eq("id", "stripe").maybeSingle()).catch(() => null), panel("metrics").catch(() => null),
     all("expense_entries", "*", q => q.order("id", { ascending: false })).catch(() => null),
     sb().from("deliveries").select("id", { count: "exact", head: true }).gte("delivered_at", ym + "-01").then(r => r.count, () => null),
-    all("expense_status", "*").catch(() => null), all("payments", "amount,refunded,paid_at,currency").catch(() => null)]);
+    all("expense_status", "*").catch(() => null), all("payments", "amount,refunded,voided_at,paid_at,currency").catch(() => null)]);
   return { exp, fin, sfin, m, entries, vids, status, pays, updated_at: exp ? exp.updated_at : null };
 }
 function boardModel(x, E, MO) {
@@ -431,7 +433,7 @@ function viewExpenses(x) {
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
   const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur || 0, B.total || 0, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
   const G = [["soon", "Due soon", "next 7 days or overdue"], ["later", "Later this month", ""], ["paid", "Paid", ""]];
-  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && (!p.currency || /^usd$/i.test(p.currency)) && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
+  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && !p.voided_at && (!p.currency || /^usd$/i.test(p.currency)) && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
   const smx = Math.max(1, ...six.map(s => Math.max(s.sp, Math.abs(s.pr))));
   const cats = {}; B.items.forEach(i => { cats[i.cat] = (cats[i.cat] || 0) + i.eur; }); const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]), catT = catL.reduce((a, [, v]) => a + v, 0);
   // 11-21 (BENAS; SIMAS: "we are even"): who owes whom = finance.py's split (money each founder took out + transfers), not the 50/50 of tool bills
@@ -492,7 +494,7 @@ function viewExpenses(x) {
 }
 function wireExpenses() {
   const keepOpen = () => $$("details.sp-more[open]", PAGE_EL).map(x => x.id);
-  const rer = () => { const op = keepOpen(), y = scrollY; PAGE_EL.innerHTML = wrapSub("expenses", header("expenses", CACHE.expenses) + viewExpenses(CACHE.expenses)); op.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; }); applyVars(PAGE_EL); countUps(PAGE_EL); wireExpenses(); scrollTo(0, y); };
+  const rer = () => { if (PAGE !== "expenses") return; const op = keepOpen(), y = scrollY; PAGE_EL.innerHTML = wrapSub("expenses", header("expenses", CACHE.expenses) + viewExpenses(CACHE.expenses)); op.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; }); applyVars(PAGE_EL); countUps(PAGE_EL); wireExpenses(); scrollTo(0, y); };
   const filt = () => { const q = lc($("#ex-q").value), c = $("#ex-cat").value, m = $("#ex-mo").value; let n = 0, s = 0; $$("#ex-tbl tbody tr").forEach(tr => { const on = (!q || tr.dataset.q.includes(q)) && (!c || tr.dataset.c === c) && (!m || tr.dataset.m === m); tr.hidden = !on; if (on) { n++; s += +tr.dataset.eur || 0; } }); $("#ex-n").textContent = `${n} shown · ${eur(s)}`; };
   ["ex-q", "ex-cat", "ex-mo"].forEach(id => $("#" + id)?.addEventListener("input", filt)); if ($("#ex-q")) filt();
   $$("[data-exs]", PAGE_EL).forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); EXS = b.dataset.exs; rer(); }));
@@ -648,7 +650,7 @@ function emailModel(x) {
   T.forEach(t => { t.isBest = !!best && t.on && t.m === best; t.isMost = t === most; t.grp = !t.on ? "off" : (t.m && +t.m.contacted >= EC_MAIN_CONTACTED) || t.nl >= EC_MAIN_DAY ? "main" : "small"; });
   const nameOfId = id => { const t = T.find(y => y.m && String(y.m.id) === String(id)); return t ? t.name : ""; };
   const top3 = REV ? REV.filter(r => !revUn(r) && +r.revenue_usd > 0).sort((a, b) => b.revenue_usd - a.revenue_usd).slice(0, 3).map(r => ({ ...r, name: nameOfId(r.campaign_id) || ecName(r.campaign_name) || "Unnamed" })) : [];
-  return { d, M, acts, R, MIN, MINP, tests, due, running, stalled, early, near, prog, out, low, REV, revUn, nameOfId, T, tileOf, flags, best, bestT: best ? T.find(t => t.m === best) : null, top3, day, isToday, S };
+  return { d, M, acts, R, MIN, MINP, tests, due, running, open, stalled, early, near, prog, out, low, REV, revUn, nameOfId, T, tileOf, flags, best, bestT: best ? T.find(t => t.m === best) : null, top3, day, isToday, S };
 }
 function viewEmail(x) {
   const d = x.ab && x.ab.data;
@@ -658,7 +660,7 @@ function viewEmail(x) {
   const board = `<button type="button" class="tile ec-t${E.due.length ? " ec-due" : ""}" data-ecopen="${d1 ? "camp:" + esc(d1.id) : "changes"}" title="Tests with a winner waiting: drop the loser and write a new challenger"><span class="ec-l">Changes to make</span><b class="ec-n">${cu(E.due.length, "int", "ec-due")}</b><small>${E.due.length ? d1 ? `${esc(d1.name)} · ${esc(E.due[0].s.step)}` : `in ${new Set(E.due.map(z => z.c.key)).size} campaigns` : "nothing waiting"}</small></button>`
     + `<button type="button" class="tile ec-t ec-best" ${E.bestT ? `data-ecopen="camp:${esc(E.bestT.id)}"` : 'data-ecopen="table"'} title="Highest positive-reply rate among campaigns with 100+ leads contacted, all time, from Instantly"><span class="ec-l">Best campaign</span><b class="ec-n">${E.best ? cu(E.best.pos_rate, "pct", "ec-best") : "—"}</b><small>${E.best ? `${esc(ecName(E.best.name))} · positive replies` : "no campaign has 100 leads yet"}</small></button>`
     + `<button type="button" class="tile ec-t ec-rev" data-ecopen="rev" title="Paid revenue credited to each campaign"><span class="ec-l">Revenue by campaign</span>${E.REV ? E.top3.length ? `<span class="ec-r3">${E.top3.map((r, i) => `<span class="ec-r"><b class="ec-n2">${cu(r.revenue_usd, "usd", "ec-rev" + i)}</b><small>${esc(r.name)}</small></span>`).join("")}</span>` : `<b class="ec-n">$0</b><small>no campaign has revenue yet</small>` : `<b class="ec-n">—</b><small>the revenue view isn't live yet</small>`}</button>`
-    + `<button type="button" class="tile ec-t ec-tst" data-ecopen="tests" title="A and B both sending since the split, with leads still waiting for that email (stalled = none left). A verdict needs ${E.MIN}+ sends per side and ${E.MINP}+ positives.${E.near ? ` Closest: ${esc((E.tileOf(E.near.c) || {}).name || "")}, ${esc(E.near.s.step)}.` : ""}"><span class="ec-l">Tests running</span><span class="ec-tr"><b class="ec-n">${cu(E.running.length, "int", "ec-run")}</b>${E.near ? `<i class="ring ec-ring" data-v="p:${np}" aria-hidden="true"></i>` : ""}</span><small>${E.running.length && E.early.length === E.running.length ? "all too early" : `${int(E.early.length)} too early`}${E.stalled.length ? ` · ${int(E.stalled.length)} stalled, no leads left` : ""}${E.near ? ` · closest ${np}% there` : ""}</small></button>`;
+    + `<button type="button" class="tile ec-t ec-tst" data-ecopen="tests" title="A and B both sending since the split, no winner yet, with leads still waiting for that email (stalled = none left, counted apart). A verdict needs ${E.MIN}+ sends per side and ${E.MINP}+ positives.${E.near ? ` Closest: ${esc((E.tileOf(E.near.c) || {}).name || "")}, ${esc(E.near.s.step)}.` : ""}"><span class="ec-l">Tests running</span><span class="ec-tr"><b class="ec-n">${cu(E.open.length, "int", "ec-run")}</b>${E.near ? `<i class="ring ec-ring" data-v="p:${np}" aria-hidden="true"></i>` : ""}</span><small>${E.open.length && E.early.length === E.open.length ? "all too early" : `${int(E.early.length)} too early`}${E.stalled.length ? ` · +${int(E.stalled.length)} stalled, no leads left` : ""}${E.near ? ` · closest ${np}% there` : ""}</small></button>`;
   const hero = `<section class="card sp-card ec-hero" aria-labelledby="ec-ov"><div class="ec-hh"><h2 id="ec-ov">Overview</h2>${ecAsOf(x, ["ab", "m"])}</div><div class="ec-btns">${[["subj", "Subject lines"], ["table", "Full table"], ["partners", "Partners"], ["history", "History"]].map(([k, l]) => `<button type="button" class="act" data-ecopen="${k}">${l}</button>`).join("")}</div><div class="ec-board">${board}</div></section>`;
   const look = E.flags.length ? `<section class="card sp-card ec-look" aria-labelledby="ec-lk"><div class="ec-ch"><h2 id="ec-lk">Needs a look</h2>${ecAsOf(x, ["ab", "m", "cd"])}</div><div class="ec-flags">${E.flags.slice(0, 5).map(ecFlag).join("")}</div>${E.flags.length > 5 ? `<button type="button" class="act ec-more" data-ecopen="look">All ${E.flags.length} flags</button>` : ""}</section>` : "";
   const dot = t => t.sev ? `<i class="ec-dot k-${t.sev}" title="In Needs a look"></i>` : "", cls = t => `mt ec-c${t.on ? "" : " off"}${t.isBest ? " ec-top" : ""}`;
@@ -787,7 +789,7 @@ function ecTable(E, x) {
 }
 function closeEPan() { if (!EPAN) return; EPAN = null; const f = EFOCUS; EFOCUS = null; const p = $("#ec-pan"); if (p) p.innerHTML = ""; if (f) ($(`.${f[0]} [data-ecopen="${CSS.escape(f[1])}"]`, PAGE_EL) || $(`[data-ecopen="${CSS.escape(f[1])}"]`, PAGE_EL))?.focus(); }
 function wireEmail() {
-  const rer = () => { const y = scrollY; PAGE_EL.innerHTML = wrapSub("email", header("email", CACHE.email) + viewEmail(CACHE.email)); applyVars(PAGE_EL); countUps(PAGE_EL); wireEmail(); scrollTo(0, y); if (EPAN) $("#ec-pan .mini")?.focus({ preventScroll: true }); };
+  const rer = () => { if (PAGE !== "email") return; const y = scrollY; PAGE_EL.innerHTML = wrapSub("email", header("email", CACHE.email) + viewEmail(CACHE.email)); applyVars(PAGE_EL); countUps(PAGE_EL); wireEmail(); scrollTo(0, y); if (EPAN) $("#ec-pan .mini")?.focus({ preventScroll: true }); };
   const who = () => (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null;
   $$(".ec-board>.ec-t", PAGE_EL).forEach((el, i) => el.style.setProperty("--n", i)); const tl = $$(".ec-grid>.ec-c", PAGE_EL), pb = $("[data-ecpaused]", PAGE_EL); tl.forEach((el, i) => el.style.setProperty("--n", Math.min(i, 12)));
   if (pb) { pb.style.setProperty("--n", Math.min(tl.filter(el => !el.classList.contains("off")).length, 12)); pb.addEventListener("click", () => { EPOFF = !EPOFF; rer(); $("[data-ecpaused]", PAGE_EL)?.focus(); }); }
@@ -824,7 +826,7 @@ async function loadClients() {
   const [clients, deliveries, payments, retainers, st, notes, m, proms, scs, pipe, ordRows, probs, calls, cNotes, cTasks, fx] = await Promise.all([
     all("clients", "id,name,emails,show,drive_folder,source"),
     all("deliveries", "id,client_id,title,order_name,kind,duration_s,link,delivered_at", q => q.order("delivered_at", { ascending: false }).order("id")),
-    all("payments", "client_id,email,amount,currency,refunded,paid_at,package"),
+    all("payments", "client_id,email,amount,currency,refunded,voided_at,paid_at,package"),
     all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid").catch(() => []),
     all("sync_status", "name,ran_at,ok,detail").catch(() => []),
     all("client_notes", "lead_email,kind,note,noted_at,created_at", q => q.eq("kind", "priority")).catch(() => []),
@@ -848,9 +850,9 @@ async function loadClients() {
   ordRows.forEach(o => { byOrd[o.id] = o; (cOrd[o.client_id] = cOrd[o.client_id] || []).push(o); if (!o.last_delivery_at && o.folder) o.last_delivery_at = lastF[o.client_id + "|" + o.folder] || null; });   // 12-06 #5: older orders get their day from the folder's files
   probs.forEach(q => { const o = byOrd[q.order_id], k = o ? o.client_id : "n:" + lc(q.client); (cProb[k] = cProb[k] || []).push(q); });
   deliveries.forEach(v => (vids[v.client_id] = vids[v.client_id] || []).push(v));
-  payments.forEach(p => { if (p.refunded || !(!p.currency || /^usd$/i.test(p.currency))) return; paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); nPay[p.client_id] = (nPay[p.client_id] || 0) + 1; const d = dayOf(p.paid_at); if (!lastPay[p.client_id] || d > lastPay[p.client_id]) lastPay[p.client_id] = d;
+  payments.forEach(p => { if (p.refunded || p.voided_at || !(!p.currency || /^usd$/i.test(p.currency))) return; paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); nPay[p.client_id] = (nPay[p.client_id] || 0) + 1; const d = dayOf(p.paid_at); if (!lastPay[p.client_id] || d > lastPay[p.client_id]) lastPay[p.client_id] = d;
     if (!lastAt[p.client_id] || +new Date(p.paid_at) > +new Date(lastAt[p.client_id])) { lastAt[p.client_id] = p.paid_at; lastAmt[p.client_id] = +p.amount || 0; } });   // the newest payment = the price of the last pack (row money)
-  const payByE = {}; payments.forEach(p => { if (p.refunded || !p.email || !p.paid_at) return; const k = lc(p.email), x = +new Date(p.paid_at); if (!(payByE[k] >= x)) payByE[k] = x; });   // 11-23 activity dot: a payment matched by the client's email too
+  const payByE = {}; payments.forEach(p => { if (p.refunded || p.voided_at || !p.email || !p.paid_at) return; const k = lc(p.email), x = +new Date(p.paid_at); if (!(payByE[k] >= x)) payByE[k] = x; });   // 11-23 activity dot: a payment matched by the client's email too
   const liveCalls = calls.filter(k => !/cancel/i.test(k.status || "")), nowMs = Date.now();
   /* 11-24 audit (C1): one client can have two live subscriptions (an old plan ending at period end + its replacement). The shown plan is
      the one that renews (not cancel_at_period_end), then the larger amount: never "whichever row came last". */
@@ -1192,7 +1194,7 @@ async function loadWeekly() {
     all("campaign_daily", "day,opportunities", q => q.gte("day", from)),
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
     all("pipeline", "email,name,status,yes_at,delivered_at,last_reply_at,paid,fu_stage,fu_day0,notes,updated_at"),
-    all("payments", "client_id,email,payer_name,amount,currency,refunded,paid_at"),
+    all("payments", "client_id,email,payer_name,amount,currency,refunded,voided_at,paid_at"),
     optL(all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
     all("deliveries", "delivered_at", q => q.gte("delivered_at", from)),
     optL(all("promises", "lead_email,promise,owner,due_at,status", q => q.eq("status", "open"))),
@@ -1208,7 +1210,7 @@ async function loadWeekly() {
   const M = m && m.data, k = Math.round((new Date(t + "T12:00:00Z") - new Date(w0 + "T12:00:00Z")) / 864e5) + 1, p0 = addDays(w0, -7), p1 = addDays(p0, k - 1);
   const inC = d => d && d >= w0 && d <= t, inP = d => d && d >= p0 && d <= p1, cnt = (rows, f, inR) => rows.filter(r => inR(dayOf(f(r)))).length;
   const both = (rows, f) => ({ cur: cnt(rows, f, inC), prev: cnt(rows, f, inP) });
-  const pays = payments.filter(p => !p.refunded && p.paid_at && (!p.currency || /^usd$/i.test(p.currency))).map(p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));   // Astra H4: USD only
+  const pays = payments.filter(p => !p.refunded && !p.voided_at && p.paid_at && (!p.currency || /^usd$/i.test(p.currency))).map(p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));   // Astra H4: USD only
   const PW = M && M.periods ? M.periods.week : null, PP = M && M.periods ? M.periods.prev_week_same_days : null;
   const missing = [];
   /* funnel */
@@ -1432,7 +1434,7 @@ function viewWeekly(d) {
   const hero = `<section class="card sp-card ec-hero wk-hero" aria-labelledby="wk-ov"><div class="ec-hh"><h2 id="wk-ov">Week of ${esc(dLabel(d.w0))}</h2><span class="ec-asof">day ${d.k} of 7</span><span class="wk-verd st-${V.st}" title="${esc(`${V.word} because ${V.why}`)}">${dot(V.st)}${V.word}</span><span class="wk-why">${esc(V.why)}</span></div>
     <div class="ec-btns">${wkPick(d)}</div><div class="ec-board wk-board">${H3.map(tile).join("")}</div>${wkFoot([], "wk-h-hero")}
     ${wkHowP("wk-h-hero", [esc(`${V.word} because ${V.why}.`), `Compared with the same ${d.k} day${d.k === 1 ? "" : "s"} last week and the 4 full weeks before.`, `Dots: ${dot("g")} at or above target · ${dot("a")} within 20% · ${dot("r")} below target · ${dot("x")} too early (small sample).`,
-      "Bars: the last 8 weeks; the faded bar is this week so far.", ...H3.map(x => esc(tipOf(x))), `The verdict also counts revenue per 1,000 leads (in The $10k bridge) and the bounce rate (in Engine &amp; deliverability).`])}</section>`;
+      "Bars: the last 8 weeks; the faded bar is this week so far.", ...H3.map(x => esc(tipOf(x))), `The verdict also counts revenue per 1,000 leads (in This week toward $10k) and the bounce rate (in Engine &amp; deliverability).`])}</section>`;
   /* winner of the week (v7, SIMAS 11-21 "showcase the winner"): smaller, the rows beside the number */
   const main = W.LEAGUE.filter(x => W.mainIds.includes(x.id)).sort((a, b) => b.pos28 - a.pos28), rest = W.LEAGUE.filter(x => !W.mainIds.includes(x.id)).sort((a, b) => b.d28.nl - a.d28.nl), top = main[0];
   const abS = W.AB.filter(x => x.sending), wins = W.AB.filter(x => /wins/.test(x.status)).length;
@@ -1443,11 +1445,11 @@ function viewWeekly(d) {
     ${wkFoot([], "wk-h-win")}${wkHowP("wk-h-win", ["Winner = the best 28-day positive rate among the main campaigns, with 100+ new leads and at least 2%."])}</section>`;
   /* the $10k bridge */
   const B = W.BR, fr = Math.min(100, Math.round(B.total / 100)), px = Math.min(100, Math.round(B.pace / 100));
-  const bridge = sec("The $10k bridge", B.st, `<div class="wk-stats">${stat("To $10k", usd(B.gap), "", { tip: `${usd(B.total)} collected so far: ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`,
+  const bridge = sec("This week toward $10k", B.st, `<div class="wk-stats">${stat("Left this week", usd(B.gap), "", { tip: `${usd(B.total)} collected this week (cash, not MRR): ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`,
       extra: `<div class="cl-pb wk-pb" role="img" aria-label="${usd(B.total)} of $10,000 collected; pace for today ${usd(B.pace)}"><i data-v="w:${Math.max(2, fr)}%"></i><em data-v="x:${px}%" title="Pace for day ${W.k}: ${usd(B.pace)}"></em></div>` })}
     ${stat("Monthly plans", usd(B.monthly), "", { tip: "Subscription payments this week (cash in: a plan billed every 2 months counts its whole payment here)" })}${stat("Packs & one-offs", usd(B.packs), `${int(B.n)} payment${B.n === 1 ? "" : "s"}`)}${stat("New clients", usd(B.fromNew), "", { tip: "First payment this week" })}${stat("Repeat clients", usd(B.fromRepeat), "", { tip: "Paid before" })}
     ${stat("New MRR", usd(B.mrrNew))}${stat("Per 1,000 leads", val(RPK), esc(RPK.short), { st: RPK.st, tip: tipOf(RPK), extra: spark(RPK.spark) })}</div>
-    ${wkFoot([], "wk-h-br")}${wkHowP("wk-h-br", [`${usd(B.total)} collected so far: ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`, "Monthly plans = subscription payments this week. Packs &amp; one-offs = every other payment; the count under it is every payment this week.",
+    ${wkFoot([], "wk-h-br")}${wkHowP("wk-h-br", [`This week's cash against $10,000 a week. It is not MRR (Money shows MRR). ${usd(B.total)} collected so far: ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`, "Monthly plans = subscription payments this week. Packs &amp; one-offs = every other payment; the count under it is every payment this week.",
       "New clients = first payment this week. Repeat clients = paid before.", esc(`Revenue per 1,000 leads, ${RPK.sub}. ${RPK.tip}`), "Churned plans and the renewals are in Clients &amp; retention."])}`);
   /* funnel leak finder */
   const fmx = Math.max(1, ...W.FL.map(s => s.now || 0)), C = W.con ? W.FL[W.con.i] : null;
@@ -1497,7 +1499,7 @@ function viewWeekly(d) {
      ${wkFoot([wkAll("ch", W.CH.length, WKTOP.ch), wkTg("wk-m-log", "Full change log")], "wk-h-ch")}${wkPan("wk-m-log", `<div class="wk-log" id="wk-log">${logHtml(d.changes)}</div>`)}
      ${wkHowP("wk-h-ch", [`${W.CH.length} changes in the last 14 days: ${nT("Rule")} rules, ${nT("Experiment")} experiments, ${nT("Ops")} ops. ${nWk} proven to work so far, ${nEa} too early to judge.`, "Chip colour = the kind: orange rule, blue experiment, grey ops (hover for the word).", "Before / since = the positive rate of all campaigns in the 14 days before the change and since it (hover for the leads and days). Worked = 15%+ better · Worse = 15%+ lower · Too early = under 7 days or 300 leads · Confounded = another change in the same area within 7 days.", "The full change log lists every change, newest first."])}`, "", W.CH.length);
   /* next week: the 3 actions; every section's own "Do next" under More */
-  const DOS = [["The $10k bridge", "Close the leads already waiting on a price or a scope first: they are one step from paying."],
+  const DOS = [["This week toward $10k", "Close the leads already waiting on a price or a scope first: they are one step from paying."],
     ["A/B tests", wins ? "Roll each winner out to its campaign and log the change below." : "Keep the split running and don't change copy mid-test, or the result resets."],
     ["Engine &amp; deliverability", E.perDay < 230 ? `Fill the lead queues: about ${int(Math.max(0, 230 - E.perDay))} more new leads a day are needed.` : "Hold the volume and watch the inboxes listed above."],
     ["Sales &amp; delivery", S.promLate ? `Clear the ${S.promLate} late promise${S.promLate === 1 ? "" : "s"} before any new sales email.` : S.in30 != null && S.in30 < 80 ? "Answer hot leads faster: the goal is 80% within 30 minutes." : "Keep replies under 30 minutes and keep every promise on time."],
@@ -1590,7 +1592,7 @@ async function loadTodos() { const t = new URL(location.href).searchParams.get("
 const overdue = d => d && d < dayOf(Date.now());
 const cardsIn = (list, col) => list.filter(c => c.col === col).sort(col === "done" ? (a, b) => String(b.done || "").localeCompare(String(a.done || "")) : (a, b) => a.pos - b.pos || a.id - b.id);
 async function todoBadge() {   // the menu badge: open founder to-dos (not Waiting), per founder in the tooltip
-  try { const rows = await must(sb().from("tasks").select("owner").in("source", FSRC).in("status", ["todo", "doing"])), n = rows.length, by = o => rows.filter(r => r.owner === o).length;
+  try { const rows = PAGE === "todos" && CACHE.todos ? CACHE.todos.filter(c => c.col !== "done" && c.col !== "waiting") : await must(sb().from("tasks").select("owner").in("source", FSRC).in("status", ["todo", "doing", "fixing"])), n = rows.length, by = o => rows.filter(r => r.owner === o).length;   // r7: the same cards the board shows (Needs fixing counts too)
     const b = $("#sn-todo-n"), a = $('#snav a[data-nav="todos"]'), tip = n ? `To-dos · Benas ${by("Benas")} · Simas ${by("Simas")} · General ${by("Both")}` : "To-dos";
     if (b) { b.hidden = !n; b.textContent = n || ""; } if (a) { a.dataset.tip = tip; a.title = tip; } } catch {}
 }
@@ -1704,6 +1706,12 @@ function dropCard(id, col, prevId, nextId) {   // position from the neighbours i
 let JUSTDRAG = 0;
 function wireBoard() {
   const board = $("#sd-board"), pan = $("#sd-pan"); if (!board) return;
+  pan?.addEventListener("keydown", ev => {   // r7: Tab stays inside the open to-do panel (aria-modal)
+    if (ev.key !== "Tab") return; const p = $(".sd-panel", pan); if (!p) return;
+    const f = $$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])', p).filter(el => el.getClientRects().length);
+    if (!f.length) return; const a = f[0], z = f[f.length - 1];
+    if (ev.shiftKey ? document.activeElement === a : document.activeElement === z) { ev.preventDefault(); (ev.shiftKey ? z : a).focus(); }
+  });
   board.addEventListener("click", ev => {
     if (Date.now() - JUSTDRAG < 350) return;
     const add = ev.target.closest("[data-add]"); if (add) { openPanel({ id: "new", col: add.dataset.add }); return; }

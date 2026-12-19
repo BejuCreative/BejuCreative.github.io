@@ -31,3 +31,11 @@
 
 /* r4 QA: the phone tab badge ("99+") sat on top of the Home icon; tuck it into the icon's top-right corner */
 @media (max-width:600px){#tabs button>i{top:1px;left:calc(50% + 9px);height:16px;min-width:16px;padding:0 4px;font-size:10px;line-height:16px;box-shadow:0 0 0 2px var(--ds-card)}}
+
+/* r7 QA: phone top bar = one round 40 px icon button size with even 6 px gaps (menu, search, bell, me); bottom tabs share the full width whatever their count */
+@media (max-width:600px){
+  .top .top-tools{gap:6px}
+  .top #sn-menu,.top .top-tools>:is(.pal-btn,#nt-btn,#rl-me){flex:none;width:40px;min-width:40px;height:40px;padding:0;border:0;border-radius:50%;corner-shape:round;justify-content:center;box-shadow:none}
+  .top .top-tools>.pal-btn{background:var(--rl-shell-badge);color:var(--rl-shell-ink)}
+  #tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+}

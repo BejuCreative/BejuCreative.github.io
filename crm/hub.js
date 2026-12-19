@@ -180,7 +180,7 @@ function wireOverview() {
 async function loadSupervisor(A) {
   const sb = A.sb(), d7 = new Date(Date.now() - 7 * DAY).toISOString();
   const [jobs, hand, ap, dr, cards, rules, cron, health, me] = await Promise.all([
-    sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line,link").or(`status.in.(queued,running),updated_at.gte.${d7}`).order("updated_at", { ascending: false }).limit(500),
+    sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,seen_at,last_line,link").or(`status.in.(queued,running),updated_at.gte.${d7}`).order("updated_at", { ascending: false }).limit(500),
     sb.from("ai_handoffs").select("id,from_side,to_side,title,status,claimed_by,due_at,result,created_at,updated_at").or(`status.in.(open,claimed,blocked),done_at.gte.${d7}`).limit(300),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])),
     A.all("drafts_waiting", "*").catch(() => null),
@@ -195,6 +195,8 @@ async function loadSupervisor(A) {
 const ORDER = ["hub", "autopilot", "video", "scraper", "build"];
 const rank = a => (a.side === "simas" ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);
 /* 12-19 #16: the side, like crm_sync_health: the side column, then the id prefix (simas-hub, benas-hq) */
+/* 12-19 r7 #43: last sign of life = the later of updated_at and seen_at (`ai_jobs_sync.py beat` moves only seen_at), same as Today and AI work */
+const seenJ = j => Math.max(ms(j.updated_at), ms(j.seen_at));
 const jobSide = j => j.side === "simas" || j.side === "benas" ? j.side : ((/^(simas|benas)[-:]/.exec(j.id || "") || [])[1] || j.side || "simas");
 function agents(d) {
   const now = Date.now(), M = {};
@@ -203,10 +205,10 @@ function agents(d) {
   d.jobs.forEach(j => get(jobSide(j), j.lane || "other").jobs.push(j));
   d.hand.filter(h => h.status === "blocked" && h.claimed_by).forEach(h => { const m = /^(simas|benas)-([a-z]+)/.exec(h.claimed_by); if (m) get(m[1], m[2]).blocked.push(h); });
   return Object.values(M).map(a => {
-    const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - ms(j.updated_at)) / 36e5 <= QUIET_H);
+    const run = a.jobs.filter(j => j.status === "running" || j.status === "queued"), fresh = run.filter(j => (now - seenJ(j)) / 36e5 <= QUIET_H);
     const okAt = Math.max(0, ...a.jobs.filter(j => j.status === "done").map(j => ms(j.updated_at)));   // 12-19 #15: a later finished job clears older failures
     const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY && ms(j.updated_at) > okAt), last = a.jobs[0] || null;
-    const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - ms(run[0].updated_at)) / 36e5)}`, "o"] : ["Idle", ""];
+    const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.length ? ["Working", "g"] : run.length ? [`Quiet ${hrs((now - seenJ(run[0])) / 36e5)}`, "o"] : ["Idle", ""];
     return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
   }).sort((x, y) => rank(x) - rank(y));
 }
@@ -223,7 +225,7 @@ function syncHealth(h) {
   const known = new Set(SH_ROWS.map(x => x[0])), extra = [...new Set(h.map(r => r.tbl))].filter(t => !known.has(t));
   const rows = [...SH_ROWS, ...extra.map(t => [t, t])].filter(([t]) => h.some(r => r.tbl === t));
   const red = h.filter(r => (r.side === "simas" || r.side === "benas") && Date.now() - ms(r.last_at) > DAY).length;
-  return hCard("Sync health", `<div class="r4-scroll"><table class="r4-tbl r4-sh"><thead><tr><th>Table</th><th><i class="r4-side" data-s="Simas">S</i> Simas</th><th><i class="r4-side" data-s="Benas">B</i> Benas</th><th>Team</th></tr></thead><tbody>${
+  return hCard("Sync health", `<div class="r4-scroll" tabindex="0" role="region" aria-label="Sync health table, scrolls sideways"><table class="r4-tbl r4-sh"><thead><tr><th>Table</th><th><i class="r4-side" data-s="Simas">S</i> Simas</th><th><i class="r4-side" data-s="Benas">B</i> Benas</th><th>Team</th></tr></thead><tbody>${
     rows.map(([t, l]) => { const tl = toolOf(t); return `<tr><td><span class="r4-name">${tl ? hL(tl, 16) : `<i class="ds-dot" data-tone="neutral"></i>`}<span>${esc(l)}</span></span></td>${cell(at[t + "|simas"])}${cell(at[t + "|benas"])}${cell(at[t + "|other"])}</tr>`; }).join("")}</tbody></table></div>`,
     `${red ? hPill(`${red} silent over 24 h`, "risk") : hPill("All sides wrote in 24 h", "ok")}${hInfo(["Each cell = the last write from that side, and (on hover) the rows written in 24 h. Red = nothing for over 24 h.", "The side comes from the side / actor prefix. Threads are split by inbox and timed by the newest message."])}`, "refresh", "teal");
 }
@@ -254,6 +256,9 @@ function viewSupervisor(d) {
   const recentH = d.hand.slice().sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0) || ms(b.updated_at) - ms(a.updated_at));
   const rules = d.rules && d.rules.data && Array.isArray(d.rules.data.lines) ? d.rules.data : null;
   const nWork = A.filter(a => word(a)[0] === "Working").length, nDown = A.filter(a => word(a)[0] === "Down").length;
+  /* 12-19 r7 #6: the sidebar badge = stuck hand-offs + AI jobs failed in 24 h (same rule as badges()); the page says so in words */
+  const nBlk = d.hand.filter(h => h.status === "blocked").length, nFail = d.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
+  supBadge(nBlk, nFail);
   return `<div class="ds-page r4-pg hb-wrap">
     <div class="ds-hrow" data-stagger>
       ${hHl({ icon: "bolt", tone: nWork ? "ok" : "neutral", key: "sup.work", label: "AIs working", text: nf.format(nWork), sub: `of ${A.length}${nDown ? ` · <span class="r4-bad">${nDown} down</span>` : ""}` })}
@@ -263,9 +268,9 @@ function viewSupervisor(d) {
     </div>
     <div class="r4-two">
       ${hCard(`Needs you <span class="ds-count">${need.length}</span>`, need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="r4-kc">${need.length - 12} more in Approvals and Tasks</p>` : ""}` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>Nothing waits for you</b></div>`, "", "flag", "risk")}
-      ${hCard("Your AIs", `<ul class="ds-list">${A.map(aiRow).join("")}</ul>`, `<span class="ds-shimmer-organic r4-kc">${nWork} working now</span>`, "spark", "money")}
+      ${hCard("Your AIs", `<ul class="ds-list">${A.map(aiRow).join("")}</ul><p class="r4-kc hb-alerts">Sidebar alerts: <b>${nf.format(nBlk + nFail)}</b> = ${nf.format(nBlk)} stuck hand-off${nBlk === 1 ? "" : "s"} + ${nf.format(nFail)} AI job${nFail === 1 ? "" : "s"} failed in 24 h</p>`, `<span class="ds-shimmer-organic r4-kc">${nWork} working now</span>`, "spark", "money")}
     </div>
-    ${hCard(`Tasks for the AIs <span class="ds-count">${openH.length} open</span>`, recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>` : `<div class="ds-empty"><b>No tasks between the AIs this week</b></div>`, "", "board", "accent")}
+    ${hCard(`Tasks for the AIs <span class="ds-count">${openH.length} open</span>`, recentH.length ? `<ul class="hb-oks">${recentH.slice(0, 10).map(handRow).join("")}</ul>${recentH.length > 10 ? `<details class="r4-fold"><summary>Show ${recentH.length - 10} more (${recentH.length} in all)</summary><ul class="hb-oks">${recentH.slice(10).map(handRow).join("")}</ul></details>` : ""}` : `<div class="ds-empty"><b>No tasks between the AIs this week</b></div>`, "", "board", "accent")}
     ${syncHealth(d.health)}
     <details class="hb-more"><summary>Details</summary>
       <p>This week ${ok} AI jobs worked and ${bad} failed${ok + bad ? ` (${Math.round(100 * ok / (ok + bad))}% worked)` : ""}.</p>
@@ -442,12 +447,13 @@ async function loadActivity(A) {
   (aud || []).forEach(a => { const f = ED[a.table_name]; if (!f) return; const txt = f[1](a); if (!txt) return;
     ev.push({ g: f[0], at: a.at, who: String(a.actor || "A founder").split(/\s+/)[0], txt, ln: f[2](a) }); });
   jobs.forEach(j => ev.push({ g: j.lane === "video" ? "videos" : "internal", at: j.updated_at, who: aiName(j.side, j.lane), txt: `${j.status === "failed" ? "Could not finish" : "Finished"}: ${cut(plain(j.title), 110) || "a job"}`, ln: pg("ai", "AI work"), cls: j.status === "failed" ? "r" : "" }));
-  return { ev: ev.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)), since, at: new Date().toISOString() };
+  const now = Date.now(), key = x => Math.min(ms(x.at), now);   // 12-19 r7 #42: some writers stamp done_at as the end of the day; never sort or show a future time
+  return { ev: ev.filter(x => x.at).sort((a, b) => key(b) - key(a)), since, at: new Date().toISOString() };
 }
 const actMatch = q => x => !q || (x.who + " " + x.txt).toLowerCase().includes(q);
 const actLink = l => !l ? "" : l.email ? `<button type="button" class="w2a-lk" data-act="lead" data-email="${esc(l.email)}">Open lead</button>`
   : l.url ? `<a class="w2a-lk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : go(l.p, esc(l.l), l.x, "w2a-lk");
-const actRow = x => `<li class="w2a-row${x.cls === "r" ? " w2a-bad" : ""}"><time class="w2a-t" datetime="${esc(x.at)}">${esc(hm(x.at))}</time><b class="w2a-who">${esc(cut(x.who, 28))}</b><span class="w2a-what">${x.cls === "r" ? '<i class="w2a-dot" aria-hidden="true"></i>' : ""}${esc(cut(x.txt, 150))}</span><span class="w2a-go">${actLink(x.ln)}</span></li>`;
+const actRow = x => `<li class="w2a-row${x.cls === "r" ? " w2a-bad" : ""}">${ms(x.at) > Date.now() + 6e4 ? `<span class="w2a-t" title="Exact time not recorded">—</span>` : `<time class="w2a-t" datetime="${esc(x.at)}">${esc(hm(x.at))}</time>`}<b class="w2a-who">${esc(cut(x.who, 28))}</b><span class="w2a-what">${x.cls === "r" ? '<i class="w2a-dot" aria-hidden="true"></i>' : ""}${esc(cut(x.txt, 150))}</span><span class="w2a-go">${actLink(x.ln)}</span></li>`;
 function actChips(d) {
   const L = d.ev.filter(actMatch(ACT_Q.toLowerCase())), n = g => g === "all" ? L.length : L.filter(x => x.g === g).length;
   return ["all"].concat(Object.keys(GROUPS)).map(g => `<button type="button" class="hb-fchip" data-hb-g="${g}" aria-pressed="${g === ACT_G}">${esc(g === "all" ? "All" : GROUPS[g])} <small>${n(g)}</small></button>`).join("");
@@ -505,7 +511,7 @@ function viewObligations(d) {
     <div class="ds-hrow" data-stagger>
       ${hHl({ icon: "alert", tone: g["Late or missed"].length ? "risk" : "ok", key: "ob.late", label: "Late or missed", text: nf.format(g["Late or missed"].length) })}
       ${hHl({ icon: "clock", tone: "watch", key: "ob.today", label: "Due today", text: nf.format(g["Due today"].length) })}
-      ${hHl({ icon: "calendar", tone: "info", key: "ob.week", label: "Next 7 days", text: nf.format(g["Next 7 days"].length), sub: `${nf.format(g["Later"].length + g["No date"].length)} later or no date` })}
+      ${hHl({ icon: "calendar", tone: "info", key: "ob.week", label: "Next 7 days", text: nf.format(g["Next 7 days"].length), sub: `+${nf.format(g["Later"].length + g["No date"].length)} more later or with no date` })}
       ${hHl({ icon: "check", tone: "ok", key: "ob.done", label: "Done, 7 days", text: nf.format(d.recent.length) })}
     </div>
     ${Object.entries(g).filter(([, v]) => v.length).map(([k, v], i) => hCard(`${esc(k)} <span class="ds-count">${v.length}</span>`, k === "Later" || k === "No date" ? `<details class="r4-fold"><summary>Show ${v.length}</summary><ul class="ds-list">${v.map(row).join("")}</ul></details>` : `<ul class="ds-list">${v.map(row).join("")}</ul>`, i === 0 ? hInfo(["An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.", `From the obligations table. Read-only. Read ${esc(ago(d.at))}.`]) : "", ico[k], tone[k])).join("") || hCard("Open", `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No open obligations</b></div>`, "", "check", "ok")}
@@ -590,17 +596,22 @@ async function badges() {
       sb.from("obligations").select("id", head).eq("status", "open").lt("due_at", endT),
       sb.from("ai_handoffs").select("id", head).eq("status", "blocked"),
       sb.from("ai_jobs").select("id", head).eq("status", "failed").gte("updated_at", d1),
-      sb.from("ai_jobs").select("id", head).eq("status", "running").gte("updated_at", q2h),
+      sb.from("ai_jobs").select("id", head).eq("status", "running").or(`updated_at.gte.${q2h},seen_at.gte.${q2h}`),
       sb.from("job_runs").select("id", head).eq("ok", false).gte("started_at", d1),
       sb.rpc("admin_cron_stats"),
     ]);
     if (!enq.error) setBadge("sn-enq-n", enq.count, `Contacts · ${enq.count || 0} human replies not answered (48 h)`);
     if (!obl.error) setBadge("sn-obl-n", obl.count, `Obligations · ${obl.count || 0} due today or late`);
-    if (!blk.error && !fj.error) setBadge("sn-sup-n", (blk.count || 0) + (fj.count || 0), `Supervisor · ${blk.count || 0} blocked hand-offs, ${fj.count || 0} failed jobs (24 h)`);
+    if (!blk.error && !fj.error) supBadge(blk.count || 0, fj.count || 0);
     if (!jr.error && !cron.error) { const f = (jr.count || 0) + (cron.data || []).reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0); setBadge("sn-auto-n", f, `Automations · ${f} failed runs (24 h)`); }
-    const dot = document.getElementById("sn-live"); if (dot && !live.error) { dot.classList.toggle("on", live.count > 0); const a = dot.closest("a"); if (a) a.dataset.tip = live.count > 0 ? `Supervisor · ${live.count} agent job${live.count > 1 ? "s" : ""} working` : "Supervisor · no agent working now"; }
+    const dot = document.getElementById("sn-live"); if (dot && !live.error) { dot.classList.toggle("on", live.count > 0); liveTag(live.count > 0); const a = dot.closest("a"); if (a) a.dataset.tip = (live.count > 0 ? `Supervisor · ${live.count} agent job${live.count > 1 ? "s" : ""} working` : "Supervisor · no agent working now") + (SUP_TIP ? ` · ${SUP_TIP}` : ""); }
   } catch (e) { /* badges are extra: never break the page */ } finally { BUSY = false; }
 }
+/* 12-19 r7 #6: the Supervisor badge says what it counts; the "Live" tag shows only while an AI job is running (same freshness rule as the page) */
+let SUP_TIP = "";
+function supBadge(blk, fail) { SUP_TIP = blk + fail ? `${blk + fail} alerts: ${blk} stuck hand-off${blk === 1 ? "" : "s"}, ${fail} AI job${fail === 1 ? "" : "s"} failed (24 h)` : ""; setBadge("sn-sup-n", blk + fail, `Supervisor${SUP_TIP ? " · " + SUP_TIP : ""}`); }
+function liveTag(on) { const t = document.querySelector(".hb-livetag"); if (t) t.hidden = !on; }
+liveTag(false);
 function sampBadge() { const r = R(), s = r && r.d && r.d.sampDue; if (s) setBadge("sn-samp-n", s.n, `Samples · ${s.n} to send${s.late ? `, ${s.late} late` : ""}`); }
 addEventListener("beju-crm:data", sampBadge);
 setTimeout(badges, 4000); setInterval(badges, 120000);

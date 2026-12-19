@@ -9,7 +9,8 @@ const COLS = "contact_id,primary_email,emails,name,company,role,phone,linkedin,t
 const STAGE_L = { replied: "Replied", engaged: "Engaged", proposal: "Proposal", committed: "Committed", won: "Won", parked: "Parked", lost: "Lost" };
 const OPEN_ST = new Set(["replied", "engaged", "proposal", "committed"]);
 const FILTERS = [["all", "All", () => true], ["clients", "Clients", c => c.is_client], ["open", "Open deals", c => OPEN_ST.has(c.stage)], ["hold", "On hold", c => c.on_hold], ["simas", "Simas", c => c.owner === "Simas"], ["benas", "Benas", c => c.owner === "Benas"]];
-let A = null, D = null, Q = "", F = "all", QFOCUS = false;
+const PAGE = 100;   // rows drawn at a time (r5 #37: all 598 at once made the page 41,000 px tall); search and filters still run over every row
+let A = null, D = null, Q = "", F = "all", QFOCUS = false, LIM = PAGE;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const keyOf = c => A.lc([c.name, c.company, c.role, ...(c.emails || []), c.primary_email, ...(c.tags || [])].filter(Boolean).join(" "));
@@ -75,8 +76,11 @@ function view(d, api) {
 function paint() {
   const list = A.el.querySelector("#ct-list"), n = A.el.querySelector("#ct-n"); if (!list) return;
   const rows = shown(), keep = list.querySelector(".ct-form"), cl = rows.filter(c => c.is_client), all = D.rows.length;
-  n.textContent = `${rows.length === all ? plural(all, "person", "people") : `${rows.length} of ${plural(all, "person", "people")}`}${cl.length ? ` · ${plural(cl.length, "client", "clients")} · ${A.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))} paid in total` : ""}`;
-  list.innerHTML = rows.map(row).join("") || `<p class="empty">No one matches. Try part of a name, an email or a tag.</p>`;
+  if (keep) { const i = rows.findIndex(c => c.contact_id === keep.dataset.id); if (i >= LIM) LIM = Math.ceil((i + 1) / PAGE) * PAGE; }   // an open edit form stays on screen
+  const vis = rows.slice(0, LIM), left = rows.length - vis.length;
+  n.textContent = `${rows.length === all ? plural(all, "person", "people") : `${rows.length} of ${plural(all, "person", "people")}`}${cl.length ? ` · ${plural(cl.length, "client", "clients")} · ${A.usd(cl.reduce((s, c) => s + c.lifetime_usd, 0))} paid in total` : ""}${left ? ` · showing the first ${vis.length}` : ""}`;
+  list.innerHTML = (vis.map(row).join("") || `<p class="empty">No one matches. Try part of a name, an email or a tag.</p>`)
+    + (left ? `<button type="button" class="act ct-more" data-ct-more>Show ${Math.min(PAGE, left)} more <small>(${left} not shown)</small></button>` : "");
   if (keep) { const r = list.querySelector(`.ct-row[data-id="${CSS.escape(keep.dataset.id)}"]`); if (r) { r.after(keep); r.querySelector(".ct-ed").setAttribute("aria-expanded", "true"); } }
 }
 function closeForm(focus) {
@@ -114,15 +118,20 @@ async function save(f) {
 function wire(api) {
   A = api; const el = api.el, q = el.querySelector("#ct-q"), list = el.querySelector("#ct-list");
   paint();
-  q.addEventListener("input", () => { Q = q.value; paint(); });
+  q.addEventListener("input", () => { Q = q.value; LIM = PAGE; paint(); });
   q.addEventListener("focus", () => { QFOCUS = true; }); q.addEventListener("blur", () => { QFOCUS = false; });
   if (QFOCUS) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }   // the 5-minute refresh redraws the page: keep typing
   el.querySelectorAll("[data-ctf]").forEach(b => b.addEventListener("click", () => {
-    F = b.dataset.ctf; el.querySelectorAll("[data-ctf]").forEach(x => { const on = x.dataset.ctf === F; x.classList.toggle("acc", on); x.setAttribute("aria-pressed", on); }); paint();
+    F = b.dataset.ctf; LIM = PAGE; el.querySelectorAll("[data-ctf]").forEach(x => { const on = x.dataset.ctf === F; x.classList.toggle("acc", on); x.setAttribute("aria-pressed", on); }); paint();
   }));
   list.addEventListener("click", ev => {
     const e = ev.target.closest("[data-ct-edit]"), x = ev.target.closest("[data-ct-cancel]");
     if (x) return closeForm(true);
+    if (ev.target.closest("[data-ct-more]")) {   // the button is redrawn away: focus the first new row
+      const from = LIM; LIM += PAGE; paint();
+      const r = list.querySelectorAll(".ct-row")[from]; if (r) r.querySelector(".ct-main").focus();
+      return;
+    }
     if (!e) return;
     const was = e.getAttribute("aria-expanded") === "true", c = D.rows.find(r => r.contact_id === e.dataset.ctEdit); closeForm(false);
     if (was || !c) return;

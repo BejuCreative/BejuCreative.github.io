@@ -99,7 +99,7 @@ function model(S) {
   o.repliesKnown = Array.isArray(S.replies); o.goesKnown = Array.isArray(S.goes); o.at = S.at; o.S = S;
   return o;
 }
-window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; SNAP_GEN++; TD_JAT = 0; } };   // r4 fix: drop() = the next read is fresh (side.js on a forced refresh)   // the check script and the menu meter read the same
+window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; SNAP_GEN++; TD_JAT = 0; TD_GEN++; } };   // r4 fix: drop() = the next read is fresh (side.js on a forced refresh)   // the check script and the menu meter read the same
 
 /* ================= Today ================= */
 /* r4 (Simas 12-19, docs/CRM-ROUND4-PLAN.md): four headlines and one list, nothing else. Lead funnel numbers live on Outreach.
@@ -107,18 +107,20 @@ window.BEJU_OPS = { snap, model, readSnap, drop() { SNAP = null; SNAP_AT = 0; SN
    2 Calls today (booked + Fathom 'held'; calls agreed on a call but not booked sit apart in an outlined chip, not counted)
    3 Videos due today (video obligations due before tonight, late ones red; data-m due.videos, same as Calendar). Logos = platforms of
      today's GHL scheduled posts, only when GHL says so.
-   4 Clients at risk (crm_client_journey: mood 'risk', or a red health flag; lost clients left out). Avatars open the client panel.
+   4 Need attention (crm_client_journey: any health flag or mood 'risk'; lost clients left out). r7: the same rule as Clients > Need attention
+     (clients4.js inStage 'attn'), so the card and the tab it opens show the same clients. Avatars open the client panel.
    Below: ONE "Today" list (calls, calls to book, videos and posts due, replies waiting, approvals), late first. */
-let TD_J = null, TD_JAT = 0, TD_JP = null, TD_RING = false;
+let TD_J = null, TD_JAT = 0, TD_JP = null, TD_GEN = 0, TD_RING = false;
 const tdHash = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h) % 8; };
 const tdIcon = n => (window.BEJU_ICON ? window.BEJU_ICON(n) : "");
 const tdLogo = (n, sz = 16) => (window.BEJU_LOGO ? window.BEJU_LOGO(n, sz) : "");
 function tdJourney(A) {   // crm_client_journey, cached 60 s; null = not read (the card says so, never a guess)
   if (TD_J && Date.now() - TD_JAT < 60000) return Promise.resolve(TD_J);
-  if (TD_JP) return TD_JP;
-  TD_JP = A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null)
-    .then(d => { if (d) { TD_J = d; TD_JAT = Date.now(); } return d || TD_J; }).finally(() => { TD_JP = null; });
-  return TD_JP;
+  if (TD_JP && TD_JP.gen === TD_GEN) return TD_JP;   // r7: a read started before drop() is not shared, and never stamps the cache fresh
+  const gen = TD_GEN, p = A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null)
+    .then(d => { if (d && gen === TD_GEN) { TD_J = d; TD_JAT = Date.now(); } return d || TD_J; }).finally(() => { if (TD_JP === p) TD_JP = null; });
+  p.gen = gen; TD_JP = p;
+  return p;
 }
 function tdPosts(A) {   // today's GHL scheduled posts (platforms per post); null = not read
   const t = vDate(Date.now()), a = new Date(vStart(t)).toISOString(), b = new Date(vStart(addD(t, 1))).toISOString();
@@ -129,20 +131,22 @@ const tdAvatars = (list, max = 4) => list.length ? `<span class="ds-avatars td-a
 const tdPlat = posts => { const s = new Set(); (posts || []).forEach(p => (p.platforms || []).forEach(x => s.add(lc(x)))); return ["instagram", "tiktok", "youtube", "facebook", "linkedin", "x"].filter(x => s.has(x)); };
 function tdRisk(J) {
   if (!Array.isArray(J)) return null;
-  return J.filter(c => c.stage !== "lost" && ((c.mood && c.mood.mood === "risk") || (c.health_flags || []).some(f => f.level === "red")))
-    .map(c => ({ id: c.id, name: c.name, why: c.mood && c.mood.mood === "risk" ? (c.mood.reason || "Marked at risk") : ((c.health_flags || []).find(f => f.level === "red") || {}).text || "" }));
+  const F = c => c.health_flags || [], risk = c => !!(c.mood && c.mood.mood === "risk"), red = c => risk(c) || F(c).some(f => f.level === "red");
+  return J.filter(c => c.stage !== "lost" && (F(c).length > 0 || risk(c)))
+    .map(c => ({ id: c.id, name: c.name, red: red(c), why: risk(c) ? (c.mood.reason || "Marked at risk") : (F(c).find(f => f.level === "red") || F(c)[0] || {}).text || "" }))
+    .sort((a, b) => (b.red ? 1 : 0) - (a.red ? 1 : 0));   // red and at-risk first, so the avatars lead with the worst
 }
 function tdRiskCard(J) {
   const R = tdRisk(J);
-  /* the whole card opens Clients > Need attention (a wider set: it also counts amber flags); the avatars still open each client */
-  const head = `<span class="ds-hl-label"><i class="ds-ico" data-tone="risk">${tdIcon("alert")}</i><a class="td-cover" href="?p=clients&amp;s=attn" data-hb-p="clients" data-hb-x="s=attn" title="At-risk mood or a red flag. Need attention on Clients counts any flag.">Clients at risk</a></span>`;
+  /* the whole card opens Clients > Need attention (the same set); the avatars still open each client */
+  const head = `<span class="ds-hl-label"><i class="ds-ico" data-tone="risk">${tdIcon("alert")}</i><a class="td-cover" href="?p=clients&amp;s=attn" data-hb-p="clients" data-hb-x="s=attn" title="Any flag or an at-risk mood. The same list as Need attention on Clients.">Need attention</a></span>`;
   const sec = `class="ds-card ds-headline is-link td-risk" id="td-risk"`;
   if (J === undefined) return `<section ${sec} aria-busy="true">${head}<span class="ds-skel ds-skel-num"></span><span class="ds-skel ds-skel-line w60"></span></section>`;
   if (!R) return `<section ${sec}>${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
-  const why = c => `${c.name}: ${c.why || "red flag"}`;
+  const why = c => `${c.name}: ${c.why || "flagged"}`;
   const avs = R.map(c => tdAvatar(c.id, why(c), `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
-  const sub = !R.length ? "Nobody flagged red" : R.map(c => c.why || "red flag").join(" · ");   /* each client's top reason, in avatar order; one line, cut by CSS */
-  return `<section ${sec}${R.length ? ' data-tone="risk"' : ' data-tone="ok"'}>${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
+  const sub = !R.length ? "No flags, no at-risk mood" : R.map(c => c.why || "flagged").join(" · ");   /* each client's top reason, in avatar order; one line, cut by CSS */
+  return `<section ${sec} data-tone="${!R.length ? "ok" : R.some(c => c.red) ? "risk" : "watch"}">${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
     <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub td-why" title="${esc(R.length ? R.map(why).join(" · ") : sub)}">${esc(sub)}</span></span></section>`;
 }
 function tdPaintRisk(A) {
@@ -175,11 +179,9 @@ function viewToday(D, A) {
     <b class="ds-hl-num" data-count="td.calls" data-m="calls.today">${nf.format(calls.length)}</b>
     <span class="ds-hl-foot">${tdAvatars(callAv)}${agreed.length ? `<a class="ds-pill td-agreed" href="?p=calendar" data-hb-p="calendar" title="Agreed on a call, no invite yet. Not counted."><span data-m="calls.agreed.today">${nf.format(agreed.length)}</span> to book</a>` : ""}<span class="ds-hl-sub">${calls.length ? (nextC ? `Next ${esc(hm(nextC.at))} ${esc(cut(nextC.title, 18))}` : "All done") : "No calls booked"}</span></span></section>`;
   /* 3. videos due today */
-  /* r6: the card lands where the due videos are listed: one late client = their panel; else the Today list below (late first) */
+  /* r7: the card counts videos and posts across clients, so it opens Obligations (every open one, late first), never one client's panel */
   const vids = o.videosDue, vLate = vids.filter(x => ms(x.due_at) < now).length, plats = tdPlat(D.posts);
-  const lateC = [...new Set(vids.filter(x => ms(x.due_at) < now && x.client_id).map(x => x.client_id))];
-  const vGo = lateC.length === 1 ? `href="?p=clients&amp;c=${esc(encodeURIComponent(lateC[0]))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(lateC[0]))}"`
-    : vids.length ? `href="#td-list" data-td-jump` : `href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda"`;
+  const vGo = vids.length || o.n["due.posts"] ? `href="?p=obligations" data-hb-p="obligations"` : `href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda"`;
   const c3 = `<a class="ds-card ds-headline td-vids" ${vGo}${vLate ? ' data-tone="risk"' : ""} data-tilt="3">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="${vLate ? "risk" : "pink"}">${tdIcon("video")}</i><span>Videos due</span></span>
     <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span>${vLate ? `<small class="td-late">/ ${nf.format(vLate)} late</small>` : ""}</b>
@@ -360,12 +362,20 @@ function cardHtml(c) {
   const when = c.stage === "renewal" ? (c.late ? `late ${age(c.due)}` : `due in ${age(c.due)}`) : c.at ? `${age(c.at)} ago` : "";
   return `<a class="rl-job" href="?p=job&amp;id=${esc(encodeURIComponent(c.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(c.id))}"><b>${esc(cut(c.title, 40))}</b><small>${esc(sub)}</small>${prog}<span class="rl-jf">${c.waiting ? chip("waiting on us", "r") : ""}${c.behind ? chip(`${c.behind} behind`, "o") : ""}${c.owner ? chip(c.owner) : ""}<em>${esc(when)}</em></span></a>`;
 }
+/* r7: say what a count counts where another page shows a different number for the same word (Free samples, Journey board) */
+const JOB_WHAT = { sample: "Leads, not clients: sample asked for, in the works or sent. Active in the last 30 days." };
+/* r7: on a phone the board scrolls sideways; open it on the first stage that has cards, not on an empty one */
+function wireJobs() {
+  const b = document.querySelector(".rl-board:not(.one)"); if (!b || !matchMedia("(max-width:600px)").matches || b.scrollWidth <= b.clientWidth) return;
+  const c = [...b.querySelectorAll(".rl-col")].find(x => x.querySelector(".rl-job"));
+  if (c && c !== b.firstElementChild) b.scrollLeft = c.offsetLeft - b.firstElementChild.offsetLeft;
+}
 function viewJobs(S) {
   const o = model(S), one = new URLSearchParams(location.search).get("stage");
   const ST = M().STAGES.filter(([k]) => !one || k === one);
   const col = ([k, label]) => { const L = o.byStage[k];
-    return `<section class="rl-col${one ? " one" : ""}"><header><span class="rl-sq t-${STAGE_ICON[k][1]}">${ic(STAGE_ICON[k][0])}</span><h2>${esc(label)}</h2><i class="rl-cnt" data-m="jobs.${k}">${L.length}</i></header>
-      <div class="rl-cards">${L.length ? L.slice(0, one ? 500 : CAP).map(cardHtml).join("") : `<p class="rl-empty">${k === "new" && !o.repliesKnown ? "Replies not read yet." : "Nothing here."}</p>`}
+    return `<section class="rl-col${one ? " one" : ""}"><header><span class="rl-sq t-${STAGE_ICON[k][1]}">${ic(STAGE_ICON[k][0])}</span><h2>${esc(label)}</h2><i class="rl-cnt" data-m="jobs.${k}"${JOB_WHAT[k] ? ` title="${esc(JOB_WHAT[k])}"` : ""}>${L.length}</i></header>
+      ${JOB_WHAT[k] ? `<p class="rl-kc">${esc(JOB_WHAT[k])}</p>` : ""}<div class="rl-cards">${L.length ? L.slice(0, one ? 500 : CAP).map(cardHtml).join("") : `<p class="rl-empty">${k === "new" && !o.repliesKnown ? "Replies not read yet." : "Nothing here."}</p>`}
       ${!one && L.length > CAP ? go("jobs", `All ${L.length}`, "stage=" + k, "rl-link") : ""}</div></section>`; };
   return `<div class="rl-wrap">${one ? `<div class="rl-bk">${back("jobs", "All stages")}</div>` : ""}
     <div class="rl-board${one ? " one" : ""}">${ST.map(col).join("")}</div>
@@ -858,11 +868,9 @@ const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 const page = (title, head, load, view, wire) => ({ title, head, src: () => null, load: async A => { ME = ME || await A.me().catch(() => null); return load(A); }, view: (d, A) => view(d, A), wire: A => { wireEdits(A); if (wire) wire(A); } });
 /* Today's title is the greeting (the reel's "Good afternoon, James"); side.js reads head[0] when it draws the header */
 const hello = () => { const h = +new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()); return `${h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc((ME && ME.name ? ME.name.split(/\s+/)[0] : "") || "founders")}`; };
-P.overview = page("Today", ["Today", ""], A => { tdJourney(A); return Promise.all([snap(A, true), tdPosts(A)]).then(([S, posts]) => ({ S, posts })); }, viewToday,
-  () => document.querySelector(".td-vids[data-td-jump]")?.addEventListener("click", ev => { const l = document.getElementById("td-list"); if (!l || ev.metaKey || ev.ctrlKey) return; ev.preventDefault();
-    l.scrollIntoView({ behavior: window.BEJU_MOTION && window.BEJU_MOTION.calm && window.BEJU_MOTION.calm() ? "auto" : "smooth", block: "start" }); }));
+P.overview = page("Today", ["Today", ""], A => { tdJourney(A); return Promise.all([snap(A, true), tdPosts(A)]).then(([S, posts]) => ({ S, posts })); }, viewToday);
 const loadToday = P.overview.load; P.overview.load = async A => { const d = await loadToday(A); P.overview.head[0] = hello(); P.overview.head[1] = dayName(Date.now()); return d; };
-P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs);
+P.jobs = page("Jobs", ["Jobs", "Where is every job, from new lead to renewal?"], A => snap(A, true), viewJobs, wireJobs);
 P.job = page("Job", ["Job", "Where is this job, and what happened so far?"], async A => { const x = await loadJob(A), c = model(x.S).cards.find(k => k.id === x.id); const ob = x.kind === "obl" ? (x.S.obligations || []).find(k => String(k.id) === x.key) : null; P.job.head[0] = c ? esc(c.title) : ob ? esc(cname(model(x.S), ob.client_id)) : "Job"; return x; }, viewJob);
 P.clientlist = page("Clients", ["Clients", "Who do we work for, and who needs something?"], A => snap(A, true), viewClients, wireClients);
 P.client = page("Client", ["Client", "What do we owe this client, and what have they paid?"], async A => { const x = await loadClient(A); P.client.head[0] = x.c ? esc(x.c.name) : "Client"; return x; }, viewClient);
@@ -893,7 +901,9 @@ addEventListener("beju-crm:data", who);
 /* ================= Inbox (12-19 SIMAS: "an inbox like Instantly, under People") =================
    Read-only. Every lead conversation from public.threads (full bodies), newest first. Left: filters with counts. Middle: conversations.
    Right: the whole conversation. Replies still go out through the autopilot / middleman; a waiting draft or approval links to Needs your OK. */
-const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"], ["simas", "Simas"], ["benas", "Benas"]];
+/* r7: status (?f=) and side (?side=) are two filters that AND together, so Benas can see his own leads who wrote last.
+   Old ?f=simas / ?f=benas links still work: they set the side. */
+const IB_F = [["all", "All conversations"], ["waiting", "They wrote last"], ["ok", "Needs your OK"]], IB_S = [["", "Both sides"], ["simas", "Simas"], ["benas", "Benas"]];
 const ibSide = (c, inbox) => c && /^(simas|benas)$/i.test(c.owner || "") ? c.owner.toLowerCase() : (/^(simas|simon)/.test(lc(inbox).split("@")[0]) ? "simas" : /^(ben|benas)/.test(lc(inbox).split("@")[0]) ? "benas" : "");
 async function loadInbox(A) {
   const sb = A.sb();
@@ -913,10 +923,14 @@ async function loadInbox(A) {
   return { list, at: new Date().toISOString() };
 }
 function viewInbox(d) {
-  const P = new URLSearchParams(location.search), f = IB_F.some(([k]) => k === P.get("f")) ? P.get("f") : "all", sel = lc(P.get("t") || "");
-  const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok, simas: c => c.side === "simas", benas: c => c.side === "benas" };
-  const L = d.list.filter(pick[f]);
-  const fl = IB_F.map(([k, l]) => `<li><a href="?p=inbox${k === "all" ? "" : "&amp;f=" + k}" data-hb-p="inbox"${k === "all" ? "" : ` data-hb-x="f=${k}"`}${k === f ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(d.list.filter(pick[k]).length)}</i></a></li>`).join("");
+  const P = new URLSearchParams(location.search), f0 = P.get("f"), sel = lc(P.get("t") || "");
+  const f = IB_F.some(([k]) => k === f0) ? f0 : "all", sd = /^(simas|benas)$/.test(P.get("side") || "") ? P.get("side") : /^(simas|benas)$/.test(f0 || "") ? f0 : "";
+  const pick = { all: () => true, waiting: c => c.waiting, ok: c => !!c.ok }, side = k => c => !k || c.side === k;
+  const L = d.list.filter(c => pick[f](c) && side(sd)(c));
+  const qx = (ff, ss) => [ff !== "all" ? "f=" + ff : "", ss ? "side=" + ss : ""].filter(Boolean).join("&");
+  const li = (x, l, on, n) => `<li><a href="?p=inbox${x ? "&amp;" + esc(x) : ""}" data-hb-p="inbox"${x ? ` data-hb-x="${esc(x)}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(n)}</i></a></li>`;
+  const fl = IB_F.map(([k, l]) => li(qx(k, sd), l, k === f, d.list.filter(c => pick[k](c) && side(sd)(c)).length)).join("")
+    + `</ul><b class="ssub-h">Side</b><ul>` + IB_S.map(([k, l]) => li(qx(f, k), l, k === sd, d.list.filter(c => pick[f](c) && side(k)(c)).length)).join("");
   const row = c => `<li><a class="ib-row r4-ibr${c.email === sel ? " on" : ""}${c.waiting ? " in" : ""}" href="?p=inbox&amp;t=${esc(encodeURIComponent(c.email))}" data-ib="${esc(c.email)}">
       <span class="ds-avatar" data-c="${pgHash(c.email)}">${esc((c.name.replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
       <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(c.name, 34))}</b>${c.side ? `<i class="r4-side" data-s="${c.side === "simas" ? "Simas" : "Benas"}" title="${c.side === "simas" ? "Simas" : "Benas"}">${c.side === "simas" ? "S" : "B"}</i>` : ""}<time>${esc(age(ms(c.last.at)))}</time></span>
@@ -1013,18 +1027,19 @@ function viewClaudes(d) {
   const lanes = [...new Set(RUN_LANES[s].filter(l => l !== "scraper").concat(J.map(j => j.lane || "other")))];
   const run = J.filter(j => j.status === "running" && (now - ms(j.updated_at)) / 36e5 <= 2).length, fail = J.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
   const D7 = days(7).map(day => ({ day, parts: ["done", "failed"].map(st => J.filter(j => j.status === st && vDate(j.updated_at) === day).length) }));
+  const nr = n => J.length ? nf.format(n) : "—";   // r7: no report from this side = unknown, never a 0
   const jobsChart = D7.some(r => r.parts[0] + r.parts[1]) ? card("Jobs per day", dayBars(D7, ["Done", "Failed"], `${who}'s Claude jobs per day, last 7 days: done and failed`, "w2-fail"), `<span class="w2-sub">last 7 days</span>`) : "";
   return `<div class="ds-page r4-pg">
     <div class="ds-hrow" data-stagger>
-      ${pgHl({ icon: "bolt", tone: run ? "ok" : "neutral", key: "ai." + s + ".run", m: false, label: "Working now", text: nf.format(run), sub: `${pgSide(who)} ${esc(who)}'s tabs` })}
-      ${pgHl({ icon: "alert", tone: fail ? "risk" : "neutral", key: "ai." + s + ".fail", m: false, label: "Failed, 24 h", text: nf.format(fail) })}
-      ${pgHl({ icon: "check", tone: "ok", key: "ai." + s + ".done", m: false, label: "Done, 7 days", text: nf.format(J.filter(j => j.status === "done").length) })}
-      ${pgHl({ icon: "clock", tone: "watch", key: "ai." + s + ".q", m: false, label: "Queued", text: nf.format(J.filter(j => j.status === "queued").length) })}
+      ${pgHl({ icon: "bolt", tone: run ? "ok" : "neutral", key: "ai." + s + ".run", m: false, label: "Working now", text: nr(run), sub: `${pgSide(who)} ${esc(who)}'s tabs` })}
+      ${pgHl({ icon: "alert", tone: fail ? "risk" : "neutral", key: "ai." + s + ".fail", m: false, label: "Failed, 24 h", text: nr(fail) })}
+      ${pgHl({ icon: "check", tone: J.length ? "ok" : "neutral", key: "ai." + s + ".done", m: false, label: "Done, 7 days", text: nr(J.filter(j => j.status === "done").length) })}
+      ${pgHl({ icon: "clock", tone: J.length ? "watch" : "neutral", key: "ai." + s + ".q", m: false, label: "Queued", text: nr(J.filter(j => j.status === "queued").length) })}
     </div>
     ${jobsChart}
     ${J.length ? lanes.map(l => { const L = J.filter(j => (j.lane || "other") === l).sort((a, b) => ord[a.status] - ord[b.status] || ms(b.updated_at) - ms(a.updated_at));
       return L.length ? card(esc(RUN_NAME[l] || l), rowsFold(L)) : ""; }).join("") + (lanes.some(l => !J.some(j => (j.lane || "other") === l)) ? `<p class="rl-foot">No report in 7 days from: ${esc(lanes.filter(l => !J.some(j => (j.lane || "other") === l)).map(l => RUN_NAME[l] || l).join(", "))}.</p>` : "")
-      : card(`${who}'s tabs`, empty(`${who}'s Claude tabs do not report yet (scripts/ai_jobs_sync.py set … --side ${s}).`))}
+      : card(`${who}'s tabs`, empty(s === "benas" ? "Benas's tabs are not connected yet." : `${who}'s tabs have not reported in 7 days.`))}
   </div>`;
 }
 P.claudes = page("Claude tabs", ["Claude tabs", "What each Claude tab is doing."], loadClaudes, viewClaudes);

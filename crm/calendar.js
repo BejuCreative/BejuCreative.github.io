@@ -153,14 +153,15 @@ const mItem = e => e.timed ? `<button type="button" class="gc-mi ${kcls(e)}" dat
 function miniMonth(d, v) {
   const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), has = new Set(visible(ST.D).filter(e => e.kind === "call" || e.kind === "task").map(e => ymd(e.at)));
   const r0 = v === "week" ? wkStart(d) : d, r1 = v === "week" ? addD(wkStart(d), 6) : v === "3day" ? addD(d, 2) : d;
-  const cells = Array.from({ length: 42 }, (_, i) => addD(g0, i)).map(x => `<button type="button" class="gc-md${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}${x === d ? " sel" : ""}${x >= r0 && x <= r1 && v !== "month" && v !== "agenda" ? " rng" : ""}${has.has(x) ? " has" : ""}" data-go="${x}" aria-label="${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${+x.slice(8)}</button>`).join("");
+  const cells = Array.from({ length: 42 }, (_, i) => addD(g0, i)).map(x => `<button type="button" class="gc-md${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}${x === d ? " sel" : ""}${x >= r0 && x <= r1 && v !== "month" && v !== "agenda" ? " rng" : ""}${has.has(x) ? " has" : ""}" data-go="${x}" tabindex="${x === d ? 0 : -1}"${x === d ? ' aria-current="date"' : ""} aria-label="${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${+x.slice(8)}</button>`).join("");
   return `<div class="gc-mini"><div class="gc-mh"><b>${esc(fd(m0, { month: "long", year: "numeric" }))}</b><span><button type="button" class="ds-iconbtn gc-ib" data-mm="-1" aria-label="Previous month">${I("chevron", "gc-flip")}</button><button type="button" class="ds-iconbtn gc-ib" data-mm="1" aria-label="Next month">${I("chevron")}</button></span></div>
-    <div class="gc-mg">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<small>${x}</small>`).join("")}${cells}</div></div>`;
+    <div class="gc-mg" role="group" aria-label="Pick a day. Arrow keys move, Enter opens.">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<small>${x}</small>`).join("")}${cells}</div></div>`;
 }
 function addFields(d, who, id) {
   const own = who === "Simas" || who === "Benas" ? who : "Both";
   return `<label class="gc-f"><span>What</span><input name="title" required maxlength="300" placeholder="Add a to-do" autocomplete="off"></label>
       <label class="gc-f"><span>Date</span><input type="date" name="due" required value="${esc(d)}"></label>
+      <p class="gc-note gc-ferr" id="gc-ferr-${id}" role="alert" hidden></p>
       <fieldset class="gc-f gc-own"><legend>For</legend>${["Simas", "Benas", "Both"].map(o => `<label><input type="radio" name="owner" value="${o}"${o === own ? " checked" : ""}><span>${o}</span></label>`).join("")}</fieldset>
       <label class="gc-f"><span>Details</span><textarea name="detail" rows="2" maxlength="4000" placeholder="Optional"></textarea></label>
       <div class="gc-acts"><button type="submit" class="ds-btn is-primary sm">${I("check")}Save</button>${id === "pop" ? `<button type="button" class="ds-btn is-ghost sm" data-close>Cancel</button>` : ""}</div>`;
@@ -209,7 +210,7 @@ function grid(days, vis) {
   const cols = days.map(d => {
     const s0 = vStart(d), s1 = vStart(addD(d, 1));
     const segs = vis.filter(e => e.timed && ymd(e.at) === d)   // clipped at the day's end (a 23:00-00:30 call stops at midnight)
-      .map(e => ({ ev: e, s: Math.max(0, (e.at - s0) / MIN), e: Math.min(1440, (Math.min(e.end, s1) - s0) / MIN) }));
+      .map(e => ({ ev: e, s: minOf(e.at), e: e.end >= s1 ? 1440 : minOf(e.end) }));   // clock minutes, so a DST day keeps events on their hour row (r5 #48)
     const evs = lanes(segs).map(([x, l, k]) => { const e = x.ev, dur = Math.max(x.e - x.s, 0), short = dur < 45;
       return `<button type="button" class="gc-ev ${kcls(e)}${short ? " short" : ""}" data-ev="${esc(e.id)}" data-v="t:${x.s.toFixed(1)};d:${Math.max(dur, 20).toFixed(1)};l:${l};n:${k}" title="${esc(tip(e))}" aria-label="${esc(tip(e))}">
         <span class="gc-et">${e.clientId || e.email ? avatar(e) : ""}<b>${esc(e.title)}</b>${short ? `<small>${esc(hm(e.at))}</small>` : ""}</span>${short ? "" : `<small>${esc(hm(e.at))} – ${esc(hm(e.end))}</small>${dur >= 75 && e.what ? `<small class="gc-ew">${esc(e.what)}</small>` : ""}`}</button>`; }).join("");
@@ -296,13 +297,14 @@ function dayPop(d) {
 }
 const addPop = d => `<div class="gc-ph"><i class="gc-sq k-task" aria-hidden="true"></i><div><span class="gc-pkind">New to-do</span><h3 id="gc-pop-t">${esc(fd(d, { weekday: "long", day: "numeric", month: "long" }))}</h3></div></div>
   <form class="gc-add" data-form="pop" autocomplete="off" novalidate>${addFields(d, ST.who, "pop")}</form>`;
-let POP = null;
+let POP = null, POPH = "";
 function popEl() {
   if (POP && POP.isConnected) return POP;
   POP = document.createElement("div"); POP.id = "gc-pop"; POP.className = "gc-pop"; POP.hidden = true;
   POP.setAttribute("role", "dialog"); POP.setAttribute("aria-labelledby", "gc-pop-t");
   document.body.appendChild(POP);
   POP.addEventListener("click", popClick); POP.addEventListener("submit", ev => { ev.preventDefault(); save(ev.target); });
+  POP.addEventListener("input", ev => { const f = ev.target.closest(".gc-add"); if (f && ev.target.matches("[aria-invalid]")) unbad(f); });
   return POP;
 }
 function popHtml(p) { return p.type === "ev" ? evPop(EV_BY.get(p.id)) : p.type === "day" ? dayPop(p.d) : addPop(p.d); }
@@ -317,12 +319,22 @@ function openPop(p, anchorEl) {
   if (p.type === "ev" && !EV_BY.get(p.id)) return closePop();
   const el = popEl(), was = !el.hidden;
   ST.pop = { ...p, sel: anchorEl && anchorEl.dataset.ev ? `[data-ev="${CSS.escape(anchorEl.dataset.ev)}"]` : p.type === "day" ? `[data-dayp="${p.d}"]` : null, anchor: anchorEl };
-  el.innerHTML = `<div class="gc-pbar"><button type="button" class="ds-iconbtn" data-close aria-label="Close">${I("x")}</button></div><div class="gc-pb${was ? " gc-swap" : ""}">${popHtml(p)}</div>`;
+  POPH = popHtml(p);
+  el.innerHTML = `<div class="gc-pbar"><button type="button" class="ds-iconbtn" data-close aria-label="Close">${I("x")}</button></div><div class="gc-pb${was ? " gc-swap" : ""}">${POPH}</div>`;
   el.classList.toggle("is-wide", p.type === "ev" && EV_BY.get(p.id).kind === "sched");
   if (!was) { el.hidden = false; el.classList.remove("is-open"); }
   if (anchorEl) place(el, anchorEl);
   requestAnimationFrame(() => { el.classList.add("is-open"); if (anchorEl) place(el, anchorEl); });
   const f = el.querySelector("input[name=title]"); if (f) setTimeout(() => f.focus(), calm() ? 0 : 160); else { el.tabIndex = -1; el.focus({ preventScroll: true }); }
+}
+/* new data under an open popover: redraw its details (never a quick-add form: that would wipe what is being typed) (r5 #47) */
+function refreshPop() {
+  const p = ST.pop, el = POP; if (!p || !el || el.hidden || (p.type !== "ev" && p.type !== "day")) return;
+  const pb = el.querySelector(".gc-pb"), html = popHtml(p); if (!pb || POPH === html) return;
+  const had = el.contains(document.activeElement);
+  pb.innerHTML = html; POPH = html;
+  el.classList.toggle("is-wide", p.type === "ev" && EV_BY.get(p.id).kind === "sched");
+  if (had) { el.tabIndex = -1; el.focus({ preventScroll: true }); }
 }
 function closePop(back = true) {
   const el = POP; const p = ST.pop; ST.pop = null;
@@ -378,7 +390,7 @@ function after(r, dir) {   // after every render: vars, height, scroll, tabs sli
   if (ST.pop) {   // keep the open popover on its (new) anchor
     const a = ST.pop.sel && r.querySelector(ST.pop.sel);
     if (ST.pop.type === "ev" && !EV_BY.get(ST.pop.id)) closePop(false);
-    else if (a) { ST.pop.anchor = a; if (ST.pop.type === "ev") a.classList.add("on"); place(popEl(), a); }
+    else if (a) { ST.pop.anchor = a; if (ST.pop.type === "ev") a.classList.add("on"); refreshPop(); place(popEl(), a); }
   }
 }
 function paint(dir = 0) {
@@ -395,11 +407,19 @@ function step(n) {
 }
 async function who() { if (ST.who !== undefined || !ST.api) return; const me = await ST.api.me().catch(() => null); ST.who = me && me.who; }
 async function openAdd(d, anchorEl) { closePop(false); await who(); openPop({ type: "add", d: isD(d) ? d : anchor() }, anchorEl); }
+/* a field the form can't save without: say why under the fields, mark it invalid, focus it (r5 #24). Typing clears it. */
+function bad(f, inp, msg) {
+  const er = f.querySelector(".gc-ferr"); window.BEJU_MOTION?.shake(inp.closest(".gc-f"));
+  f.querySelectorAll("[aria-invalid]").forEach(x => { x.removeAttribute("aria-invalid"); x.removeAttribute("aria-describedby"); });
+  if (er) { er.textContent = msg; er.hidden = false; inp.setAttribute("aria-describedby", er.id); }
+  inp.setAttribute("aria-invalid", "true"); inp.focus();
+}
+function unbad(f) { const er = f.querySelector(".gc-ferr"); if (er) { er.hidden = true; er.textContent = ""; } f.querySelectorAll("[aria-invalid]").forEach(x => { x.removeAttribute("aria-invalid"); x.removeAttribute("aria-describedby"); }); }
 async function save(f) {
   if (ST.saving || !ST.api) return;
   const A = ST.api, title = f.title.value.trim(), due = f.due.value, owner = (f.querySelector("input[name=owner]:checked") || {}).value || "Both", detail = f.detail.value.trim() || null;
-  if (!title) { window.BEJU_MOTION?.shake(f.title.closest(".gc-f")); f.title.focus(); return; }
-  if (!isD(due)) { window.BEJU_MOTION?.shake(f.due.closest(".gc-f")); f.due.focus(); return; }
+  if (!title) return bad(f, f.title, "Write what the to-do is.");
+  if (!isD(due)) return bad(f, f.due, "Pick a date.");
   const btn = f.querySelector("[type=submit]"); ST.saving = true; btn.disabled = true;
   try {
     const sb = A.sb(), me = await A.me().catch(() => null);
@@ -424,8 +444,19 @@ const onCal = () => !!root() && qs().get("p") === "calendar";
 document.addEventListener("keydown", ev => {
   if (!onCal() || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (document.querySelector("#pal:not([hidden]), #dlg:not([hidden]), #drawer:not([hidden]), #veil:not([hidden]), .rl-peek, .ds-panel:not([hidden])")) return;
-  if (ev.key === "Escape" && (ST.pop || ST.plus)) { ev.preventDefault(); ev.stopPropagation(); if (ST.pop) closePop(); else { ST.plus = false; window.BEJU_MOTION?.plusToggle(root().querySelector(".gc-create"), false); root().querySelector(".gc-add[data-form=rail]")?.removeAttribute("data-keep"); } return; }
+  if (ev.key === "Escape" && (ST.pop || ST.plus)) { ev.preventDefault(); ev.stopPropagation(); if (ST.pop) closePop(); else { const box = root().querySelector(".gc-create"), b = box?.querySelector(".ds-plus-btn"); ST.plus = false; window.BEJU_MOTION?.plusToggle(box, false); root().querySelector(".gc-add[data-form=rail]")?.removeAttribute("data-keep"); if (b) { b.setAttribute("aria-expanded", "false"); b.focus(); } } return; }
   const ae = document.activeElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(ae?.tagName || "") || ae?.isContentEditable) return;
+  if (ae && ae.matches && ae.matches(".gc-md")) {   // the mini month: one tab stop, arrows move between days (r5 #25)
+    const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[ev.key];
+    const all = [...ae.parentNode.querySelectorAll(".gc-md")], i = all.indexOf(ae);
+    const j = mv ? i + mv : ev.key === "Home" ? i - (i % 7) : ev.key === "End" ? i - (i % 7) + 6 : null;
+    if (j != null) {
+      ev.preventDefault(); ev.stopPropagation();
+      const nx = all[Math.max(0, Math.min(all.length - 1, j))];   // clamped to the 6 weeks shown; the < > buttons change the month
+      all.forEach(b => { b.tabIndex = b === nx ? 0 : -1; }); nx.focus();
+      return;
+    }
+  }
   const n = { ArrowLeft: -1, ArrowRight: 1, j: 1, k: -1 }[ev.key], wk = { ArrowUp: -7, ArrowDown: 7 }[ev.key], vk = { d: "day", w: PHONE.matches ? "3day" : "week", m: "month", a: "agenda" }[ev.key];
   if (n) { ev.preventDefault(); closePop(false); step(n); return paint(n); }
   if (wk) { ev.preventDefault(); closePop(false); setUrl({ d: addD(anchor(), wk) }); return paint(Math.sign(wk)); }
@@ -466,7 +497,10 @@ function wire(api) {
     if (t.dataset.view) { closePop(false); setUrl({ v: t.dataset.view }); return paint(); }
     if (t.dataset.step) { closePop(false); step(+t.dataset.step); return paint(+t.dataset.step); }
     if (t.dataset.mm) { setUrl({ d: addM(anchor(), +t.dataset.mm) }); return paint(+t.dataset.mm); }
-    if (t.dataset.go) { closePop(false); const was = anchor(); setUrl({ d: t.dataset.go }); if (PHONE.matches) ST.rail = false; return paint(Math.sign(Date.parse(t.dataset.go) - Date.parse(was))); }
+    if (t.dataset.go) { closePop(false); const was = anchor(), mini = t.matches(".gc-md"); setUrl({ d: t.dataset.go }); if (PHONE.matches) ST.rail = false;
+      paint(Math.sign(Date.parse(t.dataset.go) - Date.parse(was)));
+      if (mini && !PHONE.matches) root()?.querySelector(".gc-md.sel")?.focus({ preventScroll: true });   // keyboard users stay in the mini month
+      return; }
     if (t.dataset.day) { closePop(false); setUrl({ d: t.dataset.day, v: "day" }); return paint(); }
     if (t.dataset.slot && !ev.target.closest("button")) {   // an empty slot or day: quick add (to-dos are date only)
       if (!t.matches(".gc-col")) return openAdd(t.dataset.slot, t);
@@ -478,6 +512,7 @@ function wire(api) {
   });
   r.addEventListener("change", ev => { const k = ev.target.dataset && ev.target.dataset.kind; if (k) { toggleKind(k); closePop(false); paint(); r.querySelector(`[data-kind="${k}"]`)?.focus(); } });
   r.addEventListener("submit", ev => { if (ev.target.matches(".gc-add")) { ev.preventDefault(); save(ev.target); } });
+  r.addEventListener("input", ev => { const f = ev.target.closest(".gc-add"); if (f && ev.target.matches("[aria-invalid]")) unbad(f); });
 }
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).calendar = {

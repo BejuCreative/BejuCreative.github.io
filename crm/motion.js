@@ -195,7 +195,12 @@
   }
 
   /* ---------- input clear with dissolve (.ds-field with an <input> and a [data-clear] button) ---------- */
-  function syncField(inp) { var f = inp && inp.closest(".ds-field"); if (f) f.classList.toggle("has-value", !!inp.value); }
+  function syncField(inp) {
+    var f = inp && inp.closest(".ds-field"); if (!f) return;
+    f.classList.toggle("has-value", !!inp.value);
+    /* an empty field's clear button is invisible: keep it out of the tab order and away from screen readers */
+    f.querySelectorAll("[data-clear]").forEach(function (x) { if (inp.value) { x.removeAttribute("tabindex"); x.removeAttribute("aria-hidden"); } else { x.tabIndex = -1; x.setAttribute("aria-hidden", "true"); } });
+  }
   function clearInput(inp) {
     if (!inp) return;
     var done = function () {
@@ -228,6 +233,9 @@
 
   /* ---------- right panel / phone sheet ---------- */
   var BACK = null, STACK = [];
+  var KEYED = false;                     /* last input was a key (not a pointer): openPanel shows the focus ring only then */
+  D.addEventListener("keydown", function () { KEYED = true; }, true);
+  D.addEventListener("pointerdown", function () { KEYED = false; }, true);
   function backdrop() {
     if (!BACK) { BACK = D.createElement("div"); BACK.className = "ds-backdrop"; BACK.hidden = true; D.body.appendChild(BACK); BACK.addEventListener("click", function () { closePanel(); }); }
     return BACK;
@@ -255,7 +263,8 @@
     var b = backdrop(); b.hidden = false; p.hidden = false; H.classList.add("ds-lock");
     p.style.setProperty("--ds-drag", "0px");
     raf(function () { raf(function () { b.classList.add("is-open"); p.classList.add("is-open"); }); });
-    setTimeout(function () { var f = o.focus || p.querySelector("[autofocus]") || p; try { f.focus({ preventScroll: true }); } catch (e) {} }, calm() ? 0 : 60);
+    /* focusVisible:false = no ring on the first focus when the panel opens by click or deep link; Tab shows it as usual */
+    setTimeout(function () { var f = o.focus || p.querySelector("[autofocus]") || p; try { f.focus({ preventScroll: true, focusVisible: KEYED }); } catch (e) {} }, calm() ? 0 : 60);
   }
   function closePanel(p) {
     p = p || STACK[STACK.length - 1];
