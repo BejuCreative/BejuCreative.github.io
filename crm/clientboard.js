@@ -194,7 +194,8 @@ function statsOf(c, its) {
   /* SIMAS 12-19: a monthly plan runs 30 days from the day they PAID, never the calendar month (paid Dec 15 -> Jan 1 does not reset).
      Period start = the plan's paid-period start, else the newest open monthly order's opened_at, else the calendar month. */
   const mOrd = c ? (c.packs || []).filter(x => x.status === "open" && x.kind === "monthly" && x.opened).sort((a, b) => ms(b.opened) - ms(a.opened))[0] : null;
-  const from = (c && c.plan && c.plan.start) || (mOrd && dayOf(ms(mOrd.opened))) || dayOf(now).slice(0, 7) + "-01", inP = t => !!t && dayOf(t) >= from;
+  const from = (c && c.plan && c.plan.start) || (mOrd && dayOf(ms(mOrd.opened))) || dayOf(now).slice(0, 7) + "-01", to = (c && c.plan && c.plan.renews) || "",
+    inP = t => !!t && dayOf(t) >= from && (!to || dayOf(t) < to);   // Astra H3: [paid date, renewal), not open-ended
   let owed = null, of = "";
   if (c && c.plan && c.plan.shorts) { owed = Math.max(0, c.plan.shorts - (c.plan.done || 0)); of = `of ${c.plan.shorts} since ${dLabel(from)}`; }
   else if (c) { const o = (c.packs || []).filter(x => x.status === "open" && x.bought != null); if (o.length) { owed = o.reduce((a, x) => a + Math.max(0, x.bought - Math.min(x.done || 0, x.bought)), 0); of = `of ${o.reduce((a, x) => a + x.bought, 0)} in open packs`; } }

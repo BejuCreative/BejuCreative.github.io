@@ -61,15 +61,16 @@ function convHtml(r, A, lim) {
    DOMParser turns them into plain text (it runs no scripts), the quoted older mail is cut, and everything is shown with esc(). */
 const plain = b => { let t = String(b || ""); if (/<[a-z][\s\S]*>/i.test(t)) t = new DOMParser().parseFromString(t, "text/html").body.textContent || "";
   return t.split(/\n\s*On .{5,120}wrote:\s*\n|\n-{2,} ?Original Message/i)[0].replace(/\n{3,}/g, "\n\n").trim(); };
+const GH_MAX = 300;
 async function fillMsgs(A) {
   const ol = document.getElementById("gh-msgs"), foot = document.getElementById("gh-mfoot"); if (!ol) return;
   const id = ol.dataset.conv, name = ol.dataset.name;
-  const M = await A.sb().from("ghl_messages").select("direction,type,subject,body,at").eq("conversation_id", id).order("at").limit(300).then(r => r.error ? null : r.data, () => null);
+  const M = await A.sb().from("ghl_messages").select("direction,type,subject,body,at").eq("conversation_id", id).order("at", { ascending: false }).limit(GH_MAX).then(r => r.error ? null : r.data.slice().reverse(), () => null);   // Astra H6: the newest, not the oldest
   if (!document.body.contains(ol) || ol.dataset.conv !== id) return;
   if (!M || !M.length) { if (foot) foot.textContent = M ? "The whole chat is not synced yet (it syncs every 5 min). Showing the last message." : "The whole chat could not be read. Showing the last message."; return; }
   ol.innerHTML = M.map(m => { const inb = m.direction === "inbound";
     return `<li class="ib-m ${inb ? "in" : "out"}"><div class="ib-mh"><b>${inb ? A.esc(name) : "Us"}</b><small>${A.esc(m.type || "")}</small><time>${A.esc(when(m.at))}</time></div>${m.subject ? `<p class="ib-sub"><b>${A.esc(m.subject)}</b></p>` : ""}<p class="ib-body">${A.esc(plain(m.body) || "(no text)")}</p></li>`; }).join("");
-  if (foot) foot.textContent = `${M.length} message${M.length === 1 ? "" : "s"} from GHL, synced every 5 min. Internal notes stay in GHL.`;
+  if (foot) foot.textContent = `${M.length >= GH_MAX ? `Newest ${GH_MAX} messages` : `${M.length} message${M.length === 1 ? "" : "s"}`} from GHL, synced every 5 min. Internal notes stay in GHL.`;
 }
 function wire(A) {
   const root = A.el.querySelector(".ib.gh"); if (!root || !LAST) return;

@@ -391,7 +391,7 @@ function viewExpenses(x) {
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
   const B = boardModel(x, E, EXM), grp = k => B.items.filter(i => i.grp === k), base = Math.max(B.inEur || 0, B.total || 0, 1), w = v => Math.max(0, Math.round(1000 * v / base) / 10);
   const G = [["soon", "Due soon", "next 7 days or overdue"], ["later", "Later this month", ""], ["paid", "Paid", ""]];
-  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
+  const six = []; for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), inc = (x.pays || []).filter(p => !p.refunded && (!p.currency || /^usd$/i.test(p.currency)) && dayOf(p.paid_at).startsWith(y)).reduce((a, p) => a + (+p.amount || 0), 0) * (E.fx || 1), sp = E.tot(y); six.push({ y, sp, pr: B.payOk ? inc - sp : 0, has: B.payOk ? !!(inc || sp) : !!sp }); }
   const smx = Math.max(1, ...six.map(s => Math.max(s.sp, Math.abs(s.pr))));
   const cats = {}; B.items.forEach(i => { cats[i.cat] = (cats[i.cat] || 0) + i.eur; }); const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]), catT = catL.reduce((a, [, v]) => a + v, 0);
   // 11-21 (BENAS; SIMAS: "we are even"): who owes whom = finance.py's split (money each founder took out + transfers), not the 50/50 of tool bills
@@ -784,8 +784,8 @@ async function loadClients() {
   const [clients, deliveries, payments, retainers, st, notes, m, proms, scs, pipe, ordRows, probs, calls, cNotes, cTasks, fx] = await Promise.all([
     all("clients", "id,name,emails,show,drive_folder,source"),
     all("deliveries", "id,client_id,title,order_name,kind,duration_s,link,delivered_at", q => q.order("delivered_at", { ascending: false }).order("id")),
-    all("payments", "client_id,email,amount,refunded,paid_at,package"),
-    all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,cancel_at_period_end,invoices_paid").catch(() => []),
+    all("payments", "client_id,email,amount,currency,refunded,paid_at,package"),
+    all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid").catch(() => []),
     all("sync_status", "name,ran_at,ok,detail").catch(() => []),
     all("client_notes", "lead_email,kind,note,noted_at,created_at", q => q.eq("kind", "priority")).catch(() => []),
     panel("metrics").catch(() => null),
@@ -808,7 +808,7 @@ async function loadClients() {
   ordRows.forEach(o => { byOrd[o.id] = o; (cOrd[o.client_id] = cOrd[o.client_id] || []).push(o); if (!o.last_delivery_at && o.folder) o.last_delivery_at = lastF[o.client_id + "|" + o.folder] || null; });   // 12-06 #5: older orders get their day from the folder's files
   probs.forEach(q => { const o = byOrd[q.order_id], k = o ? o.client_id : "n:" + lc(q.client); (cProb[k] = cProb[k] || []).push(q); });
   deliveries.forEach(v => (vids[v.client_id] = vids[v.client_id] || []).push(v));
-  payments.forEach(p => { if (p.refunded) return; paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); nPay[p.client_id] = (nPay[p.client_id] || 0) + 1; const d = dayOf(p.paid_at); if (!lastPay[p.client_id] || d > lastPay[p.client_id]) lastPay[p.client_id] = d;
+  payments.forEach(p => { if (p.refunded || !(!p.currency || /^usd$/i.test(p.currency))) return; paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); nPay[p.client_id] = (nPay[p.client_id] || 0) + 1; const d = dayOf(p.paid_at); if (!lastPay[p.client_id] || d > lastPay[p.client_id]) lastPay[p.client_id] = d;
     if (!lastAt[p.client_id] || +new Date(p.paid_at) > +new Date(lastAt[p.client_id])) { lastAt[p.client_id] = p.paid_at; lastAmt[p.client_id] = +p.amount || 0; } });   // the newest payment = the price of the last pack (row money)
   const payByE = {}; payments.forEach(p => { if (p.refunded || !p.email || !p.paid_at) return; const k = lc(p.email), x = +new Date(p.paid_at); if (!(payByE[k] >= x)) payByE[k] = x; });   // 11-23 activity dot: a payment matched by the client's email too
   const liveCalls = calls.filter(k => !/cancel/i.test(k.status || "")), nowMs = Date.now();
@@ -826,7 +826,7 @@ async function loadClients() {
     const gone = es.some(e => /^gone\b/i.test(prio[e] || "")), lastAct = [last, lastPay[c.id] || ""].sort().pop();
     let plan = null;
     if (r) { const pl = plans[r.id] || {}, start = dayOf(new Date(Math.max(+new Date(r.started_at), +new Date(r.current_period_end) - 31 * 864e5)).toISOString());
-      plan = { shorts: pl.shorts || null, done: uniq(vs.filter(v => v.delivered_at >= start)), start, renews: dayOf(r.current_period_end) }; }
+      plan = { shorts: pl.shorts || null, done: uniq(vs.filter(v => v.delivered_at >= start && v.delivered_at < r.current_period_end)), start, renews: dayOf(r.current_period_end), est: true }; }
     const cat = gone ? "past" : r ? "retainer" : (lastAct && lastAct < addDays(t, -45)) ? "past" : "pack";
     const doms = es.map(e => e.split("@")[1]).filter(x => x && !/^(gmail|yahoo|hotmail|outlook|icloud|aol|proton)\./.test(x)), mine = q => es.includes(lc(q.email)) || doms.includes(lc(q.email).split("@")[1]);
     const waitRow = pipe.find(q => mine(q) && /wait|their ok|on ok\b|approv|footage|awaiting|\bsends\b|next episode|check-?in sent|only if .{0,20}write|until (he|she|they)/i.test(q.next_action || "")), waiting = waitRow ? String(waitRow.next_action).slice(0, 120) : "";
@@ -836,8 +836,10 @@ async function loadClients() {
       exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, folder: o.folder || "" }));
     all0.forEach(o => { o.st = o.status === "complete" ? "finished" : o.status !== "open" ? o.status : cat === "past" ? "past" : o.kind === "custom" ? "custom" : o.bought == null ? "unknown" : parked ? "parked" : waiting ? "waiting" : o.done === 0 ? "notstarted" : "progress"; });
     const packs = all0.filter(o => o.status !== "legacy"), legacy = all0.filter(o => o.status === "legacy" && (o.folder || o.bought != null || o.done));
-    const mo = packs.filter(o => o.kind === "monthly").pop();   // the newest monthly order carries this billing month's count
-    if (plan && mo) { if (mo.bought != null) plan.shorts = mo.bought; plan.done = mo.done; plan.order = mo; }
+    /* the newest OPEN monthly order carries this billing month's count, and its opened date is the real paid date (Astra H3: a newer
+       cancelled or finished order must not take over; the Stripe end minus 31 days is only a fallback, marked est). */
+    const mo = packs.filter(o => o.kind === "monthly" && o.status === "open").sort((a, b) => String(a.opened || "").localeCompare(String(b.opened || ""))).pop();
+    if (plan && mo) { if (mo.bought != null) plan.shorts = mo.bought; plan.done = mo.done; plan.order = mo; if (mo.opened) { plan.start = dayOf(mo.opened); plan.est = false; } }
     const worst = ["notstarted", "progress", "waiting", "paused", "parked", "unknown", "custom", "past", "finished"].find(k => packs.some(o => o.st === k)) || "", state = r ? "retainer" : worst;
     const pr = proms.filter(q => es.includes(lc(q.lead_email))).sort((a, b) => String(a.due_at).localeCompare(String(b.due_at))), sc = scs.find(q => q.email && es.includes(lc(q.email))) || null, att = [];
     if (plan) { plan.daysLeft = Math.ceil((new Date(r.current_period_end) - Date.now()) / 864e5); const len = Math.max(1, (new Date(r.current_period_end) - new Date(plan.start + "T00:00:00Z")) / 864e5), frac = Math.min(1, Math.max(0, 1 - plan.daysLeft / len));
@@ -1150,8 +1152,8 @@ async function loadWeekly() {
     all("campaign_daily", "day,opportunities", q => q.gte("day", from)),
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
     all("pipeline", "email,name,status,yes_at,delivered_at,last_reply_at,paid,fu_stage,fu_day0,notes,updated_at"),
-    all("payments", "client_id,email,payer_name,amount,refunded,paid_at"),
-    optL(all("retainers", "id,email,name,amount,interval,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
+    all("payments", "client_id,email,payer_name,amount,currency,refunded,paid_at"),
+    optL(all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
     all("deliveries", "delivered_at", q => q.gte("delivered_at", from)),
     optL(all("promises", "lead_email,promise,owner,due_at,status", q => q.eq("status", "open"))),
     optL(all("fu_state", "email,state,due_at")),
@@ -1166,7 +1168,7 @@ async function loadWeekly() {
   const M = m && m.data, k = Math.round((new Date(t + "T12:00:00Z") - new Date(w0 + "T12:00:00Z")) / 864e5) + 1, p0 = addDays(w0, -7), p1 = addDays(p0, k - 1);
   const inC = d => d && d >= w0 && d <= t, inP = d => d && d >= p0 && d <= p1, cnt = (rows, f, inR) => rows.filter(r => inR(dayOf(f(r)))).length;
   const both = (rows, f) => ({ cur: cnt(rows, f, inC), prev: cnt(rows, f, inP) });
-  const pays = payments.filter(p => !p.refunded && p.paid_at).map(p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));
+  const pays = payments.filter(p => !p.refunded && p.paid_at && (!p.currency || /^usd$/i.test(p.currency))).map(p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));   // Astra H4: USD only
   const PW = M && M.periods ? M.periods.week : null, PP = M && M.periods ? M.periods.prev_week_same_days : null;
   const missing = [];
   /* funnel */

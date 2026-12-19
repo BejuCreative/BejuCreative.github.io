@@ -282,7 +282,8 @@ function derive() {
   const R = RAW, t = today(), own = r => STATE.owner === "All" || (r.owner || "") === STATE.owner, ownLoose = r => STATE.owner === "All" || !r.owner || r.owner === STATE.owner;
   const d = { t };
   /* money */
-  const pays = R.payments.filter(p => !p.refunded && p.paid_at).map(p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));
+  const pays = R.payments.filter(p => !p.refunded && p.paid_at && (!p.currency || /^usd$/i.test(p.currency))).map(   // Astra H4: USD only, like Money; other currencies are not added in
+    p => ({ ...p, amount: +p.amount || 0, day: dayOf(p.paid_at) }));
   d.pays = pays;
   const ym = t.slice(0, 7), dom = +t.slice(8, 10), dim = daysInMonth(t), prevEnd = addDays(ym + "-01", -1), pym = prevEnd.slice(0, 7);
   d.ym = ym; d.pym = pym;

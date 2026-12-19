@@ -137,7 +137,7 @@ function samplesDue(pipeline, holdEmails, now) {   // first sample row per email
 /* ---------- A1: "money in this month" on the Money page. finance_snapshot buckets Stripe by UTC day; the Dashboard by Vilnius day.
    EUR = sheet income + (Vilnius USD - UTC USD) x rate, so both pages say the same month. ---------- */
 function moneyIn(pays, MO, dayOf, fmIncome, rate) {
-  const ok = (pays || []).filter(p => !p.refunded), sum = a => a.reduce((s, p) => s + (+p.amount || 0), 0);
+  const ok = (pays || []).filter(p => !p.refunded && (!p.currency || /^usd$/i.test(p.currency))), sum = a => a.reduce((s, p) => s + (+p.amount || 0), 0);
   const usdVilnius = sum(ok.filter(p => dayOf(p.paid_at).startsWith(MO))), usdUtc = sum(ok.filter(p => String(p.paid_at || "").slice(0, 7) === MO));
   const eur = fmIncome != null ? fmIncome + (usdVilnius - usdUtc) * rate : usdVilnius * rate;
   return { usdVilnius, usdUtc, shiftUsd: usdVilnius - usdUtc, eur };
@@ -148,6 +148,9 @@ function moneyIn(pays, MO, dayOf, fmIncome, rate) {
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. */
 function monthlyOf(r) {
   const a = +(r && r.amount) || 0; if (!a) return 0;
+  /* 12-19 Astra H5: Stripe's own interval_count (crm_sync.py) when we have it; the estimate below is only the fallback for old rows */
+  const ic = +r.interval_count || 0;
+  if (ic) return r.interval === "year" ? a / 12 / ic : r.interval === "week" ? a * 52 / 12 / ic : r.interval === "day" ? a * 365 / 12 / ic : a / ic;
   if (r.interval === "year") return a / 12; if (r.interval === "week") return a * 52 / 12;
   const s = +new Date(r.started_at), e = +new Date(r.current_period_end), n = Math.max(1, +r.invoices_paid || 1);
   return a / (s && e > s ? Math.max(1, Math.round((e - s) / 864e5 / 30.44 / n)) : 1);

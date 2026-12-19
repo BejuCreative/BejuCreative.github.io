@@ -66,7 +66,7 @@ async function readSnap(A) {
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
-    A.all("retainers", "id,email,name,amount,currency,interval,status,started_at,current_period_end,cancel_at_period_end,invoices_paid"),
+    A.all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid"),
     A.all("scopes", "slug,client,email,offer,amount,currency,monthly,sent_at,paid_at,status,url"),
     A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.eq("status", "open")),
     A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.in("status", ["done", "missed", "waived"]).gte("updated_at", d30)),
@@ -186,6 +186,8 @@ const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/
    Repaints every 30 s while Today is open, and on live.js "beju:live" events for these tables. */
 const FRESH = 15 * 6e4, HOUR = 36e5;
 const seenAt = j => Math.max(ms(j.updated_at), ms(j.seen_at));
+/* Astra H8: when the job FINISHED (ai_jobs.finished_at, set by a trigger on the status change); seen_at only says the checker looked again */
+const finAt = j => ms(j.finished_at) || ms(j.updated_at);
 const safeLine = s => s && !/\/Users\/|transcript:|\.jsonl|https?:\/\/|token|secret|key=/i.test(s) ? s : "";
 const autoName = n => String(n || "").replace(/^hb:(simas|benas):/, "").replace(/[_-]+/g, " ").trim();
 const LANE_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tab" };
@@ -213,7 +215,7 @@ function runModel(jobs, syncs, beats, now) {
   const chk = syncs.find(r => r.name === "ai_jobs"), chkAt = chk ? ms(chk.ran_at) : 0, t0 = vStart(vDate(now));
   const video = { any: vids.some(j => now - seenAt(j) <= DAY), chkAt, chkFresh: chkAt && now - chkAt <= 20 * 6e4,
     running: vids.filter(j => j.status === "running").sort((a, b) => ms(b.started_at || b.updated_at) - ms(a.started_at || a.updated_at)),
-    queued: vids.filter(j => j.status === "queued"), done: vids.filter(j => j.status === "done" && seenAt(j) >= t0).length, failed: vids.filter(j => j.status === "failed" && seenAt(j) >= t0).length };
+    queued: vids.filter(j => j.status === "queued"), done: vids.filter(j => j.status === "done" && finAt(j) >= t0).length, failed: vids.filter(j => j.status === "failed" && finAt(j) >= t0).length };
   return { simas: side("simas"), benas: side("benas"), ran, late, failingOld, video };
 }
 const RUN_ST = { running: ["Working", "g"], queued: ["Queued", ""], done: ["Finished", ""], failed: ["Failed", "r"] };
@@ -247,7 +249,7 @@ async function runPaint(A) {
   let rows = null, syncs = [], beats = [];
   try {
     const [j, s, h] = await Promise.all([
-      sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,seen_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since},seen_at.gte.${since}`).order("updated_at", { ascending: false }).limit(400),
+      sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,seen_at,finished_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since},seen_at.gte.${since}`).order("updated_at", { ascending: false }).limit(400),
       sb.from("sync_status").select("name,ran_at,ok,max_age_min").then(r => r, () => ({ data: [] })),
       sb.from("ops_heartbeats").select("name,ok_at,tried_at,err").then(r => r, () => ({ data: [] }))]);
     rows = must(j); syncs = s.error ? [] : s.data || []; beats = h.error ? [] : h.data || [];
@@ -865,16 +867,19 @@ function viewInbox(d) {
     <section class="ib-conv" id="ib-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<p class="rl-empty">Pick a conversation.</p>`}</section>
   </div>`;
 }
+const IB_MAX = 200;
 async function ibOpen(A, email, d) {
   const box = document.getElementById("ib-conv"); if (!box || !email) return;
-  box.innerHTML = `<p class="rl-empty">Reading…</p>`;
-  const r = await A.sb().from("threads").select("at,direction,subject,snippet,body,inbox").eq("lead_email", email).order("at", { ascending: true }).limit(60);
-  if (document.getElementById("ib-conv") !== box) return;
+  box.innerHTML = `<p class="rl-empty">Reading…</p>`; const tok = box.dataset.ib = String(+(box.dataset.ib || 0) + 1);
+  /* Astra H6: the NEWEST 200 messages (descending, then shown oldest first), not the oldest 60. M1: a slower earlier click never paints over a newer one. */
+  const r = await A.sb().from("threads").select("msg_id,at,direction,subject,snippet,body,inbox").eq("lead_email", email).order("at", { ascending: false }).order("msg_id", { ascending: false }).limit(IB_MAX);
+  if (document.getElementById("ib-conv") !== box || box.dataset.ib !== tok) return;
   if (r.error) { box.innerHTML = `<p class="rl-empty">Couldn't read this conversation.</p>`; return; }
-  const c = d && d.list.find(x => x.email === email), M = r.data || [];
+  const c = d && d.list.find(x => x.email === email), M = (r.data || []).slice().reverse();
   box.innerHTML = `<header class="ib-ch"><div><h2>${esc(cut((M[M.length - 1] || {}).subject || "(no subject)", 90))}</h2><small>${esc(c ? c.name : email)} · ${esc(email)}${c && c.inbox ? ` · via ${esc(c.inbox)}` : ""}</small></div>
       <div class="rl-acts">${c && c.ok && c.ok.aid ? go("approvals", "Open in Needs your OK", "id=" + c.ok.aid, "rl-pill") : ""}<a class="rl-link" href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + email))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + email))}">Open job</a></div></header>
     <ol class="ib-msgs">${M.map(m => `<li class="ib-m ${m.direction === "out" ? "out" : "in"}"><div class="ib-mh"><b>${m.direction === "out" ? esc("Us · " + (m.inbox || "")) : esc(c ? c.name : email)}</b><time>${esc(dmy(m.at))} ${esc(hm(ms(m.at)))}</time></div><p>${esc(mailText(m))}</p></li>`).join("") || `<li class="rl-empty">No messages.</li>`}</ol>`;
+  if (M.length >= IB_MAX) box.insertAdjacentHTML("afterbegin", `<p class="rl-foot">Newest ${IB_MAX} messages shown; older ones are in the mailbox.</p>`);
   box.scrollTop = box.scrollHeight;
 }
 function wireInbox(A) {

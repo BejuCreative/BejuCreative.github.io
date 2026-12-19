@@ -78,7 +78,7 @@ async function load(api) {
   const [cl, items, ci, rets] = await Promise.all([
     api.all("clients", "id,name,emails,show,funnel,website,instagram,youtube,drive_folder,notes", q => q.eq("funnel", true)).catch(() => null),
     readItems(), readCI(),
-    api.all("retainers", "email,amount,interval,status,cancel_at_period_end,started_at,current_period_end,invoices_paid").catch(() => []),
+    api.all("retainers", "email,amount,interval,interval_count,status,cancel_at_period_end,started_at,current_period_end,invoices_paid").catch(() => []),
   ]);
   ITEMS = items; CI = ci; AT.scope_items = AT.client_items = Date.now();
   /* 11-24 audit (C1): the plan that renews wins over one ending at period end, then the larger amount */
