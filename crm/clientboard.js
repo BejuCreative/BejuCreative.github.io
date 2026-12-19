@@ -190,13 +190,17 @@ const cdSpan = (d, hold) => { const l = autoLeft(d, hold); return l == null ? ""
    computed (the monthly plan, open packs, delivered videos); a client with none of that falls back to the board's own items. */
 function statsOf(c, its) {
   its = collapse(its);   // W3 review: Owed / Delivered / Next due / Overdue all count Shorts; a superseded v1 never counts
-  const now = Date.now(), mo = dayOf(now).slice(0, 7), open = its.filter(i => OPEN_ST.has(i.status));
+  const now = Date.now(), open = its.filter(i => OPEN_ST.has(i.status));
+  /* SIMAS 12-19: a monthly plan runs 30 days from the day they PAID, never the calendar month (paid Dec 15 -> Jan 1 does not reset).
+     Period start = the plan's paid-period start, else the newest open monthly order's opened_at, else the calendar month. */
+  const mOrd = c ? (c.packs || []).filter(x => x.status === "open" && x.kind === "monthly" && x.opened).sort((a, b) => ms(b.opened) - ms(a.opened))[0] : null;
+  const from = (c && c.plan && c.plan.start) || (mOrd && dayOf(ms(mOrd.opened))) || dayOf(now).slice(0, 7) + "-01", inP = t => !!t && dayOf(t) >= from;
   let owed = null, of = "";
-  if (c && c.plan && c.plan.shorts) { owed = Math.max(0, c.plan.shorts - (c.plan.done || 0)); of = `of ${c.plan.shorts} this month`; }
+  if (c && c.plan && c.plan.shorts) { owed = Math.max(0, c.plan.shorts - (c.plan.done || 0)); of = `of ${c.plan.shorts} since ${dLabel(from)}`; }
   else if (c) { const o = (c.packs || []).filter(x => x.status === "open" && x.bought != null); if (o.length) { owed = o.reduce((a, x) => a + Math.max(0, x.bought - Math.min(x.done || 0, x.bought)), 0); of = `of ${o.reduce((a, x) => a + x.bought, 0)} in open packs`; } }
   if (owed == null) { owed = open.length; of = "still to deliver"; }
-  const vids = c ? (c.vids || []).filter(v => String(v.delivered_at || "").slice(0, 7) === mo).length : 0;
-  const sent = its.filter(countable).filter(i => { const t = ms(i.sent_at) || ms(i.approved_at); return t && dayOf(t).slice(0, 7) === mo; }).length;
+  const vids = c ? (c.vids || []).filter(v => inP(ms(v.delivered_at))).length : 0;
+  const sent = its.filter(countable).filter(i => { const t = ms(i.sent_at) || ms(i.approved_at); return inP(t); }).length;
   const dues = open.map(i => ms(i.due_at)).filter(Boolean), up = dues.filter(t => t >= now).sort((a, b) => a - b)[0] || 0, over = dues.filter(t => t < now).length;
   return { owed, of, done: Math.max(vids, sent), next: up, over };
 }
