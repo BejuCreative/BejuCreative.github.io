@@ -202,8 +202,8 @@ function syncHealth(h) {
   const at = {}; h.forEach(r => { at[r.tbl + "|" + r.side] = r; });
   const cell = r => { if (!r) return `<td class="sh-na">—</td>`; const old = Date.now() - ms(r.last_at) > DAY;
     return `<td class="${old ? "sh-red" : ""}"><b>${esc(ago(r.last_at))}</b><small>${esc(r.n24)} in 24 h</small></td>`; };
-  const extra = new Set(h.map(r => r.tbl)); SH_ROWS.forEach(x => extra.delete(x[0]));
-  const rows = [...SH_ROWS, ...[...extra].map(t => [t, t])].filter(([t]) => h.some(r => r.tbl === t));
+  const known = new Set(SH_ROWS.map(x => x[0])), extra = [...new Set(h.map(r => r.tbl))].filter(t => !known.has(t));
+  const rows = [...SH_ROWS, ...extra.map(t => [t, t])].filter(([t]) => h.some(r => r.tbl === t));
   const red = h.filter(r => (r.side === "simas" || r.side === "benas") && Date.now() - ms(r.last_at) > DAY).length;
   return card("Sync health", `<div class="sh-scroll"><table class="sh-t"><thead><tr><th>Table</th><th>Simas side</th><th>Benas side</th><th>Other / team</th></tr></thead><tbody>${
     rows.map(([t, l]) => `<tr><th scope="row">${esc(l)}</th>${cell(at[t + "|simas"])}${cell(at[t + "|benas"])}${cell(at[t + "|other"])}</tr>`).join("")}</tbody></table></div>
