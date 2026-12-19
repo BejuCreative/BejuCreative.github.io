@@ -375,3 +375,24 @@ html[data-motion="calm"] .pf:where(#pf) *{animation:none!important;transition:no
   .pf-hs small{font-size:12px}
   .pf-trk{gap:6px} .pf-trc{min-height:36px;font-size:13px;padding:5px 10px 5px 6px} .pf-trc small{font-size:12.5px}
 }
+
+/* ---- 12-19: views per day bars on each Short; posting row (best, last post, streak); narrow content column ---- */
+.pf-bars{display:block;width:100%;height:24px;margin-top:4px;cursor:help}
+.pf-vn>span.pf-bars{display:block;height:22px;margin:0 0 0 6px;padding:0}   /* beats the "views" word rule, which hides on a phone */
+.pf-bars svg{display:block;width:100%;height:100%}
+.pf-bars rect{fill:color-mix(in srgb,var(--ink) 34%,transparent)} .pf-bars rect.now{fill:var(--ink)} .pf-bars rect.gap{fill:var(--line-2)}
+.pf-bars0{height:10px;border-bottom:1.5px dashed var(--line-2);opacity:.8}
+.pf-rhy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.pf-rh2{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:10px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--line);cursor:help}
+.pf-rh2>.ic{flex:none;width:16px;height:16px;margin-top:2px;color:var(--mute)}
+.pf-rh2>span{display:grid;gap:2px;min-width:0}
+.pf-rh2 small{font-size:11.5px;color:var(--mute)} .pf-rh2 b{font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-rh2 em{font-style:normal;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pf-detail{container-type:inline-size}
+@container (max-width:640px){.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:460px){.pf-rhy{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:320px){.pf-stats,.pf-rhy{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:460px){.pf-tabs{overflow-x:auto;scrollbar-width:none}}
+@media (max-width:600px){.pf-rhy{gap:8px} .pf-rh2{padding:9px 10px}}
+/* one accent: the black pill (--rl-accent); bars and rings in ink, no blue */
+.pf:where(#pf){--key:var(--rl-ink);--sn-pill:var(--rl-accent);--sn-pill-ink:var(--rl-accent-ink);--sn-pill-glow:none}

@@ -1,6 +1,6 @@
 /* BEJÚ founder CRM: Client performance (?p=perf), v4. SIMAS 11-23: "very hard to read … go all out so it's easy for us to see, great
    visuals, easy tracking, everything understandable". A VISUAL tracker: numbers, rings, sparklines, thumbnails; almost no sentences.
-   1. Overview (top): Shorts made vs plan · posted by clients · views on our Shorts · best Short · one sync line (the data refreshes every 6 h).
+   1. Overview (top): Shorts made vs plan · posted by clients · views on our Shorts · best Short · one sync line (the data refreshes every hour, SIMAS 12-19).
    2. Client list (left, scrolls; a sideways scroller on phones): initials, "18 / 60 made · 4 posted", a thin bar, one attention dot.
    3. Client: 4 stat tiles, then tabs Our videos | Channel | Report.
       Our videos = ONLY Shorts we delivered that are posted + linked (cards, by views); the rest is one collapsed strip of pills.
@@ -24,7 +24,7 @@ const R = () => window.BEJU_REPORT, X = () => window.BEJU_CRM_SAMPLES || {};
 const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius";
 const PL = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" }, PORD = ["youtube", "instagram", "tiktok"], PIC = { youtube: "yt", instagram: "ig", tiktok: "tt" };
 const plN = p => PL[p] || p || "";
-const STALE_H = 26, SYNC_EVERY_H = 6, MIN_DAYS = 3, GOAL_DAYS = 7;
+const STALE_H = 26, SYNC_EVERY_H = 1, MIN_DAYS = 3, GOAL_DAYS = 7;
 const nf = new Intl.NumberFormat("en-US");
 const int = v => v == null || !isFinite(+v) ? "–" : nf.format(Math.round(+v));
 const kf = v => { if (v == null || !isFinite(+v)) return "–"; const a = Math.abs(+v); return a >= 1e6 ? (a / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : a >= 1e4 ? Math.round(a / 1e3) + "k" : a >= 1e3 ? (a / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(a)); };
@@ -70,10 +70,14 @@ async function load(api) {
     q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
     q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,delivered"), q("clients", null, "id,emails")]);
   if (!cl) throw new Error("The performance data can't be read. Sign in again, then retry.");
+  /* 12-19: every read came back empty with no error = the database does not see a founder (wrong account, or signed in without the
+     2-step code: is_admin() needs it). Say so; never show a calm page of zeros. */
+  if (!cl.length && ![vids, hl, acc, rc].some(r => r && r.length)) throw new Error("No performance data came back. Sign out, sign in again with your 2-step code, then retry.");
   const get = (t, cols, k, ids, mod) => ids.length ? (mod || (x => x))(api.sb().from(t).select(cols).in(k, ids)).then(r => r.data || [], () => []) : [];
   const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-  const stats = await get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000));
-  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [] });
+  const [stats, titles] = await Promise.all([get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000)),
+    get("client_posts", "platform,post_id,title", "post_id", ours)]);   // 12-19: the Short's real title on its channel (short_label stays the fallback)
+  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, titles, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [] });
 }
 /* 12-06 audit: "made" = the Clients page's count (clientboard.js orderDone / madeOf: Shorts sent or approved, versions folded, booklets and
    retired items out). Plan = the newest open monthly order (its size, its Shorts), else the open packs with a size. null = not readable. */
@@ -99,6 +103,11 @@ function model(x) {
   D = x;   // health() / stale() read D
   const lc = A.lc, days = [...new Set(x.stats.map(s => s.day))].sort().slice(-14), S = new Map();
   x.stats.forEach(s => { const k = s.platform + "|" + s.post_id; (S.get(k) || S.set(k, []).get(k)).push(s); });
+  /* 12-19: views per day for one post = today's count minus yesterday's (the counts are totals). A missing day is a gap, never a 0. */
+  const TT = new Map((x.titles || []).filter(t => t.title).map(t => [t.platform + "|" + t.post_id, t.title]));
+  const lastDay = x.stats.reduce((m, s) => s.day > m ? s.day : m, ""), cal = lastDay ? Array.from({ length: 15 }, (_, i) => new Date(Date.parse(lastDay + "T00:00:00Z") - (14 - i) * 864e5).toISOString().slice(0, 10)) : [];
+  const daily = p => { const m = new Map((S.get(p.platform + "|" + p.post_id) || []).filter(r => r.views != null).map(r => [r.day, +r.views]));
+    return cal.slice(1).map((d, i) => ({ d, v: m.has(d) && m.has(cal[i]) ? m.get(d) - m.get(cal[i]) : null })); };
   /* one views line for a set of posts: per day, each post's latest known count (a post already live keeps its first count backwards, so a
      newly read post never draws a fake jump) */
   const series = posts => days.length < 2 ? [] : days.map(d => posts.reduce((a, p) => { const st = S.get(p.platform + "|" + p.post_id) || []; let v = null;
@@ -112,7 +121,7 @@ function model(x) {
     const V = x.vids.filter(v => lc(v.client_email) === key), byDel = new Map();
     V.forEach(v => { const d = byDel.get(v.delivery_id) || byDel.set(v.delivery_id, { label: v.short_label || "Short", delivered_at: v.delivered_at, posts: [] }).get(v.delivery_id); if (v.post_id) d.posts.push(v); });
     const posts = V.filter(v => v.post_id).sort((a, b) => (+b.views || 0) - (+a.views || 0));
-    posts.forEach(p => { p.spark = series([p]); p.dx = (x.pd || []).find(r => r.platform === p.platform && r.post_id === p.post_id) || null; });
+    posts.forEach(p => { p.daily = daily(p); p.title = TT.get(p.platform + "|" + p.post_id) || ""; p.dx = (x.pd || []).find(r => r.platform === p.platform && r.post_id === p.post_id) || null; });
     const CD = (x.cd || []).filter(r => lc(r.client_email) === key), cdOf = p => CD.find(r => r.platform === p) || null;
     const waiting = [...byDel.values()].filter(d => !d.posts.length).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
     const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = byDel.size - waiting.length;
@@ -148,6 +157,35 @@ function spark(vals, cls = "") {
   const line = pts.map((p, i) => (i ? "L" : "M") + p[0] + "," + p[1]).join(" "), gain = vals[n - 1] - vals[0];
   return `<span class="pf-sp ${cls}" title="${A.esc(`Views, ${A.dLabel(D.days[0])} – ${A.dLabel(D.days[D.days.length - 1])}: ${gain >= 0 ? "+" : ""}${int(gain)}`)}"><svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${line} L100,28 L0,28 Z"/><path class="l" pathLength="1" d="${line}"/></svg></span>`;
 }
+/* 12-19: views per day as small bars (SVG attributes, no inline style). A gap day draws a short dashed tick, never a 0 bar. */
+function bars(rows) {
+  const got = (rows || []).filter(r => r.v != null);
+  if (!got.length) return `<span class="pf-bars pf-bars0" title="Views per day show after 2 days of data" aria-hidden="true"></span>`;
+  const mx = Math.max(1, ...got.map(r => r.v)), n = rows.length, w = 100 / n, top = got.reduce((a, r) => r.v > a.v ? r : a, got[0]);
+  const tip = `Views per day, last ${n} days. Most: ${int(top.v)} on ${A.dLabel(top.d)}. ${A.dLabel(rows[n - 1].d)}${rows[n - 1].d === new Date().toISOString().slice(0, 10) ? " so far" : ""}: ${rows[n - 1].v == null ? "not read" : int(rows[n - 1].v)}.`;
+  return `<span class="pf-bars" role="img" title="${A.esc(tip)}" aria-label="${A.esc(tip)}"><svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">${rows.map((r, i) => {
+    const x = (i * w + w * 0.15).toFixed(2), bw = (w * 0.7).toFixed(2);
+    if (r.v == null) return `<rect class="gap" x="${x}" y="22.5" width="${bw}" height="1.5"/>`;
+    const h = Math.max(r.v > 0 ? 1.5 : 0.75, 22 * Math.max(0, r.v) / mx);
+    return `<rect class="${i === n - 1 ? "now" : ""}" x="${x}" y="${(24 - h).toFixed(2)}" width="${bw}" height="${h.toFixed(2)}"><title>${A.esc(`${A.dLabel(r.d)}: ${r.v >= 0 ? "+" : "−"}${int(Math.abs(r.v))}`)}</title></rect>`; }).join("")}</svg></span>`;
+}
+/* 12-19: posting rhythm from our Shorts' post dates: best Short, last post, weeks in a row with a post (this week counts once it has one).
+   Delivered vs posted is the Posted tile above, so it is not repeated here. */
+function rhythm(c) {
+  const { esc, ic } = A, ds = c.posts.map(p => p.posted_at).filter(Boolean).map(t => new Date(t)).sort((a, b) => b - a);
+  if (!c.posts.length) return "";
+  const wk = t => { const d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+  const weeks = new Set(ds.map(wk)), w0 = new Date(wk(new Date()) + "T00:00:00Z");
+  let s = 0, i = weeks.has(w0.toISOString().slice(0, 10)) ? 0 : 1;
+  for (;; i++) { const k = new Date(w0 - i * 7 * 864e5).toISOString().slice(0, 10); if (!weeks.has(k)) break; s++; }
+  const lastS = c.posts.map(p => p.posted_at).filter(Boolean).sort().pop() || null, best = c.posts.find(p => p.views != null && !stale(p.platform)) || null, last = ds[0] || null, lastD = last ? Math.floor(daysAgo(last.toISOString())) : null;
+  const ch = (icon, label, val, sub, tip) => `<span class="pf-rh2" role="listitem" title="${esc(tip)}">${ic(icon)}<span><small>${label}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ""}</span></span>`;
+  return `<div class="pf-rhy" role="list" aria-label="Posting">${[
+    best ? ch("star", "Best Short", esc(int(best.views)) + " views", esc(best.title || best.short_label || "Short"), `${best.title || best.short_label || "Short"} on ${plN(best.platform)}. ${best.as_of ? "As of " + A.dLabel(best.as_of) : ""}`) : ch("star", "Best Short", "—", "", "No fresh views number yet"),
+    ch("clock", "Last post", last ? esc(A.dLabel(A.dayOf(lastS))) : "—", last ? esc(lastD < 1 ? "today" : `${lastD} d ago`) : "", "The newest of our Shorts on their channels"),
+    ch("check", "Posting streak", `${s} ${s === 1 ? "week" : "weeks"}`, s ? "in a row" : "", "Weeks in a row with at least one of our Shorts posted. This week counts once it has a post.")
+  ].join("")}</div>`;
+}
 /* "▲ +1,240 this week": absolute, never a %. d = [n, "this week" | "today"] | null (nothing shown) | undefined (the view isn't there yet) */
 function dx(d, long, approx) {   // approx = the change of a rounded count (YouTube / Instagram followers): shown with "≈"
   if (!d || !isFinite(d[0])) return "";
@@ -166,7 +204,7 @@ function srcTip(p) {
   const h = health(p); if (!h) return `${plN(p)}: not read yet.`;
   if (p === "instagram" && !h.ok) return `Instagram: ${IG_PAUSED}${h.last_day ? ` Post numbers last read ${A.dLabel(h.last_day)}.` : ""}`;
   if (stale(p)) return staleTip(p);
-  return `${plN(p)}: ${p === "youtube" ? "YouTube API (official), every 6 h" : p === "tiktok" ? "TikTok public page, read by the Mac scan (best effort, no official access)" : srcN(p, "api")}. Last good read ${at(h.last_ok_at)}.`;
+  return `${plN(p)}: ${p === "youtube" ? "YouTube API (official), every hour" : p === "tiktok" ? "TikTok public page, read by the Mac scan (best effort, no official access)" : srcN(p, "api")}. Last good read ${at(h.last_ok_at)}.`;
 }
 const readLine = (p, bad) => { const t = p.read_at, old = bad || hrs(t) > STALE_H, s = srcN(p.platform, p.source);
   return `<small class="pf-rd${old ? " old" : ""}" title="${A.esc(`${s}. Read ${at(t)}.${bad ? " " + staleTip(p.platform) : old ? " Old data." : ""}`)}">${A.esc(s)} · ${A.esc(t ? ago(t) : "not read yet")}</small>`; };
@@ -245,8 +283,8 @@ function vCard(p, i) {
   const { esc, ic } = A, u = safeUrl(p.url), bad = stale(p.platform), tip = `${p.as_of ? "As of " + A.dLabel(p.as_of) : "No numbers yet"}${bad ? ". " + staleTip(p.platform) : ""}${p.removed ? ". Taken down: last known numbers." : ""}`;
   return `<article class="pf-v${p.removed ? " gone" : ""}" title="${esc(tip)}"><a class="pf-vt" ${u ? `href="${esc(u)}" target="_blank" rel="noopener noreferrer"` : ""} aria-label="${esc(`Open ${p.short_label || "Short"} on ${plN(p.platform)}`)}">${thumb(p.platform, p.post_id)}
       <span class="pf-vp">${pIcon(p.platform)}${bad ? `<i class="pf-pd r"></i>` : ""}</span>${i === 0 && +p.views > 0 ? `<span class="pf-vk">${ic("star")}Top</span>` : ""}<span class="pf-vo">${ic("link")}</span></a>
-    <div class="pf-vb"><div class="pf-vl"><b>${esc(p.short_label || "Short")}</b><small>${p.removed ? "taken down" : p.posted_at ? esc(A.dLabel(A.dayOf(p.posted_at))) : ""}</small></div>
-      <div class="pf-vn"><b>${p.views == null ? na(why(p, "views")) : cnt(p.views)}</b><span>views</span>${spark(p.spark)}</div>${bad ? "" : dx(pickD(p.dx, "views"), true)}
+    <div class="pf-vb"><div class="pf-vl"><b${p.title ? ` title="${esc(p.title)}"` : ""}>${esc(p.title || p.short_label || "Short")}</b><small>${p.removed ? "taken down" : p.posted_at ? esc(A.dLabel(A.dayOf(p.posted_at))) : ""}</small></div>
+      <div class="pf-vn"><b>${p.views == null ? na(why(p, "views")) : cnt(p.views)}</b><span>views</span>${bars(p.daily)}</div>${bad ? "" : dx(pickD(p.dx, "views"), true)}
       <div class="pf-vm"><span title="Likes">${ic("heart")}${num(p, "likes")}${bad ? "" : dx(pickD(p.dx, "likes"))}</span><span title="Comments">${ic("msg")}${num(p, "comments")}${bad ? "" : dx(pickD(p.dx, "comments"))}</span>${p.shares != null ? `<span title="Shares">${ic("send")}${esc(int(p.shares))}</span>` : ""}</div>
       ${readLine(p, bad)}</div></article>`;
 }
@@ -255,7 +293,7 @@ function videosPane(c) {
   const grid = c.posts.length ? `<div class="pf-grid">${c.posts.map(vCard).join("")}</div>` : empty("video", "No Shorts posted yet", c.made ? `${int(c.made)} delivered${c.oldest ? ` · oldest waits ${c.oldest} d` : ""}` : "Nothing delivered yet");
   const wait = n ? `<details class="pf-wait" id="pf-wait"${WAIT_OPEN ? " open" : ""}><summary><span class="pf-wn">${int(n)}</span><span>delivered ${n === 1 ? "Short" : "Shorts"} not posted yet</span>${c.checking ? `<small>${c.checking} being checked</small>` : ""}${ic("chev")}</summary>
       <div class="pf-pills">${c.waiting.map(w => `<span class="pf-pill" title="${esc(`${w.label}${w.delivered_at ? " · delivered " + A.dLabel(w.delivered_at) : ""}`)}">${esc(w.label)}</span>`).join("")}</div></details>` : "";
-  return `${grid}${wait}`;
+  return `${rhythm(c)}${grid}${wait}`;
 }
 /* --- Channel --- */
 async function loadChannel(c) {

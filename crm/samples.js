@@ -33,11 +33,11 @@ const initials = s => { const w = String(s || "?").replace(/@.*/, "").replace(/[
 const campName = n => String(n || "").replace(/^TEST\s*[—-]\s*/i, "").replace(/\s*\(\d\d-\d\d\)\s*$/, "").trim();
 
 /* the six columns (spec table) and where a status lands. LOST / DONE are counted under the board; HOLD sits in the column its dates say, marked */
-const COLS = [["yes", "Said yes", ["YES"], "No new yes"], ["build", "Building", ["CLAIMED", "BUILDING"], "Nothing in edit"], ["ready", "Ready", ["BUILT", "PUBLIC"], "Nothing waiting to send"],
-  ["sent", "Sent", ["DELIVERED", "FU1", "FU2", "SILENT"], "Nothing out right now"], ["replied", "Replied", ["REPLIED", "HOT"], "No replies yet"], ["paid", "Paid", ["WON"], "No sample has paid yet"]];
+const COLS = [["yes", "Said yes", ["YES"], "No new yes"], ["build", "Building", ["CLAIMED", "BUILDING"], "Nothing in edit"], ["ready", "Ready", ["BUILT", "PUBLIC", "READY"], "Nothing waiting to send"],
+  ["sent", "Sent", ["DELIVERED", "SENT", "FU1", "FU2", "FU3", "SILENT"], "Nothing out right now"], ["replied", "Replied", ["REPLIED", "HOT"], "No replies yet"], ["paid", "Paid", ["WON"], "No sample has paid yet"]];
 const COL_OF = {}; COLS.forEach(c => c[2].forEach(s => { COL_OF[s] = c[0]; }));
 const PRE = new Set(["yes", "build", "ready"]);   // not delivered yet: the 24 h late clock runs here
-const TAG = { BUILT: "Built", PUBLIC: "Public", DELIVERED: "No reply yet", FU1: "Follow-up 1 sent", FU2: "Follow-up 2 sent", SILENT: "Silent" };
+const TAG = { YES: "Not claimed yet", CLAIMED: "Claimed, not started", BUILDING: "In edit", BUILT: "Built, not sent", READY: "Built, not sent", PUBLIC: "Public link ready", DELIVERED: "No reply yet", SENT: "No reply yet", FU1: "Follow-up 1 sent", FU2: "Follow-up 2 sent", FU3: "Follow-up 3 sent", SILENT: "Silent" };   // 12-19 round 3: build state on Said yes / Building / Ready; SENT, FU3, READY (live sheet statuses) had no column and fell off the board
 const colOf = p => COL_OF[up(p.status)] || null;   // HOLD maps to no column (BENAS 11-23); held rows are taken off the board in model() before this
 /* the stage clock (Simas's side 11-22: stage_changed_at is empty on older rows): coalesce(stage_changed_at, delivered_at, public_at, yes_at, updated_at) */
 const stageAt = p => ms(p.stage_changed_at) || ms(p.delivered_at) || ms(p.public_at) || ms(p.yes_at) || ms(p.updated_at);
@@ -51,7 +51,7 @@ const audienceOf = p => { for (const k of ["audience", "audience_size", "subscri
 /* 11-23 (BENAS, live data): pipeline holds every tracked lead, not only sample leads. A row is a SAMPLE only with evidence of one:
    yes_at, delivered_at, drive_link or public_at set, or a sample status (YES / CLAIMED / BUILT / PUBLIC). Anything else (a lead who only
    replied "reach out in December") stays off the board, out of every count, every tile and the lost / on-hold line. */
-const SAMPLE_ST = new Set(["YES", "CLAIMED", "BUILDING", "BUILT", "PUBLIC"]);   // 12-12 A7: BUILDING added (the live set in metrics.js is YES, CLAIMED, BUILDING, BUILT; PUBLIC stays on the board, not "to build")
+const SAMPLE_ST = new Set(["YES", "CLAIMED", "BUILDING", "BUILT", "PUBLIC", "READY"]);   // 12-12 A7: BUILDING added (the live set in metrics.js is YES, CLAIMED, BUILDING, BUILT; PUBLIC stays on the board, not "to build")
 const isSample = p => !!(p.yes_at || p.delivered_at || String(p.drive_link || "").trim() || p.public_at) || SAMPLE_ST.has(up(p.status));
 /* the won date: pipeline has no paid timestamp; the text column "paid" STARTS with the first payment's time in Vilnius local time
    ("2026-11-16 21:05 · 75 5-pack (Stripe…) | Order 2: …"). Parsed as Europe/Vilnius; else stage_changed_at, else updated_at. */
@@ -135,9 +135,10 @@ function bodyHTML(c, now) {
   const p = c.p, nm = p.name || p.email || c.k, aud = audienceOf(p), camp = campName(p.campaign);
   const meta = [aud ? `${aud} audience` : "", camp].filter(Boolean).join(" · "), { nx, na } = nextOf(p, c.col), tag = TAG[c.s];
   const due = na ? (na >= now ? `in ${span(na - now)}` : `${span(now - na)} late`) : ""; const mk = marks(c);
+  const wait = PRE.has(c.col) ? ms(p.yes_at) : 0, bld = PRE.has(c.col) && String(p.builder || "").trim();   // 12-19 round 3: not sent yet = how long since the yes + who builds it
   return `<span class="sm-r1"><b class="sm-nm">${esc(nm)}</b>${c.owner ? `<span class="sd-av sm-ow ${c.owner === "S" ? "s" : "b"}" title="${c.owner === "S" ? "Simas" : "Benas"}">${c.owner}</span>` : ""}</span>
-    ${p.show ? `<span class="sm-sh">${esc(p.show)}</span>` : ""}${meta ? `<span class="sm-mt">${esc(meta)}</span>` : ""}
-    <span class="sm-ft"><span class="sm-clk">${ic("clock")}<span>${c.t ? `${esc(span(now - c.t))} in this stage` : "no date yet"}</span></span>${tag ? `<span class="sm-tag">${esc(tag)}</span>` : ""}</span>
+    ${p.show ? `<span class="sm-sh">${esc(p.show)}</span>` : ""}${meta ? `<span class="sm-mt">${esc(meta)}</span>` : ""}${bld ? `<span class="sm-mt">Builder: ${esc(bld.slice(0, 60))}</span>` : ""}
+    <span class="sm-ft"><span class="sm-clk">${ic("clock")}<span>${wait ? `waiting ${esc(span(now - wait))} since the yes` : c.t ? `${esc(span(now - c.t))} in this stage` : "no date yet"}</span></span>${tag ? `<span class="sm-tag">${esc(tag)}</span>` : ""}</span>
     ${mk.top || mk.bot ? `<span class="sm-chips" aria-hidden="true">${mk.top}${mk.bot}</span>` : ""}
     ${nx ? `<span class="sm-nx"><span class="sm-nxt"><b>Next</b> ${esc(nx)}</span>${due ? `<span class="sm-due${na < now ? " late" : ""}">${esc(due)}</span>` : ""}</span>` : ""}`;
 }

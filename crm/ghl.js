@@ -14,36 +14,61 @@ async function load(A) {
   if (r.error) throw r.error;
   return r.data;
 }
+/* 12-19 r3 SIMAS: "same Instantly-style inbox as the Inbox": filters with counts left, conversations in the middle, the chat right.
+   The sync keeps only each conversation's LAST message (180 characters), so the right side shows that and links to GHL for the rest. */
+const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius";
+const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+const prep = D => (D.rows || []).map(r => ({ ...r, w: r.last_from === "them" && r.last_at && !r.closed ? (Date.now() - new Date(r.last_at)) / 36e5 : 0 }));
 function view(d, A) {
   if (!d || !d.data) return `<section class="card sp-card"><p class="mut">No GHL data yet. It arrives with the next sync (every 5 minutes).</p></section>`;
   LAST = d;
-  const D = d.data, rows = D.rows || [], lim = D.alert_after_h || 2, live = rows.map(r => ({ ...r, w: r.last_from === "them" && r.last_at && !r.closed ? (Date.now() - new Date(r.last_at)) / 36e5 : 0 }));
-  const ours = live.filter(r => r.ours), late = ours.filter(r => r.w >= lim), waiting = ours.filter(r => r.w > 0);
-  const locs = (D.locations || []).map(l => l.name);
-  const FL = [["ours", `Our clients (BEJÚ) · ${ours.length}`], ...locs.filter(n => !(D.locations.find(l => l.name === n) || {}).ours).map(n => [n, `${n}'s inbox · ${live.filter(r => r.location === n).length}`]), ["all", `All · ${live.length}`]];
-  const list = live.filter(r => F === "all" ? true : F === "ours" ? r.ours : r.location === F).sort((a, b) => b.w - a.w || String(b.last_at).localeCompare(String(a.last_at)));
-  const row = r => `<tr class="${r.ours && r.w >= lim ? "gh-late" : ""}"><td><b>${A.esc(r.name)}</b><span class="sub">${A.esc(r.location)}${r.channel ? " · " + A.esc(r.channel) : ""}${r.email ? " · " + A.esc(r.email) : ""}</span></td>
-    <td class="gh-snip">${A.esc(r.snippet || "")}</td>
-    <td>${r.closed ? `<span class="chip">no reply needed</span>` : r.last_from === "them" ? `<span class="chip ${r.ours && r.w >= lim ? "r" : r.ours ? "o" : ""}">${r.ours ? "waiting on us" : "they wrote last"} · ${hrs(r.w)}</span>` : `<span class="chip g">we replied</span>`}<span class="sub">${A.esc(ago(r.last_at))}</span></td>
-    <td><a class="act" href="${A.esc(/^https:\/\//i.test(r.link || "") ? r.link : "#")}" target="_blank" rel="noopener noreferrer">Open in GHL</a></td></tr>`;
-  const stat = (label, val, sub, cls) => `<div class="wk-stat${cls ? " " + cls : ""}"><span>${label}</span><b>${val}</b><small>${sub}</small></div>`;
-  return `<div class="gh-wrap"><section class="card sp-card"><div class="wk-stats">
-      ${stat("Late replies", late.length, `our clients waiting over ${lim} h`, late.length ? "gh-bad" : "")}
-      ${stat("Waiting on us", waiting.length, "client wrote last", "")}
-      ${stat("Conversations", ours.length, "in our BEJÚ GHL account", "")}</div>
-    ${late.length ? `<p class="sp-note gh-alert"><b>${late.map(r => A.esc(r.name)).join(", ")}</b> ${late.length === 1 ? "has" : "have"} waited over ${lim} h for our reply. New late replies also alert #claude-sync and the main tab.</p>` : ""}</section>
-  <div class="seg" role="group" aria-label="Which GHL account">${FL.map(([k, l]) => `<button type="button" data-ghf="${A.esc(k)}" class="${F === k ? "on" : ""}" aria-pressed="${F === k}">${A.esc(l)}</button>`).join("")}</div>
-  <section class="card sp-card"><div class="sp-scroll"><table class="sp-tbl gh-tbl"><thead><tr><th>Who</th><th>Last message</th><th>Status</th><th></th></tr></thead><tbody>${list.map(row).join("") || `<tr><td colspan="4" class="mut">No conversations here.</td></tr>`}</tbody></table></div>
-    <p class="sp-note">From GHL every 5 minutes (read-only). Our clients alert after ${lim} h without a reply. ${A.esc(locs.filter(n => n !== "BEJÚ").join(", "))} is the client's own inbox (his leads): shown here, not ours to answer.${(D.missing || []).length ? " Not connected yet: " + A.esc(D.missing.join("; ")) + "." : ""}${(D.errors || []).length ? ` <span class="chip r">sync error: ${A.esc(D.errors.join("; "))}</span>` : ""}</p></section>`;
+  const esc = A.esc, D = d.data, lim = D.alert_after_h || 2, live = prep(D), Q = new URLSearchParams(location.search);
+  const others = (D.locations || []).filter(l => !l.ours).map(l => l.name);
+  const FL = [["ours", "Our clients (BEJÚ)", r => r.ours], ["waiting", "Waiting on us", r => r.ours && r.w > 0], ["late", `Late, over ${lim} h`, r => r.ours && r.w >= lim],
+    ...others.map((n, i) => ["loc" + i, `${n}'s inbox`, r => r.location === n]), ["all", "All", () => true]];
+  F = FL.some(([k]) => k === Q.get("f")) ? Q.get("f") : "ours";
+  const pick = FL.find(([k]) => k === F)[2], sel = Q.get("t") || "";
+  const list = live.filter(pick).sort((a, b) => b.w - a.w || String(b.last_at).localeCompare(String(a.last_at)));
+  const late = live.filter(r => r.ours && r.w >= lim);
+  const fl = FL.map(([k, l, f]) => `<li><a href="?p=ghl${k === "ours" ? "" : "&amp;f=" + k}" data-hb-p="ghl"${k === "ours" ? "" : ` data-hb-x="f=${k}"`}${k === F ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${live.filter(f).length}</i></a></li>`).join("");
+  const row = r => `<li><a class="ib-row${String(r.id) === sel ? " on" : ""}${r.w > 0 ? " in" : ""}" href="?p=ghl${F === "ours" ? "" : "&amp;f=" + F}&amp;t=${esc(encodeURIComponent(r.id))}" data-gh="${esc(r.id)}">
+      <span class="ib-av">${esc((String(r.name || "").replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+      <span class="ib-rb"><span class="ib-r1"><b>${esc(r.name || "—")}</b><time>${esc(ago(r.last_at))}</time></span>
+      <span class="ib-sub">${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}</span>
+      ${r.snippet ? `<span class="ib-sn">${r.last_from === "them" ? "" : "Us: "}${esc(r.snippet)}</span>` : ""}
+      <span class="ib-tags">${r.closed ? `<i class="ib-tag">No reply needed</i>` : r.last_from === "them" ? `<i class="ib-tag${r.ours && r.w >= lim ? " w" : ""}">${r.ours ? "Waiting on us" : "They wrote last"} · ${hrs(r.w)}</i>` : `<i class="ib-tag">We replied</i>`}</span></span></a></li>`;
+  return `<div class="ib gh">
+    <nav class="ssub ib-f" aria-label="GHL filters"><div class="ssub-c"><b class="ssub-h">GHL chats</b><ul>${fl}</ul>
+      <p class="ib-note">Read-only, from GHL every 5 minutes. Ours alert after ${lim} h without a reply.${others.length ? ` ${esc(others.join(", "))} is the client's own inbox: shown, not ours to answer.` : ""}</p>
+      ${(D.missing || []).length ? `<p class="ib-note">Not connected yet: ${esc(D.missing.join("; "))}.</p>` : ""}${(D.errors || []).length ? `<p class="ib-note gh-err">Sync error: ${esc(D.errors.join("; "))}</p>` : ""}</div></nav>
+    <section class="ib-list" aria-label="GHL conversations">${late.length ? `<p class="gh-alert"><b>${late.map(r => esc(r.name)).join(", ")}</b> ${late.length === 1 ? "has" : "have"} waited over ${lim} h for our reply.</p>` : ""}
+      <input class="rl-find" id="gh-q" type="search" placeholder="Find a name, email or message" aria-label="Find a GHL conversation">
+      <ul id="gh-ul">${list.length ? list.map(row).join("") : `<li class="rl-empty">No conversations here.</li>`}</ul>
+      <p class="rl-foot">${list.length} conversation${list.length === 1 ? "" : "s"}, waiting longest first.</p></section>
+    <section class="ib-conv" id="gh-conv" aria-live="polite">${convHtml(live.find(r => String(r.id) === sel), A, lim)}</section>
+  </div>`;
+}
+function convHtml(r, A, lim) {
+  if (!r) return `<p class="rl-empty">Pick a conversation.</p>`;
+  const esc = A.esc, link = /^https:\/\//i.test(r.link || "") ? r.link : "";
+  return `<header class="ib-ch"><div><h2>${esc(r.name || "—")}</h2><small>${esc(r.location)}${r.channel ? " · " + esc(r.channel) : ""}${r.email ? " · " + esc(r.email) : ""}</small></div>
+      <div class="rl-acts">${link ? `<a class="rl-pill" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open in GHL</a>` : ""}</div></header>
+    <p class="ib-note">${r.closed ? "No reply needed." : r.last_from === "them" ? `${r.ours ? "Waiting on us" : "They wrote last"} for ${hrs(r.w)}${r.ours && r.w >= lim ? `, over the ${lim} h limit` : ""}.` : "We replied last."}${(r.tags || []).length ? " Tags: " + esc(r.tags.join(", ")) + "." : ""}</p>
+    <ol class="ib-msgs"><li class="ib-m ${r.last_from === "them" ? "in" : "out"}"><div class="ib-mh"><b>${r.last_from === "them" ? esc(r.name || "Them") : "Us"}</b><time>${esc(when(r.last_at))}</time></div><p>${esc(r.snippet || "(no text)")}</p></li></ol>
+    <p class="rl-foot">Only the last message is synced from GHL (first 180 characters). ${link ? "Open in GHL for the whole chat." : ""}</p>`;
 }
 function wire(A) {
-  A.el.querySelectorAll("[data-ghf]").forEach(b => b.addEventListener("click", () => {
-    F = b.dataset.ghf; const w = A.el.querySelector(".gh-wrap"); if (!w || !LAST) return;
-    w.outerHTML = view(LAST, A); wire(A); A.el.querySelector(`[data-ghf="${CSS.escape(F)}"]`)?.focus();
-  }));
+  const root = A.el.querySelector(".ib.gh"); if (!root || !LAST) return;
+  const D = LAST.data, lim = D.alert_after_h || 2;
+  root.addEventListener("click", ev => { const a = ev.target.closest("a[data-gh]"); if (!a || ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation();
+    root.querySelectorAll(".ib-row.on").forEach(x => x.classList.remove("on")); a.classList.add("on");
+    const u = new URL(location.href); u.searchParams.set("t", a.dataset.gh); history.replaceState(history.state, "", u);
+    const box = document.getElementById("gh-conv"); if (box) { box.innerHTML = convHtml(prep(D).find(r => String(r.id) === a.dataset.gh), A, lim); if (matchMedia("(max-width:760px)").matches) box.scrollIntoView({ block: "start" }); } });
+  const q = document.getElementById("gh-q");
+  q && q.addEventListener("input", () => { const v = q.value.trim().toLowerCase(); root.querySelectorAll("#gh-ul > li").forEach(li => { li.hidden = !!v && !li.textContent.toLowerCase().includes(v); }); });
 }
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ghl = {
-  title: "GHL inbox", head: ["GHL <em class=\"sf\">inbox</em>", "Client conversations in GoHighLevel: who is waiting on us, and for how long."],
+  title: "GHL client chats", head: ["GHL <em class=\"sf\">client chats</em>", "Client conversations in GoHighLevel: who is waiting on us, and for how long."],
   src: d => d ? ["GHL API", d.updated_at] : null, load, view, wire
 };
 })();

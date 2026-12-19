@@ -1,1 +1,294 @@
 /* skin.css: 12-19 swarm, new-look skin for moved classic pages (placeholder). */
+
+/* === skin === */
+/* 12-19 skin: the classic pages that moved into the new design (email, ghl, funnel, slack, weekly, clients, expenses)
+   get the reel look. How: on these pages only, the old glass tokens (--ink, --tile, --card, --blue ...) point at the
+   reel tokens (--rl-*). So every old rule paints in the new colours, in light and dark, with no blue.
+   Every rule is scoped to html[data-pg="<page>"]. ":root" lifts the token block over the theme blocks in crm.css. */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]){
+  --bg:var(--rl-panel); --panel:var(--rl-card-2); --tile:var(--rl-card-2); --line:var(--rl-line); --line-2:var(--rl-line-2);
+  --ink:var(--rl-ink); --ink-2:var(--rl-ink-2); --mute:var(--rl-mute); --faint:var(--rl-faint);
+  --blue:var(--rl-ink); --blue-2:var(--rl-mute); --blue-soft:var(--rl-blue-soft);
+  --orange:var(--rl-amber); --orange-soft:var(--rl-amber-soft); --green:var(--rl-green); --green-soft:var(--rl-green-soft); --red:var(--rl-red); --red-soft:var(--rl-red-soft);
+  --feat:var(--rl-card); --feat-ink:var(--rl-ink); --feat-mute:var(--rl-mute); --feat-line:var(--rl-line);
+  --shadow:none; --edge:var(--rl-sh-card); --r-card:var(--rl-r-card); --r-tile:var(--rl-r-sm);
+  --glass:linear-gradient(var(--rl-card),var(--rl-card)); --tint:var(--rl-card); --tint-lite:var(--rl-card); --blurv:none;
+  --rim-a:transparent; --rim-b:transparent; --sheen:transparent; --solid:var(--rl-card); --over:var(--rl-card);
+  --on-accent:var(--rl-accent-ink); --cta:var(--rl-accent); --cta-ink:var(--rl-accent-ink); --focus:var(--rl-ink); --key:var(--rl-ink); --signal:var(--rl-ink);
+  --live:var(--rl-live); --hero:var(--rl-card); --glow:transparent; --glow-2:transparent; --purple:var(--rl-t-n);
+  --mono:var(--sans); --sn-pill:var(--rl-accent); --sn-pill-ink:var(--rl-accent-ink); --sn-pill-glow:none; --scrim:rgba(12,12,14,.34);
+}
+/* dark looks: the reel keeps its light-mode status inks (#b54708 / #067647 / #d92d20), which read under 3:1 on dark cards.
+   On these pages only, lift them (the reel's global dark tokens are the lead's call). */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"])[data-mode="dark"]{
+  --rl-amber:#f2a65a; --rl-green:#4cc38a; --rl-red:#f28b7d;
+}
+/* shared parts on all seven pages: cards like .rl-card, tiles like a soft inner panel, buttons like .rl-open, the go button = black pill */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .card{border-radius:var(--rl-r-card);padding:var(--rl-s5) var(--rl-s5) var(--rl-s4);box-shadow:var(--rl-sh-card)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .tile{border-color:var(--rl-line);box-shadow:none}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) :is(button.tile,.tile.tap):hover{background:var(--rl-card);border-color:var(--rl-line-2);box-shadow:var(--rl-sh-hover)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act{height:30px;padding:0 var(--rl-s3);border-radius:var(--rl-r-pill);background:var(--rl-card);border:1px solid var(--rl-line-2);color:var(--rl-ink-2);font-size:var(--rl-fs-sm);font-weight:500;box-shadow:none}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act:hover{border-color:var(--rl-ink-2);color:var(--rl-ink);transform:none}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act.go{background:var(--rl-accent);border-color:var(--rl-accent);color:var(--rl-accent-ink);font-weight:600;box-shadow:var(--rl-sh-pill)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act.go:hover{box-shadow:var(--rl-sh-pill-hover);color:var(--rl-accent-ink)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act.no{color:var(--rl-red)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .chip{border-radius:var(--rl-r-pill);font-size:var(--rl-fs-xs);background:var(--rl-card-2);border:1px solid var(--rl-line);color:var(--rl-ink-2)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .chip.g{background:var(--rl-green-soft);border-color:transparent;color:var(--rl-green)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .chip.r{background:var(--rl-red-soft);border-color:transparent;color:var(--rl-red)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .chip.o,html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .chip.w{background:var(--rl-amber-soft);border-color:transparent;color:var(--rl-amber)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) :is(.card,.tile) h2{font-size:var(--rl-fs-md);font-weight:600;color:var(--rl-ink);letter-spacing:0}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):focus-visible{outline:2px solid var(--rl-ink);outline-offset:1px}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .mono,html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .n{letter-spacing:-.01em}
+@media (max-width:600px){ html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .card{padding:var(--rl-s4)} html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .act{height:44px} }
+@supports (corner-shape: squircle){ html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) :is(.card,.tile,.mt){corner-shape:squircle} }
+/* segmented switch (tabs like "Our clients | Ben's inbox | All"): a soft pill track, the chosen one is a white pill */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .seg{background:var(--rl-card-2);border:1px solid var(--rl-line);border-radius:var(--rl-r-pill);padding:3px;gap:2px}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .seg button{border-radius:var(--rl-r-pill);color:var(--rl-mute);font-size:var(--rl-fs-sm)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .seg button:hover{color:var(--rl-ink)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .seg button:is(.on,[aria-pressed="true"]){background:var(--rl-card);color:var(--rl-ink);box-shadow:var(--rl-sh-card);font-weight:600}
+/* tables: small grey head, hairline rows, a soft hover */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .sp-tbl th{color:var(--rl-mute);font-size:var(--rl-fs-xs);font-weight:500;text-transform:uppercase;letter-spacing:.05em;border-bottom-color:var(--rl-line)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .sp-tbl td{border-bottom-color:var(--rl-line)}
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .sp-tbl tbody tr:hover>td{background:var(--rl-card-2)}
+/* the small stat boxes inside a card (Late replies / Waiting on us / ...) */
+html:root:is([data-pg="email"],[data-pg="ghl"],[data-pg="funnel"],[data-pg="slack"],[data-pg="weekly"],[data-pg="clients"],[data-pg="expenses"]) .wk-stat{background:var(--rl-card-2);border:1px solid var(--rl-line);border-radius:var(--rl-r-sm);box-shadow:none}
+/* --- funnel --- */
+html:root[data-pg="funnel"] .fc-sum .fc-st{border-radius:var(--rl-r-tile)}
+html:root[data-pg="funnel"] .fc-sum .fc-st:not(.bad):not(.warn){background:var(--rl-card);border-color:transparent;box-shadow:var(--rl-sh-card)}
+html:root[data-pg="funnel"] .fc-st b{font-size:var(--rl-fs-num);font-weight:600;letter-spacing:-.02em}
+html:root[data-pg="funnel"] :is(.fc-ccb.is-doing b,.fc-ps.is-doing .fc-pbig,.fc-cn.is-doing b,.fc-cat.on .fc-catc){color:var(--rl-ink)}
+html:root[data-pg="funnel"] :is(.fc-ccb.is-wait b,.fc-ps.is-wait .fc-pbig,.fc-cn.is-wait b,.fc-st.warn b,.fc-st.warn .fc-l){color:var(--rl-amber)}
+html:root[data-pg="funnel"] .fc-bar{background:var(--rl-line);box-shadow:none}
+html:root[data-pg="funnel"] .fc-bar i{background:var(--rl-blue)}
+html:root[data-pg="funnel"] .fc-ccb{border-radius:var(--rl-r-sm)}
+html:root[data-pg="funnel"] .fc-own:is(.o-simas,.o-benas,.o-both,.o-claude){background:var(--rl-card-2);color:var(--rl-ink-2);box-shadow:inset 0 0 0 1px var(--rl-line)}
+html:root[data-pg="funnel"] .fc-own:is(.o-simas,.o-benas,.o-both,.o-claude)::before{background:var(--rl-mute)}
+html:root[data-pg="funnel"] :is(.s-in_progress.fc-pill,.s-in_progress.fc-mi,.fc-rec){background:var(--rl-blue-soft);color:var(--rl-ink)}
+html:root[data-pg="funnel"] :is(.s-waiting_client,.s-waiting_founder):is(.fc-pill,.fc-mi){background:var(--rl-amber-soft);color:var(--rl-amber)}
+html:root[data-pg="funnel"] .fc-tc[data-st="in_progress"]::before{background:var(--rl-ink)}
+html:root[data-pg="funnel"] .fc-tc:is([data-st="waiting_client"],[data-st="waiting_founder"])::before{background:var(--rl-amber)}
+html:root[data-pg="funnel"] .fc-nt{background:var(--rl-card-2)} html:root[data-pg="funnel"] .fc-nt b{color:var(--rl-ink)}
+html:root[data-pg="funnel"] .fc-cat.on{box-shadow:0 0 0 2px var(--rl-ink)}
+html:root[data-pg="funnel"] .fc-pan{border-radius:var(--rl-r-panel);background:var(--rl-panel)}
+/* --- slack: messages as rows in one card (hairline between), a mention = dark left edge --- */
+html:root[data-pg="slack"] .sl-list{gap:0;padding-top:var(--rl-s2);padding-bottom:var(--rl-s2)}
+html:root[data-pg="slack"] .sl-m{background:none;border:0;border-top:1px solid var(--rl-line);border-radius:0;padding:var(--rl-s4) var(--rl-s1)}
+html:root[data-pg="slack"] .sl-m:first-child{border-top:0}
+html:root[data-pg="slack"] .sl-m.me{border-top-color:var(--rl-line);box-shadow:inset 3px 0 0 var(--rl-ink);padding-left:var(--rl-s4);background:var(--rl-card-2);border-radius:var(--rl-r-sm)}
+html:root[data-pg="slack"] .sl-h{font-size:var(--rl-fs)} html:root[data-pg="slack"] .sl-h b{font-weight:600;color:var(--rl-ink)}
+html:root[data-pg="slack"] .sl-h time{font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+html:root[data-pg="slack"] .sl-o{font-size:var(--rl-fs-sm);color:var(--rl-mute)} html:root[data-pg="slack"] .sl-o:hover{color:var(--rl-ink);text-decoration:underline}
+html:root[data-pg="slack"] .sl-t{font-size:var(--rl-fs);color:var(--rl-ink-2)}
+html:root[data-pg="slack"] .sl-t a{color:var(--rl-ink);text-decoration:underline}
+html:root[data-pg="slack"] .sl-at{color:var(--rl-ink);background:var(--rl-blue-soft)}
+/* --- weekly (Reports): the winner card is a plain white card; only its small "Winner" label keeps the amber tint --- */
+html:root[data-pg="weekly"] .win-card{background:var(--rl-card);box-shadow:var(--rl-sh-card)}
+html:root[data-pg="weekly"] .win-k{color:var(--rl-amber);background:var(--rl-amber-soft);font-size:var(--rl-fs-xs)}
+html:root[data-pg="weekly"] .wk-win .win-big b{font-size:40px;font-weight:600;letter-spacing:-.02em}
+html:root[data-pg="weekly"] .ec-n{font-weight:600;letter-spacing:-.02em}
+html:root[data-pg="weekly"] .wk-how{color:var(--rl-mute);font-size:var(--rl-fs-sm)} html:root[data-pg="weekly"] .wk-how:hover{color:var(--rl-ink)}
+html:root[data-pg="weekly"] .wk-pick select{border-radius:var(--rl-r-pill);border:1px solid var(--rl-line-2);background:var(--rl-card);color:var(--rl-ink-2)}
+@media (min-width:601px){ html:root[data-pg="weekly"] .wk-pick select{font-size:var(--rl-fs-sm)} }
+/* --- clients (Client board): health rows are calm tiles; "at risk" = a red left edge, not a red wash --- */
+html:root[data-pg="clients"] .ch-list{gap:var(--rl-s2)}
+html:root[data-pg="clients"] .ch-r{border-radius:var(--rl-r-sm);border-color:var(--rl-line);background:var(--rl-card-2)}
+html:root[data-pg="clients"] .ch-red{background:var(--rl-card-2);border-color:var(--rl-line);box-shadow:inset 3px 0 0 var(--rl-red)}
+html:root[data-pg="clients"] .ch-h h2{font-size:var(--rl-fs-md)}
+html:root[data-pg="clients"] .cb-seg{background:var(--rl-card-2);border-color:var(--rl-line)}
+html:root[data-pg="clients"] .cl-q{border-radius:var(--rl-r-sm);border:0;background:var(--rl-card-2);box-shadow:inset 0 0 0 1px var(--rl-line);color:var(--rl-ink)}
+html:root[data-pg="clients"] .cl-q:focus-visible{box-shadow:inset 0 0 0 1px var(--rl-ink)}
+html:root[data-pg="clients"] .cl-item .av{border-radius:50%;background:var(--rl-t-n-s);color:var(--rl-t-n)}
+html:root[data-pg="clients"] .cl-head h2{font-size:var(--rl-fs-lg)}
+html:root[data-pg="clients"] .cl-grp{color:var(--rl-mute);font-size:var(--rl-fs-xs)}
+/* the list + detail pair runs out of room beside both menus under ~1180 px: stack them (the old rule only stacked under 900 px) */
+@media (max-width:1180px){ html:root[data-pg="clients"] .cl-wrap{grid-template-columns:minmax(0,1fr)} }
+/* --- expenses: tiles = white reel cards; "Stop repeating" is a quiet grey link, not a loud underline --- */
+html:root[data-pg="expenses"] .ex-tile{border-radius:var(--rl-r-card);box-shadow:var(--rl-sh-card)}
+html:root[data-pg="expenses"] .ex-tile:hover:not(:disabled){box-shadow:var(--rl-sh-hover);transform:translateY(-1px)}
+html:root[data-pg="expenses"] .ex-av{border-radius:50%;background:var(--rl-t-n-s);color:var(--rl-t-n)}
+html:root[data-pg="expenses"] .ex-stop{color:var(--rl-mute);font-size:var(--rl-fs-xs);text-decoration:none}
+html:root[data-pg="expenses"] .ex-stop:hover{color:var(--rl-ink);text-decoration:underline}
+html:root[data-pg="expenses"] .ex-grp h2{font-size:var(--rl-fs-md)}
+@supports (corner-shape: squircle){ html:root[data-pg="expenses"] .ex-tile{corner-shape:squircle} }
+/* stopgap: email, weekly and expenses re-render in place without the second menu (side.js rer() skips wrapSub) but keep
+   .has-sub, so everything fell into the 200 px menu column. One column until side.js is fixed. */
+html:root:is([data-pg="email"],[data-pg="weekly"],[data-pg="expenses"]) #spage.has-sub:not(:has(>.ssub)){grid-template-columns:minmax(0,1fr)}
+html:root[data-pg="clients"] .cl-item[aria-current="true"] .chip{background:var(--rl-on-accent-soft);border-color:transparent;color:inherit}
+html:root[data-pg="clients"] #cl-list .cl-item[aria-current="true"] .cl-need{background:var(--rl-on-accent-soft);color:inherit;font-weight:600}
+/* phones: crm.css hides every .card that is not .sp-card when html[data-tab] is set (the Today tab filter). On these pages
+   that hid the funnel client cards and the client health card. Show them again. */
+@media (max-width:600px){
+  html:root[data-pg="funnel"] .fc-ccg>.card.fc-cc{display:grid}
+  html:root[data-pg="clients"] #spage section.ch.card{display:block}
+}
+/* === end skin === */
+/* === outreach === */
+.rl-wrap.ot-wrap{grid-template-columns:minmax(0,1fr)}
+.ot-wrap .rl-kv{overflow-wrap:anywhere}
+.ot-tbl td,.ot-tbl th{white-space:nowrap}
+.ot-tbl td:first-child{white-space:normal;min-width:180px}
+.ot-tbl td:not(:first-child),.ot-tbl th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.ot-rate.few{color:var(--rl-mute)}
+.ot-bad{color:var(--rl-red);font-weight:500}
+.ot-tbl tr.ot-tot td{border-top:2px solid var(--rl-line);font-weight:600}
+.rl-src.ot-src{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--rl-s5);align-items:center}
+.rl-donut.ot-donut{width:220px;height:220px}
+@media (max-width:600px){ .rl-src.ot-src{grid-template-columns:minmax(0,1fr)} .rl-donut.ot-donut{width:180px;height:180px;margin:0 auto} }
+/* === end outreach === */
+/* === calendar === */
+/* 12-19 Calendar (calendar.js): Google Calendar layout. Left tools column, the grid, a right detail panel. Neutral shades of ink for the
+   kinds and ONE accent (black) for calls and today. Colour only for state: late = red left edge, done = faded, cancelled = grey + struck. */
+.cal{display:grid;grid-template-columns:232px minmax(0,1fr);gap:var(--rl-s5);align-items:start}
+.cal :where(button){font:inherit;cursor:pointer}
+.cal :where(button:not(.rl-pill)){color:inherit}
+.cal-side{display:grid;gap:var(--rl-s4);position:sticky;top:calc(var(--rl-top) + var(--rl-s2))}
+.cal-new{width:100%;justify-content:center}
+.cal-blk{display:grid;gap:var(--rl-s2)}
+.cal-blk h3,.cal-mh b{margin:0;font-size:var(--rl-fs-sm);font-weight:600;color:var(--rl-ink)}
+.cal-note{margin:0;font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+.cal-a{color:var(--rl-ink);text-decoration:underline}
+/* the kinds (chips, blocks, swatches) */
+.cal .k-call{background:var(--rl-accent);color:var(--rl-accent-ink);border-color:var(--rl-accent)}
+.cal .k-video{background:color-mix(in srgb,var(--rl-ink) 16%,var(--rl-card));color:var(--rl-ink)}
+.cal .k-post{background:color-mix(in srgb,var(--rl-ink) 8%,var(--rl-card));color:var(--rl-ink)}
+.cal .k-renewal{background:var(--rl-card);color:var(--rl-ink);border:1.5px solid var(--rl-ink-2)}
+.cal .k-task{background:var(--rl-card);color:var(--rl-ink);border:1.5px dashed var(--rl-line-2)}
+.cal .late{box-shadow:inset 3px 0 0 var(--rl-red)}
+.cal .done{opacity:.5}
+.cal .cx{background:var(--rl-card-2);color:var(--rl-faint);border-color:var(--rl-line);text-decoration:line-through}
+.cal .on{outline:2px solid var(--rl-ink);outline-offset:1px}
+.cal-sw{display:inline-block;flex:none;width:12px;height:12px;border-radius:4px;border:1px solid var(--rl-line-2)}
+.cal-sw.k-renewal,.cal-sw.k-task{border-width:1.5px}
+/* mini month */
+.cal-mini{display:grid;gap:var(--rl-s2)}
+.cal-mh{display:flex;align-items:center;justify-content:space-between}
+.cal-mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.cal-mg small{font-size:var(--rl-fs-xs);color:var(--rl-faint);padding:2px 0}
+.cal-md{position:relative;height:28px;border:0;border-radius:var(--rl-r-pill);background:none;font-size:var(--rl-fs-xs)}
+.cal-md:hover{background:var(--rl-card-2)}
+.cal-md.out{color:var(--rl-faint)}
+.cal-md.sel{box-shadow:inset 0 0 0 1.5px var(--rl-ink)}
+.cal-md.now{background:var(--rl-accent);color:var(--rl-accent-ink);font-weight:600}
+.cal-md.has::after{content:"";position:absolute;left:50%;bottom:2px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:currentColor;opacity:.6}
+/* my calendars, next up, at a glance */
+.cal-cals,.cal-next,.cal-gl{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cal-cals label{display:flex;align-items:center;gap:var(--rl-s2);padding:4px 6px;border-radius:var(--rl-r-sm);font-size:var(--rl-fs-sm);cursor:pointer}
+.cal-cals label:hover{background:var(--rl-card-2)}
+.cal-cals input{accent-color:var(--rl-ink);margin:0}
+.cal-nx{display:flex;align-items:flex-start;gap:var(--rl-s2);width:100%;padding:6px;border:0;border-radius:var(--rl-r-sm);background:none;text-align:left}
+.cal-nx:hover{background:var(--rl-card-2)}
+.cal-nx .cal-sw{margin-top:3px}
+.cal-nx span{display:grid;min-width:0}
+.cal-nx b{font-size:var(--rl-fs-sm);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-nx small{font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+.cal-gl li{display:flex;justify-content:space-between;gap:var(--rl-s2);font-size:var(--rl-fs-xs);color:var(--rl-mute);padding:2px 6px}
+.cal-gl b{color:var(--rl-ink);font-weight:600;font-variant-numeric:tabular-nums}
+/* tool bar */
+.cal-main{display:grid;gap:var(--rl-s3);min-width:0}
+.cal-bar{display:flex;align-items:center;gap:var(--rl-s2);flex-wrap:wrap}
+.cal-title{flex:1;margin:0 0 0 var(--rl-s2);font-size:var(--rl-fs-lg);font-weight:600;color:var(--rl-ink);white-space:nowrap}
+.cal-btn{display:inline-flex;align-items:center;gap:var(--rl-s1);height:32px;padding:0 var(--rl-s3);border-radius:var(--rl-r-pill);border:1px solid var(--rl-line-2);background:var(--rl-card);font-size:var(--rl-fs-sm);font-weight:500;color:var(--rl-ink-2);text-decoration:none}
+.cal-btn:hover{border-color:var(--rl-ink-2);color:var(--rl-ink)}
+.cal-ib{display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:var(--rl-r-pill);background:none;font-size:20px;line-height:1;color:var(--rl-ink-2)}
+.cal-ib:hover{background:var(--rl-card-2);color:var(--rl-ink)}
+.cal-nav{display:inline-flex}
+.cal-seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--rl-r-pill);background:var(--rl-card-2);border:1px solid var(--rl-line)}
+.cal-seg button{height:26px;padding:0 var(--rl-s3);border:0;border-radius:var(--rl-r-pill);background:none;font-size:var(--rl-fs-sm);color:var(--rl-mute)}
+.cal-seg button[aria-pressed="true"]{background:var(--rl-card);color:var(--rl-ink);font-weight:600;box-shadow:var(--rl-sh-card)}
+.cal-foot{margin:0;font-size:var(--rl-fs-xs);color:var(--rl-faint)}
+.cal-empty{margin:0;padding:var(--rl-s3);font-size:var(--rl-fs-sm);color:var(--rl-mute);text-align:center}
+/* chips (due row, month cells, phone list) */
+.cal-chip{display:flex;align-items:center;gap:4px;width:100%;min-width:0;height:22px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:var(--rl-fs-xs);text-align:left}
+.cal-ct{flex:none;font-variant-numeric:tabular-nums;opacity:.8}
+.cal-cl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-more{height:20px;padding:0 6px;border:0;background:none;font-size:var(--rl-fs-xs);font-weight:600;color:var(--rl-mute);text-align:left;border-radius:6px}
+.cal-more:hover{background:var(--rl-card-2);color:var(--rl-ink)}
+/* week / day grid */
+.cal-grid{--hh:44px;position:relative;border:1px solid var(--rl-line);border-radius:var(--rl-r-card);background:var(--rl-card);overflow:hidden}
+.cal-r{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr))}
+.cal-n1 .cal-r{grid-template-columns:56px minmax(0,1fr)}
+.cal-hd{border-bottom:1px solid var(--rl-line)}
+.cal-dh{display:grid;justify-items:center;gap:2px;padding:var(--rl-s2) 0;border:0;border-left:1px solid var(--rl-line);background:none}
+.cal-dh small{font-size:var(--rl-fs-xs);color:var(--rl-mute);text-transform:uppercase;letter-spacing:.04em}
+.cal-dh b{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--rl-r-pill);font-size:var(--rl-fs-md);font-weight:500}
+.cal-dh:hover b{background:var(--rl-card-2)}
+.cal-dh.sel b{box-shadow:inset 0 0 0 1.5px var(--rl-ink)}
+.cal-dh.now b{background:var(--rl-accent);color:var(--rl-accent-ink);font-weight:600}
+.cal-due{border-bottom:1px solid var(--rl-line)}
+.cal-gut{padding:6px 8px 0 0;font-size:var(--rl-fs-xs);color:var(--rl-faint);text-align:right}
+.cal-adc{display:grid;gap:3px;align-content:start;min-width:0;min-height:34px;padding:4px;border-left:1px solid var(--rl-line);cursor:pointer}
+.cal-body{position:relative}
+.cal-hrs{display:grid;grid-auto-rows:var(--hh)}
+.cal-hrs small{padding:2px 8px 0 0;font-size:var(--rl-fs-xs);color:var(--rl-faint);text-align:right;font-variant-numeric:tabular-nums}
+.cal-col{position:relative;min-width:0;height:calc(var(--hrs,15) * var(--hh));border-left:1px solid var(--rl-line);cursor:pointer;
+  background-image:repeating-linear-gradient(to bottom,var(--rl-line) 0,var(--rl-line) 1px,transparent 1px,transparent var(--hh))}
+.cal-col.now{background-color:color-mix(in srgb,var(--rl-ink) 3%,transparent)}
+.cal-ev{position:absolute;z-index:1;top:var(--t);height:var(--h);left:calc(var(--l) + 2px);width:calc(var(--w) - 4px);min-height:20px;display:flex;flex-direction:column;gap:1px;
+  overflow:hidden;padding:3px 6px;border:1px solid transparent;border-radius:8px;text-align:left;font-size:var(--rl-fs-xs);line-height:1.25}
+.cal-ev b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-ev small{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-ev.k-call{box-shadow:0 0 0 1px var(--rl-card)}
+.cal-ev.late{box-shadow:inset 3px 0 0 var(--rl-red)}
+.cal-now{position:absolute;z-index:2;left:0;right:0;top:var(--t);height:2px;background:var(--rl-accent);pointer-events:none}
+.cal-now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--rl-accent)}
+/* month */
+.cal-month{border:1px solid var(--rl-line);border-radius:var(--rl-r-card);background:var(--rl-card);overflow:hidden}
+.cal-mw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--rl-line)}
+.cal-mw small{padding:6px 0;font-size:var(--rl-fs-xs);color:var(--rl-mute);text-align:center;text-transform:uppercase;letter-spacing:.04em}
+.cal-mb{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(112px,auto)}
+.cal-mc{display:grid;gap:2px;align-content:start;min-width:0;padding:4px;border-left:1px solid var(--rl-line);border-top:1px solid var(--rl-line);cursor:pointer}
+.cal-mc:nth-child(7n+1){border-left:0}
+.cal-mc:nth-child(-n+7){border-top:0}
+.cal-mc.out{background:var(--rl-card-2)}
+.cal-mc.out .cal-mn{color:var(--rl-faint)}
+.cal-mn{justify-self:center;width:26px;height:26px;border:0;border-radius:var(--rl-r-pill);background:none;font-size:var(--rl-fs-xs);font-weight:500}
+.cal-mn:hover{background:var(--rl-card-2)}
+.cal-mc.sel .cal-mn{box-shadow:inset 0 0 0 1.5px var(--rl-ink)}
+.cal-mc.now .cal-mn{background:var(--rl-accent);color:var(--rl-accent-ink);font-weight:600}
+/* right panel: floats on the right like the Jobs detail panel (.rl-peek), so the grid keeps its width */
+.cal-pan{position:fixed;z-index:60;top:var(--rl-s3);right:var(--rl-s3);width:min(380px,calc(100vw - 2 * var(--rl-s3)));max-height:calc(100vh - 2 * var(--rl-s3));overflow:auto;
+  display:grid;gap:var(--rl-s3);align-content:start;padding:var(--rl-s5);background:var(--rl-card);border:1px solid var(--rl-line);border-radius:var(--rl-r-panel);box-shadow:0 24px 60px rgba(0,0,0,.18);animation:a-fade .2s ease-out}
+.cal-ph{display:flex;align-items:center;justify-content:space-between;gap:var(--rl-s2)}
+.cal-kind{display:inline-flex;align-items:center;gap:var(--rl-s2);font-size:var(--rl-fs-xs);font-weight:600;color:var(--rl-mute);text-transform:uppercase;letter-spacing:.04em}
+.cal-pt{margin:0;font-size:var(--rl-fs-md);font-weight:600;color:var(--rl-ink);overflow-wrap:anywhere}
+.cal-pt.cx{text-decoration:line-through;color:var(--rl-mute)}
+.cal-dl{display:grid;gap:var(--rl-s2);margin:0}
+.cal-dl dt{font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+.cal-dl dd{margin:0;font-size:var(--rl-fs-sm);color:var(--rl-ink);overflow-wrap:anywhere}
+.cal-dl dd small{color:var(--rl-faint)}
+.cal-pre{white-space:pre-wrap}
+.cal-st{display:inline-flex;align-items:center;height:22px;padding:0 var(--rl-s2);border-radius:var(--rl-r-pill);background:var(--rl-card-2);border:1px solid var(--rl-line);font-size:var(--rl-fs-xs);font-weight:500}
+.cal-st.r{background:var(--rl-red-soft);border-color:transparent;color:var(--rl-red)}
+.cal-st.g{background:var(--rl-green-soft);border-color:transparent;color:var(--rl-green)}
+.cal-links{display:flex;flex-wrap:wrap;gap:var(--rl-s2)}
+.cal-add{display:grid;gap:var(--rl-s3)}
+.cal-f{display:grid;gap:4px;margin:0;padding:0;border:0;font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+.cal-f input:not([type="radio"]),.cal-f textarea{width:100%;box-sizing:border-box;min-height:36px;padding:6px var(--rl-s2);border:1px solid var(--rl-line-2);border-radius:var(--rl-r-sm);background:var(--rl-card);color:var(--rl-ink);font:inherit;font-size:var(--rl-fs-sm)}
+.cal-f :is(input,textarea):focus-visible{outline:2px solid var(--rl-ink);outline-offset:1px}
+.cal-own{display:flex;flex-wrap:wrap;gap:var(--rl-s2)}
+.cal-own legend{padding:0;margin-bottom:4px}
+.cal-own label{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 var(--rl-s3);border:1px solid var(--rl-line-2);border-radius:var(--rl-r-pill);font-size:var(--rl-fs-sm);color:var(--rl-ink-2);cursor:pointer}
+.cal-own label:has(input:checked){background:var(--rl-accent);border-color:var(--rl-accent);color:var(--rl-accent-ink)}
+.cal-own input{position:absolute;opacity:0;pointer-events:none}
+.cal-own label:has(input:focus-visible){outline:2px solid var(--rl-ink);outline-offset:1px}
+/* phone: a day list */
+.cal-pstrip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.cal-ps{position:relative;display:grid;justify-items:center;gap:2px;width:100%;padding:6px 0;border:0;border-radius:var(--rl-r-sm);background:none}
+.cal-ps small{font-size:var(--rl-fs-xs);color:var(--rl-mute)}
+.cal-ps b{font-size:var(--rl-fs-md);font-weight:500}
+.cal-ps.sel{background:var(--rl-card);box-shadow:inset 0 0 0 1.5px var(--rl-ink)}
+.cal-ps.now b{text-decoration:underline;text-underline-offset:3px}
+.cal-ps.has::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--rl-ink)}
+.cal-plist{list-style:none;margin:0;padding:0;display:grid;gap:var(--rl-s2)}
+.cal-plist .cal-chip{height:auto;min-height:44px;padding:8px 12px;font-size:var(--rl-fs-sm);border-radius:var(--rl-r-sm)}
+.cal-plist .cal-cl{white-space:normal}
+.cal-padd{justify-self:start;height:40px}
+@media (max-width:600px){
+  .cal{grid-template-columns:minmax(0,1fr);gap:var(--rl-s4)}
+  .cal-main{order:-1}
+  .cal-side{position:static}
+  .cal-mini,.cal-new{display:none}
+  .cal-title{flex-basis:100%;order:-1;margin:0;font-size:var(--rl-fs-md);white-space:normal}
+  .cal-cal{margin-left:auto}
+}
+/* === end calendar === */

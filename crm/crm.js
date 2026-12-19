@@ -2103,10 +2103,13 @@ function ntArrive(n) {   // a new crm_events row by Realtime
 /* Slack: the edge function slack-post (founder JWT). The post boxes show only after a probe ({probe:true} -> {ok:true}, posts nothing) succeeds. */
 async function slackPost(channel, text, lead_email) {
   const { data, error } = await sb.functions.invoke("slack-post", { body: { channel, text, ...(lead_email ? { lead_email } : {}) } });
-  if (error) throw error; if (!data || data.ok !== true) throw new Error((data && data.error) || "Slack did not take the message"); return data;
+  if (error) throw new Error(await slackErr(error)); if (!data || data.ok !== true) throw new Error((data && data.error) || "Slack did not take the message"); return data;
 }
+/* 12-19 wave 2: keep the function's own reason (e.g. "missing chat:write"), so the Slack page can say why posting is off */
+async function slackErr(e) { try { const b = await e.context.json(); return (b && (b.error || b.message)) || e.message; } catch { return (e && e.message) || String(e); } }
 async function slackProbe() {
-  try { const { data, error } = await sb.functions.invoke("slack-post", { body: { probe: true } }); SLACK.ok = !error && !!data && data.ok === true; } catch { SLACK.ok = false; }
+  try { const { data, error } = await sb.functions.invoke("slack-post", { body: { probe: true } }); SLACK.ok = !error && !!data && data.ok === true;
+    SLACK.err = SLACK.ok ? "" : error ? await slackErr(error) : (data && data.error) || "no answer"; } catch (e) { SLACK.ok = false; SLACK.err = String((e && e.message) || e); }
   document.dispatchEvent(new CustomEvent("beju-crm-slack")); ntRender();
 }
 async function postSlackForm(f) {
@@ -2116,7 +2119,7 @@ async function postSlackForm(f) {
   try { await slackPost(ch, text, x && x.lead_email); toast(`Posted to #${ch}`, "send", "c-green"); NTS.form = null; ntRender(true); if (x) ntFocus(x.id); document.dispatchEvent(new CustomEvent("beju-crm-slack")); }
   catch (e) { err.hidden = false; err.textContent = `Couldn't post: ${cut(e && e.message || e, 140)}`; go.disabled = false; }
 }
-window.BEJU_CRM_SLACK = { get ok() { return SLACK.ok === true; }, post: slackPost, probe: slackProbe, open: (id) => { const x = ntFind(id); if (x) ntOpen(x); } };
+window.BEJU_CRM_SLACK = { get ok() { return SLACK.ok === true; }, get checked() { return SLACK.ok !== null; }, get err() { return SLACK.err || ""; }, post: slackPost, probe: slackProbe, open: (id) => { const x = ntFind(id); if (x) ntOpen(x); } };
 
 /* ---------------- client-portal actions (the only writes in this file; same fields and order as scripts/portal_ops.py) ---------------- */
 let ASK = null;

@@ -155,10 +155,11 @@ function viewToday(S, A) {
   return `<div class="rl-wrap">
     <div class="rl-hello"><p>${esc(dayName(now))}</p>${primary}</div>
     <div class="rl-kpis rl-k4 rl-top4">${t1}${t2}${t3}${t4}</div>
+    <div class="rl-two rl-dash">${srcCard(A)}${todaySrcCard(A)}</div>
     ${runCard(A)}
     <div class="rl-two">
       <div class="rl-col2">${replies}${hotCard}</div>
-      <div class="rl-col2">${goalCard(o)}${srcCard(A)}${prodCard}</div>
+      <div class="rl-col2">${goalCard(o)}${prodCard}</div>
     </div>
   </div>`;
 }
@@ -171,38 +172,112 @@ function goalCard(o) {
 /* 12-19: the whole email, not the 60-char preview. The quoted older mail under "On ... wrote:" is cut, since it is already in the list. */
 const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/g, ""); const q = b.search(/\n\s*(On .{4,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
   return (q > 0 ? b.slice(0, q) : b).split("\n").filter(l => !/^\s*>/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim() || "(empty)"; };
-/* 12-19 Simas: "a square to see what is running right now", per founder: HQ, middleman, autopilot, video editor, scraper.
-   Reads ai_jobs (the table every AI tab writes its status to, the same one Supervisor reads). Refreshes every 30 s while Today is open.
-   No row for a tab = "Nothing reported", never a guess. */
-const RUN_LANES = { simas: ["hub", "middleman", "autopilot", "video", "scraper", "build"], benas: ["hq", "middleman", "autopilot", "video"] };
+/* 12-19 wave 2 (SIMAS rule, docs/CRM-ROUND3-PLAN.md): "Running now" shows only what is proven live.
+   1. Claude tabs (ai_jobs rows not "video:…"): reported = the later of updated_at and seen_at (`ai_jobs_sync.py beat` moves only seen_at).
+      Reported in the last 15 min = shown with its status. Marked running but silent > 15 min = "Quiet", never "Working". Simas and Benas apart.
+   2. Automations: sync_status rows that ran in the last hour (OK or failed) + ops_heartbeats tried in the last hour. Names only, no detail text.
+   3. Video renders ("video:…" rows): written by the video job checker (ai_jobs sync, every 15 min), NOT by the render itself, so their
+      freshness is that sync's sync_status row. No render reports a percent yet: elapsed time only, never a made-up bar.
+   Repaints every 30 s while Today is open, and on live.js "beju:live" events for these tables. */
+const FRESH = 15 * 6e4, HOUR = 36e5;
+const seenAt = j => Math.max(ms(j.updated_at), ms(j.seen_at));
+const safeLine = s => s && !/\/Users\/|transcript:|\.jsonl|https?:\/\/|token|secret|key=/i.test(s) ? s : "";
+const autoName = n => String(n || "").replace(/^hb:(simas|benas):/, "").replace(/[_-]+/g, " ").trim();
+const LANE_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tab" };
+const RUN_LANES = { simas: ["hub", "middleman", "autopilot", "video", "scraper", "build"], benas: ["hq", "middleman", "autopilot", "video"] };   // the AI ops page below reads these
 const RUN_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tabs" };
-let RUN_T = 0;
+let RUN_T = 0, RUN_A = null, RUN_LIVE = 0;
+addEventListener("beju:live", e => { const t = e.detail && e.detail.table; if (RUN_A && /^(ai_jobs|sync_status|ops_heartbeats)$/.test(t) && document.getElementById("rl-run")) { clearTimeout(RUN_LIVE); RUN_LIVE = setTimeout(() => runPaint(RUN_A), 800); } });
 function runCard(A) {
-  clearTimeout(RUN_T); setTimeout(() => runPaint(A), 0);
-  return card(`Running now`, `<div class="rl-run" id="rl-run"><p class="rl-empty">Reading what the AIs are doing…</p></div>`, `<span class="rl-kc" id="rl-run-at"></span>`, "rl-runc");
+  clearTimeout(RUN_T); RUN_A = A; setTimeout(() => runPaint(A), 0);
+  return card(`Running now`, `<div class="rl-run" id="rl-run"><p class="rl-empty">Reading what is running…</p></div>`, `<span class="rl-kc" id="rl-run-at"></span>`, "rl-runc");
+}
+/* pure: rows in, the four blocks out (testable with any `now`) */
+function runModel(jobs, syncs, beats, now) {
+  const tabs = jobs.filter(j => !/^video:/.test(j.id || "") && j.lane !== "video"), vids = jobs.filter(j => /^video:/.test(j.id || "") || j.lane === "video");
+  const side = s => { const mine = tabs.filter(j => (j.side || "simas") === s);
+    const live = mine.filter(j => now - seenAt(j) <= FRESH).sort((a, b) => seenAt(b) - seenAt(a));
+    const quiet = mine.filter(j => j.status === "running" && now - seenAt(j) > FRESH && now - seenAt(j) <= DAY).sort((a, b) => seenAt(b) - seenAt(a));
+    const stale = mine.filter(j => j.status === "running" && now - seenAt(j) > DAY).length;
+    return { any: mine.length > 0, live, quiet, stale }; };
+  const ran = syncs.filter(r => r.ran_at && now - ms(r.ran_at) <= HOUR).map(r => ({ name: autoName(r.name), at: ms(r.ran_at), ok: r.ok !== false }))
+    .concat(beats.filter(b => b.tried_at && now - ms(b.tried_at) <= HOUR).map(b => ({ name: autoName(b.name), at: ms(b.tried_at), ok: !(b.err && ms(b.tried_at) > ms(b.ok_at)) })))
+    .sort((a, b) => (a.ok ? 1 : 0) - (b.ok ? 1 : 0) || b.at - a.at);
+  const late = syncs.filter(r => r.max_age_min && r.ran_at && now - ms(r.ran_at) > r.max_age_min * 6e4).map(r => autoName(r.name));
+  const failingOld = syncs.filter(r => r.ok === false && !(r.ran_at && now - ms(r.ran_at) <= HOUR)).map(r => autoName(r.name));
+  const chk = syncs.find(r => r.name === "ai_jobs"), chkAt = chk ? ms(chk.ran_at) : 0, t0 = vStart(vDate(now));
+  const video = { any: vids.some(j => now - seenAt(j) <= DAY), chkAt, chkFresh: chkAt && now - chkAt <= 20 * 6e4,
+    running: vids.filter(j => j.status === "running").sort((a, b) => ms(b.started_at || b.updated_at) - ms(a.started_at || a.updated_at)),
+    queued: vids.filter(j => j.status === "queued"), done: vids.filter(j => j.status === "done" && seenAt(j) >= t0).length, failed: vids.filter(j => j.status === "failed" && seenAt(j) >= t0).length };
+  return { simas: side("simas"), benas: side("benas"), ran, late, failingOld, video };
+}
+const RUN_ST = { running: ["Working", "g"], queued: ["Queued", ""], done: ["Finished", ""], failed: ["Failed", "r"] };
+function runHtml(m, now) {
+  const tabRow = (j, quiet) => { const st = quiet ? [`Quiet ${hrs((now - seenAt(j)) / 36e5)}`, ""] : RUN_ST[j.status] || [j.status || "?", ""], line = safeLine(j.last_line);
+    return `<li class="rl-row${quiet ? " rl-quiet" : ""}"><span class="rl-rb"><b>${esc(cut(j.title || LANE_NAME[j.lane] || j.lane || "Tab", 60))} <i class="rl-st ${st[1]}">${esc(st[0])}</i></b><small>${esc(LANE_NAME[j.lane] || j.lane || "")}${line ? " · " + esc(cut(line, 120)) : ""}</small></span><span class="rl-when">${esc(ago(seenAt(j)))}</span></li>`; };
+  const tabs = (s, who) => { const x = m[s];
+    const body = !x.any ? empty(`${who}'s Claude tabs do not report yet.`)
+      : `${x.live.length ? `<ul class="rl-rows">${x.live.map(j => tabRow(j)).join("")}</ul>` : empty("No tab reported in the last 15 min.")}
+        ${x.quiet.length ? `<p class="rl-runsub">Quiet: marked running, no report for over 15 min</p><ul class="rl-rows">${x.quiet.slice(0, 4).map(j => tabRow(j, true)).join("")}</ul>` : ""}
+        ${x.stale ? `<p class="rl-foot">${x.stale} more marked running but silent for over a day.</p>` : ""}`;
+    return `<div class="rl-runcol"><h3>${who}'s tabs</h3>${body}</div>`; };
+  const bad = m.ran.filter(r => !r.ok), ok = m.ran.filter(r => r.ok);
+  const auto = `<div class="rl-runcol"><h3>Automations · last hour</h3>
+    ${m.ran.length ? `<p class="rl-runn"><b>${nf.format(ok.length)}</b> ran OK${bad.length ? ` · <b class="rl-bad">${nf.format(bad.length)}</b> failed` : ""}</p>
+      ${bad.length ? `<ul class="rl-rows">${bad.map(r => `<li class="rl-row"><span class="rl-rb"><b>${esc(r.name)} <i class="rl-st r">Failed</i></b></span><span class="rl-when">${esc(hm(r.at))}</span></li>`).join("")}</ul>` : ""}
+      ${ok.length ? `<p class="rl-runchips">${ok.slice(0, 14).map(r => chip(r.name)).join("")}${ok.length > 14 ? chip(`+${ok.length - 14}`) : ""}</p>` : ""}` : empty("No automation ran in the last hour.")}
+    ${m.late.length || m.failingOld.length ? `<p class="rl-foot">${m.late.length ? `Late: ${esc(m.late.join(", "))}. ` : ""}${m.failingOld.length ? `Last run failed earlier: ${esc(m.failingOld.join(", "))}. ` : ""}${go("integrations", "Integrations", "", "rl-link")}</p>` : ""}</div>`;
+  const v = m.video;
+  const vbody = !v.any && !v.running.length && !v.queued.length ? empty("No render reporting.")
+    : `${v.running.length ? `<ul class="rl-rows">${v.running.slice(0, 5).map(j => { const st = v.chkFresh ? ["Running", "g"] : ["Status stale", ""], line = safeLine(j.last_line);
+        return `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(j.title || j.id, 50))} <i class="rl-st ${st[1]}">${st[0]}</i></b><small>${j.started_at ? `started ${esc(ago(j.started_at))}` : "start time not reported"} · no progress % reported${line ? " · " + esc(cut(line, 80)) : ""}</small></span><span class="rl-when">${esc(hm(j.started_at || j.updated_at))}</span></li>`; }).join("")}</ul>` : empty("No render running.")}
+      ${v.queued.length ? `<p class="rl-runn">${nf.format(v.queued.length)} waiting: ${esc(v.queued.slice(0, 4).map(j => j.title || j.id).join(", "))}${v.queued.length > 4 ? "…" : ""}</p>` : ""}
+      <p class="rl-foot">Today: ${nf.format(v.done)} finished · ${nf.format(v.failed)} stopped or failed. ${v.chkAt ? `Job checker ran ${esc(ago(v.chkAt))}${v.chkFresh ? "" : ", so render status may be out of date"}.` : "Job checker has not reported."}</p>`;
+  return tabs("simas", "Simas") + tabs("benas", "Benas") + auto + `<div class="rl-runcol"><h3>Video renders</h3>${vbody}</div>`;
 }
 async function runPaint(A) {
   const box = document.getElementById("rl-run"); if (!box) return;
   if (document.hidden) { clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000); return; }
-  const since = new Date(Date.now() - DAY).toISOString();
-  let rows;
-  try { const r = await A.sb().from("ai_jobs").select("side,lane,title,status,updated_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(300); rows = must(r); }
-  catch (e) { if (document.getElementById("rl-run")) box.innerHTML = empty("Could not read the AI status just now. Trying again in 30 s."); rows = null; }
+  const sb = A.sb(), since = new Date(Date.now() - 2 * DAY).toISOString();
+  let rows = null, syncs = [], beats = [];
+  try {
+    const [j, s, h] = await Promise.all([
+      sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,seen_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since},seen_at.gte.${since}`).order("updated_at", { ascending: false }).limit(400),
+      sb.from("sync_status").select("name,ran_at,ok,max_age_min").then(r => r, () => ({ data: [] })),
+      sb.from("ops_heartbeats").select("name,ok_at,tried_at,err").then(r => r, () => ({ data: [] }))]);
+    rows = must(j); syncs = s.error ? [] : s.data || []; beats = h.error ? [] : h.data || [];
+  } catch (e) { const b = document.getElementById("rl-run"); if (b) b.innerHTML = empty("Could not read what is running just now. Trying again in 30 s."); }
   if (rows) {
-    const now = Date.now(), lane = (side, l) => rows.filter(j => (j.side || "simas") === side && (j.lane || "other") === l);
-    const col = side => { const ls = RUN_LANES[side].concat([...new Set(rows.filter(j => (j.side || "simas") === side).map(j => j.lane || "other"))].filter(l => !RUN_LANES[side].includes(l)));
-      return `<div class="rl-runcol"><h3>${side === "simas" ? "Simas" : "Benas"}</h3><ul class="rl-rows">${ls.map(l => {
-        const js = lane(side, l), live = js.filter(j => j.status === "running"), run = live.filter(j => (now - ms(j.updated_at)) / 36e5 <= 2), quiet = live.filter(j => !run.includes(j)), q = js.filter(j => j.status === "queued"), bad = js.filter(j => j.status === "failed"), last = js[0];
-        const st = run.length ? ["Working", "g"] : quiet.length ? [`Quiet ${ago(quiet[0].updated_at).replace(" ago", "")}`, ""] : bad.length && last && last.status === "failed" ? ["Failed", "r"] : q.length ? ["Queued", ""] : ["Idle", ""];
-        const nm = j => j.title && j.title !== RUN_NAME[l] && j.title.toLowerCase() !== l ? j.title : "";
-        const what = run.length ? run.map(nm).filter(Boolean).join(", ") : quiet.length ? `Started, no update since: ${quiet.map(nm).filter(Boolean).join(", ") || RUN_NAME[l] || l}` : q.length ? `${q.length} waiting: ${q.slice(0, 3).map(j => j.title).join(", ")}` : last ? `Last: ${last.title} (${last.status})` : "Nothing reported in 24 h";
-        const sub = run[0] && run[0].last_line && !/\/Users\/|transcript:|\.jsonl|https?:\/\//i.test(run[0].last_line) ? run[0].last_line : "";
-        return `<li class="rl-row"><span class="rl-rb"><b>${esc(RUN_NAME[l] || l)} <i class="rl-st ${st[1]}">${st[0]}</i></b>${what ? `<small>${esc(cut(what, 140))}</small>` : ""}${sub ? `<small>${esc(cut(sub, 140))}</small>` : ""}</span><span class="rl-when">${last ? esc(ago(last.updated_at)) : ""}</span></li>`; }).join("")}</ul></div>`; };
-    const b2 = document.getElementById("rl-run"); if (!b2) return;
-    b2.innerHTML = col("simas") + col("benas");
-    const at = document.getElementById("rl-run-at"); if (at) at.textContent = "updated " + hm(now) + " · every 30 s";
+    const now = Date.now(), b2 = document.getElementById("rl-run"); if (!b2) return;
+    b2.innerHTML = runHtml(runModel(rows, syncs, beats, now), now);
+    const at = document.getElementById("rl-run-at"); if (at) at.textContent = "updated " + hm(now) + " · live";
   }
   clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000);
+}
+/* 12-19 wave 2: the leads pushed today (Vilnius day), by audience and by source batch. rpc crm_leads_today_by_source() reads push_ledger with
+   the same filter as push_ledger_daily, so its total matches "New leads today" (both can differ for a moment mid-push: read at different times). */
+function todaySrcCard(A) {
+  setTimeout(() => todaySrcPaint(A), 0);
+  return card("New leads today", `<div id="rl-tsrc"><p class="rl-empty">Reading today's leads…</p></div>`, `<span class="rl-kc">by audience · today</span>`, "rl-tsrcc");
+}
+async function todaySrcPaint(A) {
+  const L = await A.sb().rpc("crm_leads_today_by_source").then(r => r.error ? null : r.data, () => null), box = document.getElementById("rl-tsrc"); if (!box) return;
+  if (!L || !Array.isArray(L.audience)) { box.innerHTML = empty("Today's sources not read yet."); return; }
+  if (!L.total) { box.innerHTML = empty("No leads pushed yet today."); return; }
+  // 12-19 SIMAS: same donut as the all-time card, so the two read the same way.
+  box.innerHTML = donutHtml(L.audience.map(x => { const other = (x.n || 0) - (x.simas || 0) - (x.benas || 0);
+      return { name: x.name, n: x.n || 0, sub: `${nf.format(x.n || 0)} leads · Simas ${x.simas ? nf.format(x.simas) : "—"} · Benas ${x.benas ? nf.format(x.benas) : "—"}${other > 0 ? ` · unknown ${nf.format(other)}` : ""}` }; }),
+    "today", "New leads today by audience")
+    + `<p class="rl-foot">From the push ledger, today (Vilnius). "Unknown" = pushed outside the ledger, side not proven.</p>`;
+}
+/* 12-19 SIMAS: one donut for both lead-source cards (all time, today). rows: {name, n, sub}. Neutral shades, one accent. */
+function donutHtml(rows, word, label) {
+  rows = rows.filter(x => x.n > 0).sort((a, b) => b.n - a.n);
+  const tot = rows.reduce((a, x) => a + x.n, 0) || 1, R = 15.915, C = 100; let off = 0;
+  const arcs = rows.map((x, i) => { const pc = 100 * x.n / tot, d = Math.max(0, pc - (rows.length > 1 ? .6 : 0)),
+    a = `<circle r="${R}" cx="21" cy="21" fill="none" class="rl-s${i % 7}" stroke-width="6" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"></circle>`; off += pc; return a; }).join("");
+  return `<div class="rl-src"><svg viewBox="0 0 42 42" class="rl-donut" role="img" aria-label="${esc(label)}">${arcs}<text x="21" y="21" text-anchor="middle" class="rl-dn">${nf.format(tot)}</text><text x="21" y="25.6" text-anchor="middle" class="rl-dl2">${esc(word)}</text></svg>
+    <ul class="rl-srcl">${rows.map((x, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(x.name)}</b><span>${Math.round(100 * x.n / tot)}%</span><small>${x.sub}</small></li>`).join("")}</ul></div>`;
 }
 /* 12-19 Simas (CloseCRM "Lead sources" donut): every lead we pushed, by audience (the Instantly campaign), with who replied and who paid.
    crm_lead_sources(): founders only, counts only. Neutral shades: one accent, no category colours. */
@@ -213,10 +288,7 @@ function srcCard(A) {
 async function srcPaint(A) {
   const L = await A.sb().rpc("crm_lead_sources").then(r => r.error ? null : r.data, () => null), box = document.getElementById("rl-src"); if (!box) return;
   if (!Array.isArray(L) || !L.length) { box.innerHTML = empty("Lead sources not read yet."); return; }
-  const tot = L.reduce((a, x) => a + x.leads, 0) || 1, R = 15.915, C = 100; let off = 0;
-  const arcs = L.map((x, i) => { const pc = 100 * x.leads / tot, a = `<circle r="${R}" cx="21" cy="21" fill="none" class="rl-s${i % 7}" stroke-width="6" stroke-dasharray="${Math.max(0, pc - .6).toFixed(2)} ${(C - Math.max(0, pc - .6)).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"></circle>`; off += pc; return a; }).join("");
-  box.innerHTML = `<div class="rl-src"><svg viewBox="0 0 42 42" class="rl-donut" role="img" aria-label="Lead sources by audience">${arcs}<text x="21" y="20.5" text-anchor="middle" class="rl-dn">${nf.format(tot)}</text><text x="21" y="25.5" text-anchor="middle" class="rl-dl2">leads</text></svg>
-    <ul class="rl-srcl">${L.map((x, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(x.name)}</b><span>${Math.round(100 * x.leads / tot)}%</span><small>${nf.format(x.leads)} leads · ${nf.format(x.replied)} replied · ${nf.format(x.paid)} paid</small></li>`).join("")}</ul></div>
+  box.innerHTML = donutHtml(L.map(x => ({ name: x.name, n: x.leads, sub: `${nf.format(x.leads)} leads · ${nf.format(x.replied)} replied · ${nf.format(x.paid)} paid` })), "all time", "Lead sources by audience, all time") + `
     <p class="rl-foot">Every lead came from cold email. Referrals and inbound are not tracked yet.</p>`;
 }
 const cname = (o, id) => { const c = (o.S.clients || []).find(x => x.id === id); return c ? c.name : "Client"; };
@@ -327,19 +399,22 @@ function viewObligation(x, ob, head) {
 }
 
 /* ================= Clients ================= */
-let CL_Q = "";
+let CL_Q = "", CL_PAST = false;   /* 12-19 wave 2: Past clients folded by default; the open state survives a re-render */
 function viewClients(S) {
   const o = model(S);
   const row = c => `<a class="rl-crow" href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}" data-q="${esc(lc(c.name + " " + c.show + " " + c.emails.join(" ")))}">
     <span class="rl-av">${esc(initials(c.name))}</span><span class="rl-rb"><b>${esc(c.name)}</b><small>${esc(c.show || c.emails[0] || "")}</small></span>
     <span class="rl-cc"><small>Videos left</small><b>${c.orders ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
-    ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}</a>`;
+    ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}${sec === "pack" ? packBar(c) : ""}</a>`;
+  /* 12-19 wave 2 (Pack): one small bar per client, videos done / bought on open orders (order_progress). Unknown size = "—", no bar. */
+  const packBar = c => `<span class="cl2-pb"><small>${c.bought ? `${nf.format(c.done)} / ${nf.format(c.bought)} done` : c.orders ? `${nf.format(c.done)} / ? done` : "—"}</small>${c.bought ? `<span class="rl-bar"><i class="${w5(100 * c.done / c.bought)}"></i></span>` : ""}</span>`;
   /* 12-19 SIMAS: Clients second sidebar. Plan = their open orders (monthly / pack or custom); owner = the founder on the client's lead record (pipeline). */
   const sec = new URLSearchParams(location.search).get("s") || "", ords = S.orders || [], ownerBy = {};
   (S.pipeline || []).forEach(k => { const e = lc(k.email); if (e && /^(Simas|Benas)$/.test(k.owner || "") && !ownerBy[e]) ownerBy[e] = k.owner; });
   o.clients.forEach(c => { const op = ords.filter(r => r.client_id === c.id && (r.status === "open" || r.status === "paused"));
     c.plan = c.monthly || op.some(r => r.kind === "monthly") ? "monthly" : op.length ? "pack" : "past";
+    c.done = op.reduce((n, r) => n + (+r.delivered || 0), 0); c.bought = op.length && op.every(r => r.bought != null) ? op.reduce((n, r) => n + (+r.bought || 0), 0) : null;
     c.owner = c.emails.map(e => ownerBy[lc(e)]).find(Boolean) || ""; });
   const me = (window.BEJU_CRM_API && ME && ME.who) || "", mine = (localStorage.getItem("beju-cl-mine") === "1") && /^(Simas|Benas)$/.test(me);
   const pool = o.clients.filter(c => (!mine || c.owner === me) && (sec === "late" ? c.late : /^(monthly|pack|past)$/.test(sec) ? c.plan === sec : true));
@@ -349,24 +424,27 @@ function viewClients(S) {
     <div class="rl-hello"><p>${nf.format(pool.length)} ${sec ? esc({ monthly: "on a monthly plan", pack: "on a pack", past: "past", late: "with something late" }[sec] || "") + " " : ""}client${pool.length === 1 ? "" : "s"}${mine ? ` · ${esc(me)}'s` : ""}</p>
       <span class="rl-acts">${/^(Simas|Benas)$/.test(me) ? `<span class="rl-seg" role="group" aria-label="Whose clients"><button type="button" data-clmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-clmine="1" aria-pressed="${mine}">Mine</button></span>` : ""}<button type="button" class="rl-pill" data-ed-open="clnew">${ic("plus")}New client</button></span></div>
     ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
-    <div class="rl-kpis rl-k3">
+    ${!sec ? `<div class="rl-kpis rl-k3">
       ${kpi("flag", "red", "clients.late", nf.format(o.n["clients.late"]), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
       ${kpi("film", "teal", "clients.left", nf.format(o.n["clients.left"]), "videos left on open orders")}
       ${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}
-    </div>
+    </div>` : sec === "monthly" ? `<div class="rl-kpis cl2-k1">${kpi("cash", "green", "money.mrr", o.money.mrr == null ? "—" : usd(o.money.mrr), "MRR from live retainers", kpiLink("money"))}</div>` : ""}
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
     ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
       return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.orders ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
     ${sec !== "deliver" && late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
-    ${sec === "deliver" ? "" : card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
-    ${sec !== "deliver" && rest.length ? card("Past clients", `<div class="rl-clist">${rest.map(row).join("")}</div>`) : ""}
+    ${sec === "deliver" || (sec === "past" && !active.length) ? "" : card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
+    ${sec !== "deliver" && rest.length ? `<details class="rl-card cl2-past" id="cl2-past"${CL_PAST || sec === "past" || CL_Q ? " open" : ""}><summary class="rl-ch"><h2>Past clients <i class="rl-cnt">${nf.format(rest.length)}</i></h2><span class="rl-link cl2-show" aria-hidden="true"></span></summary><div class="rl-clist">${rest.map(row).join("")}</div></details>` : ""}
     ${arch.length ? card("Archived", `<ul class="rl-rows">${arch.map(c => `<li class="rl-row dim"><span class="rl-rb"><b>${esc(c.name)}</b><small>archived ${esc(dmy(c.archived_at))}</small></span><button type="button" class="rl-link" data-ed-now="clientRestore" data-id="${esc(c.id)}">Restore</button></li>`).join("")}</ul>`) : ""}
-    <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders. ${go("clients", "Classic client board", "", "rl-link")}</p>
+    <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders${sec === "pack" ? ". Bars = videos delivered / bought on open orders (order_progress); ? = size not set" : ""}. ${go("clients", "Classic client board", "", "rl-link")}</p>
   </div>`;
 }
 function wireClients(A) {
   const inp = A.el.querySelector("#rl-cq"); if (!inp) return;
-  const f = () => { CL_Q = inp.value.trim(); const q = lc(CL_Q); A.el.querySelectorAll(".rl-crow").forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); }); };
+  const past = A.el.querySelector("#cl2-past"), auto = () => !!CL_Q || new URLSearchParams(location.search).get("s") === "past";
+  if (past) past.addEventListener("toggle", () => { if (!auto()) CL_PAST = past.open; });
+  const f = () => { CL_Q = inp.value.trim(); const q = lc(CL_Q); A.el.querySelectorAll(".rl-crow").forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); });
+    if (past) past.open = auto() || CL_PAST; };   // a search opens the fold so matches never hide inside it
   inp.addEventListener("input", f); if (CL_Q) f();
 }
 
@@ -421,29 +499,80 @@ const money = p => p.currency && lc(p.currency) !== "usd" ? p.currency.toUpperCa
 /* canonical Stripe links (memory: stripe-and-payments, "current ladder"; one link per offer). Public buy links, the same ones in our emails. */
 /* 12-19 Simas: every ACTIVE Stripe payment link (crm_panels 'stripe_links', written by scripts/crm_stripe_links.py from the Stripe API), searchable, monthly first */
 const SL_NAME = n => String(n || "").replace(/^BEJÚ Creative\s*·\s*/, "");
-async function moneyExtras(A) {
-  const sl = document.getElementById("rl-sl"); if (!sl) return;
+/* 12-19 wave 2 (Simas: main offers on top, the rest folded). Main offer = a link on our public Plans page or in a standard scope template
+   (SL_STD: the buy links in plans/index.html + scope/template-*, read 12-19), or a link whose package was paid 2+ times (payments, live).
+   The rest, folded: Client-specific = made for one client (no "BEJÚ Creative ·" prefix, a name in brackets, "Project", or a client's name
+   in the link name or package); then Large ($1,000 or more a bill) and Small. */
+const SL_STD = new Set(["00w14n56O2gkflQ92G5EY17", "00w8wP9n47AEgpU7YC5EY0S", "6oU3cv9n48EI6Pka6K5EY0T", "6oU7sL56O2gk2z4en05EY0U", "14AaEX0QydZ2flQgv85EY1a", "9B614nbvc6wA6Pk2Ei5EY14", "bJe6oHfLsdZ22z42Ei5EY19", "fZudR9czg4os5Lg7YC5EY15"]);
+const SL_STOP = new Set(["podcast", "coaching", "consultancy", "difference", "duplicate", "merged", "best", "minute", "wine", "same", "page", "media", "sales", "video", "growth", "content"]);
+/* 12-19 SIMAS: group by what the link sells (monthly plans, packs, engines = beyond editing, ...), not by size.
+   First match wins: one client's link > multi-month up front > podcast & long-form > engines > monthly Shorts plans > packs > other. */
+const SL_TYPES = [["monthly", "Monthly Shorts plans"], ["pack", "Shorts packs (one-time)"], ["engine", "Engines & growth (beyond editing)"],
+  ["pod", "Podcast & long-form"], ["multi", "Multi-month, paid up front"], ["other", "Other"], ["client", "Made for one client"]];
+function slGroups(L, S) {
+  const paid = {}; ((S && S.payments) || []).filter(p => !p.refunded && !p.voided_at && p.package).forEach(p => { paid[p.package] = (paid[p.package] || 0) + 1; });
+  const who = new Set(); ((S && S.clients) || []).forEach(c => String(c.name || "").split(/[^A-Za-z]+/).forEach(w => { if (w.length >= 4 && !SL_STOP.has(lc(w))) who.add(lc(w)); }));
+  const G = Object.fromEntries(SL_TYPES.map(([k]) => [k, []]));
+  L.forEach(l => { const nm = String(l.name || ""), br = /\(([^)]*)\)/.exec(nm), ws = lc(nm + " " + (l.package || "")).split(/[^a-z]+/);
+    l.paidN = paid[l.package] || 0; l.std = SL_STD.has(String(l.url || "").split("/").pop());
+    const gen = /^(shorts?|months?|monthly|plan|episodes?|podcast|package|ads|management|growth|engine|leads?|magnet|test|work|highlights|ready|holiday|paid|front|partnership|term|meta|linkedin|posting|automated|system|acquisition|dates|everything|setup|light|edit|intro|trailer|thumbnails?|videos?|pack|full|business|sales|content|daily|weekday|instagram|done|first|days|creatives|launch|banner|page|build|founding|client|campaign|cold|email|book|awards|submission|special|rate)$/;
+    const k = !l.std && ((br && !/rate|monthly|one time|up front|setup included|trailer|2 a month|linkedin|key-parts|up to|^1$/i.test(br[1])) || /\bproject\b/i.test(nm) || ws.some(w => who.has(w) && !gen.test(w)) || /^(NXTVB|Elevate Media)\b/i.test(nm)) ? "client"
+      : /x 3 months|3-month|3 months|90 days/i.test(nm) ? "multi"
+      : /podcast|episode|long|trailer|highlights|gracie/i.test(nm) ? "pod"
+      : /engine|growth|lead|sales|acquisition|ads|machine|instagram|launch|cold email|fill (your|every)|creatives|magnet|partnership/i.test(nm) ? "engine"
+      : l.interval && /short|plan|daily|reels/i.test(nm) ? "monthly"
+      : !l.interval && /short|pack|video/i.test(nm) ? "pack" : "other";
+    G[k].push(l); });
+  const by = (a, b) => (!!b.interval - !!a.interval) || (+a.amount - +b.amount);
+  Object.values(G).forEach(a => a.sort(by));
+  return G;
+}
+async function moneyExtras(A, S) {
+  const sl = document.getElementById("rl-sl");
+  if (sl) {
   const r = await A.sb().from("crm_panels").select("data,updated_at").eq("id", "stripe_links").maybeSingle().then(x => x.error ? null : x.data, () => null);
   const L = r && Array.isArray(r.data) ? r.data : null;
-  const row = l => `<li class="rl-row" data-q="${esc((SL_NAME(l.name) + " " + (l.interval ? "monthly month" : "one-time once") + " " + l.amount).toLowerCase())}"><span class="rl-rb"><b>${esc(SL_NAME(l.name))}</b><small>${esc((l.currency || "usd").toUpperCase() === "USD" ? usd(l.amount) : money({ amount: l.amount, currency: l.currency }))}${l.interval ? ` a ${l.every > 1 ? l.every + " " : ""}${esc(l.interval)}${l.every > 1 ? "s" : ""}` : " one-time"}</small></span><a class="rl-open" href="${esc(safe(l.url) || "#")}" target="_blank" rel="noopener noreferrer">Link</a></li>`;
-  const grp = (t, a) => a.length ? `<h3 class="rl-slh">${t} <i class="rl-cnt">${a.length}</i></h3><ul class="rl-rows">${a.map(row).join("")}</ul>` : "";
-  sl.innerHTML = !L ? empty("Stripe links not read yet.") : grp("Monthly", L.filter(l => l.interval)) + grp("One-time", L.filter(l => !l.interval));
+  const row = l => `<li class="rl-row" data-q="${esc((SL_NAME(l.name) + " " + (l.interval ? "monthly month" : "one-time once") + " " + l.amount).toLowerCase())}"><span class="rl-rb"><b>${esc(SL_NAME(l.name))}</b><small>${esc((l.currency || "usd").toUpperCase() === "USD" ? usd(l.amount) : money({ amount: l.amount, currency: l.currency }))}${l.interval ? ` a ${l.every > 1 ? l.every + " " : ""}${esc(l.interval)}${l.every > 1 ? "s" : ""}` : " one-time"}${l.paidN ? ` · paid ${l.paidN}×` : ""}</small></span><a class="rl-open" href="${esc(safe(l.url) || "#")}" target="_blank" rel="noopener noreferrer">Link</a></li>`;
+  const G = L ? slGroups(L, S) : null;
+  const fold = (t, a) => a.length ? `<details class="mw-slg"><summary>${t} <i class="rl-cnt">${a.length}</i></summary><ul class="rl-rows">${a.map(row).join("")}</ul></details>` : "";
+  const grp = (k, t) => G[k].length ? `<details class="mw-slg"${k === "monthly" || k === "pack" ? " open" : ""}><summary>${t} <i class="rl-cnt">${G[k].length}</i></summary><ul class="rl-rows">${G[k].map(row).join("")}</ul></details>` : "";
+  sl.innerHTML = !L ? empty("Stripe links not read yet.") : `${SL_TYPES.map(([k, t]) => grp(k, t)).join("")}
+    <p class="rl-foot">Grouped by what the link sells. "Made for one client" = a client's name, project or custom deal in the link. Within a group: monthly first, then by price.</p>`;
   const n = document.getElementById("rl-sl-n"); if (n && L) n.textContent = `${L.length} live · from Stripe ${r.updated_at ? ago(r.updated_at) : ""}`;
   const q = document.getElementById("rl-sl-q");
-  if (q) q.oninput = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean); sl.querySelectorAll("li[data-q]").forEach(li => { li.hidden = !w.every(x => li.dataset.q.includes(x)); }); };
+  if (q) q.oninput = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean); sl.querySelectorAll("li[data-q]").forEach(li => { li.hidden = !w.every(x => li.dataset.q.includes(x)); });
+    sl.querySelectorAll("details.mw-slg").forEach(d => { const hit = !!d.querySelector("li[data-q]:not([hidden])"); d.open = !!w.length && hit; d.hidden = !!w.length && !hit; }); };
+  }
   /* expenses: the Expenses page's own month board (EUR) */
-  const ex = document.getElementById("rl-exp"), X = window.BEJU_EXPENSES; if (!ex) return;
-  let B = null; try { B = X ? X.month(await X.load()) : null; } catch (e) { B = null; }
+  const X = window.BEJU_EXPENSES; if (!document.getElementById("rl-exp") && !document.getElementById("rl-mio")) return;
+  let B = null, T = null; try { const x0 = X ? await X.load() : null; B = x0 ? X.month(x0) : null; T = x0 && X.trend ? X.trend(x0) : null; } catch (e) { B = null; }
+  const eur = v => v == null ? "—" : "€" + nf.format(Math.round(v));
+  moneyCharts(B, T, eur);
   const box = document.getElementById("rl-exp"); if (!box) return;
   if (!B) { box.innerHTML = empty("Expenses not read yet."); return; }
-  const eur = v => v == null ? "—" : "€" + nf.format(Math.round(v));
   const due = B.items.filter(i => !i.paid && !i.unpriced).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6);
   box.innerHTML = `<div class="rl-kpis rl-k3 rl-expk"><div><small class="rl-kl">This month</small><b class="rl-kv">${eur(B.total)}</b></div><div><small class="rl-kl">Paid</small><b class="rl-kv">${eur(B.paid)}</b></div><div><small class="rl-kl">Still to pay</small><b class="rl-kv">${eur(B.toPay)}</b></div></div>
     ${due.length ? `<ul class="rl-rows">${due.map(i => `<li class="rl-row"><span class="rl-when${i.late ? " late" : ""}">${esc(i.due ? dmy(i.due + "T12:00:00Z") : "")}</span><span class="rl-rb"><b>${esc(i.vendor)}</b><small>${esc(cut(i.item || "", 60))}${i.payer ? " · " + esc(i.payer) : ""}</small></span><span class="rl-when">${eur(i.eur)}</span></li>`).join("")}</ul>` : empty("Every bill this month is paid.")}
     <p class="rl-foot">EUR, same numbers as the Expenses page. ${B.profit != null ? `Money in minus paid bills: <b>${eur(B.profit)}</b> (${esc(B.inHow || "")}).` : ""} Tick paid bills and add new ones on ${go("expenses", "Expenses", "", "rl-link")}.</p>`;
 }
+/* 12-19 wave 2: two more Money graphs, same data as the Expenses page (BEJU_EXPENSES). Real numbers only; no data = "—". */
+function moneyCharts(B, T, eur) {
+  const cat = document.getElementById("rl-mcat");
+  if (cat) { if (!B || !B.entOk) cat.innerHTML = empty("No data: expenses could not be read.");
+    else { const by = {}; B.items.filter(i => !i.unpriced && +i.eur > 0).forEach(i => { by[i.cat || "Other"] = (by[i.cat || "Other"] || 0) + i.eur; });
+      const L = Object.entries(by).sort((a, b) => b[1] - a[1]), top = L.length ? L[0][1] : 1, tot = L.reduce((a, [, v]) => a + v, 0);
+      cat.innerHTML = L.length ? `<ul class="mw-cats">${L.map(([c, v]) => `<li><span class="mw-cn">${esc(c)}</span><span class="mw-cb"><i class="${w5(100 * v / top)}"></i></span><b>${eur(v)}</b><small>${Math.round(100 * v / Math.max(1, tot))}%</small></li>`).join("")}</ul>
+        <p class="rl-foot">${eur(tot)} in bills this month (paid and still to pay)${B.missing.length ? `, ${B.missing.length} without a price left out` : ""}. Same bills as ${go("expenses", "Expenses", "", "rl-link")}.</p>` : empty("No bills this month yet."); } }
+  const io = document.getElementById("rl-mio");
+  if (io) { if (!T) io.innerHTML = empty("No data: expenses could not be read.");
+    else { const M = T.months, top = Math.max(1, ...M.map(m => Math.max(+m.inEur || 0, +m.out || 0))) * 1.1, h = v => "rl-h" + Math.max(0, Math.min(100, Math.round(100 * v / top / 5) * 5)), cur = M[M.length - 1].ym;
+      io.innerHTML = `<div class="mw-io">${M.map(m => { const net = m.inEur != null && m.out != null ? m.inEur - m.out : null;
+        return `<div class="mw-ic${m.ym === cur ? " now" : ""}" title="${esc(`in ${eur(m.inEur)}, out ${eur(m.out)}`)}"><span class="mw-iv"><i class="in ${m.inEur != null ? h(m.inEur) : "rl-h0"}"></i><i class="out ${m.out != null ? h(m.out) : "rl-h0"}"></i></span><b>${eur(m.inEur)}</b><small class="mw-io-o">out ${eur(m.out)}</small><small class="mw-io-n${net != null && net < 0 ? " neg" : ""}">${net == null ? "—" : (net < 0 ? "−" : "+") + eur(Math.abs(net))}</small><small>${esc(new Date(m.ym + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }))}</small></div>`; }).join("")}</div>
+        <div class="mw-leg"><span><i class="in"></i>in (Stripe, after refunds)</span><span><i class="out"></i>out (spend logged in the Finance sheet)</span></div>
+        <p class="rl-foot">EUR. Last column = this month so far. In = the Expenses page's "Money in" rule. Out = logged spend, tracked from ${esc(new Date(T.first + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }))}; earlier months show "—".</p>`; } }
+}
 function viewMoney(S, A) {
-  if (A) setTimeout(() => moneyExtras(A), 0);
+  if (A) setTimeout(() => moneyExtras(A, S), 0);
   const o = model(S), m = o.money, now = Date.now(), pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
   const unpaidRow = s => `<li class="rl-row"><span class="rl-when${now - ms(s.sent_at) > 7 * DAY ? " late" : ""}">${esc(dmy(s.sent_at))}</span><span class="rl-rb"><b>${esc(s.client || s.email)} · ${esc(money(s))}</b><small>${esc(s.offer || "")}${s.monthly ? " · monthly" : ""} · sent ${esc(age(ms(s.sent_at)))} ago</small></span>${safe(s.url) ? `<a class="rl-open" href="${esc(safe(s.url))}" target="_blank" rel="noopener noreferrer">Scope</a>` : ""}${s.email ? go("job", "Open", "id=" + encodeURIComponent("lead:" + lc(s.email))) : ""}</li>`;
   const retRow = r => `<li class="rl-row"><span class="rl-when">${esc(dmy(r.current_period_end))}</span><span class="rl-rb"><b>${esc(r.name || r.email)}</b><small>${usd(M().monthlyOf(r))} a month${r.status === "past_due" ? " · payment failed" : ""} · next charge ${esc(dmy(r.current_period_end))}</small></span>${r.status === "past_due" ? chip("past due", "r") : ""}</li>`;
@@ -465,6 +594,7 @@ function viewMoney(S, A) {
       ${kpi("send", "amber", "money.unpaid", usd(m.unpaidUsd), `offers sent, not paid · ${m.unpaid.length}`)}
       ${kpi("alert", "red", "money.overdue", usd(m.overdueUsd + m.pastDueUsd), `overdue · offers older than 7 days${m.pastDue.length ? " + failed retainer charges" : ""}`)}
     </div>
+    <div class="mw-grid">${card("Expenses by category", `<div id="rl-mcat"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="rl-kc">this month · EUR</span>`)}${card("Money in vs out", `<div id="rl-mio"><p class="rl-empty">Reading expenses…</p></div>`, `<span class="rl-kc">last 6 months · EUR</span>`)}</div>
     </div>
     ${s === "unpaid" ? C.unpaid : s === "retainers" ? C.ret + C.ren : s === "paid" ? C.paid : s === "links" ? C.links : two}
     <p class="rl-foot">USD. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). Unpaid = scope pages sent and not paid. Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}. ${go("expenses", "Finance (costs)", "", "rl-link")}</p>
@@ -758,64 +888,122 @@ P.inbox = page("Inbox", ["Inbox", "Every lead conversation, newest first. Read-o
    the scraper is very important, track its progress"). public.ai_jobs: each tab reports itself with
    scripts/ai_jobs_sync.py set <id> <lane> <status> "title" ["last line"] [--side benas]. No row = "not reporting", never a guess. ================= */
 const AJ_OK = l => l && !/\/Users\/|transcript:|\.jsonl|https?:\/\//i.test(l);
+/* 12-19 wave 2 (AI ops): small per-day bar chart. SVG attributes only (CSP: no style attributes); colours in w2.css (.w2-b0/1/2).
+   rows = [{ day: "YYYY-MM-DD", parts: [n, n, …] }], names = one label per part. Stacked bars, the tallest day = full height. */
+function dayBars(rows, names, aria, cls = "") {
+  const tot = r => r.parts.reduce((a, b) => a + b, 0), max = Math.max(1, ...rows.map(tot)), W = 100 / rows.length, sum = names.map((_, k) => rows.reduce((a, r) => a + r.parts[k], 0));
+  const bars = rows.map((r, i) => { let y = 60; return `<g><title>${esc(dmy(r.day + "T12:00:00Z"))}: ${names.map((n, k) => `${n} ${nf.format(r.parts[k])}`).join(", ")}</title><rect class="w2-bh" x="${(i * W).toFixed(2)}" y="0" width="${W.toFixed(2)}" height="60"></rect>${r.parts.map((v, k) => { if (!v) return ""; const h = Math.max(1.5, 58 * v / max); y -= h; return `<rect class="w2-b${k}" x="${(i * W + W * .2).toFixed(2)}" y="${y.toFixed(2)}" width="${(W * .6).toFixed(2)}" height="${h.toFixed(2)}" rx="1"></rect>`; }).join("")}</g>`; }).join("");
+  return `<figure class="w2-ch${cls ? " " + cls : ""}"><div class="w2-chl">${names.map((n, k) => `<span class="w2-lg"><i class="w2-k${k}"></i>${esc(n)} <b>${nf.format(sum[k])}</b></span>`).join("")}<span class="w2-max">top day ${nf.format(max)}</span></div>
+    <svg class="w2-svg" viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">${bars}</svg>
+    <div class="w2-dx"><span>${esc(dmy(rows[0].day + "T12:00:00Z"))}</span><span>today</span></div></figure>`;
+}
 async function loadClaudes(A) {
   const sb = A.sb(), since = new Date(Date.now() - 7 * DAY).toISOString();
-  const [j, st, pc] = await Promise.all([
+  const [j, st, pc, pd] = await Promise.all([
     sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since}`).order("updated_at", { ascending: false }).limit(500),
     sb.from("sync_status").select("name,ran_at,ok,detail").in("name", ["new_lead_target", "lead_adds"]).then(r => r, () => ({ data: [] })),
-    sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null)]);
-  return { jobs: must(j), sync: st.data || [], push: pc, at: new Date().toISOString() };
+    sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),
+    sb.rpc("crm_push_daily", { p_days: 14 }).then(r => r.error ? null : r.data, () => null)]);   // 12-19 wave 2: pushed per day, 14 days
+  return { jobs: must(j), sync: st.data || [], push: pc, daily: Array.isArray(pd) ? pd : null, at: new Date().toISOString() };
 }
 function viewClaudes(d) {
   const s = new URLSearchParams(location.search).get("s") || "simas", now = Date.now();
   const stOf = j => j.status === "running" ? ((now - ms(j.updated_at)) / 36e5 <= 2 ? ["Working", "g"] : ["Quiet " + ago(j.updated_at).replace(" ago", ""), ""]) : j.status === "failed" ? ["Failed", "r"] : j.status === "queued" ? ["Queued", ""] : ["Done", ""];
   const row = j => { const st = stOf(j); return `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(j.title || j.id, 90))} <i class="rl-st ${st[1]}">${esc(st[0])}</i></b>${AJ_OK(j.last_line) ? `<small>${esc(cut(j.last_line, 180))}</small>` : ""}</span><span class="rl-when">${esc(ago(j.updated_at))}</span></li>`; };
   const ord = { running: 0, queued: 1, failed: 2, done: 3 };
+  const days = n => Array.from({ length: n }, (_, i) => addD(vDate(now), i - n + 1));   // Vilnius days, oldest first
+  const rowsFold = L => { const top = L.filter(j => j.status !== "done"), dn = L.filter(j => j.status === "done");   // 12-19 wave 2: done jobs fold away
+    return `${top.length ? `<ul class="rl-rows">${top.slice(0, 15).map(row).join("")}</ul>` : ""}${dn.length ? `<details class="w2-fold"><summary>${nf.format(dn.length)} done</summary><ul class="rl-rows">${dn.slice(0, 25).map(row).join("")}</ul></details>` : ""}`; };
   if (s === "scraper") {
     const J = d.jobs.filter(j => j.lane === "scraper"), live = J.find(j => j.status === "running"), last = J[0];
     const tgt = d.sync.find(x => x.name === "new_lead_target"), P = d.push;
     const state = live ? stOf(live)[0] : last ? `Last report ${ago(last.updated_at)}` : "Not reporting";
+    const D = d.daily && d.daily.length ? d.daily : null, pushed = D ? D.reduce((a, r) => a + (+r.simas || 0) + (+r.benas || 0) + (+r.other || 0), 0) : 0;
+    const chart = !D ? empty("Push ledger not read.") : !pushed ? empty("No lead pushed in 14 days.")
+      : dayBars(D.map(r => ({ day: String(r.day).slice(0, 10), parts: [+r.simas || 0, +r.benas || 0, +r.other || 0] })), ["Simas", "Benas", "Not attributed"], "Leads pushed into campaigns per day, last 14 days");
     return `<div class="rl-wrap">
-      <div class="rl-hello"><div><h2>Scraper</h2><p>Finds new leads, checks they fit, and hands them over to be pushed into campaigns.</p></div></div>
+      <div class="rl-hello"><div><h2>Scraper</h2><p>Finds leads, checks they fit, pushes them into campaigns.</p></div></div>
       <div class="rl-kpis rl-k4">
         ${kpi("bolt", live ? "green" : "n", "scraper.state", esc(state), live ? esc(cut(live.title || "", 60)) : "no scraper run is open")}
         ${kpi("chart", "n", "scraper.progress", AJ_OK((live || last || {}).last_line) ? esc(cut((live || last).last_line, 40)) : "—", "scraped · fit · new, not sent yet (from the scraper's own report)")}
         ${kpi("users", "n", "leads.today", P ? nf.format(P.today.all) : "—", P ? `pushed into campaigns today · Simas ${P.today.simas ? nf.format(P.today.simas) : "—"} · Benas ${P.today.benas ? nf.format(P.today.benas) : "—"}` : "push ledger not read")}
         ${kpi("flag", tgt && tgt.ok === false ? "red" : "n", "scraper.target", tgt && /^\d+/.test(String(tgt.detail || "")) ? nf.format(+String(tgt.detail).match(/^\d+/)[0]) : "—", tgt ? `today's lead target (${esc(cut(String(tgt.detail || ""), 60))}) · ${tgt.ok === false ? "last run FAILED" : "OK"} · ${esc(ago(tgt.ran_at))}` : "target job has not run")}
       </div>
-      ${card("Scraper runs, last 7 days", J.length ? `<ul class="rl-rows">${J.map(row).join("")}</ul>` : empty("The scraper has not reported any run. It reports once its tab calls the job reporter (see below)."))}
-      <p class="rl-foot">Progress comes from the scraper tab itself: it calls scripts/ai_jobs_sync.py set scraper:&lt;run&gt; scraper running "title" "scraped N · fit N · new unsent N" as it goes. Pushed today = the push ledger (same as Today). Nothing here is estimated.</p>
+      ${card("Leads pushed per day", chart, `<span class="w2-sub">last 14 days</span>`)}
+      ${card("Scraper runs", J.length ? rowsFold(J) : empty("No scraper run reported in 7 days."), `<span class="w2-sub">last 7 days</span>`)}
+      <p class="rl-foot">Runs: the scraper tab's own reports (ai_jobs). Pushed: the push ledger. Nothing is estimated.</p>
     </div>`;
   }
   const J = d.jobs.filter(j => (j.side || "simas") === s && j.lane !== "scraper"), who = s === "benas" ? "Benas" : "Simas";
   const lanes = [...new Set(RUN_LANES[s].filter(l => l !== "scraper").concat(J.map(j => j.lane || "other")))];
   const run = J.filter(j => j.status === "running" && (now - ms(j.updated_at)) / 36e5 <= 2).length, fail = J.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY).length;
+  const D7 = days(7).map(day => ({ day, parts: ["done", "failed"].map(st => J.filter(j => j.status === st && vDate(j.updated_at) === day).length) }));
+  const jobsChart = D7.some(r => r.parts[0] + r.parts[1]) ? card("Jobs per day", dayBars(D7, ["Done", "Failed"], `${who}'s Claude jobs per day, last 7 days: done and failed`, "w2-fail"), `<span class="w2-sub">last 7 days</span>`) : "";
   return `<div class="rl-wrap">
-    <div class="rl-hello"><div><h2>${who}'s Claude</h2><p>What each of ${who}'s Claude tabs is doing. Last 7 days, newest first.</p></div></div>
+    <div class="rl-hello"><div><h2>${who}'s Claude</h2><p>What ${who}'s Claude tabs did this week.</p></div></div>
     <div class="rl-kpis rl-k4">${kpi("bolt", run ? "green" : "n", "ai." + s + ".run", nf.format(run), "working now (update in the last 2 h)")}${kpi("alert", fail ? "red" : "n", "ai." + s + ".fail", nf.format(fail), "failed in 24 h")}${kpi("check", "n", "ai." + s + ".done", nf.format(J.filter(j => j.status === "done").length), "done in 7 days")}${kpi("refresh", "n", "ai." + s + ".q", nf.format(J.filter(j => j.status === "queued").length), "queued")}</div>
+    ${jobsChart}
     ${J.length ? lanes.map(l => { const L = J.filter(j => (j.lane || "other") === l).sort((a, b) => ord[a.status] - ord[b.status] || ms(b.updated_at) - ms(a.updated_at));
-      return card(esc(RUN_NAME[l] || l), L.length ? `<ul class="rl-rows">${L.slice(0, 25).map(row).join("")}</ul>${L.length > 25 ? `<p class="rl-foot">${L.length - 25} older not shown.</p>` : ""}` : empty("Nothing reported in 7 days.")); }).join("")
-      : card(`${who}'s tabs`, empty(`${who}'s Claude tabs do not report yet. Each tab needs to call the job reporter when it starts, every few steps, and when it ends (scripts/ai_jobs_sync.py set … --side ${s}).`))}
-    <p class="rl-foot">From public.ai_jobs, read ${esc(ago(d.at))}. A tab with no row is "not reporting", never a guess. Paths and links in status lines are hidden.</p>
+      return L.length ? card(esc(RUN_NAME[l] || l), rowsFold(L)) : ""; }).join("") + (lanes.some(l => !J.some(j => (j.lane || "other") === l)) ? `<p class="rl-foot">No report in 7 days from: ${esc(lanes.filter(l => !J.some(j => (j.lane || "other") === l)).map(l => RUN_NAME[l] || l).join(", "))}.</p>` : "")
+      : card(`${who}'s tabs`, empty(`${who}'s Claude tabs do not report yet (scripts/ai_jobs_sync.py set … --side ${s}).`))}
+    <p class="rl-foot">From ai_jobs, read ${esc(ago(d.at))}. No report = "not reporting", never a guess.</p>
   </div>`;
 }
 P.claudes = page("Claude tabs", ["Claude tabs", "What each founder's Claude tabs and the scraper are doing."], loadClaudes, viewClaudes);
 
-/* ================= Brief forms (12-19 SIMAS: "the forms they fill after a positive reply") =================
-   public.form_leads_v2: one row per brief form, with how far that lead got (form, sample, scope, paid, lost). */
+/* ================= Brief forms (12-19 SIMAS: "the forms they fill after a positive reply"; r3: "one section, recent fills with phone
+   numbers, open one to see the conversation with them") =================
+   public.form_leads_v2: one row per brief form, with how far that lead got (form, sample, scope, paid, lost). Same layout as the Inbox:
+   stage filters with counts on the left (?s= keeps working), the fills newest first, and the email threads with that person on the right. */
 const FORM_ST = [["form", "Form only"], ["sample", "Sample"], ["scope", "Scope sent"], ["paid", "Paid"], ["lost", "Lost"]];
-async function loadForms(A) { return { rows: await A.all("form_leads_v2", "email,lead_email,submitted_at,name,channel,post_freq,needs,owner,stage,value_usd,verdict,paid_usd,scope_url"), at: new Date().toISOString() }; }
+async function loadForms(A) { return { rows: await A.all("form_leads_v2", "email,lead_email,submitted_at,name,phone,has_phone,channel,post_freq,needs,sells,owner,stage,value_usd,verdict,paid_usd,scope_url,emails"), at: new Date().toISOString() }; }
+const fmKey = r => lc(r.lead_email || r.email);
+const fmPhone = r => r.has_phone && String(r.phone || "").trim() ? String(r.phone).trim() : "";
 function viewForms(d) {
-  const s = new URLSearchParams(location.search).get("s") || "", L = d.rows.filter(r => !s || r.stage === s).sort((a, b) => ms(b.submitted_at) - ms(a.submitted_at));
-  const n30 = d.rows.filter(r => Date.now() - ms(r.submitted_at) < 30 * DAY).length, lbl = Object.fromEntries(FORM_ST);
-  const tr = r => { const em = lc(r.lead_email || r.email); return `<tr><td>${esc(dmy(r.submitted_at))}</td><td><a href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + em))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + em))}"><b>${esc(r.name || em)}</b></a><small class="rl-kc">${esc(em)}</small></td><td>${esc(r.owner || "—")}</td><td>${r.channel && safe(r.channel) ? `<a href="${esc(safe(r.channel))}" target="_blank" rel="noopener noreferrer">channel</a>` : esc(cut(r.channel || "—", 30))}</td><td>${esc(cut(r.post_freq || "—", 30))}</td><td><i class="rl-st${r.stage === "paid" ? " g" : r.stage === "lost" ? " r" : ""}">${esc(lbl[r.stage] || r.stage || "—")}</i></td><td>${r.paid_usd ? usd(r.paid_usd) + " paid" : r.value_usd ? usd(r.value_usd) + " a month (est.)" : "—"}</td></tr>`; };
-  return `<div class="rl-wrap">
-    <div class="rl-kpis rl-k4">${kpi("send", "n", "forms.all", nf.format(d.rows.length), "brief forms, all time")}${kpi("refresh", "n", "forms.30", nf.format(n30), "in the last 30 days")}${kpi("cash", "green", "forms.paid", nf.format(d.rows.filter(r => r.stage === "paid").length), "became paying")}${kpi("alert", "amber", "forms.open", nf.format(d.rows.filter(r => r.stage === "form" || r.stage === "sample" || r.stage === "scope").length), "still open: form, sample or scope")}</div>
-    ${card(s ? esc(lbl[s] || s) : "Every brief form", L.length ? `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Sent</th><th>Who</th><th>Owner</th><th>Channel</th><th>Posts</th><th>Where now</th><th>Value</th></tr></thead><tbody>${L.map(tr).join("")}</tbody></table></div>` : empty("No forms here."))}
-    <p class="rl-foot">From public.form_leads_v2 (the brief form a lead fills after a positive reply), read ${esc(ago(d.at))}. Value a month is our price ladder by how often they post, an estimate; paid is real.</p>
+  const Q = new URLSearchParams(location.search), lbl = Object.fromEntries(FORM_ST), s = lbl[Q.get("s")] ? Q.get("s") : "", sel = lc(Q.get("t") || "");
+  const all = d.rows.slice().sort((a, b) => ms(b.submitted_at) - ms(a.submitted_at)), L = all.filter(r => !s || r.stage === s);
+  const fl = [["", "All forms"], ...FORM_ST].map(([k, l]) => `<li><a href="?p=forms${k ? "&amp;s=" + k : ""}" data-hb-p="forms"${k ? ` data-hb-x="s=${k}"` : ""}${k === s ? ' aria-current="page"' : ""}><span>${esc(l)}</span><i class="ssub-n">${nf.format(k ? all.filter(r => r.stage === k).length : all.length)}</i></a></li>`).join("");
+  const row = r => { const k = fmKey(r), ph = fmPhone(r); return `<li><a class="ib-row${k === sel ? " on" : ""}" href="?p=forms${s ? "&amp;s=" + s : ""}&amp;t=${esc(encodeURIComponent(k))}" data-fm="${esc(k)}">
+      <span class="ib-av">${esc((String(r.name || k).replace(/[^A-Za-z]/g, "")[0] || "?").toUpperCase())}</span>
+      <span class="ib-rb"><span class="ib-r1"><b>${esc(cut(r.name || k, 34))}</b><time>${esc(dmy(r.submitted_at))}</time></span>
+      <span class="ib-sub">${esc(k)}${ph ? " · " + esc(ph) : ""}</span>
+      ${r.needs ? `<span class="ib-sn">${esc(cut(r.needs, 160))}</span>` : ""}
+      <span class="ib-tags"><i class="ib-tag${r.stage === "paid" || r.stage === "lost" ? " w" : ""}">${esc(lbl[r.stage] || r.stage || "—")}</i>${r.owner ? `<i class="ib-tag">${esc(r.owner)}</i>` : ""}</span></span></a></li>`; };
+  return `<div class="ib fm">
+    <nav class="ssub ib-f" aria-label="Brief form filters"><div class="ssub-c"><b class="ssub-h">Brief forms</b><ul>${fl}</ul><p class="ib-note">Read-only. Click a form to see the emails with that person.</p></div></nav>
+    <section class="ib-list" aria-label="Brief forms"><input class="rl-find" id="fm-q" type="search" placeholder="Find a name, email or phone" aria-label="Find a brief form">
+      <ul id="fm-ul">${L.length ? L.map(row).join("") : `<li class="rl-empty">No forms here.</li>`}</ul>
+      <p class="rl-foot">${nf.format(L.length)} form${L.length === 1 ? "" : "s"}, newest first. From public.form_leads_v2, read ${esc(age(ms(d.at)))} ago.</p></section>
+    <section class="ib-conv" id="fm-conv" aria-live="polite">${sel ? `<p class="rl-empty">Reading…</p>` : `<p class="rl-empty">Pick a form.</p>`}</section>
   </div>`;
 }
-P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief after a positive reply, and how far each one got."], loadForms, viewForms);
+async function fmOpen(A, key, d) {
+  const box = document.getElementById("fm-conv"), r = d && d.rows.filter(x => fmKey(x) === key).sort((a, b) => ms(b.submitted_at) - ms(a.submitted_at))[0];
+  if (!box || !r) { if (box) box.innerHTML = `<p class="rl-empty">This form is not in the list.</p>`; return; }
+  const lbl = Object.fromEntries(FORM_ST), ph = fmPhone(r), ems = [...new Set([key, lc(r.email), ...(r.emails || []).map(lc)].filter(Boolean))];
+  const kv = (t, v) => v ? `<div><dt>${esc(t)}</dt><dd>${v}</dd></div>` : "";
+  const head = `<header class="ib-ch"><div><h2>${esc(r.name || key)}</h2><small>Brief form · ${esc(dmy(r.submitted_at))} ${esc(hm(ms(r.submitted_at)))} · ${esc(lbl[r.stage] || r.stage || "—")}</small></div>
+      <div class="rl-acts"><a class="rl-link" href="?p=job&amp;id=${esc(encodeURIComponent("lead:" + key))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent("lead:" + key))}">Open job</a></div></header>
+    <dl class="rl-dl fm-dl">${kv("Email", esc(ems.join(", ")))}${kv("Phone", ph ? esc(ph) : "—")}${kv("Channel", r.channel ? (safe(r.channel) ? `<a href="${esc(safe(r.channel))}" target="_blank" rel="noopener noreferrer">${esc(cut(r.channel, 60))}</a>` : esc(cut(r.channel, 60))) : "")}${kv("Posts", esc(r.post_freq || ""))}${kv("Sells", esc(cut(r.sells || "", 200)))}${kv("Owner", esc(r.owner || ""))}${kv("Value", r.paid_usd ? usd(r.paid_usd) + " paid" : r.value_usd ? usd(r.value_usd) + " a month (est.)" : "")}${r.scope_url && safe(r.scope_url) ? kv("Scope", `<a href="${esc(safe(r.scope_url))}" target="_blank" rel="noopener noreferrer">open the scope</a>`) : ""}<div class="wide"><dt>What they asked</dt><dd>${esc(r.needs || "—")}</dd></div></dl>`;
+  box.innerHTML = head + `<p class="rl-empty">Reading the emails…</p>`;
+  const t = await A.sb().from("threads").select("at,direction,subject,snippet,body,inbox,lead_email").in("lead_email", ems).order("at", { ascending: true }).limit(80);
+  if (document.getElementById("fm-conv") !== box || box.dataset.k !== key) return;
+  const M = t.error ? null : t.data || [];
+  box.innerHTML = head + (M == null ? `<p class="rl-empty">Couldn't read the emails.</p>` : `<h3 class="fm-h">Emails with them <small>${nf.format(M.length)}</small></h3><ol class="ib-msgs">${M.map(m => `<li class="ib-m ${m.direction === "out" ? "out" : "in"}"><div class="ib-mh"><b>${m.direction === "out" ? esc("Us · " + (m.inbox || "")) : esc(r.name || key)}</b><time>${esc(dmy(m.at))} ${esc(hm(ms(m.at)))}</time></div>${m.subject ? `<b class="fm-sj">${esc(cut(m.subject, 120))}</b>` : ""}<p>${esc(mailText(m))}</p></li>`).join("") || `<li class="rl-empty">No emails with this person in the threads table.</li>`}</ol>`);
+}
+function wireForms(A) {
+  const root = document.querySelector(".ib.fm"), d = CACHE_FM; if (!root) return;
+  const open = k => { const box = document.getElementById("fm-conv"); if (box) box.dataset.k = k; fmOpen(A, k, d).catch(() => { if (box) box.innerHTML = `<p class="rl-empty">Couldn't read this form.</p>`; }); };
+  const sel = new URLSearchParams(location.search).get("t"); if (sel) open(lc(sel));
+  root.addEventListener("click", ev => { const a = ev.target.closest("a[data-fm]"); if (!a || ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation();
+    root.querySelectorAll(".ib-row.on").forEach(x => x.classList.remove("on")); a.classList.add("on");
+    const u = new URL(location.href); u.searchParams.set("t", a.dataset.fm); history.replaceState(history.state, "", u); open(a.dataset.fm);
+    if (matchMedia("(max-width:760px)").matches) document.getElementById("fm-conv")?.scrollIntoView({ block: "start" }); });
+  const q = document.getElementById("fm-q");
+  q && q.addEventListener("input", () => { const v = lc(q.value.trim()); root.querySelectorAll("#fm-ul > li").forEach(li => { li.hidden = !!v && !lc(li.textContent).includes(v); }); });
+}
+let CACHE_FM = null;
+P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief, newest first. Click one to see the emails with them."], async A => (CACHE_FM = await loadForms(A)), viewForms, wireForms);
 
 /* 12-19: Clients "Both / Mine" chip (each founder's choice, kept in this browser) */
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-clmine]"); if (!b) return;

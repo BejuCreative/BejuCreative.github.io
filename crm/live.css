@@ -1,0 +1,15 @@
+/* live.css: the live-tracking pulse chip (live.js). Shown on the AI ops pages only. Neutral chip; colour only for state:
+   green = live, amber = checks every 60 s, grey = offline. */
+.lv-chip{position:fixed;right:var(--rl-s4,16px);bottom:var(--rl-s4,16px);z-index:30;display:none;align-items:center;gap:6px;
+  padding:5px 11px;border-radius:var(--rl-r-pill,999px);background:var(--rl-card);color:var(--rl-mute);
+  border:1px solid var(--rl-line);box-shadow:var(--rl-sh-card,none);font-size:var(--rl-fs-xs,11.5px);font-weight:600;pointer-events:auto}
+html[data-pg="supervisor"] .lv-chip,html[data-pg="claudes"] .lv-chip,html[data-pg="automations"] .lv-chip,
+html[data-pg="ai"] .lv-chip,html[data-pg="integrations"] .lv-chip{display:inline-flex}
+.lv-dot{width:7px;height:7px;border-radius:50%;background:var(--rl-faint,#a2a2a7);flex:none}
+.lv-chip[data-m="live"] .lv-dot{background:var(--rl-live,#22a55b)}
+.lv-chip[data-m="poll"] .lv-dot{background:var(--rl-amber,#b54708)}
+.lv-chip.hit .lv-dot{animation:lvhit 1.2s ease-out}
+@keyframes lvhit{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--rl-live,#22a55b) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+@media (prefers-reduced-motion:reduce){.lv-chip.hit .lv-dot{animation:none}}
+@media (max-width:767px){.lv-chip{bottom:calc(76px + env(safe-area-inset-bottom,0px));right:var(--rl-s3,12px)}}   /* above the phone tab bar (#tabs, 65 px) */
+@media print{.lv-chip{display:none!important}}

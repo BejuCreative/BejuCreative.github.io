@@ -105,7 +105,7 @@ function go(p, extra = {}, replace = false) {
 }
 NAV.addEventListener("click", ev => {
   const a = ev.target.closest("a[data-nav]"); if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0) return;
-  ev.preventDefault(); if (PHONE.matches) drawer(false); go(a.dataset.nav);
+  ev.preventDefault(); if (PHONE.matches) drawer(false); go(a.dataset.go || a.dataset.nav);   // 12-19 r3: data-go = the page a menu item opens (Contacts opens Inbox) when it differs from the group it lights
 });
 addEventListener("popstate", () => { if (ON) show(pageFromUrl()); });
 /* the phone tab bar belongs to the dashboard: tapping it from a page goes back there first */
@@ -126,6 +126,13 @@ function show(p) {
 }
 function startTimer() { stopTimer(); TIMER = setInterval(() => { if (!document.hidden && PAGE !== "dashboard" && !DRAG && !SAVING && !EDIT && !$(".cl-oe, .cnform, [data-keep]", PAGE_EL)) { delete CACHE[PAGE]; renderPage(true); } }, 5 * 60000); }   // an open Fix / call-notes form is never wiped
 function stopTimer() { if (TIMER) clearInterval(TIMER); TIMER = null; }
+/* 12-19 live tracking: repaint the open page when live.js reports a change in a table it shows (throttled). */
+const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes: ["ai_jobs", "ai_handoffs", "sync_status"], ai: ["ai_jobs", "ai_handoffs"], automations: ["job_runs", "launchd_state", "sync_status"], integrations: ["sync_status", "ops_heartbeats", "ops_alerts"], overview: ["ai_jobs"] };
+let LIVE_LASTPAINT = 0, LIVE_T = null;
+addEventListener("beju:live", ev => { const t = ev.detail && ev.detail.table, want = LIVE_PG[PAGE]; if (!want || !want.includes(t)) return;
+  const gap = t === "sync_status" || t === "ops_heartbeats" ? 60000 : 15000;
+  clearTimeout(LIVE_T); LIVE_T = setTimeout(() => { if (document.hidden || PAGE === "dashboard" || DRAG || SAVING || EDIT || $(".cl-oe, .cnform, [data-keep]", PAGE_EL)) return; LIVE_LASTPAINT = Date.now(); delete CACHE[PAGE]; renderPage(true); }, Math.max(0, LIVE_LASTPAINT + gap - Date.now()));
+});
 
 /* keys: [ toggles the rail, Escape closes the phone drawer */
 const layerOpen = () => !!($("#pal:not([hidden])") || $("#dlg:not([hidden])") || $("#drawer:not([hidden])") || $("#veil:not([hidden])"));
@@ -199,23 +206,22 @@ function header(p, d) {
    Item: [label, page, extra query, count key (filled from the same model as Today), indent]. Old ?p= URLs are unchanged. */
 const SUBNAV = [
   ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
-  ["Calendar", [["Next 14 days", "calendar", ""], ["Calls", "calendar", "s=calls", "cal.calls"], ["Videos & posts due", "calendar", "s=due", "due"], ["Renewals", "calendar", "s=renewals", "renewals.due"]]],
-  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Replied", "jobs", "stage=replied", "jobs.replied", 1], ["Sample sent", "jobs", "stage=sample", "jobs.sample", 1], ["Offer sent", "jobs", "stage=offer", "jobs.offer", 1],
-    ["In production", "jobs", "stage=production", "jobs.production", 1], ["Renewal due", "jobs", "stage=renewal", "jobs.renewal", 1], ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"]]],
+  ["Jobs & tasks", [["Jobs board", "jobs", ""], ["Tasks", "todos", "", "#sn-todo-n"], ["Needs your OK", "approvals", "", "#sn-approvals-n"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"]]],
   ["Clients", [["All clients", "clientlist", ""], ["Monthly plan", "clientlist", "s=monthly", "c.monthly", 1], ["Pack", "clientlist", "s=pack", "c.pack", 1], ["Something late", "clientlist", "s=late", "c.late", 1], ["Past", "clientlist", "s=past", "c.past", 1],
-    ["Retainers & deliveries", "clientlist", "s=deliver"], ["Client board", "clients", ""], ["Performance", "perf", ""], ["Reports", "weekly", ""], ["Funnel clients", "funnel", ""]]],
-  ["Contacts", [["All contacts", "contacts", ""], ["Inbox", "inbox", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"], ["Form only", "forms", "s=form", "f.form", 1], ["Sample", "forms", "s=sample", "f.sample", 1], ["Scope sent", "forms", "s=scope", "f.scope", 1], ["Paid", "forms", "s=paid", "f.paid", 1], ["Lost", "forms", "s=lost", "f.lost", 1]]],
+    ["Retainers & deliveries", "clientlist", "s=deliver"], ["Client board", "clients", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
+  ["Contacts", [["Inbox", "inbox", ""], ["All contacts", "contacts", ""], ["GHL client chats", "ghl", ""], ["Brief forms", "forms", "", "f.all"]]],
+  ["Outreach", [["Overview", "outreach", ""], ["Campaigns", "email", ""], ["Lead sources", "sources", ""], ["Weekly review", "weekly", ""]]],   // 12-19 r3: Inbox first; form stages are chips inside Brief forms (?s= still works)
   ["AI ops", [["Supervisor", "supervisor", ""], ["Simas's Claude", "claudes", "s=simas"], ["Benas's Claude", "claudes", "s=benas"], ["Scraper", "claudes", "s=scraper"], ["Automations", "automations", "", "#sn-auto-n"], ["AI work", "ai", ""], ["Slack", "slack", ""], ["Integrations & storage", "integrations", ""]]]];
 const clPlan = (o, c) => { const op = (o.S.orders || []).filter(r => r.client_id === c.id && (r.status === "open" || r.status === "paused")); return c.monthly || op.some(r => r.kind === "monthly") ? "monthly" : op.length ? "pack" : "past"; };   // same rule as the Clients page
 const SUBN = { "c.late": o => o.clients.filter(c => c.late).length, "c.monthly": o => o.clients.filter(c => clPlan(o, c) === "monthly").length, "c.pack": o => o.clients.filter(c => clPlan(o, c) === "pack").length, "c.past": o => o.clients.filter(c => clPlan(o, c) === "past").length, "m.unpaid": o => o.money.unpaid.length + o.money.pastDue.length, "m.live": o => o.money.live.length, "m.paid": o => o.money.recent.length, due: o => (o.n["due.videos"] || 0) + (o.n["due.posts"] || 0) };
 function subnav(p) {
   const g = SUBNAV.find(([, L]) => L.some(([, q]) => q === p)); if (!g) return "";
-  const cur = new URLSearchParams(location.search), plain = !cur.get("s") && !cur.get("stage");
+  const cur = new URLSearchParams(location.search), plain = !cur.get("s");   // 12-19 round 3: ?p=jobs&stage=… (old links) still lights "Jobs board"
   return `<nav class="ssub" aria-label="${esc(g[0])} sections"><div class="ssub-c"><b class="ssub-h">${esc(g[0])}</b><ul>${g[1].map(([l, q, x, n, sub]) => {
     const on = q === p && (x ? x.split("&").every(kv => { const [k, v] = kv.split("="); return cur.get(k) === v; }) : plain);
     return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
 }
-const SUB_PARENT = { funnel: "clientlist", ghl: "contacts", slack: "supervisor", clients: "clientlist", perf: "clientlist", weekly: "clientlist", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
+const SUB_PARENT = { email: "outreach", sources: "outreach", weekly: "outreach", funnel: "clientlist", ghl: "contacts", slack: "supervisor", clients: "clientlist", perf: "clientlist", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "jobs", approvals: "jobs", samples: "jobs", obligations: "jobs", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
 function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today); "#id" keys copy a main-menu badge
   $$(".ssub-n[data-sn^='#']", PAGE_EL).forEach(el => { const b = $(el.dataset.sn); el.textContent = b && !b.hidden ? b.textContent : ""; });
   const fr = CACHE.forms && CACHE.forms.rows; if (fr) $$(".ssub-n[data-sn^='f.']", PAGE_EL).forEach(el => { const k = el.dataset.sn.slice(2); el.textContent = String(k === "all" ? fr.length : fr.filter(r => r.stage === k).length); });
@@ -374,7 +380,12 @@ function payerCard(E) {
     <p class="sp-note">Monthly bills right now: ${P.filter(k => rr[k]).map(k => `${k} ${eur(rr[k])}`).join(" · ") || "none"} (Subscriptions tab). Who paid = the sheet's "Paid by"; a card marked "?" counts as Unknown. Display only: the settle-up is in "Who owes whom".</p></section>`;
 }
 /* 12-19 round 2: Money shows this month's expenses with the SAME maths as this page (no second copy of the rules) */
-window.BEJU_EXPENSES = { load: () => LOAD.expenses(), month: x => { if (!x || !x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return null; const E = expModel(x); return boardModel(x, E, E.ym); } };
+window.BEJU_EXPENSES = { load: () => LOAD.expenses(), month: x => { if (!x || !x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return null; const E = expModel(x); return boardModel(x, E, E.ym); },
+  /* 12-19 wave 2 Money: money in vs out, last 6 Vilnius months, EUR. In = the same moneyIn rule as "Money in" above (Stripe API month + Vilnius shift); out = spend logged in the sheet (the "Spend and profit" chart's number) */
+  trend: x => { if (!x || !x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return null; const E = expModel(x), payOk = Array.isArray(x.pays), rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, out = [];
+    for (let i = 5; i >= 0; i--) { const y = ymAdd(E.ym, -i), fm = E.ST && E.ST.months ? E.ST.months[y] || null : null, MI = payOk ? window.BEJU_METRICS.moneyIn(x.pays, y, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)) : null;
+      out.push({ ym: y, inEur: MI ? MI.eur : null, out: y >= (E.months[0] || E.ym) ? E.tot(y) : null }); }
+    return { months: out, first: E.months[0] || E.ym, fx: E.fx }; } };
 function viewExpenses(x) {
   if (!x.exp || !x.exp.data || !Array.isArray(x.exp.data.rows)) return empty("No expense data yet. It arrives with the next sync (every 15 minutes).");
   const E = expModel(x); if (!EXM) EXM = /^\d{4}-\d{2}$/.test(param("m") || "") ? param("m") : E.ym;
@@ -441,7 +452,7 @@ function viewExpenses(x) {
 }
 function wireExpenses() {
   const keepOpen = () => $$("details.sp-more[open]", PAGE_EL).map(x => x.id);
-  const rer = () => { const op = keepOpen(), y = scrollY; PAGE_EL.innerHTML = header("expenses", CACHE.expenses) + viewExpenses(CACHE.expenses); op.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; }); applyVars(PAGE_EL); countUps(PAGE_EL); wireExpenses(); scrollTo(0, y); };
+  const rer = () => { const op = keepOpen(), y = scrollY; PAGE_EL.innerHTML = wrapSub("expenses", header("expenses", CACHE.expenses) + viewExpenses(CACHE.expenses)); op.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; }); applyVars(PAGE_EL); countUps(PAGE_EL); wireExpenses(); scrollTo(0, y); };
   const filt = () => { const q = lc($("#ex-q").value), c = $("#ex-cat").value, m = $("#ex-mo").value; let n = 0, s = 0; $$("#ex-tbl tbody tr").forEach(tr => { const on = (!q || tr.dataset.q.includes(q)) && (!c || tr.dataset.c === c) && (!m || tr.dataset.m === m); tr.hidden = !on; if (on) { n++; s += +tr.dataset.eur || 0; } }); $("#ex-n").textContent = `${n} shown · ${eur(s)}`; };
   ["ex-q", "ex-cat", "ex-mo"].forEach(id => $("#" + id)?.addEventListener("input", filt)); if ($("#ex-q")) filt();
   $$("[data-exs]", PAGE_EL).forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); EXS = b.dataset.exs; rer(); }));
@@ -736,7 +747,7 @@ function ecTable(E, x) {
 }
 function closeEPan() { if (!EPAN) return; EPAN = null; const f = EFOCUS; EFOCUS = null; const p = $("#ec-pan"); if (p) p.innerHTML = ""; if (f) ($(`.${f[0]} [data-ecopen="${CSS.escape(f[1])}"]`, PAGE_EL) || $(`[data-ecopen="${CSS.escape(f[1])}"]`, PAGE_EL))?.focus(); }
 function wireEmail() {
-  const rer = () => { const y = scrollY; PAGE_EL.innerHTML = header("email", CACHE.email) + viewEmail(CACHE.email); applyVars(PAGE_EL); countUps(PAGE_EL); wireEmail(); scrollTo(0, y); if (EPAN) $("#ec-pan .mini")?.focus({ preventScroll: true }); };
+  const rer = () => { const y = scrollY; PAGE_EL.innerHTML = wrapSub("email", header("email", CACHE.email) + viewEmail(CACHE.email)); applyVars(PAGE_EL); countUps(PAGE_EL); wireEmail(); scrollTo(0, y); if (EPAN) $("#ec-pan .mini")?.focus({ preventScroll: true }); };
   const who = () => (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null;
   $$(".ec-board>.ec-t", PAGE_EL).forEach((el, i) => el.style.setProperty("--n", i)); const tl = $$(".ec-grid>.ec-c", PAGE_EL), pb = $("[data-ecpaused]", PAGE_EL); tl.forEach((el, i) => el.style.setProperty("--n", Math.min(i, 12)));
   if (pb) { pb.style.setProperty("--n", Math.min(tl.filter(el => !el.classList.contains("off")).length, 12)); pb.addEventListener("click", () => { EPOFF = !EPOFF; rer(); $("[data-ecpaused]", PAGE_EL)?.focus(); }); }
@@ -1457,7 +1468,7 @@ function viewWeekly(d) {
 }
 const logHtml = rows => rows.length ? rows.map(c => `<div class="wk-ch"><span class="mono">${esc(dLabel(c.day))}</span><span class="chip">${esc(c.area)}</span><span class="w">${esc(c.what)}</span><span class="mut">${esc(c.who || "")}</span></div>`).join("") : empty("No changes logged yet.");
 function wireWeekly() {
-  $("#wk-week")?.addEventListener("change", ev => { WKSEL = ev.target.value; PAGE_EL.innerHTML = header("weekly", CACHE.weekly) + viewWeekly(CACHE.weekly); applyVars(PAGE_EL); wireWeekly(); });
+  $("#wk-week")?.addEventListener("change", ev => { WKSEL = ev.target.value; PAGE_EL.innerHTML = wrapSub("weekly", header("weekly", CACHE.weekly) + viewWeekly(CACHE.weekly)); applyVars(PAGE_EL); wireWeekly(); });
   $$("[data-go]", PAGE_EL).forEach(a => a.addEventListener("click", ev => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); go(a.dataset.go); }));
   $$("[data-wkall]", PAGE_EL).forEach(b => b.addEventListener("click", () => { const on = b.getAttribute("aria-expanded") !== "true";   // "Show all N" <-> "Show fewer"
     $$(`[data-wkx="${b.dataset.wkall}"]`, PAGE_EL).forEach(r => { r.hidden = !on; }); b.setAttribute("aria-expanded", String(on)); b.textContent = on ? "Show fewer" : `Show all ${int(+b.dataset.n)}`; }));
@@ -1817,7 +1828,8 @@ const slackRow = (m, who) => { const mine = !!who && who !== "Both" && ((m.menti
 function viewSlack(d) {
   const S = window.BEJU_CRM_SLACK, can = !!(S && S.ok), who = ME ? ME.who : "", list = (d.msgs || []).filter(m => SLF === "all" || chOf(m) === SLF);
   const post = can ? `<form class="card sp-card sl-post" id="sl-post" novalidate><label class="fld sl-pr"><span>Channel</span><select name="channel">${SLCH.map(c => `<option value="${c}"${c === SLF ? " selected" : ""}>#${c}</option>`).join("")}</select></label>
-    <label class="fld"><span>Message</span><textarea name="text" rows="3" maxlength="3000"></textarea></label><p class="sp-err" hidden></p><div class="row"><button type="submit" class="act go">${ic("send")}Post</button></div></form>` : "";
+    <label class="fld"><span>Message</span><textarea name="text" rows="3" maxlength="3000"></textarea></label><p class="sp-err" hidden></p><div class="row"><button type="submit" class="act go">${ic("send")}Post</button></div></form>`
+    : `<p class="card sp-card sl-off">${!S ? "Posting to Slack is not loaded." : !S.checked ? "Checking whether the CRM can post to Slack…" : `Posting to Slack is off. Reason: ${esc(String(S.err || "no answer").slice(0, 160))}.${/chat:write|missing_scope/.test(S.err || "") ? " Fix: add the bot scope chat:write to the Slack app and reinstall it." : /not_in_channel/.test(S.err || "") ? " Fix: invite the bot to the channel." : ""}`}</p>`;   // 12-19 wave 2: say why, never hide silently
   if (!d.msgs) return post + empty("Slack messages are not in the CRM yet. They show here once the Slack sync runs.");
   const seg = `<div class="seg sl-f" role="group" aria-label="Channel">${[["all", "Both"], ...SLCH.map(c => [c, "#" + c])].map(([k, l]) => `<button type="button" data-slf="${k}" class="${SLF === k ? "on" : ""}" aria-pressed="${SLF === k}">${esc(l)}</button>`).join("")}</div>`;
   return `${post}${seg}<section class="card sp-card sl-list">${list.map(m => slackRow(m, who)).join("") || empty("No message in this channel yet.")}</section>`;

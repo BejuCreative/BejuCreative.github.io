@@ -18,6 +18,7 @@ async function strip(el, sb) {
     if (error || !data || !data.length) return;
     const rows = data.slice().sort((a, b) => (RANK[a.status] ?? 3) - (RANK[b.status] ?? 3) || a.name.localeCompare(b.name));
     const flag = rows.filter(r => r.status !== "🟢"), green = rows.filter(r => r.status === "🟢");
+    const red = flag.filter(r => r.status === "🔴"), amb = flag.filter(r => r.status !== "🔴");   // 12-19 wave 2: at risk shown, slipping folded (fewer words)
     const n = s => rows.filter(r => r.status === s).length;
     const line = r => {
       const d = r.data || {}, why = (d.reasons || []).join(" · ");
@@ -27,11 +28,12 @@ async function strip(el, sb) {
     };
     const html = `<section class="ch card" aria-label="Client health">` +
       `<div class="ch-h"><h2>Client health</h2><span class="ch-sum"><b class="dn">${n("🔴")}</b> at risk · <b class="wn">${n("🟡")}</b> slipping · <b class="up">${n("🟢")}</b> on track</span>` +
-      `<span class="ch-at">checked ${esc(ago(rows[0].checked_at))} · next check 09:00 · read-only</span></div>` +
-      (flag.length ? `<ul class="ch-list">${flag.map(line).join("")}</ul>` : `<p class="ch-ok">Every paying client is on track.</p>`) +
+      `<span class="ch-at">checked ${esc(ago(rows[0].checked_at))}</span></div>` +
+      (red.length ? `<ul class="ch-list">${red.map(line).join("")}</ul>` : flag.length ? "" : `<p class="ch-ok">Every paying client is on track.</p>`) +
+      (amb.length ? `<details class="ch-more"><summary>${amb.length} slipping</summary><ul class="ch-list">${amb.map(line).join("")}</ul></details>` : "") +
       (green.length ? `<p class="ch-green">On track: ${esc(green.map(r => r.name).join(", "))}</p>` : "") + `</section>`;
     el.querySelector(".ch")?.remove();
-    const head = el.querySelector(".sp-h");
+    const head = el.querySelector(".cl-hero") || el.querySelector(".sp-h");   // 12-19 wave 2: MRR / Shorts owed / Need attention stay on top
     if (head) head.insertAdjacentHTML("afterend", html); else el.insertAdjacentHTML("afterbegin", html);
   } catch (e) { /* the strip is extra: a failed read never breaks the Clients page */ }
   finally { busy = false; }

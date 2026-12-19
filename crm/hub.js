@@ -258,7 +258,31 @@ const JOBS = {
   "push-send": ["Supabase cron", "System", "Sends the phone push notifications."],
   "purge-cron-log": ["Supabase cron", "System", "Deletes cron run logs older than 3 days."],
   "cron-runs-rollup": ["Supabase cron", "System", "Keeps a daily count of cron runs for this page."],
+  "ops-watch": ["Supabase cron", "Replies & follow-ups", "Opens an alert (hand-off + phone push) when a heartbeat stops or an email send is stuck (sql/ops_watch_1219h.sql)."],
 };
+/* 12-19 wave 2 SIMAS "explain the value in one line": why each job matters, in plain words */
+const WHY = {
+  crmsync: "New paying clients and delivered videos show in the CRM.", fathomsync: "Call notes reach the CRM, so follow-ups use what the lead said.",
+  crmextras: "Stripe links and the storage card stay fresh.", fathomfollowups: "Follow-up calls agreed on a call are not forgotten.",
+  briefsync: "A new brief form reaches us within minutes, while the lead is warm.", callsboard: "No founder walks into a call unprepared.",
+  fu7: "Hot leads get a follow-up instead of going cold.", health: "Tells us fast when leads or replies stop.",
+  tripwire: "Alarms if we email our own inboxes, which hurts deliverability.", "instantly-sync": "Outreach numbers are only as fresh as this job.",
+  "ops-sync": "Interested leads and their emails show up in the CRM.", "kpi-daily": "Daily lead totals for Today and the trends.",
+  "reply-tasks": "Every lead reply gets a to-do, so none waits unseen.", "offer-reminders": "A sent price gets chased, so deals do not stall.",
+  "draft-sender": "Reply drafts go out on time.", "approvals-remind": "Questions for the founders do not sit unanswered.",
+  "approvals-reconcile": "Needs your OK stays clean once an email is sent.", "perf-sync": "Client video numbers stay current for reports.",
+  "finance-sync": "Money pages match the Finance sheet and Stripe.", "orders-rebuild-daily": "Every payment has an order, so no paid work is missed.",
+  "slack-sync": "The CRM Slack page stays current.", "push-send": "Phone alerts reach the founders.",
+  "purge-cron-log": "Keeps the database small (free plan).", "ops-watch": "Warns us when the reply feed stops or a send gets stuck, even while the Macs sleep.", "cron-runs-rollup": "Run counts on this page survive the log clean-up.",
+};
+/* how often a job should run, in minutes; null = unknown (then it is never called late) */
+const everyMin = s => { s = String(s || "").trim(); let m;
+  if ((m = /^every (\d+) min$/.exec(s))) return +m[1]; if (s === "hourly") return 60; if (/^daily\b/.test(s)) return 1440;
+  const c = s.split(/\s+/); if (c.length !== 5 || c.slice(2).some(x => x !== "*")) return null;
+  if (c[0] === "*" && c[1] === "*") return 1; if ((m = /^(?:\*|\d+-\d+)\/(\d+)$/.exec(c[0])) && c[1] === "*") return +m[1];
+  if (/^\d+$/.test(c[0]) && c[1] === "*") return 60; if (/^\d+$/.test(c[0]) && /^\d+$/.test(c[1])) return 1440; if (/^\d+$/.test(c[0]) && (m = /^\*\/(\d+)$/.exec(c[1]))) return 60 * m[1];
+  return null; };
+const everyTxt = e => e < 60 ? (e === 1 ? "every minute" : `every ${e} min`) : e === 60 ? "hourly" : e < 1440 ? `every ${e / 60} h` : "daily";
 const LAUNCHD = Object.keys(JOBS).filter(k => JOBS[k][0] === "Mac (launchd)");
 let AUTO_CAT = "All";
 async function loadAutomations(A) {
@@ -273,12 +297,16 @@ function autoModel(d) {
   jobsSeen.forEach(name => {
     const rs = d.runs.filter(r => r.job === name), m = JOBS[name] || ["Mac (launchd)", "System", "A launchd job wrapped by run_job.py.", ""];
     const ok = rs.filter(r => r.ok).length, last = rs[0];
-    list.push({ name, src: m[0], cat: m[1], what: m[2], sched: m[3] || "", runs: rs.length, ok, since: rs.length ? vDate(rs[rs.length - 1].started_at) : null, last: last ? last.started_at : null, lastOk: last ? last.ok : null, lastMsg: last && !last.ok ? last.detail : "", note: rs.length ? "" : "No run logged yet: logging started 19 Dec" });
+    list.push({ name, src: m[0], cat: m[1], what: m[2], sched: m[3] || "", fail24: d.runs24.filter(r => r.job === name && !r.ok).length, runs: rs.length, ok, since: rs.length ? vDate(rs[rs.length - 1].started_at) : null, last: last ? last.started_at : null, lastOk: last ? last.ok : null, lastMsg: last && !last.ok ? last.detail : "", note: rs.length ? "" : "No run logged yet: logging started 19 Dec" });
   });
   d.cron.forEach(c => {
     const m = JOBS[c.jobname] || ["Supabase cron", "System", "A Supabase cron job."];
-    list.push({ name: c.jobname, src: m[0], cat: m[1], what: m[2], sched: c.schedule, active: c.active, runs: c.runs_month, ok: c.ok_month, since: c.since, last: c.last_start, lastOk: c.last_status === "succeeded" ? true : c.last_status === "failed" ? false : null, lastMsg: c.last_status === "failed" ? c.last_message : "", note: c.runs_month ? "" : "No run counted yet" });
+    list.push({ name: c.jobname, src: m[0], cat: m[1], what: m[2], sched: c.schedule, active: c.active, fail24: Math.max(0, (c.runs_24h || 0) - (c.ok_24h || 0)), runs: c.runs_month, ok: c.ok_month, since: c.since, last: c.last_start, lastOk: c.last_status === "succeeded" ? true : c.last_status === "failed" ? false : null, lastMsg: c.last_status === "failed" ? c.last_message : "", note: c.runs_month ? "" : "No run counted yet" });
   });
+  const now = Date.now();
+  list.forEach(x => { const e = everyMin(x.sched); x.why = WHY[x.name] || "";
+    x.late = x.active !== false && !!e && !!x.last && now - ms(x.last) > Math.max(2 * e, e + 30) * 6e4;
+    x.bad = x.active !== false && (x.lastOk === false || x.fail24 > 0 || x.late); });
   return list.sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.name.localeCompare(b.name));
 }
 function viewAutomations(d) {
@@ -288,23 +316,25 @@ function viewAutomations(d) {
   const chips = ["All"].concat(CATS).map(c => `<button type="button" class="hb-fchip" data-hb-cat="${esc(c)}" aria-pressed="${c === AUTO_CAT}">${esc(c)} <small>${c === "All" ? L.length : L.filter(x => x.cat === c).length}</small></button>`).join("");
   const jc = x => { const ci = CAT_IC[x.cat] || ["bolt", "blue"];
     return `<article class="hb-job" data-cat="${esc(x.cat)}"${AUTO_CAT !== "All" && AUTO_CAT !== x.cat ? " hidden" : ""}>
-    <header>${sq(ci[0], ci[1])}${x.active === false ? chip("Paused", "o") : x.lastOk === false ? chip("Last run failed", "r") : x.runs ? chip("Running", "g") : chip("No run yet")}</header>
+    <header>${sq(ci[0], ci[1])}${x.active === false ? chip("Paused", "o") : x.lastOk === false ? chip("Last run failed", "r") : x.fail24 ? chip(`${x.fail24} failed in 24 h`, "r") : x.late ? chip("Late", "o") : x.runs ? chip("OK", "g") : chip("No run yet")}</header>
     <b class="hb-jt">${esc(x.name)}</b>
-    <p class="hb-what">${esc(x.what)}</p>
-    <div class="hb-jl">${chip(x.cat, "b")}<span>${nf.format(x.runs)} runs</span><span>${x.runs ? Math.round(100 * x.ok / x.runs) + "% " + (x.src === "Supabase cron" ? "fired OK" : "worked") : ""}</span><span class="hb-jw">${x.last ? esc(ago(x.last)) : "never"}</span></div>
-    <p class="hb-jsrc">${esc(x.src)}${x.sched ? " · " + esc(x.sched) : ""}</p>
-    ${x.note ? `<p class="hb-note">${esc(x.note)}</p>` : x.since && x.since > monthStart() ? `<p class="hb-note">Counted since ${esc(x.since.slice(5))}</p>` : ""}${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : ""}
+    <p class="hb-what" title="${esc(x.what)}">${esc(x.why || x.what)}</p>
+    <div class="hb-jl" title="${esc(x.src + (x.sched ? " · " + x.sched : "") + " · " + x.what)}"><span>${nf.format(x.runs)} runs${x.runs ? " · " + Math.round(100 * x.ok / x.runs) + "% OK" : ""}</span><span class="hb-jw">last ${x.last ? esc(ago(x.last)) : "never"}</span></div>
+    ${x.lastMsg ? `<p class="hb-note r">${esc(cut(x.lastMsg, 160))}</p>` : x.late ? `<p class="hb-note">Should run ${esc(everyTxt(everyMin(x.sched)))}; last run ${esc(ago(x.last))}.</p>` : x.note && x.bad ? `<p class="hb-note">${esc(x.note)}</p>` : ""}
   </article>`; };
+  const bad = L.filter(x => x.bad), fine = L.filter(x => !x.bad);
+  const hidB = bad.some(x => AUTO_CAT === "All" || x.cat === AUTO_CAT) ? "" : " hidden";   // 12-19 wave 2: failing / late on top, healthy ones folded
   return `<div class="hb-wrap">
     <div class="hb-kpis">
-      ${tile("Runs this month", nf.format(runs), cover ? `counted since ${esc(cover.slice(5))} (the cron log keeps 3 days; launchd logging started 19 Dec)` : "nothing counted yet", { ic: ["bolt", "blue"] })}
-      ${tile("Ran OK", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs - ok)} failed runs · for a cron job OK = it fired`, { ic: ["check", "green"] })}
-      ${tile("Failed runs in 24 h", nf.format(fail24), fail24 ? "see the red cards" : "none failed to run; results of the synced data are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations", ic: ["alert", "red"] })}
-      ${tile("Jobs tracked", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase cron · ${L.filter(x => x.src !== "Supabase cron").length} Mac launchd`, { ic: ["board", "violet"] })}
+      ${tile("Need a look", nf.format(bad.length), bad.length ? "failed or late, shown first" : "all jobs healthy", { cls: bad.length ? "hb-bad" : "", ic: ["alert", "red"] })}
+      ${tile("Failed runs in 24 h", nf.format(fail24), "sync results are on Integrations", { cls: fail24 ? "hb-bad" : "", p: "integrations", ic: ["alert", "red"] })}
+      ${tile("Ran OK this month", runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", `${nf.format(runs)} runs${cover ? " since " + esc(cover.slice(5)) : ""}`, { ic: ["check", "green"] })}
+      ${tile("Jobs", nf.format(L.length), `${L.filter(x => x.src === "Supabase cron").length} Supabase · ${L.filter(x => x.src !== "Supabase cron").length} Mac`, { ic: ["board", "violet"] })}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
-    <div class="hb-jobs">${L.map(jc).join("")}</div>
-    <p class="hb-foot">For Supabase cron jobs "fired OK" means pg_cron started the call; whether the sync itself worked shows on Integrations. Only the launchd jobs wrapped by run_job.py are logged so far; the other Mac jobs come in phase 2. No on/off switches here yet. Read ${esc(ago(d.at))}.</p>
+    ${bad.length ? `<h2 class="w2-h"${hidB}>Need a look</h2><div class="hb-jobs"${hidB}>${bad.map(jc).join("")}</div>` : `<p class="w2-allok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No job failed or is late.</p>`}
+    <details class="w2-fold"><summary>${nf.format(fine.length)} healthy jobs</summary><div class="hb-jobs">${fine.map(jc).join("")}</div></details>
+    <p class="hb-foot">Cron "OK" = the job fired; whether the sync worked shows on Integrations. Late = no run for twice its schedule. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 function wireAutomations(A) {
@@ -313,80 +343,98 @@ function wireAutomations(A) {
     AUTO_CAT = b.dataset.hbCat;
     root.querySelectorAll("[data-hb-cat]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
     root.querySelectorAll(".hb-job").forEach(j => { j.hidden = AUTO_CAT !== "All" && j.dataset.cat !== AUTO_CAT; });
+    const h = root.querySelector(".w2-h"), g = h && h.nextElementSibling; if (g) h.hidden = g.hidden = ![...g.children].some(j => !j.hidden);   // 12-19 wave 2: no empty "Need a look"
   }));
 }
 
 /* ================= Activity log ================= */
-const RANGES = { "24h": 1, "7d": 7, "30d": 30 };
-let ACT_RANGE = "7d", ACT_KIND = "all", ACT_Q = "";
-const KINDS = { edit: "Changes we made", send: "Emails", payment: "Payments", delivery: "Videos and samples", obligation: "Client promises", handoff: "Tasks for the AIs", job: "AI jobs" };
-const WHO = { all: "Everyone", Simas: "Simas", Benas: "Benas", AI: "The AIs", Clients: "Clients" };
-let ACT_WHO = "all";
+/* 12-19 wave 2 (SIMAS "too many sections"): one row of group chips with counts, a range select and a search box; rows = time, who, what, link.
+   Groups: Replies = emails to and from leads (threads in + out) and lead edits (pipeline, lead_flags) · Videos = free samples sent, video promises kept,
+   video-lane AI jobs · Internal work = AI hand-offs, other AI jobs, to-do edits · New idea = new cards on the To-dos board (tasks, source board / call)
+   · Money = payments, payment and order edits · Clients = client promises kept or missed, client edits. ?p=activity&g=<group> opens one group. */
+const RANGES = { "24h": [1, "Last 24 h"], "7d": [7, "Last 7 days"], "30d": [30, "Last 30 days"] };
+const GROUPS = { replies: "Replies", videos: "Videos", internal: "Internal work", idea: "New idea", money: "Money", clients: "Clients" };
+let ACT_RANGE = "7d", ACT_G = "all", ACT_Q = "";
 async function loadActivity(A) {
-  const since = new Date(Date.now() - RANGES[ACT_RANGE] * DAY).toISOString();
-  const [thr, hand, pay, del, obd, obm, jobs, aud] = await Promise.all([
-    A.all("threads", "lead_email,at,inbox,subject", q => q.eq("direction", "out").gte("at", since)),
-    A.all("ai_handoffs", "id,from_side,to_side,title,status,claimed_by,created_at,done_at,updated_at", q => q.gte("updated_at", since)),
+  const g0 = new URLSearchParams(location.search).get("g"); if (g0 && GROUPS[g0]) ACT_G = g0;
+  const since = new Date(Date.now() - RANGES[ACT_RANGE][0] * DAY).toISOString();
+  const [thr, hand, pay, del, obd, obm, jobs, aud, ideas] = await Promise.all([
+    A.all("threads", "lead_email,at,inbox,subject,direction", q => q.in("direction", ["in", "out"]).gte("at", since)),
+    A.all("ai_handoffs", "id,from_side,to_side,title,status,claimed_by,created_at,done_at,updated_at,link", q => q.gte("updated_at", since)),
     A.all("payments", "id,payer_name,email,amount,currency,package,paid_at,refunded", q => q.gte("paid_at", since)),
     A.all("pipeline", "email,name,delivered_at,owner", q => q.gte("delivered_at", since)),
     A.all("obligations", "id,kind,title,done_at,owner,clients(name)", q => q.eq("status", "done").gte("done_at", since)),
     A.all("obligations", "id,kind,title,due_at,owner,clients(name)", q => q.eq("status", "missed").gte("due_at", since)),
     A.all("ai_jobs", "id,side,lane,title,status,updated_at,last_line", q => q.in("status", ["done", "failed"]).gte("updated_at", since)),
     A.all("audit_log", "id,at,table_name,row_key,op,actor,source,changed", q => q.eq("source", "page").gte("at", since).in("table_name", ["clients", "orders", "payments", "obligations", "tasks", "todo_cards", "pipeline", "lead_flags"])).catch(() => []),
+    A.all("tasks", "id,title,owner,source,created_by,created_at,lead_email", q => q.in("source", ["board", "call"]).gte("created_at", since)).catch(() => []),
   ]);
   const ev = [], N = NAMES(), nm = e => N[String(e || "").toLowerCase()] || e || "a lead";
-  const sideOf = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Team"; };
-  thr.forEach(t => { const sd = sideOf(t.inbox), re = /^\s*re:/i.test(t.subject || "");
-    ev.push({ k: "send", p: sd === "Team" ? "AI" : sd, at: t.at, who: sd === "Team" ? "Team inbox" : sd, txt: `${re ? "Replied to" : "Emailed"} ${firstName(nm(t.lead_email))}${t.subject ? ` (“${cut(t.subject.replace(/^\s*re:\s*/i, ""), 60)}”)` : ""}` }); });
-  hand.forEach(h => { const from = h.from_side === "simas" || h.from_side === "benas" ? `${SIDE[h.from_side]}'s AI` : "A founder";
-    if (ms(h.created_at) >= ms(since)) ev.push({ k: "handoff", p: "AI", at: h.created_at, who: "AI task", txt: `${from}${h.from_side === h.to_side ? " made itself a task" : ` asked ${SIDE[h.to_side] || "the other"}'s AI`}: ${cut(plain(h.title), 110) || "a task"}` });
-    if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ k: "handoff", p: "AI", at: h.done_at, who: "AI task", txt: `${h.claimed_by ? byId(h.claimed_by) : "An AI"} finished: ${cut(plain(h.title), 110) || "a task"}`, cls: "g" }); });
-  pay.forEach(p => ev.push({ k: "payment", p: "Clients", at: p.paid_at, who: /^manual_/.test(p.id) ? "Payment" : "Stripe", txt: `${p.payer_name || nm(p.email) || "A client"} ${p.refunded ? "was refunded" : "paid"} ${money(p)}${p.package ? ` (${p.package})` : ""}`, cls: p.refunded ? "r" : "g" }));
-  del.forEach(p => ev.push({ k: "delivery", p: p.owner === "Benas" ? "Benas" : p.owner === "Simas" ? "Simas" : "AI", at: p.delivered_at, who: "Sample", txt: `Free sample sent to ${p.name || p.email}` }));
-  obd.forEach(o => ev.push({ k: o.kind === "video" ? "delivery" : "obligation", p: "AI", at: o.done_at, who: o.kind === "video" ? "Video" : "Promise kept", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "g" }));
-  obm.forEach(o => ev.push({ k: "obligation", p: "AI", at: o.due_at, who: "Promise missed", txt: `${o.clients && o.clients.name ? o.clients.name + ": " : ""}${plain(o.title)}`, cls: "r" }));
-  /* founder edits made in the CRM (audit_log, source = page): one sentence each */
+  const sideOf = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Team inbox"; };
+  const subj = s => s ? ` (“${cut(String(s).replace(/^\s*re:\s*/i, ""), 60)}”)` : "";
+  const lead = e => e ? { email: e } : null, pg = (p, l, x = "") => ({ p, l, x });
+  thr.forEach(t => { if (t.direction === "in") ev.push({ g: "replies", at: t.at, who: firstName(nm(t.lead_email)), txt: `Replied${subj(t.subject)}`, ln: lead(t.lead_email) });
+    else ev.push({ g: "replies", at: t.at, who: sideOf(t.inbox), txt: `${/^\s*re:/i.test(t.subject || "") ? "Replied to" : "Emailed"} ${firstName(nm(t.lead_email))}${subj(t.subject)}`, ln: lead(t.lead_email) }); });
+  hand.forEach(h => { const from = h.from_side === "simas" || h.from_side === "benas" ? `${SIDE[h.from_side]}'s AI` : "A founder", u = safe(h.link), ln = u ? { url: u } : pg("ai", "AI work");
+    if (ms(h.created_at) >= ms(since)) ev.push({ g: "internal", at: h.created_at, who: from, txt: `${h.from_side === h.to_side ? "Made itself a task" : `Asked ${SIDE[h.to_side] || "the other"}'s AI`}: ${cut(plain(h.title), 110) || "a task"}`, ln });
+    if (h.done_at && ms(h.done_at) >= ms(since)) ev.push({ g: "internal", at: h.done_at, who: h.claimed_by ? byId(h.claimed_by) : "An AI", txt: `Finished: ${cut(plain(h.title), 110) || "a task"}`, ln, cls: "g" }); });
+  pay.forEach(p => ev.push({ g: "money", at: p.paid_at, who: p.payer_name || firstName(nm(p.email)) || "A client", txt: `${p.refunded ? "Was refunded" : "Paid"} ${money(p)}${p.package ? ` (${p.package})` : ""}${/^manual_/.test(p.id) ? " · added by hand" : ""}`, ln: pg("money", "Money", "s=paid"), cls: p.refunded ? "r" : "g" }));
+  del.forEach(p => ev.push({ g: "videos", at: p.delivered_at, who: p.owner || "—", txt: `Free sample sent to ${p.name || p.email}`, ln: lead(p.email) }));
+  const cl = o => o.clients && o.clients.name ? o.clients.name + ": " : "";
+  const OWN = { simas: "Simas", benas: "Benas", "simas-ai": "Simas's AI", "benas-ai": "Benas's AI", video: "Video tab" }, own = o => OWN[o.owner] || o.owner || "—";
+  obd.forEach(o => ev.push({ g: o.kind === "video" ? "videos" : "clients", at: o.done_at, who: own(o), txt: `${o.kind === "video" ? "Video delivered" : "Promise kept"} · ${cl(o)}${plain(o.title)}`, ln: pg("obligations", "Obligations"), cls: "g" }));
+  obm.forEach(o => ev.push({ g: o.kind === "video" ? "videos" : "clients", at: o.due_at, who: own(o), txt: `Promise missed · ${cl(o)}${plain(o.title)}`, ln: pg("obligations", "Obligations"), cls: "r" }));
+  ideas.forEach(t => ev.push({ g: "idea", at: t.created_at, who: t.created_by || t.owner || "—", txt: `${t.source === "call" ? "From a call" : "Added to the board"}: ${cut(plain(t.title), 110)}${t.owner && t.owner !== t.created_by ? ` · for ${t.owner}` : ""}`, ln: pg("todos", "To-dos") }));
+  /* founder edits made in the CRM (audit_log, source = page): one sentence each. New to-dos come from tasks above, so their inserts are skipped here. */
   const ch = a => a.changed || {}, nw = (a, k) => { const v = ch(a)[k]; return Array.isArray(v) ? v[1] : v; }, keys = a => Object.keys(ch(a)).filter(k => !/^(updated_at|pos|id|created_at)$/.test(k));
   const ED = {
-    clients: a => a.op === "insert" ? `added client ${nw(a, "name") || ""}` : "archived_at" in ch(a) ? `${nw(a, "archived_at") ? "archived" : "restored"} client ${((R() && R().raw && R().raw.clients) || []).find(c => c.id === a.row_key)?.name || ""}` : `edited a client (${keys(a).join(", ").replace(/_/g, " ")})`,
-    orders: a => a.op === "insert" ? `added an order (${nw(a, "kind") || ""}${nw(a, "shorts_bought") ? ", " + nw(a, "shorts_bought") + " videos" : ""})` : "status" in ch(a) ? `set an order to ${nw(a, "status")}` : `edited an order (${keys(a).join(", ").replace(/_/g, " ")})`,
-    payments: a => a.op === "insert" ? `added a payment of ${money({ amount: nw(a, "amount"), currency: nw(a, "currency") })} from ${nw(a, "payer_name") || "a client"}` : "voided_at" in ch(a) ? `${nw(a, "voided_at") ? "voided" : "restored"} a payment` : "edited a payment note",
-    obligations: a => "status" in ch(a) ? `marked “${cut(nw(a, "title") || "an obligation", 60)}” ${nw(a, "status")}` : a.op === "insert" ? "added an obligation" : "added a note to an obligation",
-    tasks: a => a.op === "insert" ? `added a to-do` : "status" in ch(a) ? `${({ done: "finished", dropped: "removed", todo: "reopened", doing: "started", waiting: "parked" })[nw(a, "status")] || "moved"} a to-do` : "edited a to-do",
-    todo_cards: a => a.op === "insert" ? `added a card: ${cut(nw(a, "title") || "", 60)}` : "edited a board card",
-    pipeline: a => a.op === "insert" ? `added lead ${nw(a, "name") || a.row_key}` : "fu_stage" in ch(a) ? `set ${firstName(nm(a.row_key))}'s follow-up stage to ${String(nw(a, "fu_stage") || "none").replace(/_/g, " ")}` : `edited lead ${firstName(nm(a.row_key))}`,
-    lead_flags: a => "lost_reason" in ch(a) ? (nw(a, "lost_reason") ? `marked ${firstName(nm(a.row_key))} lost (${String(nw(a, "lost_reason")).replace(/_/g, " ")})` : `marked ${firstName(nm(a.row_key))} not lost`) : `wrote a note on ${firstName(nm(a.row_key))}`,
+    clients: ["clients", a => a.op === "insert" ? `Added client ${nw(a, "name") || ""}` : "archived_at" in ch(a) ? `${nw(a, "archived_at") ? "Archived" : "Restored"} client ${((R() && R().raw && R().raw.clients) || []).find(c => c.id === a.row_key)?.name || ""}` : `Edited a client (${keys(a).join(", ").replace(/_/g, " ")})`, () => pg("clientlist", "Clients")],
+    orders: ["money", a => a.op === "insert" ? `Added an order (${nw(a, "kind") || ""}${nw(a, "shorts_bought") ? ", " + nw(a, "shorts_bought") + " videos" : ""})` : "status" in ch(a) ? `Set an order to ${nw(a, "status")}` : `Edited an order (${keys(a).join(", ").replace(/_/g, " ")})`, () => pg("clientlist", "Clients", "s=deliver")],
+    payments: ["money", a => a.op === "insert" ? `Added a payment of ${money({ amount: nw(a, "amount"), currency: nw(a, "currency") })} from ${nw(a, "payer_name") || "a client"}` : "voided_at" in ch(a) ? `${nw(a, "voided_at") ? "Voided" : "Restored"} a payment` : "Edited a payment note", () => pg("money", "Money", "s=paid")],
+    obligations: ["clients", a => "status" in ch(a) ? `Marked “${cut(nw(a, "title") || "an obligation", 60)}” ${nw(a, "status")}` : a.op === "insert" ? "Added an obligation" : "Added a note to an obligation", () => pg("obligations", "Obligations")],
+    tasks: ["internal", a => a.op === "insert" ? "" : "status" in ch(a) ? `${({ done: "Finished", dropped: "Removed", todo: "Reopened", doing: "Started", waiting: "Parked" })[nw(a, "status")] || "Moved"} a to-do` : "Edited a to-do", () => pg("todos", "To-dos")],
+    todo_cards: ["internal", a => a.op === "insert" ? "" : "Edited a board card", () => pg("todos", "To-dos")],
+    pipeline: ["replies", a => a.op === "insert" ? `Added lead ${nw(a, "name") || a.row_key}` : "fu_stage" in ch(a) ? `Set ${firstName(nm(a.row_key))}'s follow-up stage to ${String(nw(a, "fu_stage") || "none").replace(/_/g, " ")}` : `Edited lead ${firstName(nm(a.row_key))}`, a => lead(a.row_key)],
+    lead_flags: ["replies", a => "lost_reason" in ch(a) ? (nw(a, "lost_reason") ? `Marked ${firstName(nm(a.row_key))} lost (${String(nw(a, "lost_reason")).replace(/_/g, " ")})` : `Marked ${firstName(nm(a.row_key))} not lost`) : `Wrote a note on ${firstName(nm(a.row_key))}`, a => lead(a.row_key)],
   };
-  (aud || []).forEach(a => { const f = ED[a.table_name]; if (!f) return; const who = String(a.actor || "A founder").split(/\s+/)[0];
-    ev.push({ k: "edit", p: /^benas/i.test(who) ? "Benas" : /^simas/i.test(who) ? "Simas" : "AI", at: a.at, who, txt: `${who} ${f(a)}` }); });
-  jobs.forEach(j => ev.push({ k: "job", p: "AI", at: j.updated_at, who: aiName(j.side, j.lane), txt: `${j.status === "failed" ? "Could not finish" : "Finished"}: ${cut(plain(j.title), 110) || "a job"}`, cls: j.status === "failed" ? "r" : "" }));
+  (aud || []).forEach(a => { const f = ED[a.table_name]; if (!f) return; const txt = f[1](a); if (!txt) return;
+    ev.push({ g: f[0], at: a.at, who: String(a.actor || "A founder").split(/\s+/)[0], txt, ln: f[2](a) }); });
+  jobs.forEach(j => ev.push({ g: j.lane === "video" ? "videos" : "internal", at: j.updated_at, who: aiName(j.side, j.lane), txt: `${j.status === "failed" ? "Could not finish" : "Finished"}: ${cut(plain(j.title), 110) || "a job"}`, ln: pg("ai", "AI work"), cls: j.status === "failed" ? "r" : "" }));
   return { ev: ev.filter(x => x.at).sort((a, b) => ms(b.at) - ms(a.at)), since, at: new Date().toISOString() };
 }
+const actMatch = q => x => !q || (x.who + " " + x.txt).toLowerCase().includes(q);
+const actLink = l => !l ? "" : l.email ? `<button type="button" class="w2a-lk" data-act="lead" data-email="${esc(l.email)}">Open lead</button>`
+  : l.url ? `<a class="w2a-lk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : go(l.p, esc(l.l), l.x, "w2a-lk");
+const actRow = x => `<li class="w2a-row${x.cls === "r" ? " w2a-bad" : ""}"><time class="w2a-t" datetime="${esc(x.at)}">${esc(hm(x.at))}</time><b class="w2a-who">${esc(cut(x.who, 28))}</b><span class="w2a-what">${x.cls === "r" ? '<i class="w2a-dot" aria-hidden="true"></i>' : ""}${esc(cut(x.txt, 150))}</span><span class="w2a-go">${actLink(x.ln)}</span></li>`;
+function actChips(d) {
+  const L = d.ev.filter(actMatch(ACT_Q.toLowerCase())), n = g => g === "all" ? L.length : L.filter(x => x.g === g).length;
+  return ["all"].concat(Object.keys(GROUPS)).map(g => `<button type="button" class="hb-fchip" data-hb-g="${g}" aria-pressed="${g === ACT_G}">${esc(g === "all" ? "All" : GROUPS[g])} <small>${n(g)}</small></button>`).join("");
+}
 function actList(d) {
-  const q = ACT_Q.toLowerCase(), L = d.ev.filter(x => (ACT_KIND === "all" || x.k === ACT_KIND) && (ACT_WHO === "all" || x.p === ACT_WHO) && (!q || (x.who + " " + x.txt + " " + (x.sub || "")).toLowerCase().includes(q)));
+  const L = d.ev.filter(x => ACT_G === "all" || x.g === ACT_G).filter(actMatch(ACT_Q.toLowerCase()));
   let day = "";
-  return L.length ? `<ol class="hb-feed hb-log">${L.slice(0, 400).map(x => { const dd = vDate(x.at), head = dd !== day ? `<li class="hb-day">${esc(dd === today() ? "Today" : new Date(x.at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }))}</li>` : ""; day = dd; return head + feedRow(x); }).join("")}</ol>${L.length > 400 ? `<p class="hb-foot">Showing the newest 400 of ${L.length}. Narrow the filter to see older ones.</p>` : ""}` : empty("Nothing in this range.");
+  return L.length ? `<ol class="w2a-list">${L.slice(0, 400).map(x => { const dd = vDate(x.at), head = dd !== day ? `<li class="w2a-day">${esc(dd === today() ? "Today" : new Date(x.at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }))}</li>` : ""; day = dd; return head + actRow(x); }).join("")}</ol>${L.length > 400 ? `<p class="hb-foot">Showing the newest 400 of ${L.length}. Pick a group or search to see older ones.</p>` : ""}`
+    : empty(ACT_G === "idea" && !ACT_Q ? "No new cards on the To-dos board in this range." : "Nothing in this range.");
 }
 function viewActivity(d) {
-  const n = k => d.ev.filter(x => k === "all" || x.k === k).length;
-  return `<div class="hb-wrap">
-    <div class="hb-tools">
-      <div class="hb-fchips" role="group" aria-label="Type">${["all"].concat(Object.keys(KINDS)).map(k => `<button type="button" class="hb-fchip" data-hb-kind="${k}" aria-pressed="${k === ACT_KIND}">${esc(k === "all" ? "All" : KINDS[k])} <small>${n(k)}</small></button>`).join("")}</div>
-      <div class="hb-fchips" role="group" aria-label="Who">${Object.keys(WHO).map(k => `<button type="button" class="hb-fchip" data-hb-who="${k}" aria-pressed="${k === ACT_WHO}">${esc(WHO[k])}</button>`).join("")}</div>
-      <div class="hb-fchips" role="group" aria-label="Range">${Object.keys(RANGES).map(r => `<button type="button" class="hb-fchip" data-hb-range="${r}" aria-pressed="${r === ACT_RANGE}">${r === "24h" ? "24 h" : r === "7d" ? "7 days" : "30 days"}</button>`).join("")}</div>
-      <label class="hb-find"><span class="sr">Filter the log</span><input type="search" id="hb-act-q" placeholder="Filter: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
+  return `<div class="hb-wrap w2a">
+    <div class="hb-fchips w2a-chips" role="group" aria-label="Show">${actChips(d)}</div>
+    <div class="w2a-tools">
+      <label class="hb-find"><span class="sr">Search the log</span><input type="search" id="hb-act-q" placeholder="Search: a name, an email, a word" value="${esc(ACT_Q)}" autocomplete="off" spellcheck="false"></label>
+      <label class="w2a-range"><span class="sr">Time range</span><select id="w2a-range">${Object.keys(RANGES).map(r => `<option value="${r}"${r === ACT_RANGE ? " selected" : ""}>${RANGES[r][1]}</option>`).join("")}</select></label>
     </div>
     <section class="hb-card" id="hb-act-list">${actList(d)}</section>
-    <p class="hb-foot">Emails we sent, payments, samples and videos sent, client promises kept or missed, and what the AIs did. Read ${esc(ago(d.at))}.</p>
+    <p class="hb-foot">Times in Vilnius. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 function wireActivity(A) {
-  const root = A.el, d = CUR.activity, list = () => root.querySelector("#hb-act-list");
-  root.querySelectorAll("[data-hb-kind]").forEach(b => b.addEventListener("click", () => { ACT_KIND = b.dataset.hbKind; root.querySelectorAll("[data-hb-kind]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
-  root.querySelectorAll("[data-hb-who]").forEach(b => b.addEventListener("click", () => { ACT_WHO = b.dataset.hbWho; root.querySelectorAll("[data-hb-who]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); list().innerHTML = actList(d); }));
-  root.querySelectorAll("[data-hb-range]").forEach(b => b.addEventListener("click", () => { if (ACT_RANGE === b.dataset.hbRange) return; ACT_RANGE = b.dataset.hbRange; window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("activity"); }));
+  const root = A.el, d = CUR.activity, list = () => root.querySelector("#hb-act-list"), chips = root.querySelector(".w2a-chips");
+  const redraw = counts => { const l = list(); if (!l || !l.isConnected) return; l.innerHTML = actList(d); if (counts && chips) chips.innerHTML = actChips(d); };
+  if (chips) chips.addEventListener("click", e => { const b = e.target.closest("[data-hb-g]"); if (!b) return; ACT_G = b.dataset.hbG; chips.querySelectorAll("[data-hb-g]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); redraw(false); });
+  const sel = root.querySelector("#w2a-range");
+  if (sel) sel.addEventListener("change", () => { ACT_RANGE = sel.value; window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("activity"); });
   const inp = root.querySelector("#hb-act-q"); let t = 0;
-  if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); const l = list(); if (l && l.isConnected) l.innerHTML = actList(d); }, 150); });
+  if (inp) inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { ACT_Q = inp.value.trim(); redraw(true); }, 150); });
 }
 
 /* ================= Obligations ================= */
@@ -403,9 +451,13 @@ function viewObligations(d) {
   const g = { "Late or missed": [], "Due today": [], "Next 7 days": [], "Later": [], "No date": [] };
   const late = o => o.due_at && ms(o.due_at) < now;
   d.open.forEach(o => { const t = ms(o.due_at); (o.status === "missed" || late(o) ? g["Late or missed"] : !o.due_at ? g["No date"] : t < endT ? g["Due today"] : t < end7 ? g["Next 7 days"] : g["Later"]).push(o); });
-  const row = o => `<tr class="${o.status === "missed" || late(o) ? "hb-late" : ""}"><td>${o.due_at ? esc(when(o.due_at)) : "no date"}${late(o) ? `<small class="dn">late ${esc(hrs((now - ms(o.due_at)) / 36e5))}</small>` : ""}</td><td><b>${esc(o.clients && o.clients.name || "—")}</b></td><td>${esc(o.title)}${o.note ? `<small>${esc(cut(o.note, 140))}</small>` : ""}</td><td>${chip(o.kind.replace(/_/g, " "))}</td><td>${o.status === "missed" ? chip("missed", "r") : esc(o.owner || "")}</td></tr>`;
-  const tbl = rows => `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Due</th><th>Client</th><th>What</th><th>Kind</th><th>Owner</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
+  /* 12-19 round 3: plain words for kind and owner; one row = when, client, what, who */
+  const KIND = { posting_day: "Post day", video: "Video due", renewal: "Renewal", report: "Report", promise: "Promise", onboarding: "Onboarding", posting_setup: "Posting setup" };
+  const WHO = { simas: "Simas", benas: "Benas", "simas-ai": "Simas's Claude", "benas-ai": "Benas's Claude", video: "Video tab" };
+  const row = o => `<tr class="ob-r${o.status === "missed" || late(o) ? " hb-late" : ""}"><td class="ob-due">${o.due_at ? esc(when(o.due_at)) : "no date"}${o.status === "missed" ? `<small class="dn">missed</small>` : late(o) ? `<small class="dn">late ${esc(hrs((now - ms(o.due_at)) / 36e5))}</small>` : ""}</td><td class="ob-what"><b>${esc(o.clients && o.clients.name || "—")}</b> ${chip(KIND[o.kind] || String(o.kind || "").replace(/_/g, " "))}<span class="ob-t">${esc(o.title)}</span>${o.note ? `<small>${esc(cut(o.note, 140))}</small>` : ""}</td><td class="ob-who">${esc(WHO[o.owner] || o.owner || "—")}</td></tr>`;
+  const tbl = rows => `<div class="hb-scroll"><table class="hb-tbl ob-tbl"><thead><tr><th>Due</th><th>Client and what</th><th>Who</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
   return `<div class="hb-wrap">
+    <p class="ob-ex">An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.</p>
     <div class="hb-kpis">${Object.entries(g).map(([k, v]) => tile(k, nf.format(v.length), k === "Later" ? "beyond 7 days" : k === "No date" ? "open, no due date set" : "open obligations", { cls: k === "Late or missed" && v.length ? "hb-bad" : "" })).join("")}${tile("Done in 7 days", nf.format(d.recent.length), "closed with proof")}</div>
     ${Object.entries(g).filter(([, v]) => v.length).map(([k, v]) => card(esc(k), tbl(v))).join("") || card("Open", empty("No open obligations."))}
     <p class="hb-foot">From public.obligations (scripts/obligations_from_payments.py). Read-only. Read ${esc(ago(d.at))}.</p>
@@ -431,17 +483,20 @@ function storageCard(x) {
     <table class="hb-tbl"><thead><tr><th>Part of the database</th><th>Size</th><th>Share</th></tr></thead><tbody>${(d.modules || []).map(m => `<tr><td>${esc(m.name)}</td><td>${mb(m.bytes)}</td><td>${Math.round(100 * m.bytes / (d.db || 1))}%</td></tr>`).join("")}</tbody></table>
     <p class="hb-foot">${PLAN.name} plan limits. ${nf.format(d.files_n || 0)} files. Server disk: ${mb(d.disk_used)} of ${mb(d.disk_total)}. Measured ${esc(ago(x.updated_at))}, refreshed every hour.</p></div>`);
 }
-function viewIntegrations(d) {
-  const now = Date.now(), grp = SVC.map(s => [s[0], []]);
-  d.rows.forEach(r => grp[SVC.findIndex(s => s[1].test(r.name))][1].push(r));
+function viewIntegrations(d) {   // 12-19 wave 2 SIMAS: storage first; one simple list (name, OK / broken, last run, one line); broken first, working folded
+  const now = Date.now();
   const stale = r => r.max_age_min && now - ms(r.ran_at) > r.max_age_min * 6e4;
-  const st = r => r.ok === false ? chip("failed", "r") : stale(r) ? chip("late", "o") : chip("OK", "g");
-  const bad = d.rows.filter(r => r.ok === false || stale(r)).length;
+  const st = r => r.ok === false ? chip("Broken", "r") : stale(r) ? chip("Late", "o") : chip("OK", "g");
+  const nm = r => { const h = /^hb:([a-z]+):(.+)$/.exec(r.name); const t = (h ? h[2] : r.name).replace(/[_-]+/g, " "); return (h ? `${SIDE[h[1]] || h[1]}'s heartbeat: ` : "") + t.charAt(0).toUpperCase() + t.slice(1); };
+  const svc = r => (SVC.find(x => x[1].test(r.name)) || ["CRM jobs"])[0];
+  const row = r => `<li class="hb-ok"><span class="hb-okb"><b title="${esc(r.name)}">${esc(nm(r))}</b><small>${esc(cut(r.detail && !/^\s*[{[]/.test(r.detail) ? r.detail : svc(r), 90))}</small></span><span class="w2-ir">${st(r)}<small>${esc(ago(r.ran_at))}</small></span></li>`;
+  const byName = (a, b) => nm(a).localeCompare(nm(b));
+  const bad = d.rows.filter(r => r.ok === false || stale(r)).sort(byName), fine = d.rows.filter(r => !(r.ok === false || stale(r))).sort(byName);
   return `<div class="hb-wrap">
-    <div class="hb-kpis">${tile("Sync jobs", nf.format(d.rows.length), "rows in sync_status", { ic: ["link", "blue"] })}${tile("Failed or late", nf.format(bad), bad ? "see the red and orange rows" : "all fresh", { cls: bad ? "hb-bad" : "", ic: ["alert", "red"] })}</div>
-    ${grp.filter(g => g[1].length).map(([name, rows]) => card(esc(name), `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Job</th><th>Status</th><th>Last run</th><th>Detail</th></tr></thead><tbody>${rows.sort((a, b) => a.name.localeCompare(b.name)).map(r => `<tr><td><b>${esc(r.name)}</b>${r.max_age_min ? `<small>expected every ${esc(r.max_age_min < 120 ? r.max_age_min + " min" : Math.round(r.max_age_min / 60) + " h")} or less</small>` : ""}</td><td>${st(r)}</td><td>${esc(ago(r.ran_at))}</td><td class="hb-det">${esc(cut(r.detail, 160))}</td></tr>`).join("")}</tbody></table></div>`)).join("")}
     ${storageCard(d.sto)}
-    <p class="hb-foot">From public.sync_status: each sync job writes its own row when it runs. Read ${esc(ago(d.at))}.</p>
+    ${card("Integrations", `${bad.length ? `<ul class="hb-oks">${bad.map(row).join("")}</ul>` : `<p class="w2-allok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>All ${nf.format(fine.length)} syncs work.</p>`}
+      ${fine.length ? `<details class="w2-fold"><summary>${nf.format(fine.length)} working</summary><ul class="hb-oks">${fine.map(row).join("")}</ul></details>` : ""}`, `<span class="hb-sub">${bad.length ? `${nf.format(bad.length)} broken or late` : "all fresh"}</span>`)}
+    <p class="hb-foot">Each sync writes its own row in sync_status when it runs. Late = no run within its expected time. Read ${esc(ago(d.at))}.</p>
   </div>`;
 }
 
@@ -461,10 +516,10 @@ document.addEventListener("click", ev => {
 const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
 P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "CRM database");
 P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What is each AI doing, and what does it need from you?"], loadSupervisor, viewSupervisor, null, "AI reports");
-P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Every scheduled job: what it does, how often it ran this month, and how often it worked."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
+P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Failed or late jobs first. Healthy ones are folded below."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
 P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "What happened, and who did it? Newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
 P.obligations = page("obligations", "Obligations", ["Obli<em class=\"sf\">gations</em>", "Everything we owe a client, with a date. Late first."], loadObligations, viewObligations, null, "obligations");
-P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "When each sync last ran and whether it worked."], loadIntegrations, viewIntegrations, null, "sync_status");
+P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "Storage, and whether each sync works."], loadIntegrations, viewIntegrations, null, "sync_status");
 
 /* ================= menu badges + Supervisor live dot ================= */
 const sbc = () => window.BEJU_CRM_SB;

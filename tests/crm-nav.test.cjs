@@ -9,7 +9,11 @@ const html = readFileSync('crm/index.html', 'utf8');
 test('every old ?p= page and badge keeps its menu entry', () => {
   const doc = new JSDOM(html).window.document;
   const navs = new Set([...doc.querySelectorAll('#snav a[data-nav]')].map(a => a.dataset.nav));
-  for (const p of ['dashboard', 'approvals', 'active', 'expenses', 'email', 'clients', 'funnel', 'samples', 'perf', 'weekly', 'todos', 'ghl', 'ai', 'slack',
+  // 12-19 SIMAS: Classic pages left the main menu; a page may live in a second sidebar (side.js SUBNAV) instead.
+  // Classic home ('dashboard') and Active now ('active') were removed from menus on purpose; their ?p= links still route.
+  const side = require('fs').readFileSync(require('path').join(__dirname, '..', 'crm', 'side.js'), 'utf8');
+  for (const m of side.matchAll(/\["[^"\]]+", "([a-z]+)", "/g)) navs.add(m[1]);
+  for (const p of ['approvals', 'expenses', 'email', 'clients', 'funnel', 'samples', 'perf', 'weekly', 'todos', 'ghl', 'ai', 'slack',
     'overview', 'contacts', 'obligations', 'supervisor', 'automations', 'activity', 'integrations']) assert.ok(navs.has(p), 'menu lost ' + p);
   for (const id of ['sn-approvals-n', 'sn-todo-n', 'sn-talk-li', 'sn-tog', 'sn-menu', 'sn-scrim', 'sn-live']) assert.ok(doc.getElementById(id), 'missing #' + id);
   const scripts = [...doc.querySelectorAll('script[src]')].map(s => s.getAttribute('src').split('?')[0]);
