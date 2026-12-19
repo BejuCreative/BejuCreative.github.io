@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, inboxDay, push] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -75,13 +75,14 @@ async function readSnap(A) {
     A.all("pipeline", "email,name,show,owner,status,yes_at,delivered_at,stage_changed_at,updated_at,drive_link,fu_stage"),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     A.all("drafts_waiting", "*").catch(() => null),
+    A.all("fathom_followups", "id,lead_name,lead_email,slot_start,slot_text,meeting_title,approval_id,action", q => q.eq("action", "card")).catch(() => null),
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -127,10 +128,16 @@ function viewToday(S, A) {
   o.renewals.filter(c => ms(c.due_at) < now + 7 * DAY).forEach(c => { const due = ms(c.due_at); imp.push({ at: due, late: due < now, t: `${cname(o, c.client_id)} renews`, w: due < now ? `late ${age(due)}` : `in ${age(due)}`, id: "obl:" + c.id }); });
   o.money.pastDue.forEach(r => imp.push({ at: ms(r.current_period_end) || now - DAY, late: true, t: `${r.name || r.email}: retainer charge failed`, w: usd(M().monthlyOf(r)), p: "money" }));
   o.money.unpaid.forEach(sc => imp.push({ at: ms(sc.sent_at), late: now - ms(sc.sent_at) > 7 * DAY, t: `${sc.client || sc.email}: offer not paid`, w: `${money(sc)} · ${age(ms(sc.sent_at))}`, id: sc.email ? "lead:" + lc(sc.email) : "", p: sc.email ? "" : "money" }));
-  if (o.goes.length) imp.push({ at: Math.min(...o.goes.map(g => ms(g.at))), late: true, t: `${o.goes.length} approval${o.goes.length === 1 ? "" : "s"} waiting for a founder`, w: `oldest ${age(Math.min(...o.goes.map(g => ms(g.at))))}`, p: "approvals", key: "goes.waiting", n: o.goes.length });
+  /* 12-19: a follow-up call agreed in a Fathom call (fathom_followups -> a card in Needs your OK). One plain line each; it opens the card, which has the Book link. */
+  const ffBy = new Map((S.fathom || []).filter(f => f.approval_id).map(f => [String(f.approval_id), f]));
+  const ffGoes = o.goes.filter(g => ffBy.has(String(g.approvalId))), otherGoes = o.goes.filter(g => !ffBy.has(String(g.approvalId)));
+  ffGoes.forEach(g => { const f = ffBy.get(String(g.approvalId)), at = f.slot_start ? ms(f.slot_start) : 0;
+    const when = at ? new Date(at).toLocaleString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "") : (f.slot_text || "time not clear");
+    imp.push({ at: 1, late: true, t: `${f.lead_name || f.lead_email || "A lead"} agreed a call ${when}: book it`, w: "Needs your OK", p: "approvals", x: "id=" + encodeURIComponent(String(g.approvalId)) }); });
+  if (otherGoes.length) imp.push({ at: Math.min(...otherGoes.map(g => ms(g.at))), late: true, t: `${otherGoes.length} approval${otherGoes.length === 1 ? "" : "s"} waiting for a founder`, w: `oldest ${age(Math.min(...otherGoes.map(g => ms(g.at))))}`, p: "approvals", key: "goes.waiting", n: otherGoes.length });
   if (D && D.sampDue && D.sampDue.n) imp.push({ at: now - DAY, late: !!D.sampDue.late, t: `${D.sampDue.n} free sample${D.sampDue.n === 1 ? "" : "s"} to send`, w: D.sampDue.late ? `${D.sampDue.late} over a day old` : "today", p: "samples" });
   imp.sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
-  const impLine = r => `<li class="${r.late ? "late" : ""}">${r.id ? `<a href="?p=job&amp;id=${esc(encodeURIComponent(r.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(r.id))}">` : `<a href="?p=${esc(r.p)}" data-hb-p="${esc(r.p)}">`}<b>${esc(cut(r.t, 60))}</b><em>${esc(r.w)}</em></a></li>`;
+  const impLine = r => `<li class="${r.late ? "late" : ""}">${r.id ? `<a href="?p=job&amp;id=${esc(encodeURIComponent(r.id))}" data-hb-p="job" data-hb-x="id=${esc(encodeURIComponent(r.id))}">` : r.x ? `<a href="?p=${esc(r.p)}&amp;${esc(r.x)}" data-hb-p="${esc(r.p)}" data-hb-x="${esc(r.x)}">` : `<a href="?p=${esc(r.p)}" data-hb-p="${esc(r.p)}">`}<b>${esc(cut(r.t, 60))}</b><em>${esc(r.w)}</em></a></li>`;
   const t4 = `<div class="rl-kpi rl-big rl-imp"><span class="rl-ico t-${imp.some(r => r.late) ? "red" : "n"}">${ic("alert")}</span><small class="rl-kl">Important today</small>
     ${imp.length ? `<ul class="rl-mini">${imp.slice(0, 6).map(impLine).join("")}</ul>${imp.length > 6 ? `<small class="rl-kc">${imp.length - 6} more: ${go("calendar", "Calendar", "", "rl-link")} · ${go("money", "Money", "", "rl-link")} · ${go("samples", "Samples", "", "rl-link")}</small>` : ""}` : `<small class="rl-kc">Nothing urgent today.</small>`}</div>`;
 

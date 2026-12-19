@@ -236,6 +236,7 @@ const CATS = ["Leads", "Replies & follow-ups", "Video", "Clients", "Money", "Sys
 const JOBS = {
   crmsync: ["Mac (launchd)", "Clients", "Fills the CRM with every paying client: Stripe payments, delivered videos, show and channel.", "hourly"],
   fathomsync: ["Mac (launchd)", "Clients", "Pulls Fathom call recordings and summaries into the CRM.", "every 15 min"],
+  fathomfollowups: ["Mac (launchd)", "Replies & follow-ups", "Finds follow-up calls agreed in Fathom calls; asks a founder to book them (Needs your OK).", "hourly"],
   briefsync: ["Mac (launchd)", "Clients", "Copies brief-form answers into the CRM and rings the bell for each new form.", "every 5 min"],
   callsboard: ["Mac (launchd)", "Replies & follow-ups", "Puts every upcoming founder call on the to-do board with a prep note.", "every 15 min"],
   fu7: ["Mac (launchd)", "Replies & follow-ups", "Daily follow-up reminder, so no hot lead is forgotten.", "daily 13:30"],
