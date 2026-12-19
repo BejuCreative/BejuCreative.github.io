@@ -154,9 +154,13 @@ function viewToday(S, A) {
 }
 function goalCard(o) {
   const m = o.money, pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
-  return card("Monthly goal", m.mrr == null ? empty("Retainers could not be read.") : `<div class="rl-goal"><span class="rl-kc">MRR</span>${num("money.mrr", usd(m.mrr))}<small class="rl-kc">of ${usd(GOAL)} a month · ${Math.round(pct)}%</small>
+  return card("Monthly goal", m.mrr == null ? empty("Retainers could not be read.") : `<div class="rl-goal"><span class="rl-kc">Monthly recurring</span>${num("money.mrr", usd(m.mrr))}<small class="rl-kc">of $${Math.round(GOAL / 1000)}k a month · ${Math.round(pct)}%</small>
+    <small class="rl-kc">Paid this month: ${num("money.month", usd(m.month))}${m.monthOther && m.monthOther.length ? ` + ${m.monthOther.length} in other currencies` : ""}</small>
     <span class="rl-bar big"><i class="${w5(pct)}"></i></span><p class="rl-foot">${usd(Math.max(0, GOAL - m.mrr))} a month still to find. ${m.live.length} live retainer${m.live.length === 1 ? "" : "s"}${m.ending.length ? `, ${m.ending.length} ending` : ""}.</p></div>`, go("money", "Money", "", "rl-link"), "rl-goalc");
 }
+/* 12-19: the whole email, not the 60-char preview. The quoted older mail under "On ... wrote:" is cut, since it is already in the list. */
+const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/g, ""); const q = b.search(/\n\s*(On .{4,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
+  return (q > 0 ? b.slice(0, q) : b).split("\n").filter(l => !/^\s*>/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim() || "(empty)"; };
 const cname = (o, id) => { const c = (o.S.clients || []).find(x => x.id === id); return c ? c.name : "Client"; };
 
 /* ================= Jobs ================= */
@@ -191,7 +195,7 @@ async function loadJob(A) {
   if (x.kind === "lead") {
     const sb = A.sb();
     const [thr, log] = await Promise.all([
-      sb.from("threads").select("at,direction,subject,snippet,inbox").eq("lead_email", x.key).order("at", { ascending: false }).limit(30),
+      sb.from("threads").select("at,direction,subject,snippet,body,inbox").eq("lead_email", x.key).order("at", { ascending: false }).limit(30),
       sb.from("stage_log").select("from_status,to_status,actor,at").eq("lead_email", x.key).order("at", { ascending: false }).limit(20)]);
     x.thr = must(thr); x.log = must(log);
     const fl = await sb.from("lead_flags").select("lost_reason,lost_note,note").eq("email", x.key).maybeSingle();
@@ -213,7 +217,7 @@ function viewJob(x) {
   let body = "", side = "";
   if (x.kind === "lead") {
     const p = (x.S.pipeline || []).find(r => lc(r.email) === x.key), drive = p && safe(p.drive_link);
-    const thr = x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))} ${esc(hm(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(cut(t.snippet, 260))}</p></li>`).join("");
+    const thr = x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))} ${esc(hm(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(mailText(t))}</p></li>`).join("");
     body = card("Emails", thr ? `<ol class="rl-thread">${thr}</ol>` : empty("No emails stored for this lead."));
     side = card("Facts", `<dl class="rl-dl"><div><dt>Email</dt><dd>${esc(x.key)}</dd></div>${c.owner ? `<div><dt>Owner</dt><dd>${esc(c.owner)}</dd></div>` : ""}${c.sampleStatus ? `<div><dt>Sample</dt><dd>${esc(c.sampleStatus.toLowerCase())}</dd></div>` : ""}${c.scope ? `<div><dt>Offer</dt><dd>${esc(c.scope.offer || "")} · ${usd(c.scope.amount)} · sent ${esc(dmy(c.scope.sent_at))}</dd></div>` : ""}${c.waiting ? `<div><dt>Waiting on us</dt><dd>${esc(age(c.waiting))}</dd></div>` : ""}</dl>
       ${drive || (c.scope && safe(c.scope.url)) ? `<p class="rl-links">${drive ? `<a class="rl-open" href="${esc(drive)}" target="_blank" rel="noopener noreferrer">Sample video</a>` : ""}${c.scope && safe(c.scope.url) ? `<a class="rl-open" href="${esc(safe(c.scope.url))}" target="_blank" rel="noopener noreferrer">Scope page</a>` : ""}</p>` : ""}`)
@@ -297,7 +301,7 @@ async function loadClient(A) {
   const sb = A.sb(), em = (c.emails || []).map(lc).filter(Boolean);
   const [dl, thr] = await Promise.all([
     sb.from("deliveries").select("title,kind,link,delivered_at").eq("client_id", id).order("delivered_at", { ascending: false }).limit(20),
-    em.length ? sb.from("threads").select("lead_email,at,direction,subject,snippet").in("lead_email", em).order("at", { ascending: false }).limit(20) : Promise.resolve({ data: [] })]);
+    em.length ? sb.from("threads").select("lead_email,at,direction,subject,snippet,body").in("lead_email", em).order("at", { ascending: false }).limit(20) : Promise.resolve({ data: [] })]);
   return { S, id, c, dl: must(dl), thr: must(thr) };
 }
 function viewClient(x) {
@@ -322,7 +326,7 @@ function viewClient(x) {
     <div class="rl-two">
       <div class="rl-col2">
         ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}${k.note ? " · " + esc(cut(k.note, 80)) : ""}</small>${k.status === "open" ? oblForm(k) : ""}</span><span class="rl-acts">${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) + edLink("obl" + k.id, "Close") : chip(k.status, k.status === "missed" ? "r" : "g")}</span></li>`).join("")}</ul>` : empty("No obligations."))}
-        ${card("Emails", x.thr.length ? `<ol class="rl-thread">${x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(cut(t.snippet, 220))}</p></li>`).join("")}</ol>` : empty("No emails stored for this client."))}
+        ${card("Emails", x.thr.length ? `<ol class="rl-thread">${x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(mailText(t))}</p></li>`).join("")}</ol>` : empty("No emails stored for this client."))}
       </div>
       <div class="rl-col2">
         ${card("Open orders", `${ords.length ? `<ul class="rl-rows">${ords.map(r => `<li class="rl-row"><span class="rl-rb"><b>${esc(r.kind || "order")}${r.status === "paused" ? " · paused" : ""}</b><small>${nf.format(+r.delivered || 0)}${r.bought != null ? " / " + nf.format(r.bought) : ""} delivered · ends ${esc(dmy(r.period_end))}</small>${r.bought ? `<span class="rl-bar"><i class="${w5(100 * (+r.delivered || 0) / r.bought)}"></i></span>` : ""}</span>${go("job", "Open", "id=" + encodeURIComponent("order:" + r.id))}</li>`).join("")}</ul>` : empty("No open orders.")}
@@ -568,7 +572,7 @@ function meter() {
   const r = window.BEJU_CRM_REPLIES, raw = r && r.raw, box = document.getElementById("rl-meter"); if (!box) return;
   const m = raw && Array.isArray(raw.retainers) ? M().mrr(raw.retainers) : null; if (!m) return;
   const pct = 100 * m.mrr / GOAL;
-  box.innerHTML = `<span class="rl-mh"><b>Monthly goal</b><small><span data-m="money.mrr">${usd(m.mrr)}</span> of ${usd(GOAL)}</small></span><span class="rl-bar"><i class="${w5(pct)}"></i></span>`;
+  box.innerHTML = `<span class="rl-mh"><b>Monthly recurring</b><small><span data-m="money.mrr">${usd(m.mrr)}</span> of $${Math.round(GOAL / 1000)}k</small></span><span class="rl-bar"><i class="${w5(pct)}"></i></span>`;
   box.hidden = false;
 }
 addEventListener("beju-crm:data", meter);
