@@ -40,6 +40,7 @@ function vStart(ymd) {   // the UTC instant of Vilnius midnight on ymd
   new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(g).forEach(x => p[x.type] = x.value);
   return +g - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - +g);
 }
+const usDay = t => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
 const addD = (ymd, n) => new Date(Date.parse(ymd + "T12:00:00Z") + n * DAY).toISOString().slice(0, 10);
 
 /* ---------- small view pieces (the reel's parts: tinted icon circle, big number, tiny caption; outline "Open"; black pill) ---------- */
@@ -62,7 +63,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, syncOut, readyLeads] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -76,7 +77,7 @@ async function readSnap(A) {
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     A.all("drafts_waiting", "*").catch(() => null),
     A.all("fathom_followups", "id,lead_name,lead_email,slot_start,slot_text,meeting_title,approval_id,action", q => q.eq("action", "card_failed")).catch(() => null),   // Astra 12-20 #13: the writer never writes "card"; a FAILED card is the one nobody else shows
-    A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
+    A.all("inbox_daily", "email,new_leads,sent,replies", q => q.eq("day", usDay(now))).catch(() => null),   // 12-20: Instantly's sending day (US Central), same as Outreach
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
     sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
     A.all("scope_items", "id,client_id,area,title,detail,due_at,status").catch(() => null),   // 12-20: what we promised each client (Hub fills it, read-only here)
@@ -84,12 +85,13 @@ async function readSnap(A) {
     A.all("promises", "id,lead_email,promise,status,owner,due_at", q => q.or(`status.eq.open,created_at.gte.${new Date(now - 60 * DAY).toISOString()}`)).catch(() => null),
     A.all("call_tasks", "id,touch_id,lead_email,text,owner,due_at", q => q.is("done_at", null)).catch(() => null),   // 12-20 action queue: open call tasks
     A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
+    A.all("sync_status", "name,ran_at,ok,detail", q => q.in("name", ["new_lead_target", "instantly"])).catch(() => null),
     sb.rpc("crm_ready_leads").then(r => r.error || !r.data || Array.isArray(r.data) || !("all" in r.data) ? null : r.data, () => null),   // 12-20 Simas: leads ready to push today
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads, syncOut, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -360,7 +362,27 @@ function viewToday(D, A) {
         : `<p class="bt-empty">${tdIcon("check")}<span>Nothing here</span></p>`}</section>`; };
   const mineSeg = /^(Simas|Benas)$/.test(me) ? `<span class="rl-seg td-mine" role="group" aria-label="Whose tasks"><button type="button" data-tdmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-tdmine="1" aria-pressed="${mine}">Mine</button></span>` : "";
   const notes = `${hidden ? `<p class="td-note">${nf.format(hidden)} of the other founder's ${hidden === 1 ? "item is" : "items are"} hidden (Mine).</p>` : ""}${!o.goesKnown ? `<p class="td-note">Approvals not read yet.</p>` : ""}`;
+  /* 12-20 SIMAS: Outreach today on Today. Sent / new leads / replies = inbox_daily for Instantly's sending day (US Central, same as
+     Outreach). Pushed = push ledger today, vs the target job. Scraped = lead funnel today. Ready = crm_ready_leads. Unread = "—". */
+  const IB = Array.isArray(S.inboxDay) ? S.inboxDay : null, sideOf = e => { const l = lc(e).split("@")[0]; return /^(simas|simon)/.test(l) ? "S" : /^(ben|benas)/.test(l) ? "B" : "O"; };
+  const ib = IB ? IB.reduce((a, r) => { const k = sideOf(r.email), n = +r.sent || 0; a.all += n; a[k] += n; a.nl += +r.new_leads || 0; a.rep += +r.replies || 0; return a; }, { all: 0, S: 0, B: 0, O: 0, nl: 0, rep: 0 }) : null;
+  const PU = S.push && S.push.today ? S.push : null, FU = PU && PU.funnel && PU.funnel.today ? PU.funnel.today : null;
+  const tgRow = (S.syncOut || []).find(x => x.name === "new_lead_target"), insRow = (S.syncOut || []).find(x => x.name === "instantly");
+  const tgN = M() && M().parseTarget && tgRow ? M().parseTarget(tgRow).value : null;
+  const scr = FU ? ["simas", "benas", "unknown"].reduce((a, k) => a + (+((FU[k] || {}).scraped) || 0), 0) : null;
+  const st = (lab, v, sub, tone = "") => `<div class="bt-stat"${tone ? ` data-tone="${tone}"` : ""}><small>${lab}</small><b>${v}</b><span>${sub}</span></div>`;
+  const outTile = `<section class="ds-card bt-tile" id="bt-out"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdLogo("instantly", 18) || tdIcon("send")}</i><h2>Outreach today</h2><a class="bt-hlink" href="?p=outreach" data-hb-p="outreach">Outreach</a></header>
+    <div class="bt-stats">
+      ${st("Emails sent", ib ? nf.format(ib.all) : "—", ib ? `Simas ${nf.format(ib.S)} · Benas ${nf.format(ib.B)}${ib.O ? ` · other ${nf.format(ib.O)}` : ""}` : "Instantly not read")}
+      ${st("New leads emailed", ib ? nf.format(ib.nl) : "—", "first email today")}
+      ${st("Replies", ib ? nf.format(ib.rep) : "—", "today")}
+      ${st("Leads pushed", PU ? nf.format(+PU.today.all || 0) : "—", PU ? (tgN ? `${Math.round(100 * (+PU.today.all || 0) / tgN)}% of ${nf.format(tgN)} target` : "no target set") : "ledger not read", tgRow && tgRow.ok === false ? "watch" : "")}
+      ${st("Scraped", scr == null ? "—" : nf.format(scr), "today")}
+      ${st("Ready to send", RL ? nf.format(+RL.all || 0) : "—", "scraped, not pushed")}
+    </div>
+    <p class="td-note bt-foot">US sending day ${esc(usDay(now))}${insRow ? ` · Instantly synced ${esc(ago(insRow.ran_at))}${insRow.ok === false ? " (partial)" : ""}` : ""}</p></section>`;
   const bento = `<div class="bt-grid" id="td-list">
+    ${outTile}
     ${tile("todo", "bolt", "accent", "To do", "bt-big", mineSeg, notes)}
     ${tile("calls", "phone", "info", "Calls", "bt-side")}
     ${tile("deliver", "video", "pink", "Deliver today", "bt-third")}
