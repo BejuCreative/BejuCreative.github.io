@@ -369,7 +369,7 @@ Deno.serve(async (req) => {
       const report = {
         id, created: new Date().toISOString(),
         channel: ch ? { id: ch.id, name: ch.name, avatar: ch.avatar, handle: ch.handle, subscribers: ch.subscribers, long_last_90d: ch.long_last_90d, shorts_last_90d: ch.shorts_last_90d,
-          videos_read: ch.videos.length, latest: ch.videos.slice(0, 3).map((v: any) => ({ id: v.id, title: v.title })) } : null,
+          videos_read: ch.videos.length, latest: ch.videos.slice(0, 3).map((v: any) => ({ id: v.id, title: v.title, short: v.seconds <= 180 })), latest_long: ch.videos.filter((v: any) => v.seconds > 180).slice(0, 3).map((v: any) => ({ id: v.id, title: v.title })) } : null,
         math: { source, views_per_video: Math.round(perVideo), videos_per_month: Math.round(perMonth * 10) / 10, price_label: PRICE[answers.price].label, ...m },
         no_price: answers.price === "none",
         headline_leak: ins.headline_leak, leaks: ins.leaks, shorts: ins.shorts,
@@ -395,7 +395,7 @@ Deno.serve(async (req) => {
       const ch = await channelData(cid).catch(() => null);
       if (!ch) return json({ error: "not_found" }, 404, h);
       return json({ channel: { name: ch.name, avatar: ch.avatar, handle: ch.handle, subscribers: ch.subscribers, videos_read: ch.videos.length,
-        long_last_90d: ch.long_last_90d, shorts_last_90d: ch.shorts_last_90d, latest: ch.videos.slice(0, 3).map((v: any) => ({ id: v.id, title: v.title })) } }, 200, h);
+        long_last_90d: ch.long_last_90d, shorts_last_90d: ch.shorts_last_90d, latest: ch.videos.slice(0, 3).map((v: any) => ({ id: v.id, title: v.title, short: v.seconds <= 180 })), latest_long: ch.videos.filter((v: any) => v.seconds > 180).slice(0, 3).map((v: any) => ({ id: v.id, title: v.title })) } }, 200, h);
     }
 
     if (body.action === "lead") {
