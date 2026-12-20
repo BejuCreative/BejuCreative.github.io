@@ -35,8 +35,8 @@ const qs = () => new URLSearchParams(location.search);
 const ST = {
   lead: ["Lead", "user", "neutral"], sample: ["Free sample", "video", "pink"], call: ["Call", "phone", "info"], paid: ["Paid", "money", "money"],
   onboarding: ["Onboarding", "flag", "teal"], delivering: ["Delivering", "play", "accent"], renewal_due: ["Renewal due", "renew", "watch"],
-  renewed: ["Renewed", "check", "ok"], lost: ["Lost", "x", "neutral"] };
-const SHORT = { sample: "Sample", onboarding: "Onboard", delivering: "Delivery", renewal_due: "Renewal" };
+  renewed: ["Renewed", "check", "ok"], delivered: ["Pack delivered", "check", "ok"], lost: ["Lost", "x", "neutral"] };
+const SHORT = { sample: "Sample", onboarding: "Onboard", delivering: "Delivery", renewal_due: "Renewal", delivered: "Delivered" };
 const TRACK = ["lead", "sample", "call", "paid", "onboarding", "delivering", "renewal_due", "renewed"];
 const MOOD = { happy: ["Happy", "smile", "ok"], ok: ["OK", "meh", "watch"], risk: ["At risk", "frown", "risk"] };
 const stPill = k => { const s = ST[k] || [k || "Unknown", "spark", "neutral"]; return `<span class="ds-pill" data-tone="${s[2]}">${I(s[1])}${esc(s[0])}</span>`; };
@@ -69,7 +69,7 @@ function leftOf(c) {
 }
 function renewOf(c) {
   const r = c.renewal;
-  if (!r) return c.stage === "renewal_due" ? { txt: "Pack done", tone: "watch" } : { txt: "—", tone: "missing" };
+  if (!r) return c.stage === "delivered" ? { txt: "Pack done", tone: "watch" } : { txt: "—", tone: "missing" };
   const n = r.days_left;
   if (r.status === "past_due") return { txt: "Past due", tone: "risk" };
   if (n == null) return { txt: "—", tone: "missing" };   // no charge date on record: never "0 days"
@@ -129,6 +129,8 @@ async function load(A) {
     const live = subs.find(r => /active|trialing|past_due/.test(r.status || "")) || null;
     c._stripe = live ? `https://dashboard.stripe.com/subscriptions/${encodeURIComponent(live.id)}` : "";
     /* r9 #21: days to renewal = Vilnius calendar days (charge date minus today), not a ceil of the millisecond gap */
+    /* 12-20 SIMAS: the server puts every finished pack in renewal_due. Only a subscription renews: a pack with none is Delivered. */
+    if (c.stage === "renewal_due" && !c.renewal) c.stage = "delivered";
     if (c.renewal && c.renewal.at && !isNaN(+new Date(c.renewal.at))) c.renewal.days_left = Math.round((Date.parse(vday(c.renewal.at)) - Date.parse(vday(Date.now()))) / 864e5);
   });
   return { list: Array.isArray(j) ? j : [], counts: cnt || null, leadN, owners: !!ct, at: (cnt && cnt.at) || new Date().toISOString() };
@@ -136,7 +138,7 @@ async function load(A) {
 const LOGO_LABEL = n => W.BEJU_LOGO && W.BEJU_LOGO.label ? W.BEJU_LOGO.label(n) : String(n || "");
 
 /* ---------- list view ---------- */
-const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due", "Renewal stage"], ["attn", "Need attention"], ["lost", "Lost"], ["all", "All"]];
+const STABS = [["active", "Active"], ["delivering", "Delivering"], ["renewal_due", "Renewal stage"], ["delivered", "Packs delivered"], ["attn", "Need attention"], ["lost", "Lost"], ["all", "All"]];
 const inStage = (c, f) => f === "all" ? true : f === "active" ? !isLost(c) : f === "attn" ? !isLost(c) && (flagsOf(c).length > 0 || (c.mood && c.mood.mood === "risk")) : c.stage === f;
 const inMood = (c, f) => !f ? true : f === "none" ? !c.mood : !!c.mood && c.mood.mood === f;
 const SORTS = { risk: ["Risk first", (a, b) => riskScore(b) - riskScore(a) || a.name.localeCompare(b.name)], name: ["Name", (a, b) => a.name.localeCompare(b.name)],
@@ -225,7 +227,7 @@ function viewBoard(d) {
   const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = k === "lead" && d.leadN != null ? d.leadN : pipe[k];
     return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}${PIPE_LINK[k][2] ? "&amp;" + PIPE_LINK[k][2] : ""}" data-hb-p="${PIPE_LINK[k][0]}"${PIPE_LINK[k][2] ? ` data-hb-x="${PIPE_LINK[k][2]}"` : ""} title="${esc(PIPE_LINK[k][1])}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
       <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span><small>${esc(PIPE_LINK[k][3])}</small></span>${I("arrow")}</a>`; }).join("");
-  const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "lost"].map(k => {
+  const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "delivered", "lost"].map(k => {
     const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
     if (!here.length) return `<section class="c4-colm is-empty" data-st="${k}" title="${esc(lab)}: no clients"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">0</span></header></section>`;
     const body = k === "lost" && !LOST_OPEN
@@ -240,7 +242,7 @@ function viewBoard(d) {
 function viewRenewals(d) {
   const L = d.list.filter(c => !isLost(c));
   const subs = L.filter(c => c.renewal).sort((a, b) => (a.renewal.days_left ?? 1e6) - (b.renewal.days_left ?? 1e6));
-  const packs = L.filter(c => !c.renewal && c.stage === "renewal_due").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
+  const packs = L.filter(c => !c.renewal && c.stage === "delivered").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
   const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = sumCur(in14);
   const srow = c => { const r = c.renewal, t = renewOf(c);
     return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
@@ -278,7 +280,7 @@ function view(d) {
 
 /* ---------- the client panel ---------- */
 function journeyHtml(c) {
-  const lost = isLost(c), steps = TRACK.slice(0, 7).concat(lost ? "lost" : "renewed"), cur = steps.indexOf(c.stage);
+  const lost = isLost(c), steps = c.stage === "delivered" ? TRACK.slice(0, 6).concat("delivered") : TRACK.slice(0, 7).concat(lost ? "lost" : "renewed"), cur = steps.indexOf(c.stage);
   return `<ol class="c4-track${lost ? " is-lost" : ""}">${steps.map((k, i) => {
     /* r9 #16: no journey call date, but a past call on record (the Next step card's source): the Call step shows it */
     const nc = c.contact && c.contact.next_call_at, t = (c.journey || {})[k] || (k === "call" && nc && +new Date(nc) <= Date.now() ? nc : null), state = i === cur ? "cur" : i < cur ? (t ? "done" : "skip") : "todo", [lab, ico, tone] = ST[k];
@@ -377,7 +379,7 @@ async function saveSize(form) {
 function moneyHtml(c) {
   const m = c.money || {}, r = c.renewal;
   const cd = r ? `<div class="c4-count" data-tone="${renewOf(c).tone || "info"}"><b${r.days_left == null ? ' class="ds-missing"' : ""}>${r.days_left == null ? "—" : r.days_left < 0 ? nf.format(-r.days_left) : nf.format(r.days_left)}</b><span>${r.days_left == null ? "renewal date unknown" : r.days_left < 0 ? "days late" : Math.abs(r.days_left) === 1 ? "day to renewal" : "days to renewal"}<small>${esc(dd(r.at))}${r.cancel_at_period_end ? " · cancels" : ""}${r.status === "past_due" ? " · past due" : ""}</small></span></div>`
-    : `<p class="c4-note">${c.stage === "renewal_due" ? "No subscription. The pack is done: offer the next one." : isLost(c) ? "No live subscription." : "No subscription on record."}</p>`;
+    : `<p class="c4-note">${c.stage === "delivered" ? "No subscription. The pack is done: offer the next one." : isLost(c) ? "No live subscription." : "No subscription on record."}</p>`;
   return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="money">${I("money")}</i><h3>Money</h3></header>
     <div class="c4-mgrid"><span><b>${esc(money(m.price, m.currency))}</b><small class="c4-plan">${esc(m.plan || "No plan")}</small></span><span><b>${esc(money(m.paid_total, m.currency))}</b><small>Paid in total</small></span><span><b${m.payments == null ? ' class="ds-missing"' : ""}>${m.payments == null ? "—" : nf.format(m.payments)}</b><small>${m.payments === 1 ? "payment" : "payments"}${m.last_payment_at ? ", last " + esc(dd(m.last_payment_at)) : ""}</small></span></div>
     ${cd}</section>`;
