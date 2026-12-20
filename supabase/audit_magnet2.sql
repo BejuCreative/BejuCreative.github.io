@@ -49,3 +49,17 @@ as $$
 $$;
 revoke all on function public.audit_latest_for_email(text) from public, anon, authenticated;
 grant execute on function public.audit_latest_for_email(text) to service_role;
+
+-- hot Slack alert dedupe: true if this email already left a hot lead in the last 24 h (POST body, email never in a URL)
+create or replace function public.audit_hot_recent(p_email text)
+returns boolean
+language sql stable
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.audit_leads l
+    where l.email = lower(trim(p_email)) and l.tier = 'hot' and l.created_at > now() - interval '24 hours'
+  )
+$$;
+revoke all on function public.audit_hot_recent(text) from public, anon, authenticated;
+grant execute on function public.audit_hot_recent(text) to service_role;

@@ -11,7 +11,7 @@
 // Deploy with --no-verify-jwt (public page). Cost controls (Benas 12-19): one Claude call per audit on
 // claude-sonnet-5-5, max_tokens capped, cached system prompt, hard daily cap, per-IP cap, 24 h result cache.
 import Anthropic from "npm:@anthropic-ai/sdk@^1";
-import { clean, cleanLoose, FREQ_FALLBACK, fmt, isoDurSec, LEADS_LABEL, LEAK, median, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, total, weekly } from "./math.ts";
+import { clean, cleanLoose, FREQ_FALLBACK, fmt, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, total, weekly } from "./math.ts";
 
 const MODEL = "claude-sonnet-5-5";
 const DAILY_CAP = Number(Deno.env.get("AUDIT_DAILY_CAP") ?? "100"); // NEW audits per UTC day, all visitors
@@ -95,6 +95,7 @@ async function channelData(channelId: string) {
     long_checked: recentLong.length,
     // v2: their own Shorts views count only with at least 3 Shorts older than 3 days
     shorts_median_views: settledShorts.length >= 3 ? median(settledShorts.map((v: any) => v.views)) : null,
+    shorts_p75_views: settledShorts.length >= 3 ? Math.round(pct(settledShorts.map((v: any) => v.views), 0.75)) : null,
     shorts_last_7d: last7.filter((v: any) => v.seconds <= 180).length,
     long_last_7d: last7.filter((v: any) => v.seconds > 180).length,
     views_last_7d: last7.reduce((n: number, v: any) => n + v.views, 0),
@@ -282,7 +283,7 @@ function numbers(ch: any, answers: Record<string, string>) {
   }
   if (!perVideo) return null;
   const m = money(perVideo * perMonth, answers);
-  const rc = reach({ shortsLast90d: ch ? ch.shorts_last_90d : null, ownShortsMedian: ch?.shorts_median_views ?? null, longViewsPerVideo: perVideo }, answers);
+  const rc = reach({ shortsLast90d: ch ? ch.shorts_last_90d : null, ownShortsMedian: ch?.shorts_median_views ?? null, ownShortsP75: ch?.shorts_p75_views ?? null, longViewsPerVideo: perVideo }, answers, m);
   return { perVideo, perMonth, source, m, rc, tot: total(m, rc) };
 }
 
@@ -391,15 +392,21 @@ Deno.serve(async (req) => {
         const r = await fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ghlPayload), signal: AbortSignal.timeout(10000) }).catch(() => null);
         ghl = r?.ok ? "ok" : "failed";
       }
+      // Hot alert dedupe across instances: an earlier hot row for this email in the last 24 h means skip.
+      // Checked before this lead is stored; POST body so the email never lands in a URL.
+      let alertHot = sc.tier === "hot" && !slackSent.has(okId ? auditId : email);
+      if (alertHot) {
+        const r = await sb("rpc/audit_hot_recent", { method: "POST", body: JSON.stringify({ p_email: email }) });
+        if (r && (await r.json().catch(() => false)) === true) alertHot = false;
+      }
       await insert("audit_leads", { first_name: first, email, audit_id: okId ? auditId : null, link: channelUrl, answers,
         low: Number(rep?.math?.low?.money ?? body.low) || null, high: Number(rep?.math?.high?.money ?? body.high) || null,
         headline_leak: String(rep?.headline_leak ?? body.headline_leak ?? "").slice(0, 400), report_url: reportUrl,
         video_id: videoId, keyword, source: "audit", tags: ["audit", "magnet:audit", `tier:${sc.tier}`], ghl_status: ghl,
         score: sc.score, tier: sc.tier, total_low: totLow || null, total_high: totHigh || null }, ["score", "tier", "total_low", "total_high"]);
 
-      const dedupe = okId ? auditId : email;
-      if (sc.tier === "hot" && !slackSent.has(dedupe)) {
-        slackSent.add(dedupe);
+      if (alertHot) {
+        slackSent.add(okId ? auditId : email);
         const chLink = channelLink(rep?.channel, channelUrl);
         const range = totHigh ? `$${fmt(totLow)}–$${fmt(totHigh)}/mo` : "n/a";
         // email as code text so Slack does not turn it into a link

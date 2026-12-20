@@ -15,12 +15,13 @@ export const A = { captureLow: 0.006, captureHigh: 0.012, bookLow: 0.08, bookHig
 // ---------- Leak 2 (v2): people who never find them, because they post too few Shorts ----------
 //   shorts_per_month_now   = their Shorts in the last 90 days ÷ 3
 //   extra_shorts_per_month = max(0, 30 − shorts_per_month_now)          (30 = our 30-a-month plan)
-//   views_per_short        = median views of their own Shorts (≥3 Shorts older than 3 days)
-//                            else LOW 10% / HIGH 30% of their typical long-video views, at least 200
+//   views_per_short        = their own Shorts (≥3 Shorts older than 3 days): low = median, high = min(p75, 3 × median)
+//                            else LOW 5% / HIGH 15% of their typical long-video views, at least 200, high ≤ 3 × low
 //   extra_monthly_views    = extra_shorts_per_month × views_per_short
-//   then the same chain as Leak 1 (capture × book × close × price), without the leak factor:
-//   these are new viewers, and they get a next step from us.
-export const R = { planPerMonth: 30, shortShareLow: 0.10, shortShareHigh: 0.30, shortFloor: 200, minOwnShorts: 3 };
+//   then capture × book × close × price, without the leak factor (new viewers get a next step from us).
+//   Shorts viewers convert worse than long-video viewers, so Shorts have their own, lower capture rates.
+//   Cap: reach money never exceeds Leak 1 money on the same side (low ≤ low, high ≤ high); capped = true when it bites.
+export const R = { planPerMonth: 30, shortShareLow: 0.05, shortShareHigh: 0.15, shortFloor: 200, maxHighOverLow: 3, minOwnShorts: 3, shortsCaptureLow: 0.0015, shortsCaptureHigh: 0.004 };
 
 export const PRICE: Record<string, { mid: number; label: string }> = {
   "under500": { mid: 300, label: "under $500" },
@@ -51,6 +52,7 @@ export function round(n: number) {
   if (n < 10000) return Math.round(n / 100) * 100;
   return Math.round(n / 500) * 500;
 }
+export const pct = (a: number[], q: number) => { const s = [...a].sort((x, y) => x - y); if (!s.length) return 0; const i = (s.length - 1) * q, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
 export const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
 export const isoDurSec = (s: string) => { const m = s?.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + (+(m[4] ?? 0)) : 0; };
 
@@ -71,28 +73,38 @@ export function money(monthlyViews: number, answers: Record<string, string>) {
 export type ReachInput = {
   shortsLast90d: number | null;        // null = we could not read their channel
   ownShortsMedian: number | null;      // median views of their Shorts, only when ≥3 Shorts older than 3 days
+  ownShortsP75?: number | null;        // 75th percentile of the same Shorts
   longViewsPerVideo: number;           // median long-video views, or their typical_views answer
 };
-export function reach(inp: ReachInput, answers: Record<string, string>) {
+export function reach(inp: ReachInput, answers: Record<string, string>, cap?: { low: { money: number }; high: { money: number } }) {
   const price = PRICE[answers.price]?.mid ?? 0;
   const known = inp.shortsLast90d !== null && inp.shortsLast90d !== undefined;
   const last90 = known ? Math.max(0, Math.round(inp.shortsLast90d as number)) : null;
   const perMonth = r1((last90 ?? 0) / 3);
   const extra = r1(Math.max(0, R.planPerMonth - perMonth));
   const own = inp.ownShortsMedian && inp.ownShortsMedian > 0 ? Math.round(inp.ownShortsMedian) : 0;
-  const vps = own
-    ? { low: own, high: own, source: "your_shorts" as const }
-    : { low: Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareLow)), high: Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareHigh)), source: "assumption" as const };
+  let vps: { low: number; high: number; source: "your_shorts" | "assumption" };
+  if (own) {
+    vps = { low: own, high: Math.max(own, Math.min(Math.round(inp.ownShortsP75 || own), R.maxHighOverLow * own)), source: "your_shorts" };
+  } else {
+    const low = Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareLow));
+    vps = { low, high: Math.min(R.maxHighOverLow * low, Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareHigh))), source: "assumption" };
+  }
   const views = { low: Math.round(extra * vps.low), high: Math.round(extra * vps.high) };
   const side = (v: number, cap: number, book: number, close: number) => {
     const leads = v * cap, calls = leads * book, clients = calls * close;
     return { possible_leads: +leads.toFixed(1), calls: +calls.toFixed(1), clients: +clients.toFixed(2), money: round(clients * price) };
   };
+  const lo = side(views.low, R.shortsCaptureLow, A.bookLow, A.closeLow), hi = side(views.high, R.shortsCaptureHigh, A.bookHigh, A.closeHigh);
+  let capped = false;
+  if (cap && lo.money > cap.low.money) { lo.money = cap.low.money; capped = true; }
+  if (cap && hi.money > cap.high.money) { hi.money = cap.high.money; capped = true; }
   return {
-    shorts_last_90d: last90, shorts_known: known, shorts_per_month_now: perMonth, plan_per_month: R.planPerMonth, extra_shorts_per_month: extra,
+    shorts_last_90d: last90, shorts_known: known, capped, shorts_per_month_now: perMonth, plan_per_month: R.planPerMonth, extra_shorts_per_month: extra,
     views_per_short: vps, extra_monthly_views: views,
-    low: side(views.low, A.captureLow, A.bookLow, A.closeLow), high: side(views.high, A.captureHigh, A.bookHigh, A.closeHigh),
-    assumptions: R,
+    low: lo, high: hi,
+    assumptions: { shorts_capture_low: R.shortsCaptureLow, shorts_capture_high: R.shortsCaptureHigh, book_low: A.bookLow, book_high: A.bookHigh, close_low: A.closeLow, close_high: A.closeHigh,
+      short_share_of_long_low: R.shortShareLow, short_share_of_long_high: R.shortShareHigh, floor_views_per_short: R.shortFloor, plan_per_month: R.planPerMonth, label: "our working assumptions" },
   };
 }
 

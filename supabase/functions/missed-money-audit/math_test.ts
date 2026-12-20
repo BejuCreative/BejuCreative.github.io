@@ -16,21 +16,38 @@ Deno.test("v1 money: worked example (20k median × 4/mo, $2k–5k, website)", ()
   is(m.high.money, 103000);
 });
 
-Deno.test("reach: assumption path (2 Shorts in 90 days)", () => {
-  const r = reach({ shortsLast90d: 2, ownShortsMedian: null, longViewsPerVideo: 20000 }, base);
-  is(r.shorts_per_month_now, 0.7); is(r.extra_shorts_per_month, 29.3); is(r.plan_per_month, 30);
-  eq(r.views_per_short, { low: 2000, high: 6000, source: "assumption" });
-  eq(r.extra_monthly_views, { low: 58600, high: 175800 });
-  is(r.low.money, 21000); is(r.high.money, 266000);
-  eq(total(money(80000, base), r), { low: 45500, high: 369000 });
+Deno.test("reach: assumption path (2 Shorts in 90 days), conservative rates", () => {
+  const m = money(80000, base);
+  const r = reach({ shortsLast90d: 2, ownShortsMedian: null, longViewsPerVideo: 20000 }, base, m);
+  is(r.shorts_per_month_now, 0.7); is(r.extra_shorts_per_month, 29.3); is(r.plan_per_month, 30); is(r.shorts_known, true);
+  eq(r.views_per_short, { low: 1000, high: 3000, source: "assumption" });
+  eq(r.extra_monthly_views, { low: 29300, high: 87900 });
+  eq(r.low, { possible_leads: 44, calls: 3.5, clients: 0.88, money: 2600 });
+  eq(r.high, { possible_leads: 351.6, calls: 42.2, clients: 14.77, money: 44500 });
+  is(r.capped, false);
+  eq(total(m, r), { low: 27000, high: 147500 });
 });
 
-Deno.test("reach: own Shorts median wins, floor 200 on assumption", () => {
-  const own = reach({ shortsLast90d: 30, ownShortsMedian: 1200, longViewsPerVideo: 20000 }, base);
-  eq(own.views_per_short, { low: 1200, high: 1200, source: "your_shorts" });
-  is(own.extra_shorts_per_month, 20);
+Deno.test("reach: own Shorts → median low, high = min(p75, 3× median)", () => {
+  const a = reach({ shortsLast90d: 30, ownShortsMedian: 1200, ownShortsP75: 2000, longViewsPerVideo: 20000 }, base);
+  eq(a.views_per_short, { low: 1200, high: 2000, source: "your_shorts" });
+  is(a.extra_shorts_per_month, 20);
+  const b = reach({ shortsLast90d: 30, ownShortsMedian: 1000, ownShortsP75: 9000, longViewsPerVideo: 20000 }, base);
+  is(b.views_per_short.high, 3000);
+});
+
+Deno.test("reach: floor 200 and high ≤ 3× low on assumption", () => {
   const tiny = reach({ shortsLast90d: 0, ownShortsMedian: null, longViewsPerVideo: 300 }, base);
   eq(tiny.views_per_short, { low: 200, high: 200, source: "assumption" });
+  const mid = reach({ shortsLast90d: 0, ownShortsMedian: null, longViewsPerVideo: 2000 }, base); // 5% → 200 floor, 15% = 300
+  eq(mid.views_per_short, { low: 200, high: 300, source: "assumption" });
+});
+
+Deno.test("reach: capped at Leak 1 money", () => {
+  const m = money(2000, base); // small long-video audience, many extra Shorts views
+  const r = reach({ shortsLast90d: 0, ownShortsMedian: 50000, ownShortsP75: 80000, longViewsPerVideo: 1000 }, base, m);
+  is(r.capped, true);
+  is(r.low.money, m.low.money); is(r.high.money, m.high.money);
 });
 
 Deno.test("reach: already at or above plan → no extra; no channel → shorts unknown", () => {
@@ -38,18 +55,18 @@ Deno.test("reach: already at or above plan → no extra; no channel → shorts u
   is(full.extra_shorts_per_month, 0); is(full.low.money, 0); is(full.high.money, 0);
   const none = reach({ shortsLast90d: null, ownShortsMedian: null, longViewsPerVideo: 4000 }, base);
   is(none.shorts_known, false); is(none.shorts_last_90d, null); is(none.extra_shorts_per_month, 30);
-  eq(none.views_per_short, { low: 400, high: 1200, source: "assumption" });
+  eq(none.views_per_short, { low: 200, high: 600, source: "assumption" });
 });
 
 Deno.test("price none: money 0 but views still shown", () => {
   const a = { ...base, price: "none" };
-  const r = reach({ shortsLast90d: 3, ownShortsMedian: null, longViewsPerVideo: 10000 }, a);
-  is(r.low.money, 0); is(r.high.money, 0); eq(r.extra_monthly_views, { low: 29000, high: 87000 });
+  const r = reach({ shortsLast90d: 3, ownShortsMedian: null, longViewsPerVideo: 10000 }, a, money(40000, a));
+  is(r.low.money, 0); is(r.high.money, 0); is(r.capped, false); eq(r.extra_monthly_views, { low: 14500, high: 43500 });
   eq(total(money(40000, a), r), { low: 0, high: 0 });
 });
 
 Deno.test("weekly scaling", () => {
-  eq(weekly({ low: 45500, high: 369000 }), { low: 10500, high: 85000 });
+  eq(weekly({ low: 27000, high: 147500 }), { low: 6200, high: 34000 });
   eq(weekly({ low: 0, high: 0 }), { low: 0, high: 0 });
 });
 
