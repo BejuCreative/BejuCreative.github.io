@@ -43,6 +43,10 @@ create index if not exists page_events_at_idx on public.page_events (at desc);
 create index if not exists page_events_event_at_idx on public.page_events (event, at desc);
 create index if not exists page_events_ip_at_idx on public.page_events (ip_hash, at desc);
 create index if not exists page_events_sid_idx on public.page_events (sid, at);
+alter table public.page_events add column if not exists step text;
+alter table public.page_events add column if not exists shared boolean not null default false; -- report opened from a share link
+alter table public.page_events add column if not exists reopen boolean not null default false; -- own report reopened
+alter table public.page_events add column if not exists test boolean not null default false;   -- localhost / ?test: excluded from views
 alter table public.page_events enable row level security;
 
 -- One call-prep brief per GHL appointment. Posted to Slack 45–75 min before the call by action "post_due".
@@ -154,7 +158,7 @@ f as (
 p as (
   select (at at time zone 'Europe/Vilnius')::date as day, event, coalesce(kw, '-') as kw, coalesce(vid, '-') as vid,
          coalesce(sid, ip_hash) as who
-  from public.page_events
+  from public.page_events where not test
 ),
 pd as (
   select day,

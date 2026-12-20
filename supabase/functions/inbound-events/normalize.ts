@@ -254,5 +254,12 @@ export function cleanTrack(b: any) {
     audit_id: id(b.audit_id), src: short(b.src, 40)?.toLowerCase() ?? null, kw: short(b.kw, 40)?.toLowerCase() ?? null, vid: id(b.vid),
     utm_source: short(b.utm_source, 80), utm_medium: short(b.utm_medium, 80), utm_campaign: short(b.utm_campaign, 120), ref: short(val(b.ref).split(/[?#]/)[0], 200), // referrer without its query string
     step: short(b.step, 40),
+    shared: b.shared === true, reopen: b.reopen === true, test: b.test === true,
   };
+}
+
+// track origins: the live site, plus any localhost / 127.0.0.1 port (the page marks those rows test:true).
+export function trackOriginOk(origin: string | null) {
+  if (!origin) return false;
+  return /^https:\/\/(www\.)?bejucreative\.digital$/.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin);
 }

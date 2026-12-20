@@ -5,13 +5,13 @@
 //    Always 200 for a valid secret (GHL retries anything else); 401 for a bad one.
 // 2) POST {action:"post_due"} + header x-cron-secret = AUDIT_CRON_SECRET (local cron every 15 min):
 //    posts briefs for calls starting in 45–75 min to Slack, once each.
-// 3) POST {action:"track", event, page, sid, ...} from our own site only (CORS whitelist, no secret):
+// 3) POST {action:"track", event, page, sid, ...} from our own site only (origin whitelist, no secret, text/plain beacons, always 204):
 //    first-party page analytics → page_events (ip_hash only). sample_abandon with an email → funnel_events "sample_abandoned".
 // Secrets from env only: INBOUND_EVENTS_SECRET, AUDIT_CRON_SECRET, ANTHROPIC_API_KEY, SLACK_TOKEN (optional),
 // SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (auto-set inside Supabase). Tables: supabase/inbound1.sql.
 import Anthropic from "npm:@anthropic-ai/sdk@^1";
 import {
-  briefNumbers, cleanTrack, fallbackBrief, normalize, renderMd, safeEqual, slackText, unknownNumbers, dueWindow, type Brief,
+  briefNumbers, cleanTrack, trackOriginOk, fallbackBrief, normalize, renderMd, safeEqual, slackText, unknownNumbers, dueWindow, type Brief,
 } from "./normalize.ts";
 
 const MODEL = "claude-sonnet-5-5";
@@ -19,7 +19,6 @@ const MAX_BODY = 50 * 1024;
 const MAX_TRACK_BODY = 4 * 1024;
 const TRACK_PER_IP_HOUR = Number(Deno.env.get("TRACK_PER_IP_HOUR") ?? "120");
 const SLACK_CHANNEL = "C0C5UD86XFX";
-const ALLOWED_ORIGINS = ["https://bejucreative.digital", "https://www.bejucreative.digital", "http://localhost:8765", "http://127.0.0.1:8765", "http://localhost:8766", "http://127.0.0.1:8766"];
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const background = (p: Promise<unknown>) => {
@@ -198,32 +197,37 @@ async function trackLimited(h: string) {
   return false;
 }
 
+// Beacons: JSON as text/plain (no preflight), no auth, often fetch keepalive no-cors. Always 204 at once; the write runs after.
 async function track(req: Request, origin: string | null) {
   const h = cors(origin);
-  if (!origin || !ALLOWED_ORIGINS.includes(origin)) return json({ error: "origin" }, 403, h);
-  const raw = await readCapped(req, MAX_TRACK_BODY);
-  if (raw === null) return json({ error: "too_big" }, 413, h);
+  const done = new Response(null, { status: 204, headers: h });
+  if (!trackOriginOk(origin)) return done;
+  const raw = await readCapped(req, MAX_TRACK_BODY).catch(() => null);
+  if (raw === null) return done;
   let body: any;
-  try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400, h); }
-  if (body?.action !== "track") return json({ error: "action" }, 400, h);
+  try { body = JSON.parse(raw); } catch { return done; }
+  if (body?.action !== "track") return done;
   const row = cleanTrack(body);
-  if (!row) return json({ ok: true, dropped: true }, 200, h); // unknown event: dropped, no error for the page
+  if (!row) return done; // unknown event: dropped
   const ih = await ipHash(req);
-  if (await trackLimited(ih)) return json({ ok: true, limited: true }, 200, h);
-  await sb("page_events", { method: "POST", body: JSON.stringify({ ...row, ip_hash: ih }) });
-  if (row.event === "sample_abandon" && row.email) {
-    const bucket = new Date().toISOString().slice(0, 10);
-    await sb("funnel_events?on_conflict=dedupe_key", {
-      method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: JSON.stringify({ email: row.email, event: "sample_abandoned", stage: null, source: row.kw ?? row.src, data: { page: row.page, step: row.step, vid: row.vid }, dedupe_key: `sample_abandoned|${row.email}|${bucket}` }),
-    });
-  }
-  return json({ ok: true }, 200, h);
+  const write = (async () => {
+    if (await trackLimited(ih)) return;
+    await sb("page_events", { method: "POST", body: JSON.stringify({ ...row, ip_hash: ih }) });
+    if (row.event === "sample_abandon" && row.email && !row.test) {
+      const bucket = new Date().toISOString().slice(0, 10);
+      await sb("funnel_events?on_conflict=dedupe_key", {
+        method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify({ email: row.email, event: "sample_abandoned", stage: null, source: row.kw ?? row.src, data: { page: row.page, step: row.step, vid: row.vid, audit_id: row.audit_id }, dedupe_key: `sample_abandoned|${row.email}|${bucket}` }),
+      });
+    }
+  })();
+  if (typeof EdgeRuntime !== "undefined") background(write); else await write.catch(() => {}); // local run: write inline
+  return done;
 }
 
 function cors(origin: string | null): Record<string, string> {
   const base = { "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info", "Vary": "Origin" };
-  return origin && ALLOWED_ORIGINS.includes(origin) ? { ...base, "Access-Control-Allow-Origin": origin } : base;
+  return trackOriginOk(origin) ? { ...base, "Access-Control-Allow-Origin": origin! } : base;
 }
 
 async function ghl(req: Request, url: URL) {
@@ -265,7 +269,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
   // Browser calls (track) carry an Origin header and no secret; GHL and the cron never send Origin.
-  if (origin && !req.headers.get("x-beju-secret") && !url.searchParams.get("s")) return track(req, origin);
+  if (origin && !req.headers.get("x-beju-secret") && !url.searchParams.get("s") && req.headers.get("x-cron-secret") === null) return track(req, origin);
 
   if (req.headers.get("x-cron-secret") !== null) {
     const secret = Deno.env.get("AUDIT_CRON_SECRET") ?? "";

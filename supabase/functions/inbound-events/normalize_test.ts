@@ -1,6 +1,6 @@
 // deno test supabase/functions/inbound-events/normalize_test.ts  (pure: no network, no Claude)
 import { deepStrictEqual as eq, strictEqual as is, ok } from "node:assert";
-import { briefNumbers, cleanTrack, dueWindow, fallbackBrief, isDue, normalize, renderMd, safeEqual, slackText, toUtcIso, unknownNumbers } from "./normalize.ts";
+import { briefNumbers, cleanTrack, trackOriginOk, dueWindow, fallbackBrief, isDue, normalize, renderMd, safeEqual, slackText, toUtcIso, unknownNumbers } from "./normalize.ts";
 
 // GHL workflow "Webhook" action after "Appointment status: booked" trigger (contact fields flat, calendar object).
 const apptBooked = {
@@ -144,4 +144,12 @@ Deno.test("track: whitelist, PII stripped, ids validated", () => {
   is(r.kw, "audit"); is(r.vid, "dQw4w9WgXcQ"); is(r.utm_source, "youtube"); is(r.ref, "https://www.youtube.com/watch");
   is(cleanTrack({ event: "sample_abandon", email: "nope" })!.email, null);
   ok(!("ip" in r));
+});
+
+Deno.test("track: beacon extras (shared, reopen, test) and origins", () => {
+  const r = cleanTrack({ action: "track", event: "report_view", shared: true, reopen: "yes", test: true, step: "price" })!;
+  is(r.shared, true); is(r.reopen, false); is(r.test, true); is(r.step, "price");
+  is(cleanTrack({ event: "page_view" })!.test, false);
+  for (const o of ["https://bejucreative.digital", "https://www.bejucreative.digital", "http://localhost:8765", "http://localhost:3000", "http://127.0.0.1:9000", "http://localhost"]) is(trackOriginOk(o), true, o);
+  for (const o of [null, "", "https://evil.com", "https://bejucreative.digital.evil.com", "http://bejucreative.digital", "https://x.bejucreative.digital", "http://localhost.evil.com"]) is(trackOriginOk(o), false, String(o));
 });
