@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Your first Short · BEJÚ Creative</title>
+<meta name="description" content="Answer a few quick questions and our team makes your first Short, on us.">
+<meta name="theme-color" content="#070805">
+<link rel="icon" href="/favicon.ico">
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* SAMPLE quiz (BENAS 12-19, design pass 12-20): the order form for a first Short on us. Replaces /your-style/ for everyone.
+   Same two targets and field names as /your-style/ (Google Form 1FAIpQLSc-K_… + CRM brief-intake), plus new flat fields.
+   Prefill: ?n= first name, ?e= email, ?src= audit|cold|social, ?link= channel or video url, ?v= video id (or url), ?aid= audit id.
+   Older links still work: ?t= moment, ?c= channel, ?s= source. ?src=audit also reads the audit saved in this browser
+   (localStorage beju_audit_v1) and skips what it already knows. ?test=1 (or any host but the live site) posts nothing. */
+@font-face{font-family:'Geist';font-style:normal;font-weight:300 600;font-display:swap;src:url(/fonts/geist-latin.woff2) format('woff2')}
+@font-face{font-family:'Geist';font-style:normal;font-weight:300 600;font-display:swap;src:url(/fonts/geist-latin-ext.woff2) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF}
+@font-face{font-family:'Newsreader';font-style:normal;font-weight:300 500;font-display:swap;src:url(/fonts/newsreader-latin.woff2) format('woff2')}
+@font-face{font-family:'Newsreader';font-style:italic;font-weight:300 500;font-display:swap;src:url(/fonts/newsreader-italic-latin.woff2) format('woff2')}
+:root{
+  color-scheme:dark;
+  --bg:#070805; --surface:#0D120E; --surface-2:#111812; --ink:#F7F5EC; --body:#D3DAD1; --muted:#A9B4AB; --dim:#828D85;
+  --signal:#FFD35C; --signal-ink:#191205; --signal-wash:rgba(255,211,92,.07); --leaf:#44B874;
+  --hair:rgba(255,255,255,.08); --hair-2:rgba(255,255,255,.16); --hair-3:rgba(255,255,255,.28);
+  --serif:"Newsreader","Times New Roman",serif; --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ease:cubic-bezier(.16,1,.3,1); --r:14px; --col:600px;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+body{min-height:100svh;font:400 17px/1.55 var(--sans);color:var(--body);background:var(--bg);
+  display:flex;flex-direction:column;padding:0 max(20px,env(safe-area-inset-right,0px)) 0 max(20px,env(safe-area-inset-left,0px))}
+::selection{background:var(--signal);color:var(--signal-ink)}
+[hidden]{display:none!important}
+h1:focus,h2:focus{outline:none}
+
+/* header */
+.top{position:sticky;top:0;z-index:5;width:min(var(--col),100%);margin:0 auto;padding:max(18px,env(safe-area-inset-top,0px)) 0 0;background:var(--bg)}
+.top-row{display:flex;align-items:center;gap:14px;min-height:28px}
+.brand{display:inline-flex;align-items:center;gap:9px;font-weight:600;font-size:15px;color:var(--ink);letter-spacing:-.01em;text-decoration:none;margin-right:auto}
+.brand::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal)}
+.brand span{color:var(--muted);font-weight:400}
+.count{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.count b{color:var(--ink);font-weight:500}
+.bar{margin-top:16px;height:2px;background:var(--hair);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--signal);transition:transform .6s var(--ease)}
+
+/* layout */
+main{flex:1;width:min(var(--col),100%);margin:0 auto;display:flex;flex-direction:column;padding:clamp(36px,8vh,88px) 0 28px}
+.step{display:none}
+.step.on{display:block;animation:rise .5s var(--ease) both}
+.step.on.back{animation-name:fall}
+.step.out{display:block;animation:leave .15s ease-in both;pointer-events:none}
+.step.out.back{animation-name:leaveDown}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes fall{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+@keyframes leave{to{opacity:0;transform:translateY(-8px)}}
+@keyframes leaveDown{to{opacity:0;transform:translateY(8px)}}
+.step.on .block{animation:rise .55s var(--ease) both}
+.step.on .block:nth-of-type(2){animation-delay:.04s}.step.on .block:nth-of-type(3){animation-delay:.08s}.step.on .block:nth-of-type(4){animation-delay:.12s}
+
+/* type */
+.kicker{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:18px}
+.kicker::before{content:"";width:18px;height:1px;background:var(--hair-3)}
+h1,h2,h3{font-family:var(--serif);font-weight:360;color:var(--ink);letter-spacing:-.028em;text-wrap:balance;overflow-wrap:break-word}
+h1{font-size:clamp(42px,8vw,64px);line-height:1.02}
+h2{font-size:clamp(30px,5.2vw,40px);line-height:1.1}
+h1 em,h2 em{font-style:italic;font-weight:300;color:var(--signal)}
+.lede{margin-top:20px;font-size:18px;color:var(--body);max-width:32em;text-wrap:pretty}
+.sub{margin-top:12px;color:var(--muted);font-size:16px;max-width:34em;text-wrap:pretty}
+.note{margin-top:10px;color:var(--dim);font-size:14px}
+
+/* intro */
+.facts{margin-top:34px;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);padding:0;list-style:none}
+.facts li{padding:18px 16px 18px 0}
+.facts li + li{padding-left:18px;border-left:1px solid var(--hair)}
+.facts b{display:block;font-family:var(--serif);font-weight:400;font-size:24px;color:var(--ink);letter-spacing:-.02em;line-height:1.1}
+.facts span{display:block;margin-top:4px;font-size:13px;color:var(--muted);line-height:1.4}
+.known{margin-top:26px;padding:16px 18px;border:1px solid var(--hair-2);border-radius:var(--r);background:var(--surface);font-size:15px;color:var(--body)}
+.known b{color:var(--ink);font-weight:500}
+.known ul{margin-top:8px;padding:0;list-style:none;display:grid;gap:4px;color:var(--muted)}
+.known li{display:flex;gap:10px}
+.known li::before{content:"";flex:none;width:10px;height:6px;margin-top:8px;border-left:1.5px solid var(--leaf);border-bottom:1.5px solid var(--leaf);transform:rotate(-45deg)}
+
+/* fields */
+.block{margin-top:30px}
+.label{display:block;color:var(--ink);font-weight:500;font-size:15px;margin-bottom:12px}
+.label small{color:var(--dim);font-weight:400;font-size:13px;margin-left:8px}
+input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;font:inherit;font-size:17px;color:var(--ink);min-height:56px;
+  background:var(--surface);border:1px solid var(--hair-2);border-radius:var(--r);padding:15px 16px;transition:border-color .2s,background-color .2s}
+input::placeholder{color:#78837B}
+input:hover{border-color:var(--hair-3)}
+input:focus{outline:none;border-color:var(--signal);background:var(--surface-2)}
+input[aria-invalid=true]{border-color:#E8907A}
+
+/* single-choice options: calm tiles with a radio mark */
+.chips{display:grid;grid-template-columns:1fr;gap:8px}
+.chips.two{grid-template-columns:1fr 1fr}
+.chip{position:relative;display:block}
+.chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.chip span{display:flex;align-items:center;gap:12px;min-height:54px;height:100%;padding:12px 16px;border:1px solid var(--hair-2);border-radius:var(--r);
+  background:var(--surface);color:var(--body);font-size:16px;line-height:1.3;cursor:pointer;user-select:none;
+  transition:border-color .18s,background-color .18s,color .18s,transform .18s var(--ease)}
+.chip span::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:1px solid var(--hair-3);transition:border-color .18s,box-shadow .18s}
+.chip:hover span{border-color:var(--hair-3)}
+.chip input:checked + span{border-color:var(--signal);background:var(--signal-wash);color:var(--ink)}
+.chip input:checked + span::before{border-color:var(--signal);box-shadow:inset 0 0 0 4px var(--surface),inset 0 0 0 8px var(--signal)}
+.chip input:active + span{transform:scale(.985)}
+.chip input:focus-visible + span{outline:2px solid var(--signal);outline-offset:2px}
+
+/* style cards with tiny 9:16 frames */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{position:relative;display:block}
+.card input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.card .box{position:relative;display:grid;align-content:start;gap:4px;height:100%;padding:14px 14px 16px;border:1px solid var(--hair-2);border-radius:18px;background:var(--surface);cursor:pointer;
+  transition:border-color .2s,background-color .2s,transform .2s var(--ease)}
+.card:hover .box{border-color:var(--hair-3)}
+.card input:checked + .box{border-color:var(--signal);background:var(--signal-wash)}
+.card input:focus-visible + .box{outline:2px solid var(--signal);outline-offset:2px}
+.card input:active + .box{transform:scale(.985)}
+.card b{margin-top:10px;color:var(--ink);font-weight:500;font-size:16px;line-height:1.25}
+.card p{color:var(--muted);font-size:14px;line-height:1.45}
+.card .tick{position:absolute;top:12px;right:12px;width:20px;height:20px;border-radius:50%;border:1px solid var(--hair-3);display:grid;place-items:center;color:var(--signal-ink);transition:background-color .2s,border-color .2s}
+.card .tick svg{width:11px;height:11px;opacity:0;transform:scale(.6);transition:opacity .2s,transform .3s var(--ease)}
+.card input:checked + .box .tick{background:var(--signal);border-color:var(--signal)}
+.card input:checked + .box .tick svg{opacity:1;transform:none}
+.stage{height:118px;border-radius:12px;background:#080B08;border:1px solid var(--hair);display:grid;place-items:center}
+.ph{position:relative;width:62px;height:104px;border-radius:9px;background:#161E18;border:1px solid rgba(255,255,255,.12);overflow:hidden}
+.ph .face{position:absolute;left:50%;top:30px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#33413A}
+.ph .body{position:absolute;left:50%;top:52px;width:40px;height:56px;margin-left:-20px;border-radius:18px 18px 0 0;background:#33413A}
+.ph .cap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);height:5px;border-radius:2px;background:#ECE9DD}
+.ph .hl{position:absolute;left:8px;right:8px;top:10px;height:8px;border-radius:2px;background:var(--signal)}
+.ph .gfx{position:absolute;right:6px;top:30px;width:22px;height:18px;border-radius:4px;border:1.5px solid var(--leaf)}
+.ph .bars{position:absolute;right:7px;top:56px;display:flex;gap:2px;align-items:flex-end}
+.ph .bars i{width:4px;border-radius:1px;background:var(--leaf)}
+.ph .film{position:absolute;inset:0;background:linear-gradient(180deg,#000 0 14%,transparent 14% 86%,#000 86%)}
+
+/* 1–5 scale */
+.levels{display:grid;gap:8px}
+.level{position:relative;display:block}
+.level input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.level .row{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--hair-2);border-radius:var(--r);background:var(--surface);cursor:pointer;transition:border-color .2s,background-color .2s}
+.level:hover .row{border-color:var(--hair-3)}
+.level input:checked + .row{border-color:var(--signal);background:var(--signal-wash)}
+.level input:focus-visible + .row{outline:2px solid var(--signal);outline-offset:2px}
+.level .n{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--hair-2);color:var(--ink);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;transition:background-color .2s,border-color .2s,color .2s}
+.level input:checked + .row .n{background:var(--signal);border-color:var(--signal);color:var(--signal-ink)}
+.level b{display:block;color:var(--ink);font-weight:500;font-size:16px}
+.level p{color:var(--muted);font-size:14px;line-height:1.4}
+.meter{display:flex;gap:3px}
+.meter i{width:4px;height:14px;border-radius:1px;background:rgba(255,255,255,.14)}
+.meter i.f{background:var(--leaf)}
+
+/* nav */
+.nav{margin-top:40px;display:flex;align-items:center;gap:16px}
+.btn{font:inherit;font-weight:500;font-size:16px;min-height:54px;padding:0 28px;border:0;border-radius:999px;background:var(--signal);color:var(--signal-ink);
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;transition:transform .2s var(--ease),background-color .2s,opacity .2s}
+.btn:hover{background:#FFDB78}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.btn[disabled]{opacity:.35;cursor:default;transform:none;background:var(--signal)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--hair-2)}
+.btn.ghost:hover{border-color:var(--hair-3);background:rgba(255,255,255,.03)}
+.back{font:inherit;font-size:15px;color:var(--muted);background:none;border:0;cursor:pointer;padding:12px 6px;min-height:44px}
+.back:hover{color:var(--ink)}
+.back:focus-visible{outline:2px solid var(--signal);border-radius:8px}
+.hintkey{margin-left:auto;font-size:13px;color:var(--dim)}
+.hintkey kbd{font:inherit;border:1px solid var(--hair-2);border-radius:6px;padding:1px 6px}
+.err{margin-top:16px;color:#FFB4A2;font-size:15px}
+.err:empty{display:none}
+.check{display:flex;gap:12px;align-items:flex-start;margin-top:22px;font-size:15px;color:var(--body);cursor:pointer}
+.check input{margin-top:3px;width:19px;height:19px;accent-color:var(--signal);flex:none}
+.sendto{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:16px 18px;border:1px solid var(--hair-2);border-radius:var(--r);background:var(--surface);font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.sendto b{display:block;color:var(--ink);font-weight:500;font-size:16px}
+.link-btn{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;cursor:pointer;padding:8px 4px;text-decoration:underline;text-underline-offset:3px;flex:none}
+.link-btn:hover{color:var(--signal)}
+.link-btn:focus-visible{outline:2px solid var(--signal);border-radius:4px}
+
+/* review: an order summary */
+.summary{margin-top:28px;border:1px solid var(--hair-2);border-radius:18px;background:var(--surface);overflow:hidden}
+.summary .head{display:flex;justify-content:space-between;align-items:baseline;padding:16px 18px;border-bottom:1px solid var(--hair)}
+.summary .head b{font-family:var(--serif);font-weight:400;font-size:20px;color:var(--ink);letter-spacing:-.01em}
+.summary .head span{font-size:13px;color:var(--leaf)}
+.summary .r{display:grid;grid-template-columns:116px 1fr auto;gap:12px;align-items:baseline;padding:13px 18px;border-top:1px solid var(--hair)}
+.summary .head + .r{border-top:0}
+.summary dt{font-size:13px;color:var(--dim);letter-spacing:.02em}
+.summary dd{margin:0;color:var(--ink);font-size:15px;overflow-wrap:break-word;min-width:0}
+.summary dd.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.summary dd small{color:var(--dim);font-size:13px}
+.summary .r>*{min-width:0}
+.summary .foot{display:flex;justify-content:space-between;gap:12px;padding:14px 18px;border-top:1px solid var(--hair);background:rgba(255,255,255,.02);font-size:14px;color:var(--muted)}
+.summary .foot b{color:var(--ink);font-weight:500}
+.net{margin-top:16px;padding:12px 14px;border-radius:var(--r);border:1px solid rgba(255,180,162,.35);background:rgba(255,120,90,.07);color:#FFD2C6;font-size:15px}
+
+/* done */
+.seal{width:44px;height:44px;border-radius:50%;border:1px solid var(--leaf);display:grid;place-items:center;color:var(--leaf);margin-bottom:26px}
+.seal svg{width:18px;height:18px}
+.seal path{stroke-dasharray:20;stroke-dashoffset:20}
+.step.on .seal path{animation:draw .6s .25s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.next-steps{margin-top:34px;padding:0;list-style:none;border-top:1px solid var(--hair)}
+.next-steps li{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:18px 0;border-bottom:1px solid var(--hair)}
+.next-steps .n{font-family:var(--serif);font-size:20px;color:var(--signal);line-height:1.2;font-variant-numeric:tabular-nums}
+.next-steps b{display:block;color:var(--ink);font-weight:500}
+.next-steps p{color:var(--muted);font-size:15px;margin-top:2px}
+.callout{margin-top:30px;padding:22px;border:1px solid var(--hair-2);border-radius:18px;background:var(--surface)}
+.callout h3{font-size:24px;line-height:1.15}
+.callout p{margin-top:8px;color:var(--muted);font-size:15px;max-width:30em}
+.callout .btn{margin-top:18px}
+
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+footer{width:min(var(--col),100%);margin:0 auto;padding:14px 0 max(20px,env(safe-area-inset-bottom,0px));font-size:13px;color:var(--dim);border-top:1px solid var(--hair)}
+
+@media (max-width:520px){
+  body{font-size:16px}
+  main{padding-top:30px}
+  h1{font-size:40px}
+  h2{font-size:29px}
+  .facts b{font-size:20px}
+  .facts li{padding:14px 10px 14px 0}
+  .facts li + li{padding-left:12px}
+  .cards{gap:10px}
+  .card .box{padding:12px 12px 14px}
+  .stage{height:104px}
+  .ph{width:54px;height:92px}
+  .card p{font-size:13px}
+  .hintkey{display:none}
+  .chips.two .chip span{padding:12px 12px;gap:10px;font-size:15px}
+  .summary .r{grid-template-columns:1fr auto;grid-template-areas:'t b' 'd d';gap:2px 12px;padding:12px 16px}
+  .summary dt{grid-area:t}.summary dd{grid-area:d}.summary .link-btn{grid-area:b;padding:0 4px}
+  .nav{position:sticky;bottom:0;z-index:4;padding:14px 0 max(12px,env(safe-area-inset-bottom,0px));margin-top:28px;background:var(--bg);border-top:1px solid var(--hair)}
+  .nav .btn{flex:1}
+}
+@media (max-width:360px){.chips.two{grid-template-columns:1fr}h1{font-size:36px}h2{font-size:27px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.seal path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <a class="brand" href="/">BEJÚ <span>Creative</span></a>
+    <span class="count" id="count" aria-live="polite"></span>
+  </div>
+  <div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="barfill"></i></div>
+</header>
+
+<main>
+<form id="f" novalidate autocomplete="on">
+
+  <!-- 0. intro -->
+  <section class="step" data-step="intro">
+    <p class="kicker" id="hi">Your first Short</p>
+    <h1 tabindex="-1">Your first Short is <em>on us.</em></h1>
+    <p class="lede" id="lede">A few questions, about two minutes. Every answer goes to the editor making your Short, so it looks and sounds like you.</p>
+    <div class="known" id="known" hidden></div>
+    <ul class="facts">
+      <li><b>24 hours</b><span>From your answers to your inbox</span></li>
+      <li><b>Your video</b><span>Made from your own content</span></li>
+      <li><b>On us</b><span>No card, no call needed</span></li>
+    </ul>
+    <div class="nav"><button class="btn" type="button" data-next>Start my order <span aria-hidden="true">→</span></button></div>
+  </section>
+
+  <!-- 1. video -->
+  <section class="step" data-step="video" data-req="video">
+    <p class="kicker">The source</p>
+    <h2 tabindex="-1">Which video should we <em>make it from?</em></h2>
+    <p class="sub" id="video-sub">A YouTube link, a podcast episode or any public video link.</p>
+    <div class="block">
+      <label class="label" for="video">Video link <small id="video-opt" hidden>optional</small></label>
+      <input type="url" id="video" name="video" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off">
+    </div>
+    <div class="block">
+      <label class="label" for="timestamp">A moment you love <small>optional</small></label>
+      <input type="text" id="timestamp" name="timestamp" placeholder="e.g. 12:40, or “the part about pricing”">
+      <p class="note">No idea? Leave it. We'll pick the strongest moment.</p>
+    </div>
+  </section>
+
+  <!-- 2. CTA -->
+  <section class="step" data-step="cta" data-req="cta">
+    <p class="kicker">The ending</p>
+    <h2 tabindex="-1">When someone loves your Short, what should they <em>do next?</em></h2>
+    <p class="sub">We'll build the ending around it.</p>
+    <div class="block chips" role="radiogroup" aria-label="Call to action">
+      <label class="chip"><input type="radio" name="cta" value="Book a call"><span>Book a call</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Visit my website"><span>Visit my website</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Join my email list"><span>Join my email list</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Buy my program or product"><span>Buy my program or product</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Comment a keyword"><span>Comment a keyword</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Follow for more"><span>Follow for more</span></label>
+      <label class="chip"><input type="radio" name="cta" value="Watch the full episode"><span>Watch the full episode</span></label>
+    </div>
+    <div class="block">
+      <label class="label" for="cta_detail">Link, keyword or offer name <small>optional</small></label>
+      <input type="text" id="cta_detail" name="cta_detail" placeholder="e.g. yoursite.com/call">
+    </div>
+  </section>
+
+  <!-- 3. style -->
+  <section class="step" data-step="style" data-req="style" data-auto>
+    <p class="kicker">The feel</p>
+    <h2 tabindex="-1">Which style feels most <em>like you?</em></h2>
+    <div class="block cards" role="radiogroup" aria-label="Editing style">
+      <label class="card"><input type="radio" name="style" value="Clean and premium">
+        <span class="box"><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>
+        <span class="stage" aria-hidden="true"><span class="ph"><span class="face"></span><span class="body"></span><span class="cap" style="width:30px"></span></span></span>
+        <b>Clean and premium</b><p>Calm pacing, simple captions, lots of space.</p></span></label>
+      <label class="card"><input type="radio" name="style" value="Bold and energetic">
+        <span class="box"><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>
+        <span class="stage" aria-hidden="true"><span class="ph"><span class="hl"></span><span class="face"></span><span class="body"></span><span class="cap" style="width:46px;height:8px;background:var(--signal)"></span></span></span>
+        <b>Bold and energetic</b><p>Quick pacing, punchy captions, big hook.</p></span></label>
+      <label class="card"><input type="radio" name="style" value="Story and cinematic">
+        <span class="box"><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>
+        <span class="stage" aria-hidden="true"><span class="ph"><span class="face"></span><span class="body"></span><span class="film"></span><span class="cap" style="width:24px;bottom:20px"></span></span></span>
+        <b>Story and cinematic</b><p>Mood, music and a story that builds.</p></span></label>
+      <label class="card"><input type="radio" name="style" value="Clear explainer">
+        <span class="box"><span class="tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>
+        <span class="stage" aria-hidden="true"><span class="ph"><span class="face" style="left:34%"></span><span class="body" style="left:34%"></span><span class="gfx"></span><span class="bars"><i style="height:6px"></i><i style="height:10px"></i><i style="height:15px"></i></span></span></span>
+        <b>Clear explainer</b><p>Graphics and numbers that teach the idea.</p></span></label>
+    </div>
+  </section>
+
+  <!-- 4. graphics level (FORM IS LAW field) -->
+  <section class="step" data-step="graphics" data-req="graphics" data-auto>
+    <p class="kicker">The detail</p>
+    <h2 tabindex="-1">How much should happen <em>on screen?</em></h2>
+    <p class="sub">Our editors build exactly the level you pick.</p>
+    <div class="block levels" role="radiogroup" aria-label="How much happens on screen">
+      <label class="level"><input type="radio" name="graphics" value="1"><span class="row"><span class="n">1</span><span><b>Just me</b><p>You and clean captions. Nothing else.</p></span><span class="meter" aria-hidden="true"><i class="f"></i><i></i><i></i><i></i><i></i></span></span></label>
+      <label class="level"><input type="radio" name="graphics" value="2"><span class="row"><span class="n">2</span><span><b>Light touch</b><p>A headline and a few key words.</p></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i></i><i></i><i></i></span></span></label>
+      <label class="level"><input type="radio" name="graphics" value="3"><span class="row"><span class="n">3</span><span><b>Balanced</b><p>Some graphics where they help the point.</p></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></span></span></label>
+      <label class="level"><input type="radio" name="graphics" value="4"><span class="row"><span class="n">4</span><span><b>Rich</b><p>Graphics, numbers and visuals most of the way.</p></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i></span></span></label>
+      <label class="level"><input type="radio" name="graphics" value="5"><span class="row"><span class="n">5</span><span><b>Full motion</b><p>Every moment designed. Great for audio-only.</p></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span></span></label>
+    </div>
+  </section>
+
+  <!-- 5. captions + brand -->
+  <section class="step" data-step="look" data-req="captions">
+    <p class="kicker">The look</p>
+    <h2 tabindex="-1">Captions and <em>brand</em></h2>
+    <div class="block">
+      <span class="label" id="lbl-cap">Captions</span>
+      <div class="chips two" role="radiogroup" aria-labelledby="lbl-cap">
+        <label class="chip"><input type="radio" name="captions" value="Bold, word by word"><span>Bold, word by word</span></label>
+        <label class="chip"><input type="radio" name="captions" value="Clean subtitles"><span>Clean subtitles</span></label>
+        <label class="chip"><input type="radio" name="captions" value="Minimal"><span>Minimal</span></label>
+        <label class="chip"><input type="radio" name="captions" value="No captions"><span>No captions</span></label>
+      </div>
+    </div>
+    <div class="block">
+      <label class="label" for="brand">Colours, fonts or logo to use <small>optional</small></label>
+      <input type="text" id="brand" name="brand" placeholder="e.g. navy and gold, logo on my website">
+    </div>
+    <div class="block">
+      <label class="label" for="reference">A Short you wish was yours <small>optional link</small></label>
+      <input type="url" id="reference" name="reference" inputmode="url" placeholder="https://…" autocomplete="off">
+    </div>
+  </section>
+
+  <!-- 6. offer (skipped when the audit already told us) -->
+  <section class="step" data-step="offer" data-req="sells,price" data-skippable>
+    <p class="kicker">Your business</p>
+    <h2 tabindex="-1">What do you sell, and at <em>what price?</em></h2>
+    <p class="sub">So the Short speaks to the right buyer.</p>
+    <div class="block">
+      <span class="label" id="lbl-sells">What you sell</span>
+      <div class="chips two" role="radiogroup" aria-labelledby="lbl-sells">
+        <label class="chip"><input type="radio" name="sells" value="Coaching or consulting"><span>Coaching or consulting</span></label>
+        <label class="chip"><input type="radio" name="sells" value="A course"><span>A course</span></label>
+        <label class="chip"><input type="radio" name="sells" value="A product or store"><span>A product or store</span></label>
+        <label class="chip"><input type="radio" name="sells" value="Software"><span>Software</span></label>
+        <label class="chip"><input type="radio" name="sells" value="Sponsorships or ads"><span>Sponsorships or ads</span></label>
+        <label class="chip"><input type="radio" name="sells" value="Nothing yet"><span>Nothing yet</span></label>
+      </div>
+    </div>
+    <div class="block">
+      <span class="label" id="lbl-price">Your main offer's price</span>
+      <div class="chips two" role="radiogroup" aria-labelledby="lbl-price">
+        <label class="chip"><input type="radio" name="price" value="Under $100"><span>Under $100</span></label>
+        <label class="chip"><input type="radio" name="price" value="$100–500"><span>$100–500</span></label>
+        <label class="chip"><input type="radio" name="price" value="$500–2,000"><span>$500–2,000</span></label>
+        <label class="chip"><input type="radio" name="price" value="$2,000–5,000"><span>$2,000–5,000</span></label>
+        <label class="chip"><input type="radio" name="price" value="$5,000+"><span>$5,000+</span></label>
+        <label class="chip"><input type="radio" name="price" value="Not sure yet"><span>Not sure yet</span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. content now -->
+  <section class="step" data-step="content" data-req="cadence,shorts_now,editor">
+    <p class="kicker">Your content today</p>
+    <h2 tabindex="-1">How do you post <em>right now?</em></h2>
+    <div class="block" data-field="channel">
+      <label class="label" for="channel">Your channel or podcast <small>optional link</small></label>
+      <input type="url" id="channel" name="channel" inputmode="url" placeholder="https://youtube.com/@yourname" autocomplete="url">
+    </div>
+    <div class="block" data-field="cadence">
+      <span class="label" id="lbl-cad">New long videos or episodes</span>
+      <div class="chips two" role="radiogroup" aria-labelledby="lbl-cad">
+        <label class="chip"><input type="radio" name="cadence" value="Every day"><span>Every day</span></label>
+        <label class="chip"><input type="radio" name="cadence" value="3–5 a week"><span>3–5 a week</span></label>
+        <label class="chip"><input type="radio" name="cadence" value="1–2 a week"><span>1–2 a week</span></label>
+        <label class="chip"><input type="radio" name="cadence" value="Less than weekly"><span>Less than weekly</span></label>
+      </div>
+    </div>
+    <div class="block">
+      <span class="label" id="lbl-sn">Do you post Shorts or Reels?</span>
+      <div class="chips" role="radiogroup" aria-labelledby="lbl-sn">
+        <label class="chip"><input type="radio" name="shorts_now" value="Yes, regularly"><span>Yes, regularly</span></label>
+        <label class="chip"><input type="radio" name="shorts_now" value="Now and then"><span>Now and then</span></label>
+        <label class="chip"><input type="radio" name="shorts_now" value="Not yet"><span>Not yet</span></label>
+      </div>
+    </div>
+    <div class="block">
+      <span class="label" id="lbl-ed">Who edits them today?</span>
+      <div class="chips two" role="radiogroup" aria-labelledby="lbl-ed">
+        <label class="chip"><input type="radio" name="editor" value="I do"><span>I do</span></label>
+        <label class="chip"><input type="radio" name="editor" value="Someone on my team"><span>Someone on my team</span></label>
+        <label class="chip"><input type="radio" name="editor" value="An editor or agency"><span>An editor or agency</span></label>
+        <label class="chip"><input type="radio" name="editor" value="Nobody yet"><span>Nobody yet</span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. goal + timeline -->
+  <section class="step" data-step="goal" data-req="goal,timeline">
+    <p class="kicker">Where you're headed</p>
+    <h2 tabindex="-1">What should Shorts <em>do for you?</em></h2>
+    <div class="block">
+      <span class="label" id="lbl-goal">Main goal</span>
+      <div class="chips" role="radiogroup" aria-labelledby="lbl-goal">
+        <label class="chip"><input type="radio" name="goal" value="More clients and booked calls"><span>More clients and booked calls</span></label>
+        <label class="chip"><input type="radio" name="goal" value="More views and reach"><span>More views and reach</span></label>
+        <label class="chip"><input type="radio" name="goal" value="Grow my email list"><span>Grow my email list</span></label>
+        <label class="chip"><input type="radio" name="goal" value="Sell a launch or product"><span>Sell a launch or product</span></label>
+        <label class="chip"><input type="radio" name="goal" value="Save my time"><span>Save my time</span></label>
+      </div>
+    </div>
+    <div class="block">
+      <span class="label" id="lbl-tl">When do you want this running?</span>
+      <div class="chips" role="radiogroup" aria-labelledby="lbl-tl">
+        <label class="chip"><input type="radio" name="timeline" value="This month"><span>This month</span></label>
+        <label class="chip"><input type="radio" name="timeline" value="In the next 1–3 months"><span>In the next 1–3 months</span></label>
+        <label class="chip"><input type="radio" name="timeline" value="Just exploring"><span>Just exploring</span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. contact -->
+  <section class="step" data-step="you" data-req="name,email">
+    <p class="kicker">Last step</p>
+    <h2 tabindex="-1" id="sendh">Where should we <em>send it?</em></h2>
+    <div class="block sendto" id="sendto-box" hidden>
+      <span>We'll send it to<b id="sendto-email"></b></span>
+      <button type="button" class="link-btn" id="sendto-change">Change</button>
+    </div>
+    <div class="block" data-field="name">
+      <label class="label" for="name">First name</label>
+      <input type="text" id="name" name="name" autocomplete="given-name">
+    </div>
+    <div class="block" data-field="email">
+      <label class="label" for="email">Email</label>
+      <input type="email" id="email" name="email" autocomplete="email" inputmode="email" placeholder="you@yourbusiness.com">
+    </div>
+    <div class="block">
+      <label class="label" for="phone">Phone or WhatsApp <small>optional, with country code</small></label>
+      <input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="+1 555 123 4567">
+      <p class="note">Only if a question comes up while we make it.</p>
+    </div>
+    <label class="check"><input type="checkbox" name="updates"> Send me BEJÚ Creative tips now and then.</label>
+    <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website_url" tabindex="-1" autocomplete="off"></label></div>
+  </section>
+
+  <!-- 10. review -->
+  <section class="step" data-step="review">
+    <p class="kicker">Review</p>
+    <h2 tabindex="-1" id="revh">Your order, <em>at a glance</em></h2>
+    <p class="sub">Check it over. Tap Change to fix anything.</p>
+    <div class="net" id="net" role="alert" hidden></div>
+    <dl class="summary" id="summary"></dl>
+  </section>
+
+  <!-- 11. done -->
+  <section class="step" data-step="done">
+    <div class="seal" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.4l3.2 3.1L14 5.6"/></svg></div>
+    <p class="kicker">Order confirmed</p>
+    <h1 id="thanks" tabindex="-1">Your Short is <em>being made.</em></h1>
+    <p class="lede">It reaches <b id="sentto" style="color:var(--ink);font-weight:500"></b> within 24 hours.</p>
+    <ol class="next-steps">
+      <li><span class="n">01</span><div><b>Our team picks the moment</b><p>From your video, shaped by your answers.</p></div></li>
+      <li><span class="n">02</span><div><b>We edit it in your style</b><p>Your captions, your level of detail, and an ending that points where you asked.</p></div></li>
+      <li><span class="n">03</span><div><b>It lands in your inbox</b><p>Watch it, then tell us what you think.</p></div></li>
+    </ol>
+    <div class="callout">
+      <h3>Want to talk about the full plan?</h3>
+      <p>Optional. A call with our team on what a steady run of Shorts could do for your offer.</p>
+      <a class="btn ghost" id="calbtn" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Pick a time <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <p class="err" id="err" role="alert"></p>
+  <div class="nav" id="nav" hidden>
+    <button class="back" type="button" id="back">← Back</button>
+    <button class="btn" type="button" id="next">Continue <span aria-hidden="true">→</span></button>
+    <span class="hintkey">or press <kbd>Enter</kbd></span>
+  </div>
+</form>
+</main>
+
+<footer>BEJÚ Creative · We only use your answers to make your video.</footer>
+
+<script>
+(() => {
+const LIVE_HOSTS = ['bejucreative.digital', 'www.bejucreative.digital'];
+const qs = new URLSearchParams(location.search);
+const TEST = qs.has('test') || !LIVE_HOSTS.includes(location.hostname);   // anywhere but the live site: post nothing
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSc-K_EOzSqUhp1LTLyuppUm-vBA6iLhGjQW8FS0xcktRXr1Gw/formResponse';
+const INTAKE = 'https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/brief-intake';
+const CAL = 'https://cal.com/beju-creative/growth-plan-call';
+const ENTRY = { video: 'entry.2069245241', timestamp: 'entry.1215761112', name: 'entry.1199884014', email: 'entry.650170257', updates: 'entry.1480759237',
+  goal: 'entry.420780976', captions: 'entry.1387353753', graphics: 'entry.1246142521', brand: 'entry.426765624', reference: 'entry.1622671538',
+  phone: 'entry.1810977715', channel_url: 'entry.571129894', sells: 'entry.354942050', cadence: 'entry.684852766', need: 'entry.330572004', source: 'entry.312196233' };
+const STORE = 'beju-sample-v1';
+const FIELDS = ['video','timestamp','cta','cta_detail','style','graphics','captions','brand','reference','sells','price','channel','cadence','shorts_now','editor','goal','timeline','name','email','phone','updates'];
+
+const form = document.getElementById('f');
+const steps = [...form.querySelectorAll('.step')];
+const idx = n => steps.findIndex(s => s.dataset.step === n);
+const REVIEW = idx('review'), DONE = idx('done');
+const nav = document.getElementById('nav'), nextBtn = document.getElementById('next'), backBtn = document.getElementById('back');
+const err = document.getElementById('err'), net = document.getElementById('net'), fill = document.getElementById('barfill'), count = document.getElementById('count');
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const el = n => form.elements[n];
+const auto = {};       // answers we already know (from the audit), keyed by field
+const skip = new Set(); // fields not asked again
+const raw = n => { const e = el(n); if (!e) return ''; if (e.type === 'checkbox') return e.checked ? 'Yes' : ''; return String(e.value || '').trim(); };
+const val = n => skip.has(n) && auto[n] != null ? auto[n] : raw(n);
+const setv = (n, v) => { const e = el(n); if (!e || v == null) return;
+  if (e.type === 'checkbox') e.checked = v === 'Yes'; else if (e instanceof RadioNodeList) { for (const r of e) r.checked = r.value === v; } else e.value = v; };
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clean = (s, max = 300) => String(s || '').trim().slice(0, max);
+const LINK = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+const isVideoUrl = u => /youtu\.be\/|[?&]v=|\/(watch|shorts|live|embed|reel|reels|p|episode|episodes)\b/i.test(u);
+
+// --- what the link tells us
+const src = clean(qs.get('src'), 20).toLowerCase().replace(/[^a-z]/g, '');
+const linkIn = clean(qs.get('link'), 500);
+const vIn = clean(qs.get('v'), 500);
+const known = { name: clean(qs.get('n'), 60), email: clean(qs.get('e'), 120), video: '', video_id: '', channel: clean(qs.get('c'), 500),
+  timestamp: clean(qs.get('t'), 120), source: clean(qs.get('s'), 80), audit_id: clean(qs.get('aid'), 80).replace(/[^\w-]/g, '') };
+if (vIn) {
+  if (/^[\w-]{11}$/.test(vIn)) { known.video_id = vIn; known.video = 'https://www.youtube.com/watch?v=' + vIn; }
+  else if (LINK.test(vIn)) known.video = vIn;                       // older links put the full video url in ?v=
+  else known.video_id = vIn.replace(/[^\w-]/g, '').slice(0, 40);
+}
+if (linkIn && LINK.test(linkIn)) { if (isVideoUrl(linkIn)) { if (!known.video) known.video = linkIn; } else if (!known.channel) known.channel = linkIn; }
+
+// --- the audit this lead just took in this browser (same site): reuse its answers, never ask twice
+let audit = null;
+if (src === 'audit') {
+  try {
+    const s = (JSON.parse(localStorage.getItem('beju_audit_v1') || 'null') || {}).s;
+    const sameLead = s && (!known.email || !s.email || s.email.toLowerCase() === known.email.toLowerCase());
+    if (sameLead && s.answers) audit = s;
+  } catch (_) {}
+}
+const A_SELLS = { coaching: 'Coaching or consulting', consulting: 'Coaching or consulting', course: 'A course', membership: 'A membership', product: 'A product or store', nothing: 'Nothing yet' };
+const A_PRICE = { under500: 'Under $500', '500-2k': '$500–2,000', '2k-5k': '$2,000–5,000', '5k+': '$5,000+', none: 'Nothing yet' };
+const A_POST = { 'weekly+': 'Weekly or more', '2-3mo': '2–3 a month', monthly: 'About monthly', rarely: 'Less than monthly' };
+const A_DEST = { booking: 'Book a call', website: 'Visit my website', email: 'Join my email list' };
+if (audit) {
+  const a = audit.answers;
+  if (A_SELLS[a.sells] && A_PRICE[a.price]) { auto.sells = A_SELLS[a.sells]; auto.price = A_PRICE[a.price]; skip.add('sells'); skip.add('price'); }
+  if (A_POST[a.posting]) { auto.cadence = A_POST[a.posting]; skip.add('cadence'); }
+  if (!known.channel && audit.link && LINK.test(audit.link)) known.channel = audit.link;
+  if (!known.name && audit.first) known.name = audit.first;
+  if (!known.email && audit.email) known.email = audit.email;
+  if (!known.audit_id && audit.report && audit.report.id) known.audit_id = String(audit.report.id).replace(/[^\w-]/g, '').slice(0, 80);
+}
+if (known.channel) { auto.channel = known.channel; skip.add('channel'); }
+
+// --- saved answers (refresh-safe). Private mode / blocked storage just means no saving.
+const store = { get() { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (_) { return null; } },
+  set(o) { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (_) {} },
+  clear() { try { localStorage.removeItem(STORE); } catch (_) {} } };
+let saved = store.get();
+// a saved draft is only reused for the same lead: a link with ?e= ignores drafts saved under another (or no) email
+if (saved && known.email && saved.answers && (saved.answers.email || '').toLowerCase() !== known.email.toLowerCase()) saved = null;
+if (saved && saved.done) saved = null;
+if (saved && saved.answers) FIELDS.forEach(n => setv(n, saved.answers[n]));
+// the link wins for who they are and which video
+if (known.name) setv('name', known.name);
+if (known.email) setv('email', known.email);
+if (known.channel) setv('channel', known.channel);
+if (known.video && !(saved && saved.answers && saved.answers.video)) setv('video', known.video);
+if (known.timestamp && !(saved && saved.answers && saved.answers.timestamp)) setv('timestamp', known.timestamp);
+if (audit && !raw('cta') && A_DEST[audit.answers.destination]) setv('cta', A_DEST[audit.answers.destination]);   // a head start, still asked
+// name + email from the link: confirm instead of asking
+if (known.name && EMAIL.test(known.email)) { skip.add('name'); skip.add('email'); auto.name = known.name; auto.email = known.email; }
+const persist = () => { const answers = {}; FIELDS.forEach(n => answers[n] = raw(n)); store.set({ answers, step: i, at: Date.now() }); };
+
+// --- steps we skip, and blocks we hide
+const skipped = s => s.hasAttribute('data-skippable') && (s.dataset.req || '').split(',').every(n => skip.has(n));
+const questionSteps = () => steps.filter((s, j) => j > 0 && j < REVIEW && !skipped(s));
+function applyKnown() {
+  form.querySelectorAll('[data-field]').forEach(b => { b.hidden = skip.has(b.dataset.field); });
+  const confirmSend = skip.has('email');
+  $('sendto-box').hidden = !confirmSend;
+  $('sendto-email').textContent = known.email;
+  // a channel we know means the video is optional: we can pick from the channel
+  const chan = !!val('channel') && skip.has('channel');
+  $('video-opt').hidden = !chan;
+  $('video-sub').textContent = chan ? 'Pick one video, or leave it empty and our team picks the strongest moment from your channel.' : 'A YouTube link, a podcast episode or any public video link.';
+}
+$('sendto-change').addEventListener('click', () => {
+  skip.delete('name'); skip.delete('email'); applyKnown();
+  const e = el('email'); e.focus(); e.select();
+});
+
+// --- personal touches
+const firstName = () => (val('name') || known.name).split(/\s+/)[0].replace(/^./, c => c.toUpperCase());
+function personalise() {
+  const first = firstName();
+  $('hi').textContent = first ? 'Hi ' + first : 'Your first Short';
+  $('sendh').innerHTML = first ? 'Where should we <em>send it, ' + esc(first) + '?</em>' : 'Where should we <em>send it?</em>';
+  $('revh').innerHTML = first ? esc(first) + ', your order <em>at a glance</em>' : 'Your order, <em>at a glance</em>';
+}
+function introNote() {
+  if (src !== 'audit') return;
+  const have = [];
+  if (known.channel) have.push('Your channel');
+  if (skip.has('sells')) have.push('What you sell and what it costs');
+  if (skip.has('cadence')) have.push('How often you post');
+  $('lede').textContent = 'We\'ll build it from your audit, so this takes about a minute. Every answer goes to the editor making your Short.';
+  if (have.length) {
+    $('known').innerHTML = '<b>Already in from your audit</b><ul>' + have.map(h => '<li>' + esc(h) + '</li>').join('') + '</ul>';
+    $('known').hidden = false;
+  }
+}
+
+// --- review summary
+function pretty(u) {
+  try {
+    const url = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u);
+    const host = url.hostname.replace(/^(www|m)\./, '');
+    if (/(^|\.)youtube\.com$/.test(host) || host === 'youtu.be') {
+      const id = host === 'youtu.be' ? url.pathname.slice(1) : (url.searchParams.get('v') || url.pathname.split('/').filter(Boolean).pop() || '');
+      return 'YouTube · ' + (id || host);
+    }
+    const path = url.pathname.replace(/\/$/, '');
+    return host + (path ? path : '');
+  } catch (_) { return u; }
+}
+const ONE_LINE = new Set(['Video', 'Send to']);
+const fromAudit = f => skip.has(f) && src === 'audit' && f !== 'name' && f !== 'email';
+const ROWS = [
+  ['Video', 'video', a => a.video ? pretty(a.video) + (a.timestamp ? ' · ' + a.timestamp : '') : 'Our team picks from ' + pretty(a.channel) + (a.timestamp ? ' · ' + a.timestamp : '')],
+  ['Ending', 'cta', a => a.cta + (a.cta_detail ? ' · ' + a.cta_detail : '')],
+  ['Style', 'style', a => a.style],
+  ['On screen', 'graphics', a => a.graphics ? a.graphics + ' of 5' : ''],
+  ['Captions', 'look', a => a.captions + (a.brand ? ' · ' + a.brand : '')],
+  ['Your offer', 'offer', a => a.sells + (a.price ? ' · ' + a.price : ''), 'sells'],
+  ['Posting now', 'content', a => [a.cadence, 'Shorts: ' + a.shorts_now.toLowerCase(), 'edits: ' + (a.editor === 'I do' ? 'I do' : a.editor.toLowerCase())].join(' · ')],
+  ['Goal', 'goal', a => a.goal + (a.timeline ? ' · ' + a.timeline.toLowerCase() : '')],
+  ['Send to', 'you', a => a.email + (a.phone ? ' · ' + a.phone : '')]];
+function buildSummary() {
+  const a = {}; FIELDS.forEach(n => a[n] = val(n));
+  const rows = ROWS.map(([label, step, f, field]) => {
+    const text = f(a), canEdit = !skipped(steps[idx(step)]);
+    const tag = field && fromAudit(field) ? ' <small>from your audit</small>' : '';
+    return '<div class="r"><dt>' + label + '</dt><dd' + (ONE_LINE.has(label) ? ' class="one" title="' + esc(text) + '"' : '') + '>' + esc(text) + tag + '</dd>' +
+      (canEdit ? '<button type="button" class="link-btn" data-go="' + step + '" aria-label="Change ' + label.toLowerCase() + '">Change</button>' : '<span></span>') + '</div>';
+  }).join('');
+  $('summary').innerHTML = '<div class="head"><b>First Short</b><span>On us</span></div>' + rows +
+    '<div class="foot"><span>Delivery</span><b>Within 24 hours</b></div>';
+}
+$('summary').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { editing = true; go(idx(b.dataset.go), -1); } });
+let editing = false;   // after "Change", Continue jumps straight back to the review
+
+// --- navigation
+let i = 0, busy = false;
+function render(n, dir) {
+  steps.forEach(s => s.classList.remove('on', 'back', 'out'));
+  i = n;
+  const s = steps[i], name = s.dataset.step;
+  s.classList.toggle('back', dir < 0);
+  s.classList.add('on');
+  const isQ = i > 0 && i < DONE;
+  nav.hidden = !isQ;
+  backBtn.hidden = i <= 1;
+  nextBtn.innerHTML = i === REVIEW ? 'Place my order <span aria-hidden="true">→</span>' : (editing && i < REVIEW ? 'Back to review <span aria-hidden="true">→</span>' : 'Continue <span aria-hidden="true">→</span>');
+  const Q = questionSteps(), pos = Q.indexOf(s) + 1;
+  const pct = i >= DONE ? 1 : i === REVIEW ? Q.length / (Q.length + 1) : pos ? (pos - 1) / (Q.length + 1) : 0;
+  fill.style.transform = 'scaleX(' + pct + ')';
+  fill.parentElement.setAttribute('aria-valuenow', Math.round(pct * 100));
+  const two = x => String(x).padStart(2, '0');
+  count.innerHTML = pos ? '<b>' + two(pos) + '</b> / ' + two(Q.length) : (i === REVIEW ? 'Review' : (i === DONE ? 'Confirmed' : ''));
+  err.textContent = '';
+  if (name === 'review') buildSummary();
+  personalise();
+  refresh();
+  window.scrollTo({ top: 0 });
+  const h = s.querySelector('h1,h2'); if (h) h.focus({ preventScroll: true });   // screen readers hear the new question
+  if (i > 0 && i < DONE) persist();   // never on the intro, so a reload there keeps the resume point
+}
+function go(n, dir) {
+  if (busy || n === i) return;
+  const cur = steps[i];
+  if (reduce) return render(n, dir);
+  busy = true;
+  cur.classList.remove('on'); cur.classList.add('out'); cur.classList.toggle('back', dir < 0);
+  setTimeout(() => { busy = false; render(n, dir); }, 140);
+}
+const nextFrom = j => { let k = j + 1; while (k < REVIEW && skipped(steps[k])) k++; return k; };
+const prevFrom = j => { let k = j - 1; while (k > 1 && skipped(steps[k])) k--; return Math.max(k, 1); };
+const videoOptional = () => !!val('channel') && skip.has('channel');
+const missing = s => (s.dataset.req || '').split(',').filter(Boolean)
+  .filter(n => !(n === 'video' && videoOptional())).filter(n => !val(n));
+function refresh() { nextBtn.disabled = sending || missing(steps[i]).length > 0; }
+function bad(field, msg) { err.textContent = msg; const e = el(field); e.setAttribute('aria-invalid', 'true'); e.focus(); }
+function next() {
+  const s = steps[i], name = s.dataset.step;
+  form.querySelectorAll('[aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
+  if (missing(s).length) { err.textContent = 'Pick one to continue.'; return; }
+  if (name === 'video' && val('video') && !LINK.test(val('video'))) return bad('video', 'That doesn\'t look like a link. Paste the full video address.');
+  if (name === 'look' && val('reference') && !LINK.test(val('reference'))) return bad('reference', 'Please check the Short link, or leave it empty.');
+  if (name === 'content' && !skip.has('channel') && val('channel') && !LINK.test(val('channel'))) return bad('channel', 'Please check the channel link, or leave it empty.');
+  if (name === 'you') {
+    if (!EMAIL.test(val('email'))) return bad('email', 'Please check your email address.');
+    const d = (val('phone').match(/\d/g) || []).length;
+    if (val('phone') && d < 7) return bad('phone', 'Please add the full number with the country code, or leave it empty.');
+  }
+  if (name === 'review') return submit();
+  if (editing) { editing = false; return go(REVIEW, 1); }
+  go(nextFrom(i), 1);
+}
+const resumeAt = () => { const k = saved && saved.step; return k > 0 && k < DONE && !skipped(steps[k]) ? k : nextFrom(0); };
+steps[0].querySelector('[data-next]').addEventListener('click', () => go(resumeAt(), 1));
+nextBtn.addEventListener('click', next);
+backBtn.addEventListener('click', () => { if (i > 1) { editing = false; go(prevFrom(i), -1); } });
+
+// one-question screens move on by themselves after a TAP (not while arrow-keying through options)
+let lastPointer = 0, autoT;
+form.addEventListener('pointerdown', () => { lastPointer = Date.now(); }, true);
+form.addEventListener('change', e => {
+  refresh(); err.textContent = ''; persist();
+  const s = steps[i];
+  if (e.target.type === 'radio' && s.hasAttribute('data-auto') && Date.now() - lastPointer < 800 && !missing(s).length) {
+    clearTimeout(autoT); autoT = setTimeout(() => { if (steps[i] === s) next(); }, 420);
+  }
+});
+form.addEventListener('input', e => { refresh(); persist(); e.target.removeAttribute && e.target.removeAttribute('aria-invalid'); if (err.textContent) err.textContent = ''; });
+form.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
+  e.preventDefault();
+  if (i === 0) return steps[0].querySelector('[data-next]').click();
+  if (!nav.hidden && !nextBtn.disabled) next();
+});
+form.addEventListener('submit', e => e.preventDefault());
+
+// --- submit
+let sending = false;
+function payload() {
+  const video = val('video'), channel = val('channel') || known.channel;
+  const a = {
+    // fields /your-style/ already sends (same names)
+    name: val('name'), email: val('email'),
+    video: video || channel,                                          // no video picked: the team picks from the channel
+    timestamp: val('timestamp') || (!video && channel ? 'No video picked. Our team picks the strongest moment from the channel.' : ''),
+    channel_url: channel,
+    goal: val('goal'), captions: val('captions'), graphics: val('graphics'), brand: val('brand'), reference: val('reference'),
+    sells: val('sells'), cadence: val('cadence'), need: 'Shorts and Reels',
+    phone: val('phone') || 'not given',
+    source: known.source || (src === 'audit' ? 'Missed Money Audit' : src === 'social' ? 'Social post' : (src === 'cold' || known.email) ? 'Email from BEJÚ' : 'SAMPLE quiz'),
+    updates: val('updates'),
+    // SAMPLE quiz fields
+    cta: val('cta'), cta_detail: val('cta_detail'), style: val('style'), price: val('price'),
+    shorts_now: val('shorts_now'), editor: val('editor'), timeline: val('timeline'), form: 'sample-quiz-v1',
+    // where the lead came from (flat, new 12-20). src is always set so brief-intake can tag "ordered a Short".
+    src: src || 'direct', link: linkIn, video_id: known.video_id, audit_id: known.audit_id
+  };
+  // the Google Form has no columns for the new answers: they ride in its "goal" field so the editors still see them
+  const extra = [['CTA', a.cta + (a.cta_detail ? ' (' + a.cta_detail + ')' : '')], ['Style', a.style], ['Price', a.price],
+    ['Shorts now', a.shorts_now], ['Edits now', a.editor], ['Timeline', a.timeline], ['From', a.src], ['Audit', a.audit_id]].filter(x => x[1]).map(x => x[0] + ': ' + x[1]).join(' · ');
+  const body = new URLSearchParams();
+  Object.keys(ENTRY).forEach(k => { const v = k === 'goal' ? a.goal + (extra ? ' · ' + extra : '') : a[k]; if (v) body.append(ENTRY[k], v); });
+  return { a, body };
+}
+const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+async function submit() {
+  if (sending) return;                                               // no double orders
+  if (raw('website_url')) return;                                    // bot trap
+  net.hidden = true;
+  if (navigator.onLine === false) { net.textContent = 'You\'re offline right now. Your answers are saved on this page. Reconnect, then tap Place my order again.'; net.hidden = false; net.scrollIntoView({ block: 'center' }); return; }
+  const { a, body } = payload();
+  sending = true; refresh(); nextBtn.textContent = 'Placing your order…'; backBtn.disabled = true;
+  try {
+    if (TEST) {
+      window.__samplePayload = { intake: a, googleForm: Object.fromEntries(body) };
+      console.log('[sample-quiz TEST] nothing posted. Would send:', JSON.stringify(window.__samplePayload));
+      await timeout(new Promise((res, rej) => setTimeout(() => (qs.has('fail') ? rej(new Error('test fail')) : res()), qs.has('slow') ? 2500 : 600)), qs.has('slow') ? 1500 : 12000);
+    } else {
+      fetch(INTAKE, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(a) }).catch(() => {});
+      await timeout(fetch(FORM, { method: 'POST', mode: 'no-cors', body }), 15000);
+    }
+    store.set({ done: true, at: Date.now() });
+    $('sentto').textContent = a.email;
+    const first = a.name.split(/\s+/)[0];
+    if (first) $('thanks').innerHTML = 'Thank you, ' + esc(first) + '. Your Short is <em>being made.</em>';
+    const cal = new URLSearchParams({ name: a.name, email: a.email, notes: 'First Short order' });
+    $('calbtn').href = CAL + '?' + cal;
+    sending = false; backBtn.disabled = false;
+    go(DONE, 1);
+  } catch (x) {
+    sending = false; backBtn.disabled = false; refresh();
+    nextBtn.innerHTML = 'Try again <span aria-hidden="true">→</span>';
+    net.textContent = 'That didn\'t go through, likely a slow connection. Your answers are saved. Tap Try again.';
+    net.hidden = false; net.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }
+}
+window.addEventListener('offline', () => { if (i === REVIEW) { net.textContent = 'You\'re offline right now. Your answers are saved on this page.'; net.hidden = false; } });
+window.addEventListener('online', () => { if (i === REVIEW && !sending) net.hidden = true; });
+
+applyKnown();
+introNote();
+personalise();
+render(0, 1);
+if (saved && saved.step > 0 && saved.step < DONE) document.querySelector('[data-next]').innerHTML = 'Pick up where you left off <span aria-hidden="true">→</span>';
+})();
+</script>
+</body>
+</html>
