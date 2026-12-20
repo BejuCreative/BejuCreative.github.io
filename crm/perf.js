@@ -83,20 +83,24 @@ async function load1(api) {
   A = api;
   const ERRS = {};   // r4: each read's own error, shown when the main list can't be read (never a guess)
   const q = (t, mod, cols) => api.all(t, cols || "*", mod).catch(e => { ERRS[t] = String((e && (e.code || e.message)) || "read failed"); return null; });   // null = can't be read → that block shows a calm empty state
-  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
+  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls, gp] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
     q("client_accounts", null, "email,platform,handle,url,followers,posts_count,updated_at,source,followers_rounded"), q("v_perf_share"),
     q("link_suggestions", x => x.eq("status", "open"), "id,client_email,delivery_id"), q("report_clients", x => x.eq("active", true)),
     q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
-    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered"), q("clients", null, "id,emails")]);
+    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered"), q("clients", null, "id,emails"), q("ghl_published", null, "platform,post_id,client_email,parent_id,client_item_id,file_name,title,url,published_at")]);
   if (!cl) throw Object.assign(new Error(`The performance data can't be read (v_perf_clients: ${ERRS.v_perf_clients || "unknown error"}). Press Try again.`), { emptyRead: true, readErr: true });   // r4: an expired token also lands here: load() refreshes it and reads once more
   /* 12-19: every read came back empty with no error = the database does not see a founder (wrong account, or signed in without the
      2-step code: is_admin() needs it). Say so; never show a calm page of zeros. */
   if (!cl.length && ![vids, hl, acc, rc].some(r => r && r.length)) throw Object.assign(new Error("No performance data came back. Sign out, sign in again with your 2-step code, then retry."), { emptyRead: true });
   const get = (t, cols, k, ids, mod) => ids.length ? (mod || (x => x))(api.sb().from(t).select(cols).in(k, ids)).then(r => r.data || [], () => []) : [];
-  const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  /* 12-21 SIMAS ("way more than 22 on Judy's IG, the counts are wrong"): posts published through a client's GHL are ours for certain
+     (GHL's post id = the platform's id). Their views come from the same client_posts rows the channel reads fill. */
+  const G = (gp || []).filter(g => PL[g.platform] && /\.(mp4|mov|webm)$/i.test(g.file_name || ""));
+  const gIds = [...new Set(G.map(g => g.post_id))];
+  const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean).concat(gIds))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [stats, titles] = await Promise.all([get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000)),
-    get("client_posts", "platform,post_id,title", "post_id", ours)]);   // 12-19: the Short's real title on its channel (short_label stays the fallback)
-  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, titles, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [] });
+    get("client_posts", "platform,post_id,title,views,likes,comments,shares,posted_at,removed,updated_at,source", "post_id", ours)]);   // 12-19: the Short's real title on its channel (short_label stays the fallback)
+  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, titles, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [], ghl: G });
 }
 /* 12-06 audit: "made" = the Clients page's count (clientboard.js orderDone / madeOf: Shorts sent or approved, versions folded, booklets and
    retired items out). Plan = the newest open monthly order (its size, its Shorts), else the open packs with a size. null = not readable. */
@@ -138,12 +142,21 @@ function model(x) {
   const clients = keys.map(key => {
     const c = x.cl.find(r => lc(r.client_email) === key) || {}, rc = (x.rc || []).find(r => lc(r.email) === key) || null, P = (x.plan || []).find(r => lc(r.client_email) === key) || null;
     const V = x.vids.filter(v => lc(v.client_email) === key), byDel = new Map();
+    const seen = new Set(V.filter(v => v.post_id).map(v => v.platform + "|" + v.post_id)), CP = new Map((x.titles || []).map(t => [t.platform + "|" + t.post_id, t]));
+    const GP = (x.ghl || []).filter(g => lc(g.client_email) === key), gKey = new Map();   // GHL Short (parent) -> the delivery it is linked to, if any
+    GP.forEach(g => { const v = V.find(v => v.platform === g.platform && v.post_id === g.post_id); if (v) gKey.set(g.parent_id, v.delivery_id); });
+    GP.filter(g => !seen.has(g.platform + "|" + g.post_id)).forEach(g => { const t = CP.get(g.platform + "|" + g.post_id) || {};
+      V.push({ client_email: key, delivery_id: gKey.get(g.parent_id) || "ghl:" + g.parent_id, short_label: g.title || "Short", delivered_at: null, platform: g.platform, post_id: g.post_id,
+        url: g.url, posted_at: t.posted_at || g.published_at, views: t.views != null ? t.views : null, likes: t.likes, comments: t.comments, shares: t.shares, removed: !!t.removed,
+        as_of: t.updated_at ? String(t.updated_at).slice(0, 10) : null, read_at: t.updated_at || null, source: t.source || null, linked_by: "ghl" }); });
     V.forEach(v => { const d = byDel.get(v.delivery_id) || byDel.set(v.delivery_id, { label: v.short_label || "Short", delivered_at: v.delivered_at, posts: [] }).get(v.delivery_id); if (v.post_id) d.posts.push(v); });
     const posts = V.filter(v => v.post_id).sort((a, b) => (+b.views || 0) - (+a.views || 0));
     posts.forEach(p => { p.daily = daily(p); p.title = TT.get(p.platform + "|" + p.post_id) || ""; p.dx = (x.pd || []).find(r => r.platform === p.platform && r.post_id === p.post_id) || null; });
     const CD = (x.cd || []).filter(r => lc(r.client_email) === key), cdOf = p => CD.find(r => r.platform === p) || null;
-    const waiting = [...byDel.values()].filter(d => !d.posts.length).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
-    const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = byDel.size - waiting.length;
+    /* 12-21: a GHL client's Shorts go out through GHL, so the Drive delivery scan's "not posted" list can't be trusted for them (their
+       GHL upload is not always tied to the Drive file): no waiting list; GHL's scheduled queue is on the Calendar. */
+    const waiting = GP.length ? [] : [...byDel.values()].filter(d => !d.posts.length).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
+    const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = [...byDel.values()].filter(d => d.posts.length).length;
     const hasPlan = SH ? !!(SH.plan && SH.plan.total > 0) : !!(P && +P.plan_total > 0), fresh = posts.filter(p => !stale(p.platform));
     const viewsBy = PORD.map(p => ({ p, n: posts.filter(v => v.platform === p).length, views: posts.filter(v => v.platform === p).reduce((a, v) => a + (+v.views || 0), 0), stale: stale(p) })).filter(r => r.n);
     const all = reps.filter(r => r.key === key), cur = all.find(r => R() && R().isV1(r.data) && daysAgo(weekEnd(r)) <= 8) || null;
