@@ -10,7 +10,7 @@
 //   new_clients    = missed_calls × CLOSE
 //   missed_money   = new_clients × the middle of their price range
 // Low end = every LOW rate, high end = every HIGH rate.
-export const A = { captureLow: 0.006, captureHigh: 0.012, bookLow: 0.08, bookHigh: 0.12, closeLow: 0.25, closeHigh: 0.35 };
+export const A = { captureLow: 0.006, captureHigh: 0.012, bookLow: 0.08, bookHigh: 0.12, closeLow: 0.15, closeHigh: 0.25 }; // 12-20 Benas: close rate lowered from 25–35% to 15–25%
 
 // ---------- Leak 2 (v2): people who never find them, because they post too few Shorts ----------
 //   shorts_per_month_now   = their Shorts in the last 90 days ÷ 3
@@ -40,6 +40,9 @@ export const LEAK: Record<string, { f: number; label: string }> = {
 export const LEADS_NOW: Record<string, number> = { "0-5": 2, "5-20": 12, "20-50": 35, "50+": 60, "unsure": 5 };
 export const FREQ_FALLBACK: Record<string, number> = { "weekly+": 6, "2-3mo": 2.5, "monthly": 1, "rarely": 0.5 };
 export const POSTING_LABEL: Record<string, string> = { "weekly+": "every week or more", "2-3mo": "two or three times a month", "monthly": "about once a month", "rarely": "rarely, or paused" };
+// v5 (12-20): two qualifying questions. Optional for older clients and the rescan path. Revenue is never shown in the report.
+export const REVENUE_LABEL: Record<string, string> = { "under2k": "under $2k a month", "2-10k": "$2k–$10k a month", "10-50k": "$10k–$50k a month", "50k+": "$50k+ a month", "na": "rather not say" };
+export const EDITOR_LABEL: Record<string, string> = { self: "edits their own videos", freelancer: "works with a freelance editor", team: "has an editing team", none: "has nobody editing yet" };
 export const LEADS_LABEL: Record<string, string> = { "0-5": "0 to 5 a month", "5-20": "5 to 20 a month", "20-50": "20 to 50 a month", "50+": "more than 50 a month", "unsure": "not sure" };
 export const SELLS_LABEL: Record<string, string> = { coaching: "coaching", course: "a course or program", consulting: "consulting or done-for-you", membership: "a membership or community", service: "a service", product: "a product", nothing: "nothing yet" };
 
@@ -115,7 +118,7 @@ export function total(m: { low: { money: number }; high: { money: number } }, rc
 export const weekly = (t: { low: number; high: number }) => ({ low: round(t.low * 12 / 52), high: round(t.high * 12 / 52) });
 
 // ---------- lead scoring (server side only; never shown to the visitor) ----------
-export function score(i: { price: string; monthlyViews: number; shortsPerMonth: number; leads: string; destination: string; hasChannel: boolean }) {
+export function score(i: { price: string; monthlyViews: number; shortsPerMonth: number; leads: string; destination: string; hasChannel: boolean; revenue?: string }) {
   const reasons: string[] = [];
   let pts = 0;
   const pricePts: Record<string, number> = { "5k+": 40, "2k-5k": 30, "500-2k": 15, "under500": 5, "none": 0 };
@@ -129,16 +132,34 @@ export function score(i: { price: string; monthlyViews: number; shortsPerMonth: 
   if (i.leads === "0-5" || i.leads === "unsure") { pts += 10; reasons.push("few or unknown leads now"); }
   if (i.destination === "nowhere" || i.destination === "website") { pts += 5; reasons.push(`viewers go to ${LEAK[i.destination].label}`); }
   if (i.hasChannel) { pts += 5; reasons.push("channel read"); }
-  const tier = (i.price === "2k-5k" || i.price === "5k+") && v >= 10000 ? "hot" : (i.price !== "none" && v >= 2000) ? "warm" : "cold";
+  // v5: self-reported revenue. $10k+/mo is a buyer whatever the channel size; "rather not say" falls back to the channel rules.
+  const rev = i.revenue ?? "";
+  if (rev === "10-50k" || rev === "50k+") { pts += 20; reasons.push(`revenue ${REVENUE_LABEL[rev]}`); }
+  else if (rev === "2-10k") { pts += 10; reasons.push(`revenue ${REVENUE_LABEL[rev]}`); }
+  else if (rev === "under2k") reasons.push(`revenue ${REVENUE_LABEL[rev]}`);
+  const tier = rev === "10-50k" || rev === "50k+" ? "hot"
+    : (i.price === "2k-5k" || i.price === "5k+") && v >= 10000 ? "hot" : (i.price !== "none" && v >= 2000) ? "warm" : "cold";
   return { score: Math.min(100, pts), tier, reasons };
 }
 
 // ---------- validation ----------
+export const OPTIONAL: Record<string, string[]> = { revenue: Object.keys(REVENUE_LABEL), editor: Object.keys(EDITOR_LABEL) };
+// "What do you sell?" is multi-select from v5: an array (or "a,b") of known keys, deduped, max 6; "nothing" only on its own.
+export function sellsList(x: unknown): string[] {
+  const raw = Array.isArray(x) ? x : typeof x === "string" ? x.split(",") : [];
+  const out = [...new Set(raw.map((v) => String(v).trim()).filter((v) => v in SELLS_LABEL))].slice(0, 6);
+  return out.length > 1 ? out.filter((v) => v !== "nothing") : out;
+}
+export const sellsText = (a: Record<string, string>) => (a.sells_all ? a.sells_all.split(",") : [a.sells]).map((k) => SELLS_LABEL[k]).filter(Boolean).join(", ");
 export const ENUMS: Record<string, string[]> = { sells: Object.keys(SELLS_LABEL), price: Object.keys(PRICE), posting: Object.keys(FREQ_FALLBACK), leads: Object.keys(LEADS_NOW), destination: Object.keys(LEAK) };
 export function clean(a: any) {
   if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("bad_answers");
   const out: Record<string, string> = {};
+  const multi = sellsList(a.sells);
+  if (Array.isArray(a.sells) || String(a.sells ?? "").includes(",")) { if (!multi.length) throw new Error("bad_sells"); a = { ...a, sells: multi[0] }; }
   for (const [k, list] of Object.entries(ENUMS)) { const v = String(a[k] ?? ""); if (!list.includes(v)) throw new Error(`bad_${k}`); out[k] = v; }
+  if (multi.length > 1) out.sells_all = multi.join(",");
+  for (const [k, list] of Object.entries(OPTIONAL)) { const v = String(a[k] ?? ""); if (v && !list.includes(v)) throw new Error(`bad_${k}`); if (v) out[k] = v; }
   const views = Math.round(Number(a.typical_views ?? 0));
   if (!(views >= 0 && views <= 5e7)) throw new Error("bad_views");
   out.typical_views = views ? String(views) : "";
@@ -148,7 +169,12 @@ export function clean(a: any) {
 export function cleanLoose(a: any) {
   const out: Record<string, string> = {};
   if (!a || typeof a !== "object" || Array.isArray(a)) return out;
+  const multi = sellsList(a.sells);
+  if (multi.length) a = { ...a, sells: multi[0] };
   for (const [k, list] of Object.entries(ENUMS)) { const v = String(a[k] ?? ""); if (list.includes(v)) out[k] = v; }
+  if (multi.length > 1) out.sells_all = multi.join(",");
+  else if (a.sells_all) { const m = sellsList(a.sells_all); if (m.length > 1) out.sells_all = m.join(","); }
+  for (const [k, list] of Object.entries(OPTIONAL)) { const v = String(a[k] ?? ""); if (list.includes(v)) out[k] = v; }
   const views = Math.round(Number(a.typical_views ?? 0));
   if (views > 0 && views <= 5e7) out.typical_views = String(views);
   return out;
@@ -193,12 +219,15 @@ export function fallbackNote(first: string, channel: string, headline: unknown) 
 }
 const slackEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // Hot-lead Slack alert. Email as code text so Slack never turns it into a link.
-export function hotSlackText(i: { first: string; channel: string; price: string; range: string; reportUrl: string; email: string; note: { subject: string; body: string } }) {
+export function hotSlackText(i: { first: string; channel: string; price: string; range: string; reportUrl: string; email: string; note: { subject: string; body: string }; revenue?: string; editor?: string; contact?: string }) {
   const quote = (s: string) => slackEsc(s).split("\n").map((l) => `> ${l}`).join("\n");
+  const qual = [i.revenue ? `Revenue: ${slackEsc(i.revenue)}` : "", i.editor ? `Editing: ${slackEsc(i.editor)}` : ""].filter(Boolean).join(" · ");
   return [
     `[AUDIT] HOT lead: ${slackEsc(i.first)} · ${slackEsc(i.channel || "channel")} · ${slackEsc(i.price || "?")} · ${i.range}/mo`,
     i.reportUrl || "(no report link)",
     `Email: \`${i.email.replace(/`/g, "")}\``,
+    ...(qual ? [qual] : []),
+    ...(i.contact ? [`IG / phone: \`${i.contact.replace(/`/g, "")}\``] : []),
     "Draft note (founder sends from own inbox):",
     quote(`Subject: ${i.note.subject}`),
     ">",

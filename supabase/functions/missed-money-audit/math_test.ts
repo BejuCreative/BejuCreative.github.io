@@ -9,11 +9,11 @@ Deno.test("round() buckets", () => {
   is(round(10), 50); is(round(260), 250); is(round(4321), 4300); is(round(24480), 24500); is(round(102816), 103000);
 });
 
-Deno.test("v1 money: worked example (20k median × 4/mo, $2k–5k, website)", () => {
+Deno.test("v1 money: worked example, close 15–25% (20k median × 4/mo, $2k–5k, website)", () => {
   const m = money(80000, base);
   is(m.monthly_views, 80000); is(m.price_mid, 3000); is(m.leak_factor, 0.85);
-  eq(m.low, { possible_leads: 480, missed_leads: 408, calls: 32.6, clients: 8.16, money: 24500 });
-  is(m.high.money, 103000);
+  eq(m.low, { possible_leads: 480, missed_leads: 408, calls: 32.6, clients: 4.9, money: 14500 });
+  is(m.high.money, 73500);
 });
 
 Deno.test("reach: assumption path (2 Shorts in 90 days), conservative rates", () => {
@@ -22,10 +22,10 @@ Deno.test("reach: assumption path (2 Shorts in 90 days), conservative rates", ()
   is(r.shorts_per_month_now, 0.7); is(r.extra_shorts_per_month, 29.3); is(r.plan_per_month, 30); is(r.shorts_known, true);
   eq(r.views_per_short, { low: 1000, high: 3000, source: "assumption" });
   eq(r.extra_monthly_views, { low: 29300, high: 87900 });
-  eq(r.low, { possible_leads: 44, calls: 3.5, clients: 0.88, money: 2600 });
-  eq(r.high, { possible_leads: 351.6, calls: 42.2, clients: 14.77, money: 44500 });
+  eq(r.low, { possible_leads: 44, calls: 3.5, clients: 0.53, money: 1600 });
+  eq(r.high, { possible_leads: 351.6, calls: 42.2, clients: 10.55, money: 31500 });
   is(r.capped, false);
-  eq(total(m, r), { low: 27000, high: 147500 });
+  eq(total(m, r), { low: 16000, high: 105000 });
 });
 
 Deno.test("reach: own Shorts → median low, high = min(p75, 3× median)", () => {
@@ -139,4 +139,17 @@ Deno.test("hotSlackText: format, email not linked, Slack escaping", () => {
   is(l[3], "Draft note (founder sends from own inbox):");
   eq(l.slice(4), ["> Subject: Hi", ">", "> Line one", "> Line two"]);
   is(/mailto|<[^>]*@/.test(t), false);
+});
+
+Deno.test("v5: multi-select sells, optional revenue/editor, revenue tier", () => {
+  const a = clean({ ...base, sells: ["course", "coaching", "bogus"], revenue: "10-50k", editor: "self" });
+  is(a.sells, "course"); is(a.sells_all, "course,coaching"); is(a.revenue, "10-50k"); is(a.editor, "self");
+  is(clean(base).revenue, undefined); // older clients: still valid
+  throws(() => clean({ ...base, revenue: "lots" }));
+  throws(() => clean({ ...base, sells: [] }));
+  is(cleanLoose({ ...base, sells: "product,membership", revenue: "na" }).sells_all, "product,membership");
+  const s = { price: "under500", monthlyViews: 500, shortsPerMonth: 0, leads: "0-5", destination: "nowhere", hasChannel: true };
+  is(score({ ...s, revenue: "50k+" }).tier, "hot");
+  is(score({ ...s, revenue: "na" }).tier, "cold");
+  is(score(s).tier, "cold");
 });

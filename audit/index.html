@@ -212,6 +212,32 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
 .mrow.tot{border-top:1px solid var(--hair-2);border-bottom:0;margin-top:2px}
 .mrow.tot span{font-weight:600}
 .note{font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.55}
+/* v5: verified channel line, live-data stamp, blurred report peek, private line, method note */
+.vf{display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:13.5px;color:var(--emerald)}
+.vf svg{width:14px;height:14px;flex:none}
+.stamp{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stamp i{width:7px;height:7px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 3px rgba(28,138,87,.14);flex:none}
+.peek{position:relative;margin-top:14px;padding:20px 22px;border:1px solid var(--hair);border-radius:var(--r-l);background:var(--surface);overflow:hidden;user-select:none;-webkit-user-select:none}
+.peek .pk{filter:blur(6px);opacity:.75;pointer-events:none}
+.peek .pl{display:grid;gap:12px}
+.peek .pl div{border-bottom:1px solid var(--hair);padding-bottom:12px}
+.peek .pl b{display:block;color:var(--ink);font-weight:500;font-size:16px}
+.peek .pl span{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.peek .ps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:16px}
+.peek .ps img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--tint);display:block}
+.peek .lock{position:absolute;inset:auto 0 0 0;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;background:rgba(255,255,255,.92);border-top:1px solid var(--hair);font-size:14.5px;color:var(--ink);font-weight:500}
+.peek .lock svg{width:15px;height:15px}
+@media (max-width:859px){.peek{max-height:170px;padding:16px 18px}.peek .ps{display:none}.peek .pl div:nth-child(n+3){display:none}}
+.priv{display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.priv svg{width:14px;height:14px;flex:none;margin-top:3px;color:var(--emerald)}
+.opt-label{font-weight:400;color:var(--muted)}
+details.method{margin-top:24px;border:1px solid var(--hair);border-radius:var(--r-l);background:var(--surface);padding:0 22px}
+details.method summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;color:var(--ink);font-size:16px;font-weight:500}
+details.method summary::-webkit-details-marker{display:none}
+details.method summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .3s var(--ease)}
+details.method[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var(--body);font-size:15px;line-height:1.55}
+.btn:focus-visible,.opt:focus-visible{outline:2px solid var(--emerald);outline-offset:3px}
 
 /* preview + gate */
 .prev h2{font-size:clamp(32px,4.6vw,46px)}
@@ -403,7 +429,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
     <div class="rise">
       <h1 id="h-intro">Find out how much money your videos lose you every month.</h1>
-      <p class="lede">Six quick questions. About two minutes. You get a personal report built from your own channel.</p>
+      <p class="lede">Eight quick questions. About two minutes. You get a personal report built from your own channel.</p>
       <div class="go">
         <button class="btn" type="button" id="start">Start my audit
           <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
@@ -434,15 +460,16 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   <!-- sells -->
   <section class="screen q" data-s="sells" aria-labelledby="h-sells">
     <h2 id="h-sells">What do you sell?</h2>
-    <p class="hint">Pick the one that brings in most of your revenue.</p>
-    <div class="opts" role="radiogroup" aria-labelledby="h-sells" data-key="sells">
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="coaching"><span class="t">Coaching</span><kbd>1</kbd></button>
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="course"><span class="t">A course or program</span><kbd>2</kbd></button>
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="consulting"><span class="t">Consulting or done-for-you</span><kbd>3</kbd></button>
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="membership"><span class="t">A membership or community</span><kbd>4</kbd></button>
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="product"><span class="t">A product</span><kbd>5</kbd></button>
-      <button class="opt" type="button" role="radio" aria-checked="false" data-v="nothing"><span class="t">Nothing yet</span><kbd>6</kbd></button>
+    <p class="hint">Pick all that apply.</p>
+    <div class="opts" role="group" aria-labelledby="h-sells" data-key="sells" data-multi="1">
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="coaching"><span class="t">Coaching</span><kbd>1</kbd></button>
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="course"><span class="t">A course or program</span><kbd>2</kbd></button>
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="consulting"><span class="t">Consulting or done-for-you</span><kbd>3</kbd></button>
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="membership"><span class="t">A membership or community</span><kbd>4</kbd></button>
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="product"><span class="t">A product</span><kbd>5</kbd></button>
+      <button class="opt" type="button" role="checkbox" aria-checked="false" data-v="nothing"><span class="t">Nothing yet</span><kbd>6</kbd></button>
     </div>
+    <div class="row" style="margin-top:22px"><button class="btn noarr" type="button" id="sellsNext" disabled>Continue</button><span class="enter">or press Enter ↵</span></div>
   </section>
 
   <!-- price -->
@@ -496,6 +523,30 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     </div>
   </section>
 
+  <!-- revenue (v5) -->
+  <section class="screen q" data-s="revenue" aria-labelledby="h-rev">
+    <h2 id="h-rev">Roughly what does your business make a month?</h2>
+    <p class="hint">Only our team sees this. It never appears in your report.</p>
+    <div class="opts" role="radiogroup" aria-labelledby="h-rev" data-key="revenue">
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="under2k"><span class="t num">Under $2k</span><kbd>1</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="2-10k"><span class="t num">$2k – $10k</span><kbd>2</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="10-50k"><span class="t num">$10k – $50k</span><kbd>3</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="50k+"><span class="t num">$50k or more</span><kbd>4</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="na"><span class="t">Rather not say</span><kbd>5</kbd></button>
+    </div>
+  </section>
+
+  <!-- editor (v5) -->
+  <section class="screen q" data-s="editor" aria-labelledby="h-ed">
+    <h2 id="h-ed">Who edits your videos now?</h2>
+    <div class="opts" role="radiogroup" aria-labelledby="h-ed" data-key="editor">
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="self"><span class="t">I do it myself</span><kbd>1</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="freelancer"><span class="t">A freelancer</span><kbd>2</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="team"><span class="t">A team</span><kbd>3</kbd></button>
+      <button class="opt" type="button" role="radio" aria-checked="false" data-v="none"><span class="t">Nobody yet</span><kbd>4</kbd></button>
+    </div>
+  </section>
+
   <!-- loading -->
   <section class="screen load" data-s="loading" aria-labelledby="loadH">
     <div class="who" id="loadWho"></div>
@@ -510,7 +561,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   <section class="screen prev" data-s="preview" aria-labelledby="h-prev">
     <h2 id="h-prev" data-focus><span class="pname">Your</span> Missed Money Audit</h2>
     <div class="prev-grid">
-      <div class="tile hero" id="heroNum"></div>
+      <div><div class="tile hero" id="heroNum"></div><div class="peek" id="peek" aria-hidden="true"></div></div>
       <form class="tile gate" id="gate" novalidate>
         <h3>See your full report</h3>
         <p>Your three biggest leaks and five Shorts picked from your own videos. We'll email you a copy too.</p>
@@ -522,11 +573,14 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
         <div class="field"><label for="fname">First name</label>
           <input id="fname" type="text" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="40"></div>
         <div class="field" style="margin-top:12px"><label for="email">Your best email</label>
-          <input id="email" type="email" autocomplete="email" inputmode="email" required spellcheck="false" autocapitalize="off" enterkeyhint="send"></div>
+          <input id="email" type="email" autocomplete="email" inputmode="email" required spellcheck="false" autocapitalize="off" enterkeyhint="next"></div>
+        <div class="field" style="margin-top:12px"><label for="contact">Instagram handle or phone <span class="opt-label">(optional)</span></label>
+          <input id="contact" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="send" maxlength="60" placeholder="@yourhandle"></div>
         <div class="hp" aria-hidden="true"><label>Website<input id="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="err" id="gateErr" role="alert"></p>
         <button class="btn full noarr" type="submit" id="gateBtn">Show my full report</button>
         <p class="note" id="consentNote">One email with your report, then a few short notes on closing these leaks. Leave any time.</p>
+        <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg><span>Private: your answers are never shared or posted.</span></p>
       </form>
     </div>
   </section>
@@ -539,6 +593,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
       <div class="doc-actions"><button class="btn ghost sm pdf" type="button">
         <svg class="ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v8m0 0 3.2-3.2M8 10.5 4.8 7.3M3 13.5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Download PDF</button></div>
       <dl class="meta" id="meta"></dl>
+      <p class="stamp" id="stamp" hidden><i aria-hidden="true"></i><span></span></p>
     </header>
     <div class="board" id="board">
       <div class="tile hero" id="heroNum2"></div>
@@ -549,6 +604,15 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
       <div class="sec-h"><h2>Where the money is missed</h2><p class="sub" id="leverSub">Two levers. Each range comes with its math.</p></div>
       <div class="levers" id="levers"></div>
       <p class="bridge" id="bridge" hidden></p>
+      <details class="method" id="method">
+        <summary>How we calculated this</summary>
+        <ol>
+          <li>We read your latest uploads live from YouTube: views, how often you post, and your Shorts.</li>
+          <li>We take the views you already get and apply careful rates for how many viewers join a list, book a call and become a client, using the offer price you gave us.</li>
+          <li>For Shorts, we compare what you post now with 30 a month and use your own Shorts' views where we have them.</li>
+          <li>Every range is shown with its math above. The rates are our working assumptions. They are estimates, not promises.</li>
+        </ol>
+      </details>
     </div>
     <div class="sec">
       <div class="sec-h"><h2>Your three biggest leaks</h2><p class="sub">Most costly first, from your uploads and answers.</p></div>
@@ -621,8 +685,9 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   const API = LOCAL && new URLSearchParams(location.search).get("api") === "local" ? "http://localhost:8000" : LIVE_API;
   const BOOK = "https://cal.com/beju-creative/growth-plan-call";
   const STORE = "beju_audit_v1";
-  const ORDER = ["intro", "link", "sells", "price", "posting", "leads", "destination", "loading", "preview", "report"];
-  const QUESTIONS = ["link", "sells", "price", "posting", "leads", "destination"];
+  const ORDER = ["intro", "link", "sells", "price", "posting", "leads", "destination", "revenue", "editor", "loading", "preview", "report"];
+  const QUESTIONS = ["link", "sells", "price", "posting", "leads", "destination", "revenue", "editor"];
+  const HOT_REV = ["10-50k", "50k+"];
   const WIDE = ["preview", "report"];
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (s, el = document) => el.querySelector(s);
@@ -638,7 +703,8 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   // ---------- state (survives a refresh) ----------
   let S = { screen: "intro", first: "", link: "", noYt: false, views: "", channel: null, answers: {}, report: null, email: "", unlocked: false, hist: [] };
   try { const saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && saved.v === 1) S = { ...S, ...saved.s }; } catch (_) {}
-  S.hist = (S.hist || []).filter(h => ORDER.includes(h)); // v1 had a "name" step; first name now lives on the email gate
+  S.hist = (S.hist || []).filter(h => ORDER.includes(h));
+  if (S.answers && typeof S.answers.sells === "string") S.answers.sells = [S.answers.sells]; // v5: multi-select // v1 had a "name" step; first name now lives on the email gate
   let viewingShared = false; // a report opened from a share link must never overwrite this visitor's own saved quiz
   const save = () => { if (viewingShared) return; try { localStorage.setItem(STORE, JSON.stringify({ v: 1, s: S })); } catch (_) {} };
   // Where the lead came from: ?v=<video id>&kw=<keyword> on the link we post (GHL contract). Kept across refreshes.
@@ -658,7 +724,8 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   const aid = () => S.report && S.report.id ? { audit_id: String(S.report.id) } : {};
   function show(name, { push = true } = {}) {
     if (name === cur) return;
-    if (push && QUESTIONS.includes(cur) && ORDER.indexOf(name) > ORDER.indexOf(cur)) { T("quiz_start", null, "quiz_start"); T("quiz_step", { step: cur }); }
+    if (push && QUESTIONS.includes(cur) && ORDER.indexOf(name) > ORDER.indexOf(cur)) { T("quiz_start", null, "quiz_start"); T("quiz_step", { step: cur, i: QUESTIONS.indexOf(cur) + 1, of: QUESTIONS.length }); }
+    if (QUESTIONS.includes(name)) T("quiz_view", { step: name, i: QUESTIONS.indexOf(name) + 1, of: QUESTIONS.length }); // drop-off: last step seen
     const to = $(`[data-s="${name}"]`), from = cur && $(`[data-s="${cur}"]`);
     if (push && cur && QUESTIONS.concat("intro").includes(cur)) S.hist.push(cur);
     const swap = () => {
@@ -687,7 +754,8 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   }
   addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
   function next(after) {
-    if (after === "sells" && S.answers.sells === "nothing") { S.answers.price = "none"; return "posting"; }
+    const sl = [].concat(S.answers.sells || []);
+    if (after === "sells" && sl.length === 1 && sl[0] === "nothing") { S.answers.price = "none"; return "posting"; }
     return ORDER[ORDER.indexOf(after) + 1];
   }
   $("#back").addEventListener("click", () => { const p = S.hist.pop(); if (p) show(p, { push: false }); });
@@ -720,6 +788,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     finally { clearTimeout(t); }
   }
   const avatar = (c, cls = "ava") => c && c.avatar ? `<img class="${cls}" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<div class="${cls}"></div>`;
+  const VF = `<span class="vf"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.7 3l2.2-.2.5 2.2 1.9 1.1-.9 2 .9 2-1.9 1.1-.5 2.2-2.2-.2L8 14.5 6.3 13l-2.2.2-.5-2.2-1.9-1.1.9-2-.9-2L3.6 5l.5-2.2 2.2.2z" fill="currentColor"/><path d="m5.6 8.1 1.6 1.6 3.2-3.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Channel verified · live YouTube data</span>`;
   const OK = `<span class="ok" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>`;
   // Shorts have a vertical thumbnail (oardefault, 1080×1920) that long videos lack: load it once, flag v.v, use it in 9:16 tiles
   const vsrc = v => v.v ? `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oardefault.jpg` : thumb(v.id);
@@ -737,7 +806,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   function chanCard(c) {
     const ll = longList(c), row = ll.length ? tiles(ll.slice(0, 3)) : c.latest && c.latest.length ? tiles(c.latest.slice(0, 3)) : "";
     return `<div class="chan"><div class="hd">${avatar(c)}
-      <div><b>${esc(c.name)}</b><small>${c.subscribers ? short(c.subscribers) + " subscribers · " : ""}${c.videos_read} recent uploads found</small></div>${OK}</div>${row}</div>`;
+      <div><b>${esc(c.name)}</b><small>${c.subscribers ? short(c.subscribers) + " subscribers · " : ""}${c.videos_read} recent uploads found</small>${VF}</div>${OK}</div>${row}</div>`;
   }
   // their own uploads as context: the last upload on "where do you send them", the latest three on "how often"
   function ctx() {
@@ -786,13 +855,28 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   [linkIn, viewsIn].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitLink(); } }));
 
   // ---------- options ----------
+  const multiNext = () => { const sl = [].concat(S.answers.sells || []); if (busy || cur !== "sells" || !sl.length) return;
+    T("quiz_answer", { step: "sells", n: sl.length }); show(next("sells")); };
+  $("#sellsNext").addEventListener("click", multiNext);
+  const syncSells = () => { $("#sellsNext").disabled = ![].concat(S.answers.sells || []).length; };
   $$(".opts").forEach(group => {
     const key = group.dataset.key, step = group.closest(".screen").dataset.s;
+    if (group.dataset.multi) {
+      $$(".opt", group).forEach(b => b.addEventListener("click", () => {
+        if (busy || cur !== step) return;
+        let sl = [].concat(S.answers[key] || []); const v = b.dataset.v;
+        sl = sl.includes(v) ? sl.filter(x => x !== v) : v === "nothing" ? ["nothing"] : sl.filter(x => x !== "nothing").concat(v);
+        $$(".opt", group).forEach(o => o.setAttribute("aria-checked", String(sl.includes(o.dataset.v))));
+        S.answers[key] = sl; save(); syncSells();
+      }));
+      return;
+    }
     $$(".opt", group).forEach(b => b.addEventListener("click", () => {
       if (busy || cur !== step) return;
       $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
       b.setAttribute("aria-checked", "true");
       S.answers[key] = b.dataset.v; save();
+      T("quiz_answer", { step, i: QUESTIONS.indexOf(step) + 1 });
       busy = true;
       setTimeout(() => { busy = false; const n = next(step); n === "loading" ? runAudit() : show(n); }, REDUCED ? 0 : 180);
     }));
@@ -802,7 +886,8 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     const opts = $$(`[data-s="${cur}"] .opt`);
     if (opts.length && /^[1-9]$/.test(e.key) && opts[+e.key - 1]) { e.preventDefault(); opts[+e.key - 1].click(); }
     const bare = !e.target.matches("button,a,summary,input,textarea,select");
-    if (opts.length && e.key === "Enter" && bare) { const on = opts.find(o => o.getAttribute("aria-checked") === "true"); if (on) { e.preventDefault(); on.click(); } }
+    if (opts.length && e.key === "Enter" && bare && cur === "sells") { e.preventDefault(); multiNext(); }
+    else if (opts.length && e.key === "Enter" && bare) { const on = opts.find(o => o.getAttribute("aria-checked") === "true"); if (on) { e.preventDefault(); on.click(); } }
     if (cur === "intro" && e.key === "Enter" && bare) { e.preventDefault(); show("link"); }
   });
 
@@ -842,7 +927,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
       S.report = d.report; save();
       timers.forEach(clearTimeout); $$("#steps li").forEach(l => l.className = "done");
       $("#loadH").textContent = S.first ? `Done, ${S.first}.` : "Done.";
-      setTimeout(() => { renderTop($("#heroNum")); show("preview"); countUp($("#heroNum")); T("quiz_done", aid()); }, REDUCED ? 0 : 650);
+      setTimeout(() => { renderTop($("#heroNum")); renderPeek(); show("preview"); countUp($("#heroNum")); T("quiz_done", aid()); }, REDUCED ? 0 : 650);
     } catch (e) {
       timers.forEach(clearTimeout);
       $$("#steps li.doing").forEach(l => l.className = "");
@@ -921,6 +1006,15 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     el.dataset.fmt = h.fmt === usd ? "usd" : "n";
     return { h, label };
   }
+  // v5: the locked part of the report, blurred behind the email gate (real leak titles + their Short frames; nothing readable)
+  function renderPeek() {
+    const r = S.report, el = $("#peek"); if (!r || !el) return;
+    const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(l.title)}</b><span>${esc(String(l.evidence || "").slice(0, 90))}</span></div>`).join("");
+    const sh = (r.shorts || []).slice(0, 5).filter(x => x.video_id).map(x => `<img src="${thumb(x.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">`).join("");
+    el.innerHTML = `<div class="pk"><div class="pl">${lk}</div>${sh ? `<div class="ps">${sh}</div>` : ""}</div>
+      <div class="lock"><svg viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Your 3 leaks and 5 Shorts unlock with your email</div>`;
+    el.hidden = !(lk || sh);
+  }
   function countUp(el) {
     if (REDUCED) return;
     const spans = $$("[data-to]", el), f = el.dataset.fmt === "usd" ? usd : int;
@@ -993,6 +1087,13 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
       <dl><div><dt>Date</dt><dd>${esc(when)}</dd></div><div><dt>Report ID</dt><dd>${esc(rid)}</dd></div><div><dt>Prepared by</dt><dd>BEJÚ Creative</dd></div></dl>`;
     renderSide(r);
     renderLevers(r);
+    if (c) { const t = new Date(r.created || Date.now()); $("#stamp").hidden = false;
+      $("#stamp span").textContent = `Pulled live from YouTube · ${t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`; }
+    else $("#stamp").hidden = true;
+    // v5: $10k+/month earners get the call first; everyone else gets the Short first
+    const hot = r.cta ? r.cta === "call" : HOT_REV.includes(S.answers.revenue), st = $(".cta .stack"), bk = $("#bookBtn"), sp = $("#sampleBtn");
+    bk.classList.toggle("ghost", !hot); sp.classList.toggle("ghost", hot);
+    if (hot) st.prepend(bk); else st.prepend(sp);
     $("#leaks").innerHTML = r.leaks.map((l, i) => `<article class="leak"><h3><span class="sr">Leak ${i + 1}: </span>${esc(l.title)}</h3><p>${esc(l.evidence)}</p><p class="good"><b>What good looks like</b>${esc(l.what_good_looks_like)}</p></article>`).join("");
     const sh = r.shorts || [];
     $("#shortsSec").hidden = !sh.length;
@@ -1032,7 +1133,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
     try {
       await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
-        answers: S.answers, low: r.math.low.money, high: r.math.high.money, headline_leak: r.headline_leak,
+        answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.math.low.money, high: r.math.high.money, headline_leak: r.headline_leak,
         video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 12000);
     } catch (_) { /* never block the report on the lead call */ }
     S.unlocked = true; save();
@@ -1041,6 +1142,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     show("report"); countUp($("#heroNum2")); T("report_view", { ...mine(), ...aid() });
   });
   fname.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); emailIn.focus(); } });
+  emailIn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#contact").focus(); } });
   $("#restart").addEventListener("click", () => {
     if (viewingShared) { location.href = location.pathname; return; }
     const first = S.first, email = S.email;
@@ -1074,7 +1176,8 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   fname.value = S.first || ""; linkIn.value = S.link || ""; viewsIn.value = S.views || ""; emailIn.value = S.email || "";
   if (S.noYt) setNoYt(true);
   if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); $("#linkNext").textContent = "That's me, continue"; chanProbe(S.channel); }
-  for (const [k, v] of Object.entries(S.answers)) { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(v)}"]`); if (o) o.setAttribute("aria-checked", "true"); }
+  for (const [k, v] of Object.entries(S.answers)) [].concat(v).forEach(x => { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(String(x))}"]`); if (o) o.setAttribute("aria-checked", "true"); });
+  syncSells();
   if (/^[0-9a-f-]{36}$/.test(SHARE_ID) && !(S.report && S.report.id === SHARE_ID)) { openShared(); return; }
   let start = S.screen || "intro";
   if (start === "name") start = "link";
@@ -1083,7 +1186,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   if (start === "preview" && !S.report) start = "intro";
   if (!ORDER.includes(start)) start = "intro";
   $(`[data-s="intro"]`).classList.remove("on");
-  if (start === "preview") renderTop($("#heroNum"));
+  if (start === "preview") { renderTop($("#heroNum")); renderPeek(); }
   if (start === "report") renderReport();
   cur = null; show(start, { push: false });
   if (start === "report") T("report_view", { reopen: true, ...mine(), ...aid() });

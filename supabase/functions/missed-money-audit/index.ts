@@ -11,7 +11,7 @@
 // Deploy with --no-verify-jwt (public page). Cost controls (Benas 12-19): one Claude call per audit on
 // claude-sonnet-5-5, max_tokens capped, cached system prompt, hard daily cap, per-IP cap, 24 h result cache.
 import Anthropic from "npm:@anthropic-ai/sdk@^1";
-import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, total, weekly } from "./math.ts";
+import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, sellsText, REVENUE_LABEL, EDITOR_LABEL, total, weekly } from "./math.ts";
 
 const MODEL = "claude-sonnet-5-5";
 const DAILY_CAP = Number(Deno.env.get("AUDIT_DAILY_CAP") ?? "100"); // NEW audits per UTC day, all visitors
@@ -152,7 +152,7 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
       last_upload: ch.last_upload?.slice(0, 10), typical_views_per_long_video: fmt(ch.median_long_views),
       recent_long_videos_with_a_link_in_description: `${ch.long_with_link} of ${ch.long_checked}` } : { note: "No YouTube channel data. Use only their answers.", link },
     recent_videos: (ch?.videos ?? []).slice(0, 15).map((v: any) => ({ title: v.title, views: fmt(v.views), published: v.published.slice(0, 10), is_short: v.seconds <= 180 })),
-    answers: { sells: SELLS_LABEL[answers.sells], offer_price: PRICE[answers.price]?.label, publishes_long_videos: POSTING_LABEL[answers.posting], new_leads_now: LEADS_LABEL[answers.leads], after_a_video_viewers_go_to: LEAK[answers.destination]?.label },
+    answers: { sells: sellsText(answers), ...(answers.editor ? { who_edits_their_videos: EDITOR_LABEL[answers.editor] } : {}), offer_price: PRICE[answers.price]?.label, publishes_long_videos: POSTING_LABEL[answers.posting], new_leads_now: LEADS_LABEL[answers.leads], after_a_video_viewers_go_to: LEAK[answers.destination]?.label },
     reach: { shorts_known: rc.shorts_known, shorts_last_90_days: rc.shorts_last_90d, shorts_per_month_now: rc.shorts_per_month_now, plan_shorts_per_month: rc.plan_per_month,
       extra_shorts_per_month: rc.extra_shorts_per_month,
       views_per_short: rc.views_per_short.source === "your_shorts" ? `${fmt(rc.views_per_short.low)} (median of their own Shorts)` : `${fmt(rc.views_per_short.low)} to ${fmt(rc.views_per_short.high)} (our working assumption)`,
@@ -353,7 +353,7 @@ Deno.serve(async (req) => {
       const cid = link ? await resolveChannelId(link).catch(() => null) : null;
       if (!cid && !answers.typical_views) return json({ error: "need_views" }, 422, h);
 
-      const cacheKey = await sha(JSON.stringify(["v2", cid ?? link.toLowerCase(), answers]));
+      const cacheKey = await sha(JSON.stringify(["v3", cid ?? link.toLowerCase(), answers]));
       const hit = await cached(cacheKey);
       if (hit) return json({ report: hit, cached: true }, 200, h); // repeat runs cost nothing and skip the limits
 
@@ -374,9 +374,11 @@ Deno.serve(async (req) => {
         no_price: answers.price === "none",
         headline_leak: ins.headline_leak, leaks: ins.leaks, shorts: ins.shorts,
         bridge: ins.bridge, reach: rc, total: tot, version: 2,
+        // v5: which button leads on the report ($10k+/mo revenue → call first). A flag only: revenue itself never goes in the report.
+        cta: answers.revenue === "10-50k" || answers.revenue === "50k+" ? "call" : "sample",
       };
       // server-side only: never part of the report the visitor sees
-      const sc = score({ price: answers.price, monthlyViews: m.monthly_views, shortsPerMonth: rc.shorts_per_month_now, leads: answers.leads, destination: answers.destination, hasChannel: !!ch });
+      const sc = score({ price: answers.price, monthlyViews: m.monthly_views, shortsPerMonth: rc.shorts_per_month_now, leads: answers.leads, destination: answers.destination, hasChannel: !!ch, revenue: answers.revenue });
       memCache.set(cacheKey, { t: Date.now(), report }); memReports.set(id, report);
       const u = ins.usage ?? {};
       await insert("audit_runs", { id, cache_key: cacheKey, ip_hash: ipHash, link, answers, channel_name: ch?.name ?? null, low: m.low.money, high: m.high.money, report,
@@ -410,6 +412,8 @@ Deno.serve(async (req) => {
       const reportUrl = okId ? `${REPORT_BASE}?r=${auditId}` : "";
       const channelUrl = String(body.link ?? "").replace(/[\u0000-\u001f\u007f\s<>"]/g, "").slice(0, 300);
       const answers = cleanLoose(body.answers);
+      // v5: optional Instagram handle or phone from the email gate (free text, kept short and plain)
+      const contact = String(body.ig_or_phone ?? "").replace(/[\u0000-\u001f\u007f<>"`]/g, "").trim().slice(0, 60);
       const videoId = String(body.video_id ?? "").replace(/[^\w-]/g, "").slice(0, 40);
       const keyword = String(body.keyword ?? "").replace(/[^\w-]/g, "").slice(0, 40).toLowerCase() || "audit";
       // Consent record for GHL (Simas's side emails nobody without it): the page sends the exact gate wording it showed.
@@ -423,7 +427,7 @@ Deno.serve(async (req) => {
       const runAnswers = run?.answers && typeof run.answers === "object" ? cleanLoose(run.answers) : answers;
       const monthlyViews = Number(rep?.math?.monthly_views ?? 0) || (Number(runAnswers.typical_views || 0) * (FREQ_FALLBACK[runAnswers.posting] ?? 0));
       const sc = run?.tier ? { score: Number(run.score) || 0, tier: String(run.tier) }
-        : score({ price: runAnswers.price ?? "none", monthlyViews, shortsPerMonth: Number(rep?.reach?.shorts_per_month_now ?? 0), leads: runAnswers.leads ?? "", destination: runAnswers.destination ?? "", hasChannel: !!rep?.channel });
+        : score({ price: runAnswers.price ?? "none", monthlyViews, shortsPerMonth: Number(rep?.reach?.shorts_per_month_now ?? 0), leads: runAnswers.leads ?? "", destination: runAnswers.destination ?? "", hasChannel: !!rep?.channel, revenue: runAnswers.revenue });
       const totLow = Number(rep?.total?.low ?? rep?.math?.low?.money ?? body.low) || 0;
       const totHigh = Number(rep?.total?.high ?? rep?.math?.high?.money ?? body.high) || 0;
       const channelName = String(rep?.channel?.name ?? "").slice(0, 120);
@@ -432,6 +436,8 @@ Deno.serve(async (req) => {
       // (12-20: lead_keyword, not keyword). v2 adds tier ("hot"/"warm"/"cold"), total_low, total_high, channel_name, src ("audit"). Flat payload.
       const ghlPayload = { first_name: first, email, channel_url: channelUrl, answers, report_url: reportUrl, video_id: videoId, lead_keyword: keyword,
         tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName, src: "audit",
+        // v5 (12-20): qualifying answers + optional IG/phone, flat for GHL custom fields
+        revenue: REVENUE_LABEL[runAnswers.revenue ?? ""] ?? "", editor: EDITOR_LABEL[runAnswers.editor ?? ""] ?? "", sells_all: sellsText(runAnswers), ig_or_phone: contact,
         consent, consent_text: consentText, consent_at: consentAt };
       const hook = Deno.env.get("GHL_AUDIT_WEBHOOK");
       let ghl = "skipped";
@@ -446,7 +452,7 @@ Deno.serve(async (req) => {
         const r = await sb("rpc/audit_hot_recent", { method: "POST", body: JSON.stringify({ p_email: email }) });
         if (r && (await r.json().catch(() => false)) === true) alertHot = false;
       }
-      await insert("audit_leads", { first_name: first, email, audit_id: okId ? auditId : null, link: channelUrl, answers,
+      await insert("audit_leads", { first_name: first, email, audit_id: okId ? auditId : null, link: channelUrl, answers: contact ? { ...answers, ig_or_phone: contact } : answers,
         low: Number(rep?.math?.low?.money ?? body.low) || null, high: Number(rep?.math?.high?.money ?? body.high) || null,
         headline_leak: String(rep?.headline_leak ?? body.headline_leak ?? "").slice(0, 400), report_url: reportUrl,
         video_id: videoId, keyword, source: "audit", tags: ["audit", "magnet:audit", `tier:${sc.tier}`], ghl_status: ghl,
@@ -458,7 +464,8 @@ Deno.serve(async (req) => {
         const price = PRICE[runAnswers.price ?? ""]?.label ?? "?";
         await afterResponse((async () => {
           const note = await draftNote(first, channelName, rep, range);
-          await slackHot(hotSlackText({ first, channel: channelName, price, range, reportUrl, email, note }));
+          await slackHot(hotSlackText({ first, channel: channelName, price, range, reportUrl, email, note,
+            revenue: REVENUE_LABEL[runAnswers.revenue ?? ""], editor: EDITOR_LABEL[runAnswers.editor ?? ""], contact }));
         })());
       }
       return json({ ok: true, report_url: reportUrl }, 200, h);
