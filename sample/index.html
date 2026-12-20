@@ -722,7 +722,7 @@ footer a{color:inherit}
     finally { clearTimeout(t); }
   }
   const avatar = c => c && c.avatar ? `<img class="ava" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<div class="ava"></div>`;
-  const VF = `<span class="vf"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.7 3l2.2-.2.5 2.2 1.9 1.1-.9 2 .9 2-1.9 1.1-.5 2.2-2.2-.2L8 14.5 6.3 13l-2.2.2-.5-2.2-1.9-1.1.9-2-.9-2L3.6 5l.5-2.2 2.2.2z" fill="currentColor"/><path d="m5.6 8.1 1.6 1.6 3.2-3.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Channel verified · live YouTube data</span>`;
+  const VF = `<span class="vf"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.7 3l2.2-.2.5 2.2 1.9 1.1-.9 2 .9 2-1.9 1.1-.5 2.2-2.2-.2L8 14.5 6.3 13l-2.2.2-.5-2.2-1.9-1.1.9-2-.9-2L3.6 5l.5-2.2 2.2.2z" fill="currentColor"/><path d="m5.6 8.1 1.6 1.6 3.2-3.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Verified · live from YouTube</span>`;
   const OK = `<span class="ok" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>`;
   const longs = c => !c ? [] : (c.latest_long && c.latest_long.length ? c.latest_long : (c.latest || []).filter(v => v.short !== true)).filter(v => v && v.id);
   function chanCard(c) {
@@ -781,11 +781,11 @@ footer a{color:inherit}
     list.forEach(v => opts.push({ v: v.id, img: thumb(v.id), t: v.title || "Your latest video" }));
     const canTeam = !!(c || S.link || known.video || MODE === "cold");
     if (canTeam) opts.push({ v: "team", ic: STAR, t: "You pick the best one" });
-    opts.push({ v: "link", ic: LNK, t: "A different video (paste a link)" });
+    opts.push({ v: "link", ic: LNK, t: "Another video (link)" });
     $("#vidOpts").innerHTML = opts.map((o, i) => `<button class="opt lm-row vid" type="button" role="radio" aria-checked="${S.a.video_pick === o.v}" data-v="${esc(o.v)}">` +
       (o.img ? `<span class="th"><img src="${esc(o.img)}" alt="" width="320" height="180" decoding="async"></span>` : `<span class="ic" aria-hidden="true">${o.ic}</span>`) +
       `<span class="t">${esc(o.t)}</span><kbd>${i + 1}</kbd></button>`).join("");
-    $("#videoHint").hidden = !!(list.length || known.video_id); $("#videoHint").textContent = "Paste a link, or let us pick.";
+    $("#videoHint").hidden = !!(list.length || known.video_id); $("#videoHint").textContent = canTeam ? "Paste a link, or let us pick." : "Paste a link to the video.";
     if (!canTeam && !S.a.video_pick) S.a.video_pick = "link";
     syncVlink();
     bindOpts($("#vidOpts"));
