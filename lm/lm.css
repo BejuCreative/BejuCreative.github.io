@@ -58,18 +58,18 @@ img{display:block;max-width:100%}
     radial-gradient(30% 24% at 90% 78%,rgba(217,180,90,.34),rgba(217,180,90,0) 72%),
     linear-gradient(180deg,rgba(94,92,36,0) 52%,rgba(94,92,36,.62) 100%),
     radial-gradient(58% 48% at 14% 4%,rgba(126,154,54,.44),rgba(126,154,54,0) 72%),
-    linear-gradient(172deg,#252C11 0%,#1D230E 46%,#24280F 72%,#36321A 100%);
+    linear-gradient(172deg,#2A3214 0%,#222912 46%,#283013 72%,#3A361B 100%);
   animation:lm-drift 64s cubic-bezier(.45,0,.55,1) infinite alternate}
 .lm-bg::after{
   background:radial-gradient(34% 30% at 30% 62%,rgba(126,154,54,.18),rgba(126,154,54,0) 70%);
   animation:lm-drift-2 52s cubic-bezier(.45,0,.55,1) infinite alternate}
 @keyframes lm-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-5%,-4%,0) scale(1.06)}}
 @keyframes lm-drift-2{from{transform:translate3d(0,0,0)}to{transform:translate3d(9%,-7%,0)}}
-.lm-grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.52;mix-blend-mode:overlay;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-/* phones: no blend (cheaper); a grey luminance tile, so the grain shows as both light and dark specks */
-@media (pointer:coarse){.lm-grain{mix-blend-mode:normal;opacity:.10;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}}
+.lm-grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.42;mix-blend-mode:soft-light;
+  /* clean grain: one octave of very fine monochrome noise, soft-light, felt more than seen */
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* phones: no blend (cheaper); the same fine tile at a low opacity */
+@media (pointer:coarse){.lm-grain{mix-blend-mode:normal;opacity:.05}}
 .lm-still .lm-bg::before,.lm-still .lm-bg::after{animation:none}
 .lm-paused .lm-bg::before,.lm-paused .lm-bg::after{animation-play-state:paused}
 
