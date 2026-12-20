@@ -42,7 +42,7 @@ export const FREQ_FALLBACK: Record<string, number> = { "weekly+": 6, "2-3mo": 2.
 export const POSTING_LABEL: Record<string, string> = { "weekly+": "every week or more", "2-3mo": "two or three times a month", "monthly": "about once a month", "rarely": "rarely, or paused" };
 // v5 (12-20): two qualifying questions. Optional for older clients and the rescan path. Revenue is never shown in the report.
 export const REVENUE_LABEL: Record<string, string> = { "under2k": "under $2k a month", "2-10k": "$2k–$10k a month", "10-50k": "$10k–$50k a month", "50k+": "$50k+ a month", "na": "rather not say" };
-export const EDITOR_LABEL: Record<string, string> = { self: "edits their own videos", freelancer: "works with a freelance editor", team: "has an editing team", none: "has nobody editing yet" };
+export const EDITOR_LABEL: Record<string, string> = { self: "handles their content themselves", freelancer: "has a freelancer helping with content", team: "has an in-house content team", agency: "works with an agency", none: "has nobody handling content yet" };
 export const LEADS_LABEL: Record<string, string> = { "0-5": "0 to 5 a month", "5-20": "5 to 20 a month", "20-50": "20 to 50 a month", "50+": "more than 50 a month", "unsure": "not sure" };
 export const SELLS_LABEL: Record<string, string> = { coaching: "coaching", course: "a course or program", consulting: "consulting or done-for-you", membership: "a membership or community", service: "a service", product: "a product", nothing: "nothing yet" };
 
