@@ -818,9 +818,12 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     $$(".ctx-slot").forEach(s => { s.innerHTML = ""; });
     if (!has || !["posting", "destination"].includes(cur)) return;
     const slot = $(`[data-s="${cur}"] .ctx-slot`);
+    // both questions are about long videos: skip Shorts (v.v === true) once the probe knows
+    const longs = c.latest.filter(v => v.v !== true);
+    if (!longs.length) return;
     slot.innerHTML = cur === "destination"
-      ? `<div class="ctx">${frames(c, 1)}<div><span class="label">Your last upload</span><b>${esc(c.latest[0].title || "")}</b></div></div>`
-      : `<div class="ctx three"><span class="label">Your latest uploads</span>${frames(c, 3)}</div>`;
+      ? `<div class="ctx">${tiles(longs.slice(0, 1))}<div><span class="label">Your last long video</span><b>${esc(longs[0].title || "")}</b></div></div>`
+      : `<div class="ctx three"><span class="label">Your latest long videos</span>${tiles(longs.slice(0, 3))}</div>`;
   }
   async function submitLink() {
     if (busy) return;
