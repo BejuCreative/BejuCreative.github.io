@@ -490,3 +490,13 @@ html[data-motion="calm"] [data-tilt].is-tilting{transform:none!important}
 :root[data-mode="dark"] .ds-avatar[data-c]{color:color-mix(in srgb,var(--av) 45%,#fff)}
 :root[data-mode="dark"] .ds-skel::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent)}
 :root[data-mode="dark"] .ds-shimmer{background-image:linear-gradient(100deg,var(--ds-ink) 40%,var(--ds-accent-2) 50%,var(--ds-ink) 60%)}
+
+/* 12-20 promised items (ops.js scopeCard / scopeClientCard): client -> group -> items */
+.sc-det { margin: 0 0 .5rem 3rem; font-size: .85rem; }
+.sc-det > summary { cursor: pointer; color: var(--ds-muted, #8a8f98); }
+.sc-grp { margin: .5rem 0; }
+.sc-grp > b { display: block; font-weight: 600; margin-bottom: .2rem; }
+.sc-det ul, .sc-items { list-style: none; margin: .2rem 0 0; padding: 0; }
+.sc-it { display: flex; justify-content: space-between; gap: .75rem; padding: .15rem 0; border-bottom: 1px solid rgba(127,127,127,.12); }
+.sc-it small { white-space: nowrap; opacity: .75; }
+.sc-it.sc-done span { opacity: .55; text-decoration: line-through; }

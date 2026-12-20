@@ -193,15 +193,21 @@ function scopeAreas(items) {
     .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (a.next || 9e15) - (b.next || 9e15) || a.name.localeCompare(b.name));
 }
 const scopeDue = (t, now) => !t ? "no date" : t < now ? "overdue: check" : "next " + dmy(t);
+const SC_STL = { not_started: "not started", in_progress: "in progress", waiting_client: "waiting on client", waiting_founder: "waiting on a founder", live: "delivered" };
+/* one area's items (dropped hidden): open first by due date, then delivered */
+const scopeItemsOf = (L, area) => L.filter(i => i.status !== "dropped" && (i.area || "other") === area)
+  .sort((a, b) => (SC_OPEN.has(a.status) ? 0 : 1) - (SC_OPEN.has(b.status) ? 0 : 1) || (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15));
+const scopeItemLi = (i, now) => `<li class="sc-it${SC_OPEN.has(i.status) ? "" : " sc-done"}"><span>${esc(cut(i.title, 90))}</span><small>${esc(SC_STL[i.status] || i.status)}${i.due_at ? ` · ${SC_OPEN.has(i.status) && ms(i.due_at) < now ? "overdue: check" : "due " + dmy(ms(i.due_at))}` : ""}</small></li>`;
 function scopeCard(S, now) {
   if (!Array.isArray(S.scopeItems)) return `<section class="ds-card td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients</h2></header><p class="td-note">Promised items could not be read.</p></section>`;
   const by = new Map(); S.scopeItems.forEach(i => { if (i.client_id) (by.get(i.client_id) || by.set(i.client_id, []).get(i.client_id)).push(i); });
   const rows = [...by.entries()].map(([cid, L]) => { const A = scopeAreas(L), open = A.reduce((a, x) => a + x.open, 0), next = A.filter(x => x.open && x.next).map(x => x.next).sort((a, b) => a - b)[0] || 0;
-    return { cid, name: cname({ S }, cid), A, open, total: A.reduce((a, x) => a + x.total, 0), next }; }).filter(r => r.total)
+    return { cid, name: cname({ S }, cid), A, L, open, total: A.reduce((a, x) => a + x.total, 0), next }; }).filter(r => r.total)
     .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (a.next || 9e15) - (b.next || 9e15));
   const li = r => `<li><a class="ds-row" href="?p=clients&amp;c=${esc(encodeURIComponent(r.cid))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(r.cid))}"><i class="ds-ico" data-tone="${r.next && r.next < now ? "watch" : "info"}">${tdIcon("check")}</i>
     <span class="ds-row-main"><span class="ds-row-t">${esc(r.name)} · ${nf.format(r.open)} open of ${nf.format(r.total)}</span><span class="ds-row-s">${esc(r.A.map(x => `${x.name} ${x.open}/${x.total}`).join(" · "))}</span></span>
-    <span class="ds-row-end">${esc(scopeDue(r.next, now))}</span></a></li>`;
+    <span class="ds-row-end">${esc(scopeDue(r.next, now))}</span></a>
+    <details class="sc-det"><summary>Show items</summary>${r.A.map(x => `<div class="sc-grp"><b>${esc(x.name)} · ${nf.format(x.open)} open of ${nf.format(x.total)} · ${esc(x.open ? scopeDue(x.next, now) : "all delivered")}</b><ul>${scopeItemsOf(r.L, x.area).map(i => scopeItemLi(i, now)).join("")}</ul></div>`).join("")}</details></li>`;
   return `<section class="ds-card td-list" id="td-scope"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
     ${rows.length ? `<ul class="ds-list">${rows.map(li).join("")}</ul>` : `<div class="ds-empty"><b>No promised items logged yet</b></div>`}</section>`;
 }
@@ -210,8 +216,7 @@ function scopeClientCard(S, cid, now) {
   if (!Array.isArray(S.scopeItems)) return card("Promised in the scope", empty("Promised items could not be read."));
   const L = S.scopeItems.filter(i => i.client_id === cid), A = scopeAreas(L);
   if (!A.length) return card("Promised in the scope", empty("No promised items logged for this client yet."));
-  const titles = area => L.filter(i => (i.area || "other") === area && SC_OPEN.has(i.status)).sort((a, b) => (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15)).slice(0, 4).map(i => cut(i.title, 60));
-  return card("Promised in the scope", `<ul class="rl-rows">${A.map(x => `<li class="rl-row"><span class="rl-when${x.open && x.next && x.next < now ? " late" : ""}">${esc(x.open ? scopeDue(x.next, now) : "all delivered")}</span><span class="rl-rb"><b>${esc(x.name)} · ${nf.format(x.open)} open of ${nf.format(x.total)}</b>${x.open ? `<small>${esc(titles(x.area).join(" · "))}</small>` : ""}</span></li>`).join("")}</ul>`);
+  return card("Promised in the scope", `<ul class="rl-rows">${A.map(x => `<li class="rl-row"><span class="rl-when${x.open && x.next && x.next < now ? " late" : ""}">${esc(x.open ? scopeDue(x.next, now) : "all delivered")}</span><span class="rl-rb"><b>${esc(x.name)} · ${nf.format(x.open)} open of ${nf.format(x.total)}</b><ul class="sc-items">${scopeItemsOf(L, x.area).map(i => scopeItemLi(i, now)).join("")}</ul></span></li>`).join("")}</ul>`);
 }
 function viewToday(D, A) {
   const S = D.S || D, o = model(S), now = Date.now(), t0 = vDate(now), start = vStart(t0), endToday = vStart(addD(t0, 1));

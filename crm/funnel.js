@@ -38,12 +38,14 @@ const H48 = 48 * 36e5, D7 = 7 * 864e5;
 
 /* the areas, in the order the client panel shows them: [id, name, icon] */
 const AREAS = [["setup", "Setup & calls", "check"], ["websites", "Websites", "link"], ["lead_magnets", "Lead magnets & emails", "mail"], ["posting", "Posting", "send"],
-  ["shorts", "Shorts", "film"], ["seo", "SEO & GEO", "search"], ["reports", "Reports & calls", "chart"], ["other", "Other", "star"], ["asks", "Asked", "mail"]];
+  ["shorts", "Shorts", "film"], ["seo", "SEO & GEO", "search"], ["reports", "Reports & calls", "chart"], ["other", "Other", "star"], ["asks", "Asked", "mail"],
+  ["funnel", "Funnel", "chart"], ["calls", "Calls", "check"], ["book_animation", "Book animation", "film"], ["gift_house", "Gift House", "star"], ["videos", "Videos", "film"]];   // 12-20: Hub widened the areas
 const AREA_L = Object.fromEntries(AREAS.map(a => [a[0], a[1]])), AREA_I = Object.fromEntries(AREAS.map(a => [a[0], a[2]]));
 /* SIMAS 11-25: the four categories on the client board: [id, name ("{n}" = the client's first name), icon, areas] */
-const CATS = [["web", "Website", "link", ["websites", "seo"]], ["content", "Content", "film", ["shorts", "posting"]],
-  ["funnel", "Funnel & sales", "chart", ["lead_magnets", "setup", "reports", "other"]], ["asks", "What {n} asked", "mail", ["asks"]]];
-const CAT_OF = Object.fromEntries(CATS.flatMap(c => c[3].map(a => [a, c[0]])));
+const CATS = [["web", "Website", "link", ["websites", "seo"]], ["content", "Content", "film", ["shorts", "posting", "videos", "book_animation"]],
+  ["funnel", "Funnel & sales", "chart", ["lead_magnets", "setup", "calls", "reports", "funnel", "gift_house", "other"]], ["asks", "What {n} asked", "mail", ["asks"]]];
+const CAT_MAP = Object.fromEntries(CATS.flatMap(c => c[3].map(a => [a, c[0]])));
+const CAT_OF = new Proxy(CAT_MAP, { get: (m, a) => m[a] || "funnel" });   // 12-20 (Hub): an unknown future area falls under Other (Funnel & sales), never vanishes
 const OWN = { simas: "o-simas", benas: "o-benas", both: "o-both", claude: "o-claude", "simas's claude": "o-claude", "benas's claude": "o-claude" };
 const TZ = "Europe/Vilnius", HM = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ST = [["not_started", "Not started"], ["in_progress", "In progress"], ["waiting_client", "Waiting on client"], ["waiting_founder", "Waiting on founder"], ["live", "Live"], ["dropped", "Dropped"]];
