@@ -12,7 +12,7 @@
    The url is relative to /crm/ (e.g. "?p=todos"). Nothing sensitive goes in a payload: a first name or an amount. */
 "use strict";
 const ICON = "icon-192.png";
-const CACHE = "beju-crm-assets-23";   // change the number to throw every cached file away
+const CACHE = "beju-crm-assets-25";   // change the number to throw every cached file away
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {

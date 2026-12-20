@@ -229,13 +229,14 @@ function viewBoard(d) {
       <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span><small>${esc(PIPE_LINK[k][3])}</small></span>${I("arrow")}</a>`; }).join("");
   const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "delivered", "lost"].map(k => {
     const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
-    if (!here.length) return `<section class="c4-colm is-empty" data-st="${k}" title="${esc(lab)}: no clients"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">0</span></header></section>`;
+    if (!here.length) return "";   // 12-20 SIMAS: empty stages are not drawn; they are named in one line above the board
     const body = k === "lost" && !LOST_OPEN
       ? `<button type="button" class="c4-stackbtn" data-c4lost aria-expanded="false"><span class="ds-stack">${here.slice(0, 3).map(c => `<span class="ds-card c4-bc"><span class="c4-bc-h">${av(c, "sm")}<b>${esc(c.name)}</b></span></span>`).join("")}</span><span class="c4-stack-l">Show all ${nf.format(here.length)}</span></button>`
       : here.map(bcard).join("");
     return `<section class="c4-colm" data-st="${k}"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">${nf.format(here.length)}</span></header><div class="c4-colb">${body}</div></section>`;
   }).join("");
-  return `<div class="ds-page c4"><div class="c4-pipes"${FIRST ? " data-stagger" : ""}>${strip}</div><div class="c4-board">${cols}</div></div>`;
+  const none = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "delivered", "lost"].filter(k => !L.some(c => c.stage === k)).map(k => ST[k][0]);
+  return `<div class="ds-page c4"><div class="c4-pipes"${FIRST ? " data-stagger" : ""}>${strip}</div>${none.length ? `<p class="c4-none">No clients right now in: ${esc(none.join(", "))}</p>` : ""}<div class="c4-board">${cols}</div></div>`;
 }
 
 /* ---------- renewals view ---------- */

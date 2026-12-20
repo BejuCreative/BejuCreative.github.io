@@ -1178,3 +1178,10 @@ html.paged[data-pg="clients"] #app>#grid{order:3}
 /* 12-07 who paid the bills: stacked month columns */
 .ex-pay6{height:170px;margin-top:16px} .ex-pay6 .stk{display:flex;flex-direction:column-reverse;width:46%;max-width:30px;height:var(--h,0%);border-radius:7px 7px 3px 3px;overflow:hidden;transition:height .9s var(--ease)} .ex-pay6 .stk i{display:block;width:100%;max-width:none;height:auto;border-radius:0;background:var(--c,var(--blue));min-height:2px;transition:none;flex:var(--f,1) 1 0}   /* 12-07: segment share via data-v="f:" (the CSP drops inline style="") */
 .ex-payer .ex-legend b{font-family:var(--mono);font-weight:500} .ex-payer .sp-note{margin-top:14px}
+
+/* 12-20 SIMAS: the To-dos board fits the page. Columns wrap to a new row instead of running off the right edge (no fade, no sideways scroll). */
+@media (min-width:601px){
+  .sd-board:not(.lanes){grid-template-columns:repeat(auto-fill,minmax(250px,1fr));overflow-x:visible;scroll-snap-type:none}
+  .sd-board.fade-r{-webkit-mask-image:none;mask-image:none}
+  .sd-board:not(.lanes)>.sd-col{max-height:560px}
+}

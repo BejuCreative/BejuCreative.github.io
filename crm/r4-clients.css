@@ -230,3 +230,11 @@ html[data-motion="calm"] .c4-step.is-cur .c4-dot{animation:none}
 /* r4b order-size form: success reads green */
 .c4-mmsg.is-ok{color:var(--ds-ok-ink)}
 @media (max-width:480px){ .c4-drops>.c4-drop:nth-child(3){flex-basis:100%} .c4-drops>.c4-drop:nth-child(3) .ds-drop-pop{left:0;right:auto;transform-origin:top left} }   /* r11 #11: on a phone the sort menu always sits on its own line at the left edge and opens to the right */
+
+/* 12-20 SIMAS: the journey board fills the width: only stages with clients, equal columns, cards grow with the column */
+.c4-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);align-items:start}
+.c4-board>.c4-colm{min-width:0;min-height:0}
+.c4-none{margin:var(--ds-s3) 0 var(--ds-s2);font-size:var(--ds-fs-sm);color:var(--ds-mute)}
+@media (max-width:700px){.c4-board{grid-auto-columns:78%}}
+/* journey board: columns wrap to the page width, never off the right edge */
+@media (min-width:701px){.c4-board{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow-x:visible}}
