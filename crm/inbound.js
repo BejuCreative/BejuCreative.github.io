@@ -1,0 +1,94 @@
+/* BEJÚ founder CRM: Inbound page (?p=inbound). SIMAS 12-21 (asked via the GHL content tab): BEJÚ's own IG keyword funnel,
+   GHL sub-account BJ. Reads public.crm_panels id='inbound', written every 30 min by scripts/ghl_inbound_sync.py (read-only GHL API).
+   GHL keeps no date for a tag, so the sync stores the first run that saw each tag ("est" = the contact's add date).
+   Hidden: test contacts (tags test / internal-test; ?test=1 shows them) and existing clients with no bj- funnel tag.
+   READ-ONLY: nothing here writes. Registered with side.js through window.BEJU_SIDE_PAGES (loads before side.js). CSP: no inline styles. */
+(() => {
+"use strict";
+const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", GOAL = +(window.BEJU_CRM || {}).monthlyGoal || 10000;
+const STEPS = [["bj-dm-sent", "DM sent"], ["bj-optin", "Email captured"], ["bj-nurture-done", "Nurture done"], ["bj-booked", "Call booked"], ["bj-noshow", "No-show"], ["paid", "Paid"]];
+const PAID = ["paid", "bj-paid", "bj-client", "client"], TEST = ["test", "internal-test"];
+const FUNNEL = t => t.startsWith("bj-") && t !== "bj-client";
+const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+const tAt = (r, t) => { const v = (r.tag_at || {})[t]; return v ? { at: new Date(String(v).split("|")[0]), est: /\|est$/.test(v) } : null; };
+const paidAt = r => PAID.map(t => r.tags.includes(t) ? tAt(r, t) : null).filter(Boolean).sort((a, b) => a.at - b.at)[0] || null;
+const stepAt = (r, k) => k === "paid" ? paidAt(r) : r.tags.includes(k) ? tAt(r, k) : null;
+/* "MM-DD-YYYY hh:mm AM" (Vilnius) -> "YYYY-MM-DD HH:mm", comparable with vNow() */
+const bookKey = s => { const m = /^(\d\d)-(\d\d)-(\d{4})\s+(\d\d?):(\d\d)\s*([AP]M)$/i.exec(String(s || "").trim()); if (!m) return "";
+  let h = +m[4] % 12; if (/p/i.test(m[6])) h += 12; return `${m[3]}-${m[1]}-${m[2]} ${String(h).padStart(2, "0")}:${m[5]}`; };
+const vKey = d => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
+function since(w) {   // start of this week (Monday) / month in Vilnius, as a Date; null = all time
+  if (w === "all") return null;
+  const k = vKey(new Date()), [y, mo, d] = k.slice(0, 10).split("-").map(Number), day = new Date(Date.UTC(y, mo - 1, d));
+  if (w === "month") day.setUTCDate(1); else day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return new Date(day.getTime() - 3 * 36e5);   // Vilnius is UTC+2/+3; 3 h early keeps the whole first day in
+}
+
+async function load(A) {
+  const sb = A.sb();
+  const [p, r] = await Promise.all([sb.from("crm_panels").select("data,updated_at").eq("id", "inbound").maybeSingle(),
+    sb.from("retainers").select("*").then(x => x.error ? null : x.data, () => null)]);
+  if (p.error) throw p.error;
+  return p.data ? { ...p.data, retainers: r } : null;
+}
+
+function view(d, A) {
+  const esc = A.esc;
+  if (!d || !d.data) return `<section class="ds-card"><p class="ibd-mut">No GHL data yet. It arrives with the next sync (every 30 minutes).</p></section>`;
+  const Q = new URLSearchParams(location.search), W = ["week", "month", "all"].includes(Q.get("w")) ? Q.get("w") : "week", showTest = Q.get("test") === "1";
+  const from = since(W), inP = x => x && (!from || x.at >= from);
+  const rows = (d.data.rows || []).map(r => ({ ...r, tags: r.tags || [] })).filter(r => {
+    const t = r.tags, test = t.some(x => TEST.includes(x));
+    if (test) return showTest;
+    return t.some(FUNNEL);   // existing clients with no funnel tag stay out
+  });
+  const has = (r, t) => r.tags.includes(t), isPaid = r => PAID.some(t => has(r, t));
+  /* 1. funnel */
+  const counts = STEPS.map(([k]) => rows.filter(r => inP(stepAt(r, k))).length);
+  const anyEst = rows.some(r => STEPS.some(([k]) => { const x = stepAt(r, k); return x && x.est && inP(x); }));
+  const pct = i => i === 0 || !counts[i - 1] ? "" : `${Math.round(100 * counts[i] / counts[i - 1])}% of ${STEPS[i - 1][1].toLowerCase()}`;
+  const M = window.BEJU_METRICS, mrr = M && Array.isArray(d.retainers) ? M.mrr(d.retainers).mrr : null;
+  const seg = [["week", "This week"], ["month", "This month"], ["all", "All time"]].map(([k, l]) =>
+    `<a href="?p=inbound&amp;w=${k}${showTest ? "&amp;test=1" : ""}" data-hb-p="inbound" data-hb-x="w=${k}${showTest ? "&test=1" : ""}" class="ibd-seg${k === W ? " on" : ""}"${k === W ? ' aria-current="page"' : ""}>${l}</a>`).join("");
+  const funnel = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Funnel</h2><nav class="ibd-segs" aria-label="Period">${seg}</nav></div>
+    <ol class="ibd-steps">${STEPS.map(([, l], i) => `<li><span>${esc(l)}</span><b>${counts[i]}</b><small>${pct(i) || "&nbsp;"}</small></li>`).join("")}</ol>
+    <p class="ibd-mut">${mrr != null ? `Goal: MRR ${A.usd(mrr)} of ${A.usd(GOAL)}, ${A.usd(Math.max(0, GOAL - mrr))} to go. ` : ""}${anyEst ? "Some dates are estimates: GHL keeps no tag date, so a tag seen on the first sync counts from the day the contact was added." : ""}</p></section>`;
+  /* 2. per video */
+  const vids = [...new Set(rows.flatMap(r => r.tags.filter(t => /^bj-v-/.test(t))))].sort();
+  const vrow = v => { const R = rows.filter(r => has(r, v)), kw = {};
+    R.forEach(r => r.tags.filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
+    const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
+    const c = s => R.filter(r => inP(stepAt(r, s))).length;
+    return `<tr><td><b>${esc(v.slice(5).toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c("bj-optin")}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
+  const videos = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Per video</h2><small class="ibd-mut">${W === "all" ? "all time" : W === "month" ? "this month" : "this week"}</small></div>
+    ${vids.length ? `<div class="ibd-tw"><table class="ibd-t"><thead><tr><th>Video</th><th>Keyword</th><th>Emails</th><th>Calls booked</th><th>Paid</th></tr></thead><tbody>${vids.map(vrow).join("")}</tbody></table></div>` : `<p class="ibd-mut">No video tags (bj-v-…) yet.</p>`}</section>`;
+  /* lists */
+  const nowK = vKey(new Date()), dayAgoK = vKey(new Date(Date.now() - 864e5)), bk = r => bookKey(r.cf && r.cf.booking_start_local);
+  const who = r => `<a href="${esc(r.link)}" target="_blank" rel="noopener"><b>${esc(r.name)}</b></a>${r.email ? `<small>${esc(r.email)}</small>` : ""}`;
+  const list = (title, R, cols, empty) => `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>${esc(title)} <span class="ibd-n">${R.length}</span></h2></div>
+    ${R.length ? `<ul class="ibd-l">${R.map(r => `<li><div class="ibd-who">${who(r)}</div>${cols(r)}</li>`).join("")}</ul>` : `<p class="ibd-mut">${esc(empty)}</p>`}</section>`;
+  const hot = rows.filter(r => has(r, "bj-hot") && !has(r, "bj-booked")).sort((a, b) => String(b.last_msg_at || "").localeCompare(String(a.last_msg_at || "")));
+  const calls = rows.filter(r => has(r, "bj-booked") && bk(r) && bk(r) >= vKey(new Date(Date.now() - 2 * 36e5))).sort((a, b) => bk(a).localeCompare(bk(b)));
+  const cancelled = r => /cancel|no.?show/i.test((r.cf && r.cf.booking_status) || "");
+  const noshow = rows.filter(r => has(r, "bj-noshow") && !(bk(r) && bk(r) > nowK));
+  const unpaid = rows.filter(r => has(r, "bj-booked") && bk(r) && bk(r) < dayAgoK && !isPaid(r) && !cancelled(r) && !has(r, "bj-noshow"));
+  const hand = (d.data.handoff_tags || []), handR = rows.filter(r => hand.some(t => has(r, t)));
+  const bad = rows.filter(r => has(r, "bj-bad-email")), re = rows.filter(r => has(r, "bj-reengage"));
+  const last = r => `<span class="ibd-c">Last message ${esc(when(r.last_msg_at))}</span>`;
+  const human = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Needs a human <span class="ibd-n">${noshow.length + unpaid.length + handR.length + bad.length}</span></h2></div>
+    ${[["No-show, not rebooked", noshow, last], ["Call done 24 h+ ago, no payment", unpaid, r => `<span class="ibd-c">Call ${esc(r.cf.booking_start_local)}</span>`],
+       ["AI DM hand-offs", handR, last, hand.length ? "" : "The hand-off tag is not set yet."], ["Bad email stuck in the DM", bad, last]].map(([l, R, c, why]) =>
+      `<h3>${esc(l)} <span class="ibd-n">${R.length}</span></h3>${R.length ? `<ul class="ibd-l">${R.map(r => `<li><div class="ibd-who">${who(r)}</div>${c(r)}</li>`).join("")}</ul>` : `<p class="ibd-mut">${esc(why || "None.")}</p>`}`).join("")}</section>`;
+  return `<div class="ibd">${funnel}${videos}
+    <div class="ibd-2">${list("Hot leads to act on today", hot, last, "No hot leads without a booked call.")}
+    ${list("Upcoming calls", calls, r => `<span class="ibd-c"><b>${esc(r.cf.booking_start_local)}</b>${r.cf.booking_status ? ` · ${esc(r.cf.booking_status)}` : ""}</span>`, "No calls booked.")}</div>
+    ${human}${list("Re-engage pool", re, last, "Nobody in the re-engage pool.")}
+    <p class="ibd-mut ibd-foot">GHL sub-account BJ, read-only, synced every 30 min. ${rows.length} funnel contacts shown${showTest ? " (test contacts included)" : ""}; test contacts and existing clients are hidden.</p></div>`;
+}
+
+(window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).inbound = {
+  title: "Inbound", head: ["Inbound <em class=\"sf\">IG funnel</em>", "BEJÚ's own Instagram keyword funnel in GHL: DM, email, nurture, call, paid."],
+  src: d => d ? ["GHL API", d.updated_at] : null, load, view
+};
+})();
