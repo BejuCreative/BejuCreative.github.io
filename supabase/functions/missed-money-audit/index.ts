@@ -382,9 +382,9 @@ Deno.serve(async (req) => {
       const channelName = String(rep?.channel?.name ?? "").slice(0, 120);
 
       // GHL handover contract (agreed with Simas's side 12-19): the seven v1 fields stay exactly as they were
-      // (12-20: lead_keyword, not keyword). v2 adds tier, total_low, total_high, channel_name. Flat payload.
+      // (12-20: lead_keyword, not keyword). v2 adds tier ("hot"/"warm"/"cold"), total_low, total_high, channel_name, src ("audit"). Flat payload.
       const ghlPayload = { first_name: first, email, channel_url: channelUrl, answers, report_url: reportUrl, video_id: videoId, lead_keyword: keyword,
-        tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName };
+        tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName, src: "audit" };
       const hook = Deno.env.get("GHL_AUDIT_WEBHOOK");
       let ghl = "skipped";
       if (hook) {
