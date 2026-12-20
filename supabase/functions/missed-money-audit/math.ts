@@ -1,0 +1,149 @@
+// Missed Money Audit: all numbers live here (never in the model). Pure functions, unit-tested in math_test.ts.
+// The rates are OUR working assumptions, shown to the visitor as such. They are not industry statistics.
+
+// ---------- Leak 1 (v1): views they already get that never turn into leads ----------
+//   monthly_views  = typical views of their recent long videos (median, videos older than 7 days) × long videos per month (last 90 days)
+//   possible_leads = monthly_views × CAPTURE   (viewers who leave an email when there is a clear next step)
+//   missed_leads   = possible_leads × LEAK   (LEAK = share of that still missed today, from "where do viewers go")
+//   (leads they already get are NOT subtracted: those come from every channel, not only these videos)
+//   missed_calls   = missed_leads × BOOK
+//   new_clients    = missed_calls × CLOSE
+//   missed_money   = new_clients × the middle of their price range
+// Low end = every LOW rate, high end = every HIGH rate.
+export const A = { captureLow: 0.006, captureHigh: 0.012, bookLow: 0.08, bookHigh: 0.12, closeLow: 0.25, closeHigh: 0.35 };
+
+// ---------- Leak 2 (v2): people who never find them, because they post too few Shorts ----------
+//   shorts_per_month_now   = their Shorts in the last 90 days ÷ 3
+//   extra_shorts_per_month = max(0, 30 − shorts_per_month_now)          (30 = our 30-a-month plan)
+//   views_per_short        = median views of their own Shorts (≥3 Shorts older than 3 days)
+//                            else LOW 10% / HIGH 30% of their typical long-video views, at least 200
+//   extra_monthly_views    = extra_shorts_per_month × views_per_short
+//   then the same chain as Leak 1 (capture × book × close × price), without the leak factor:
+//   these are new viewers, and they get a next step from us.
+export const R = { planPerMonth: 30, shortShareLow: 0.10, shortShareHigh: 0.30, shortFloor: 200, minOwnShorts: 3 };
+
+export const PRICE: Record<string, { mid: number; label: string }> = {
+  "under500": { mid: 300, label: "under $500" },
+  "500-2k": { mid: 1000, label: "$500–$2,000" },
+  "2k-5k": { mid: 3000, label: "$2,000–$5,000" },
+  "5k+": { mid: 6000, label: "$5,000+" },
+  "none": { mid: 0, label: "no offer yet" },
+};
+export const LEAK: Record<string, { f: number; label: string }> = {
+  "nowhere": { f: 1.0, label: "nowhere in particular" },
+  "website": { f: 0.85, label: "my website" },
+  "dm": { f: 0.7, label: "my DMs" },
+  "booking": { f: 0.6, label: "a booking link" },
+  "email": { f: 0.4, label: "an email list or freebie" },
+};
+export const LEADS_NOW: Record<string, number> = { "0-5": 2, "5-20": 12, "20-50": 35, "50+": 60, "unsure": 5 };
+export const FREQ_FALLBACK: Record<string, number> = { "weekly+": 6, "2-3mo": 2.5, "monthly": 1, "rarely": 0.5 };
+export const POSTING_LABEL: Record<string, string> = { "weekly+": "every week or more", "2-3mo": "two or three times a month", "monthly": "about once a month", "rarely": "rarely, or paused" };
+export const LEADS_LABEL: Record<string, string> = { "0-5": "0 to 5 a month", "5-20": "5 to 20 a month", "20-50": "20 to 50 a month", "50+": "more than 50 a month", "unsure": "not sure" };
+export const SELLS_LABEL: Record<string, string> = { coaching: "coaching", course: "a course or program", consulting: "consulting or done-for-you", membership: "a membership or community", service: "a service", product: "a product", nothing: "nothing yet" };
+
+export const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+export function round(n: number) {
+  if (!(n > 0)) return 0;
+  if (n < 1000) return Math.max(50, Math.round(n / 50) * 50);
+  if (n < 10000) return Math.round(n / 100) * 100;
+  return Math.round(n / 500) * 500;
+}
+export const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
+export const isoDurSec = (s: string) => { const m = s?.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + (+(m[4] ?? 0)) : 0; };
+
+export function money(monthlyViews: number, answers: Record<string, string>) {
+  const price = PRICE[answers.price]?.mid ?? 0;
+  const leak = LEAK[answers.destination]?.f ?? 1;
+  const now = LEADS_NOW[answers.leads] ?? 5;
+  const side = (cap: number, book: number, close: number) => {
+    const possible = monthlyViews * cap;
+    const missedLeads = possible * leak;
+    const calls = missedLeads * book;
+    const clients = calls * close;
+    return { possible_leads: +possible.toFixed(1), missed_leads: +missedLeads.toFixed(1), calls: +calls.toFixed(1), clients: +clients.toFixed(2), money: round(clients * price) };
+  };
+  return { monthly_views: Math.round(monthlyViews), price_mid: price, leak_factor: leak, leads_now: now, low: side(A.captureLow, A.bookLow, A.closeLow), high: side(A.captureHigh, A.bookHigh, A.closeHigh), assumptions: A };
+}
+
+export type ReachInput = {
+  shortsLast90d: number | null;        // null = we could not read their channel
+  ownShortsMedian: number | null;      // median views of their Shorts, only when ≥3 Shorts older than 3 days
+  longViewsPerVideo: number;           // median long-video views, or their typical_views answer
+};
+export function reach(inp: ReachInput, answers: Record<string, string>) {
+  const price = PRICE[answers.price]?.mid ?? 0;
+  const known = inp.shortsLast90d !== null && inp.shortsLast90d !== undefined;
+  const last90 = known ? Math.max(0, Math.round(inp.shortsLast90d as number)) : null;
+  const perMonth = r1((last90 ?? 0) / 3);
+  const extra = r1(Math.max(0, R.planPerMonth - perMonth));
+  const own = inp.ownShortsMedian && inp.ownShortsMedian > 0 ? Math.round(inp.ownShortsMedian) : 0;
+  const vps = own
+    ? { low: own, high: own, source: "your_shorts" as const }
+    : { low: Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareLow)), high: Math.max(R.shortFloor, Math.round(inp.longViewsPerVideo * R.shortShareHigh)), source: "assumption" as const };
+  const views = { low: Math.round(extra * vps.low), high: Math.round(extra * vps.high) };
+  const side = (v: number, cap: number, book: number, close: number) => {
+    const leads = v * cap, calls = leads * book, clients = calls * close;
+    return { possible_leads: +leads.toFixed(1), calls: +calls.toFixed(1), clients: +clients.toFixed(2), money: round(clients * price) };
+  };
+  return {
+    shorts_last_90d: last90, shorts_known: known, shorts_per_month_now: perMonth, plan_per_month: R.planPerMonth, extra_shorts_per_month: extra,
+    views_per_short: vps, extra_monthly_views: views,
+    low: side(views.low, A.captureLow, A.bookLow, A.closeLow), high: side(views.high, A.captureHigh, A.bookHigh, A.closeHigh),
+    assumptions: R,
+  };
+}
+
+export function total(m: { low: { money: number }; high: { money: number } }, rc: { low: { money: number }; high: { money: number } }) {
+  return { low: round(m.low.money + rc.low.money), high: round(m.high.money + rc.high.money) };
+}
+// Same math scaled to one week (a month = 52/12 weeks).
+export const weekly = (t: { low: number; high: number }) => ({ low: round(t.low * 12 / 52), high: round(t.high * 12 / 52) });
+
+// ---------- lead scoring (server side only; never shown to the visitor) ----------
+export function score(i: { price: string; monthlyViews: number; shortsPerMonth: number; leads: string; destination: string; hasChannel: boolean }) {
+  const reasons: string[] = [];
+  let pts = 0;
+  const pricePts: Record<string, number> = { "5k+": 40, "2k-5k": 30, "500-2k": 15, "under500": 5, "none": 0 };
+  pts += pricePts[i.price] ?? 0; reasons.push(`price ${PRICE[i.price]?.label ?? "unknown"}`);
+  const v = i.monthlyViews || 0;
+  if (v >= 50000) { pts += 30; reasons.push(`${fmt(v)} monthly views (50k+)`); }
+  else if (v >= 10000) { pts += 20; reasons.push(`${fmt(v)} monthly views (10k+)`); }
+  else if (v >= 2000) { pts += 10; reasons.push(`${fmt(v)} monthly views (2k+)`); }
+  else reasons.push(`${fmt(v)} monthly views (under 2k)`);
+  if (i.shortsPerMonth < 10) { pts += 10; reasons.push(`${i.shortsPerMonth} Shorts a month: room to grow`); }
+  if (i.leads === "0-5" || i.leads === "unsure") { pts += 10; reasons.push("few or unknown leads now"); }
+  if (i.destination === "nowhere" || i.destination === "website") { pts += 5; reasons.push(`viewers go to ${LEAK[i.destination].label}`); }
+  if (i.hasChannel) { pts += 5; reasons.push("channel read"); }
+  const tier = (i.price === "2k-5k" || i.price === "5k+") && v >= 10000 ? "hot" : (i.price !== "none" && v >= 2000) ? "warm" : "cold";
+  return { score: Math.min(100, pts), tier, reasons };
+}
+
+// ---------- validation ----------
+export const ENUMS: Record<string, string[]> = { sells: Object.keys(SELLS_LABEL), price: Object.keys(PRICE), posting: Object.keys(FREQ_FALLBACK), leads: Object.keys(LEADS_NOW), destination: Object.keys(LEAK) };
+export function clean(a: any) {
+  if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("bad_answers");
+  const out: Record<string, string> = {};
+  for (const [k, list] of Object.entries(ENUMS)) { const v = String(a[k] ?? ""); if (!list.includes(v)) throw new Error(`bad_${k}`); out[k] = v; }
+  const views = Math.round(Number(a.typical_views ?? 0));
+  if (!(views >= 0 && views <= 5e7)) throw new Error("bad_views");
+  out.typical_views = views ? String(views) : "";
+  return out;
+}
+// Lenient version for the lead hand-off: keeps only known keys with allowed values, never throws.
+export function cleanLoose(a: any) {
+  const out: Record<string, string> = {};
+  if (!a || typeof a !== "object" || Array.isArray(a)) return out;
+  for (const [k, list] of Object.entries(ENUMS)) { const v = String(a[k] ?? ""); if (list.includes(v)) out[k] = v; }
+  const views = Math.round(Number(a.typical_views ?? 0));
+  if (views > 0 && views <= 5e7) out.typical_views = String(views);
+  return out;
+}
+export function safeEqual(a: string, b: string) {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0 && x.length > 0;
+}
