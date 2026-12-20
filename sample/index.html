@@ -513,6 +513,42 @@ footer{width:min(var(--col),100%);margin:0 auto;padding:14px 0 max(20px,env(safe
 <footer>BEJÚ Creative · We only use your answers to make your video.</footer>
 
 <script>
+/* BEJÚ funnel tracker 12-20 (shared: identical in /audit/ and /sample/). First-party, no cookies, no libraries.
+   Session id + attribution (?cid ?kw ?vid ?src ?utm_*, referrer host) kept in sessionStorage. Sends nothing when
+   Do-Not-Track or GPC is set, or off the live site (or with ?test) unless ?track=1. Never blocks the page, never throws.
+   Email is only ever added by the page, after the visitor typed it into a form. */
+(() => {
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
+<script>
 (() => {
 const LIVE_HOSTS = ['bejucreative.digital', 'www.bejucreative.digital'];
 const qs = new URLSearchParams(location.search);
@@ -682,6 +718,18 @@ function buildSummary() {
 $('summary').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { editing = true; go(idx(b.dataset.go), -1); } });
 let editing = false;   // after "Change", Continue jumps straight back to the review
 
+// --- funnel events (tracker above). Email only when it came in the link or the lead typed it.
+const T = (ev, x, once) => { try { window.bejuTrack && window.bejuTrack(ev, x, once); } catch (_) {} };
+const ATTR = () => { const a = window.bejuAttr ? window.bejuAttr() : {}, o = {};
+  ['cid', 'kw', 'vid', 'utm_source', 'utm_medium', 'utm_campaign'].forEach(k => { if (a[k]) o[k] = a[k]; }); return o; };
+let answered = 0, submitted = false, lastStep = '';
+const abandon = () => {
+  if (!answered || submitted || sending) return;
+  const e = val('email'); T('sample_abandon', { step: lastStep, ...(EMAIL.test(e) ? { email: e } : {}), ...(known.audit_id ? { audit_id: known.audit_id } : {}) }, 'sample_abandon');
+};
+addEventListener('pagehide', abandon);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abandon(); });
+
 // --- navigation
 let i = 0, busy = false;
 function render(n, dir) {
@@ -736,11 +784,12 @@ function next() {
     if (val('phone') && d < 7) return bad('phone', 'Please add the full number with the country code, or leave it empty.');
   }
   if (name === 'review') return submit();
+  answered++; lastStep = name; T('sample_step', { step: name });
   if (editing) { editing = false; return go(REVIEW, 1); }
   go(nextFrom(i), 1);
 }
 const resumeAt = () => { const k = saved && saved.step; return k > 0 && k < DONE && !skipped(steps[k]) ? k : nextFrom(0); };
-steps[0].querySelector('[data-next]').addEventListener('click', () => go(resumeAt(), 1));
+steps[0].querySelector('[data-next]').addEventListener('click', () => { T('sample_start', known.audit_id ? { audit_id: known.audit_id } : null, 'sample_start'); go(resumeAt(), 1); });
 nextBtn.addEventListener('click', next);
 backBtn.addEventListener('click', () => { if (i > 1) { editing = false; go(prevFrom(i), -1); } });
 
@@ -783,7 +832,8 @@ function payload() {
     cta: val('cta'), cta_detail: val('cta_detail'), style: val('style'), price: val('price'),
     shorts_now: val('shorts_now'), editor: val('editor'), timeline: val('timeline'), form: 'sample-quiz-v1',
     // where the lead came from (flat, new 12-20). src is always set so brief-intake can tag "ordered a Short".
-    src: src || 'direct', link: linkIn, video_id: known.video_id, audit_id: known.audit_id
+    src: src || 'direct', link: linkIn, video_id: known.video_id, audit_id: known.audit_id,
+    ...ATTR()   // cid / kw / vid / utm_* (flat; brief-intake ignores keys it does not know)
   };
   // the Google Form has no columns for the new answers: they ride in its "goal" field so the editors still see them
   const extra = [['CTA', a.cta + (a.cta_detail ? ' (' + a.cta_detail + ')' : '')], ['Style', a.style], ['Price', a.price],
@@ -810,6 +860,7 @@ async function submit() {
       await timeout(fetch(FORM, { method: 'POST', mode: 'no-cors', body }), 15000);
     }
     store.set({ done: true, at: Date.now() });
+    submitted = true; T('sample_submit', { email: a.email, ...(a.audit_id ? { audit_id: a.audit_id } : {}) });
     $('sentto').textContent = a.email;
     const first = a.name.split(/\s+/)[0];
     if (first) $('thanks').innerHTML = 'Thank you, ' + esc(first) + '. Your Short is <em>being made.</em>';
