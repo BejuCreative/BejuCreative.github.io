@@ -496,7 +496,7 @@ footer{width:min(var(--col),100%);margin:0 auto;padding:14px 0 max(20px,env(safe
     </ol>
     <div class="callout">
       <h3>Want to talk about the full plan?</h3>
-      <p>Optional. A call with our team on what a steady run of Shorts could do for your offer.</p>
+      <p>Optional. A call with our team on what a steady run of Shorts could do for your business.</p>
       <a class="btn ghost" id="calbtn" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Pick a time <span aria-hidden="true">→</span></a>
     </div>
   </section>
@@ -615,7 +615,7 @@ function applyKnown() {
   // a channel we know means the video is optional: we can pick from the channel
   const chan = !!val('channel') && skip.has('channel');
   $('video-opt').hidden = !chan;
-  $('video-sub').textContent = chan ? 'Pick one video, or leave it empty and our team picks the strongest moment from your channel.' : 'A YouTube link, a podcast episode or any public video link.';
+  $('video-sub').textContent = chan ? 'Pick one video, or leave it empty and our team picks the strongest part of your channel.' : 'A YouTube link, a podcast episode or any public video link.';
 }
 $('sendto-change').addEventListener('click', () => {
   skip.delete('name'); skip.delete('email'); applyKnown();
@@ -772,7 +772,7 @@ function payload() {
     // fields /your-style/ already sends (same names)
     name: val('name'), email: val('email'),
     video: video || channel,                                          // no video picked: the team picks from the channel
-    timestamp: val('timestamp') || (!video && channel ? 'No video picked. Our team picks the strongest moment from the channel.' : ''),
+    timestamp: val('timestamp') || (!video && channel ? 'No video picked. Our team picks the strongest part of the channel.' : ''),
     channel_url: channel,
     goal: val('goal'), captions: val('captions'), graphics: val('graphics'), brand: val('brand'), reference: val('reference'),
     sells: val('sells'), cadence: val('cadence'), need: 'Shorts and Reels',
