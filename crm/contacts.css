@@ -13,8 +13,8 @@
 .ct-main{flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,1.15fr) minmax(0,1.7fr) 112px 76px;gap:6px 14px;align-items:center;
   padding:10px 4px 10px 12px;text-align:left;color:inherit;border-radius:var(--r-tile);min-height:56px}
 .ct-who,.ct-next,.ct-meta{min-width:0;display:grid;gap:3px}
-.ct-nl{display:flex;align-items:center;gap:6px;min-width:0}
-.ct-nl b{font-weight:600;font-size:14px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ct-nl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}   /* r10 #10: pills wrap under the name, never squeeze it to "Dr. …" */
+.ct-nl b{flex:0 0 auto;max-width:100%;font-weight:600;font-size:14px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ct-nl .chip{flex:none}
 .ct-row .chip .ic{width:12px;height:12px}
 .ct-who small,.ct-cn{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

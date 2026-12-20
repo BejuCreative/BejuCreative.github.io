@@ -157,6 +157,7 @@ function cardEl(c, now) {
 
 /* ---------------- page state ---------------- */
 let A = null, M = null, LAST = null, OPEN = new Set(), LIM = {}, HOLDS_OPEN = false, FIRST = true, PAN = null, CELEB = new Set(), TAB = 0, CU_DONE = false;
+let WHO = "";   // r5 #42: the owner filter, read-only: "" = all, "S" = Simas, "B" = Benas (the card's owner: the pipeline owner, else the inbox that got the yes)
 const root = () => document.getElementById("sm");
 
 function view() {
@@ -166,6 +167,7 @@ function view() {
       <div class="card sp-card sm-tile sm-tile-c"><span class="sm-tl">${ic("chart")}Sample → paid</span><b class="sm-big"><span class="sm-n" data-t="pct">0</span><span class="sm-u" data-u="pct">%</span></b><small class="sm-ts" data-ts="pct"></small><span class="sm-meter" aria-hidden="true"><i></i></span></div>
       <div class="card sp-card sm-tile"><span class="sm-tl">${ic("check")}Samples done</span><b class="sm-big"><span class="sm-n" data-t="sent">0</span></b><small class="sm-ts" data-ts="sent"></small></div>
     </section>
+    <div class="ds-tabs sm-who" role="group" aria-label="Whose samples">${[["", "All"], ["S", "Simas"], ["B", "Benas"]].map(([k, l]) => `<button type="button" data-who="${k}" class="${k === WHO ? "on" : ""}" aria-pressed="${k === WHO}">${l}</button>`).join("")}</div>
     <div class="sm-tabs" role="tablist" aria-label="Stages">${COLS.map((c, i) => `<button type="button" role="tab" class="sm-tab" id="sm-tab-${c[0]}" data-tab="${i}" aria-controls="sm-col-${c[0]}" aria-selected="${i === 0}"><span>${c[1]}</span><b class="sm-tc" data-tc="${c[0]}">0</b></button>`).join("")}</div>
     <div class="sm-wrap"><div class="sm-board" id="sm-board">${COLS.map((c, i) => `<section class="sm-col" id="sm-col-${c[0]}" data-col="${c[0]}" aria-labelledby="sm-h-${c[0]}">
       <header class="sm-ch"><span class="sm-step" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span><h2 id="sm-h-${c[0]}">${c[1]}</h2><span class="sm-lt" data-lt="${c[0]}"></span><b class="sm-cnt" data-cnt="${c[0]}" aria-label="0 cards">0</b></header>
@@ -211,7 +213,7 @@ function paint() {
   if (anim) NODES.forEach((n, k) => { if (n.el.isConnected) before.set(k, n.el.getBoundingClientRect()); });
   const live = new Set();
   COLS.forEach(([id, , , none]) => {
-    const all = m.by[id], recent = all.filter(c => !c.old), older = all.filter(c => c.old), pool = OPEN.has(id) ? recent.concat(older) : recent, lim = LIM[id] || CAP, show = pool.slice(0, lim);
+    const all = m.by[id].filter(c => !WHO || c.owner === WHO), recent = all.filter(c => !c.old), older = all.filter(c => c.old), pool = OPEN.has(id) ? recent.concat(older) : recent, lim = LIM[id] || CAP, show = pool.slice(0, lim);
     const list = el.querySelector(`[data-list="${id}"]`), els = show.map(c => { live.add(c.k); return cardEl(c, now); });
     if (els.length !== list.children.length || els.some((x, i) => list.children[i] !== x)) list.replaceChildren(...els);
     if (!els.length) list.innerHTML = `<p class="sm-empty">${esc(none)}${older.length ? `<small>in the last ${FOLD_DAYS} days</small>` : ""}</p>`;
@@ -420,6 +422,7 @@ function wire(api) {
   closePanel(true); NODES.clear(); OPEN.clear(); LIM = {}; HOLDS_OPEN = false; LAST = null; FIRST = true; CU_DONE = false; TAB = 0;   // a new visit: no glide, no glow, numbers count up once
   paint();
   el.addEventListener("click", ev => {
+    const wb = ev.target.closest("[data-who]"); if (wb) { WHO = wb.dataset.who; wb.parentNode.querySelectorAll("[data-who]").forEach(b => { const on = b === wb; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); LIM = {}; paint(); return; }
     const card = ev.target.closest(".sm-card"); if (card) { openPanel(card.dataset.k, card); return; }
     const ob = ev.target.closest("[data-older]"); if (ob) { const id = ob.dataset.older, rc = M ? M.by[id].filter(c => !c.old).length : 0;
       if (ob.dataset.do === "more") LIM[id] = (LIM[id] || CAP) + CAP; else if (ob.dataset.do === "older") { OPEN.add(id); LIM[id] = rc + CAP; } else { OPEN.delete(id); LIM[id] = CAP; }

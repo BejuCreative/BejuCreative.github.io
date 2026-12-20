@@ -82,14 +82,23 @@ async function load(A) {
   API = A; const sb = A.sb();
   const opt = p => Promise.resolve(p).then(r => r, () => null);
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
-  const [j, cnt, acc, ret, cl, obd] = await Promise.all([
+  const [j, cnt, acc, ret, cl, obd, ct, il, pl] = await Promise.all([
     sb.rpc("crm_client_journey").then(r => { if (r.error) throw r.error; return r.data || []; }),
     opt(sb.rpc("crm_journey_counts").then(r => r.error ? null : r.data)),
     opt(A.all("client_accounts", "email,platform,url,handle")),
     opt(A.all("retainers", "id,email,status,current_period_end")),
-    opt(A.all("clients", "id,instagram,youtube")),
+    opt(A.all("clients", "id,instagram,youtube,emails,archived_at")),
     opt(A.all("obligations", "client_id,done_at", q => q.eq("kind", "video").eq("status", "done").gte("done_at", since))),   // r8 #16: the deliveries the Activity log shows
+    opt(A.all("contacts", "primary_email,emails,is_client")), opt(A.all("interested_leads", "email,last_reply_at,created_at")), opt(A.all("pipeline", "email")),
   ]);
+  /* r10 #5: the board's Lead card counts what Contacts ?st=lead lists (contacts.js rule): contact rows, not a client, with an interested
+     reply in the last 30 days and no free-sample row. The server count can differ (it counts emails, not contact rows), so it is only the fallback. */
+  let leadN = null;
+  if (ct && il && pl && cl) {
+    const no = new Set(), since30 = Date.now() - 30 * 864e5; pl.forEach(p => p.email && no.add(lc(p.email))); cl.forEach(c => { if (!c.archived_at) (c.emails || []).forEach(e => no.add(lc(e))); });
+    const leads = new Set(il.filter(x => x.email && +new Date(x.last_reply_at || x.created_at) > since30 && !no.has(lc(x.email))).map(x => lc(x.email)));
+    leadN = ct.filter(c => !c.is_client && [c.primary_email].concat(Array.isArray(c.emails) ? c.emails : []).some(e => e && leads.has(lc(e)))).length;
+  }
   const byMail = {}; (acc || []).forEach(a => { const e = lc(a.email); if (e) (byMail[e] = byMail[e] || []).push(a); });
   const ret2 = {}; (ret || []).forEach(r => { const e = lc(r.email); if (e) (ret2[e] = ret2[e] || []).push(r); });
   const clMap = {}; (cl || []).forEach(r => { clMap[r.id] = r; });
@@ -114,7 +123,7 @@ async function load(A) {
     /* r9 #21: days to renewal = Vilnius calendar days (charge date minus today), not a ceil of the millisecond gap */
     if (c.renewal && c.renewal.at && !isNaN(+new Date(c.renewal.at))) c.renewal.days_left = Math.round((Date.parse(vday(c.renewal.at)) - Date.parse(vday(Date.now()))) / 864e5);
   });
-  return { list: Array.isArray(j) ? j : [], counts: cnt || null, at: (cnt && cnt.at) || new Date().toISOString() };
+  return { list: Array.isArray(j) ? j : [], counts: cnt || null, leadN, at: (cnt && cnt.at) || new Date().toISOString() };
 }
 const LOGO_LABEL = n => W.BEJU_LOGO && W.BEJU_LOGO.label ? W.BEJU_LOGO.label(n) : String(n || "");
 
@@ -167,7 +176,7 @@ function headlines(L) {
 }
 let S_SEEN = null;   // r5: ?p=clients&s=<tab key> (e.g. attn from Today's at-risk card) picks the tab once per link, then clicks rule
 function viewList(d) {
-  const s0 = qs().get("s"); if (s0 !== S_SEEN) { S_SEEN = s0; if (STABS.some(([k]) => k === s0)) STF = s0; }
+  const s0 = qs().get("s"); if (s0 !== S_SEEN) { S_SEEN = s0; if (STABS.some(([k]) => k === s0)) { STF = s0; Q = ""; MDF = ""; } }   // r10 #31: a new ?s= link shows that whole tab, not the old search or mood
   const L = d.list, cnt = k => L.filter(c => inStage(c, k)).length;
   const md = MOODF.find(m => m[0] === MDF) || MOODF[0];
   return `<div class="ds-page c4">
@@ -187,20 +196,23 @@ function viewList(d) {
 }
 
 /* ---------- board view ---------- */
-const PIPE_LINK = { lead: ["contacts", "Opens these leads", "st=lead"], sample: ["samples", "Opens samples"], call: ["calendar", "Opens the calendar"] };   // r9 #22: Contacts ?st=lead lists the same leads (contacts.js)
+/* r9 #22: Contacts ?st=lead lists the same leads (contacts.js). r10 #1/#5: every card says what it counts (crm_journey_counts rules), the same small line on all three */
+const PIPE_LINK = { lead: ["contacts", "Leads who replied in the last 30 days, with no sample yet. Opens these leads", "st=lead", "Replied in 30 days"],
+  sample: ["samples", "Free-sample rows still open and active in the last 30 days (all sample statuses). Opens samples", "", "Open samples, 30 days"],
+  call: ["calendar", "People with a call booked ahead or held in the last 14 days. Opens the calendar", "", "Booked or held, 14 days"] };
 function bcard(c) {
-  const l = leftOf(c), r = renewOf(c);
+  const l = leftOf(c), r = renewOf(c), t = c.renewal ? r : l;   // r10 #9: tone and text from the same helper (renewOf = the table's Renewal tone)
   return `<a class="ds-card is-link c4-bc" href="?p=clients&amp;s=board&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}" data-tilt="3">
     <span class="c4-bc-h">${av(c, "sm")}<b>${esc(c.name)}</b>${face(c.mood)}</span>
-    <span class="c4-bc-s">${c.days_in_stage != null ? `<span>${esc(days(c.days_in_stage))}</span>` : ""}<span class="${l.tone ? "is-" + l.tone : ""}">${esc(c.renewal ? r.txt : l.txt)}</span></span>
+    <span class="c4-bc-s">${c.days_in_stage != null ? `<span>${esc(days(c.days_in_stage))}</span>` : ""}<span class="${t.tone ? "is-" + t.tone : ""}">${esc(t.txt)}</span></span>
   </a>`;
 }
 function viewBoard(d) {
   const L = d.list, pipe = (d.counts && d.counts.pipeline) || {};
   /* lead / sample / call are people in the pipeline, not clients yet: one compact strip with the real counts and a link */
-  const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = pipe[k];
+  const strip = ["lead", "sample", "call"].map(k => { const [lab, ico, tone] = ST[k], n = k === "lead" && d.leadN != null ? d.leadN : pipe[k];
     return `<a class="ds-card is-link c4-pcard" href="?p=${PIPE_LINK[k][0]}${PIPE_LINK[k][2] ? "&amp;" + PIPE_LINK[k][2] : ""}" data-hb-p="${PIPE_LINK[k][0]}"${PIPE_LINK[k][2] ? ` data-hb-x="${PIPE_LINK[k][2]}"` : ""} title="${esc(PIPE_LINK[k][1])}" data-tilt="3"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i>
-      <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span>${k === "lead" ? `<small>${esc(PIPE_LINK[k][1])}</small>` : ""}</span>${I("arrow")}</a>`; }).join("");
+      <span class="c4-pcard-t"><b class="${n == null ? "ds-missing" : ""}" data-count="c4.p.${k}">${n == null ? "—" : nf.format(n)}</b><span>${esc(lab)}</span><small>${esc(PIPE_LINK[k][3])}</small></span>${I("arrow")}</a>`; }).join("");
   const cols = ["paid", "onboarding", "delivering", "renewal_due", "renewed", "lost"].map(k => {
     const [lab, ico, tone] = ST[k], here = L.filter(c => c.stage === k).sort(SORTS.risk[1]);
     if (!here.length) return `<section class="c4-colm is-empty" data-st="${k}" title="${esc(lab)}: no clients"><header class="c4-colh"><i class="ds-ico sm" data-tone="${tone}">${I(ico)}</i><b>${esc(lab)}</b><span class="ds-count">0</span></header></section>`;
@@ -285,13 +297,16 @@ function videosHtml(c) {
   /* r9 #11: a posted video was sent, so Sent shows at least Posted (display only; owed keeps the server's numbers) */
   const raise = v0.sent != null && v0.posted != null && v0.posted > v0.sent, v = raise ? Object.assign({}, v0, { sent: v0.posted }) : v0;
   const pct = x => paid ? Math.max(0, Math.min(100, Math.round(100 * (x || 0) / paid))) : 0;
+  /* r10 #24: the bar is this period only. Sent (the board count can hold earlier periods) never draws past Built or Paid, and the videos
+     still to make (the same owed number as the line below) are a red share on the right, so 2 late never looks 100% done */
+  const sentBar = v.sent == null ? null : Math.max(v.posted || 0, Math.min(v.sent, v.built != null ? v.built : paid)), miss = paid && v.owed > 0 ? Math.min(v.owed, paid) : 0;
   const per = v.period_start || v.period_end ? `${dd(v.period_start)} to ${dd(v.period_end)}` : "No paid period on record";
   const pf = c._platforms.length && v.posted > 0 ? `<span class="ds-logos">${c._platforms.slice(0, 5).map(p => LOGO(p, 14)).join("")}</span>` : "";
   return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="accent">${I("video")}</i><h3>Videos this period</h3>${!v.period_open && (v.period_start || v.period_end) ? `<span class="ds-pill" data-tone="neutral">Ended</span>` : ""}${v.late ? `<span class="ds-pill" data-tone="risk">${nf.format(v.late)} late</span>` : ""}</header>
     <p class="c4-per">${esc(per)}</p>
     <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Built</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
-    ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent} sent, ${v.posted} posted of ${paid} paid`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(v.sent)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i></div>
-      <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
+    ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent ?? "unknown"} sent, ${v.posted ?? "unknown"} posted of ${paid} paid${miss ? `, ${miss} still to make` : ""}`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(sentBar)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i>${miss ? `<i class="c4-vb-m" data-w="${pct(miss)}"></i>` : ""}</div>
+      <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted${miss ? ` <span class="c4-k m"></span>Still to make` : ""}</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
     ${!raise && v.sent != null && ((v.built != null && v.sent > v.built) || (paid != null && v.sent > paid)) ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
     ${raise ? `<p class="c4-note">Sent counts the ${nf.format(v0.posted)} posted videos. The board had ${nf.format(v0.sent)}.</p>` : ""}
     ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v0.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v0.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
@@ -375,7 +390,11 @@ function setBars(root) {
   const go = () => root.querySelectorAll(".c4-vbar [data-w]").forEach(el => el.style.setProperty("--w", el.dataset.w + "%"));
   MO() && MO().calm && MO().calm() ? go() : requestAnimationFrame(() => requestAnimationFrame(go));
 }
-let OPEN_ID = null, SILENT = false;
+let OPEN_ID = null, SILENT = false, OPENED_AT = 0;
+/* r10 #41: motion.js adds is-open two frames after openPanel, and closePanel skips a panel without it. A close asked for in those
+   frames (Escape, Back) waits until the panel is really open, then closes it, so it never reopens by itself. */
+const opening = p => !!p && !p.hidden && !p.classList.contains("is-open") && performance.now() - OPENED_AT < 400;
+function afterOpen(p, fn, n = 0) { if (p.classList.contains("is-open")) fn(); else if (n < 20) requestAnimationFrame(() => afterOpen(p, fn, n + 1)); }
 const panelEl = () => MO() ? MO().panel("c4-panel") : null;
 function fillPanel(p, c) {
   p.querySelector(".ds-panel-lead").innerHTML = av(c, "lg");
@@ -388,15 +407,18 @@ function openClient(id, push) {
   const c = CUR && CUR.list.find(x => x.id === id), p = panelEl(); if (!c || !p) return false;
   if (push && qs().get("c") !== id) history.pushState({ p: "clients", c4: id }, "", urlFor(id));
   fillPanel(p, c); OPEN_ID = id; markRow(id);
-  if (!p.classList.contains("is-open")) MO().openPanel(p, { onClose: onPanelClose, focus: p.querySelector("[data-ds-close]") });
+  if (!p.classList.contains("is-open") && !opening(p)) { OPENED_AT = performance.now(); MO().openPanel(p, { onClose: onPanelClose, focus: p.querySelector("[data-ds-close]") }); }
   return true;
 }
 function onPanelClose() {
-  OPEN_ID = null; markRow(null);
+  OPEN_ID = null; OPENED_AT = 0; markRow(null);   // a closing panel is not an opening one (r10 #41)
   if (SILENT) return;
   if (qs().get("c")) { if (history.state && history.state.c4) history.back(); else history.replaceState({ p: "clients" }, "", urlFor(null)); }
 }
-function closeSilently() { const p = D.getElementById("c4-panel"); if (!p || !p.classList.contains("is-open")) { OPEN_ID = null; return; } SILENT = true; try { MO().closePanel(p); } finally { SILENT = false; } }
+function closeSilently() { const p = D.getElementById("c4-panel");
+  if (!p || !p.classList.contains("is-open")) { OPEN_ID = null; if (opening(p)) afterOpen(p, () => { if (!(pg() === "clients" && qs().get("c"))) closeSilently(); }); return; }
+  SILENT = true; try { MO().closePanel(p); } finally { SILENT = false; } }
+D.addEventListener("keydown", ev => { if (ev.key !== "Escape") return; const p = D.getElementById("c4-panel"); if (opening(p)) afterOpen(p, () => MO().closePanel(p)); }, true);
 function markRow(id) { D.querySelectorAll("#spage [data-c4]").forEach(a => a.dataset.c4 === id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); }
 /* the URL decides: ?c= opens (or swaps) the panel, no ?c= closes it */
 function syncPanel() {
@@ -459,6 +481,10 @@ D.addEventListener("click", ev => {
   const a = t.closest("#c4-panel a[data-hb-p]"); if (a && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) closeSilently();   // hub.js then moves to that page
 });
 D.addEventListener("input", ev => { const t = ev.target; if (t.closest && t.closest('#c4-panel .ds-field input[name="why"]')) syncClear(t); });
+/* r10 #7: an opened mood / sort menu scrolls up above the phone tab bar (or the window bottom) so every option can be tapped */
+D.addEventListener("toggle", ev => { const d = ev.target; if (!d.open || !d.matches || !d.matches("#spage .c4-drop")) return; const pop = d.querySelector(".ds-drop-pop"), tb = D.getElementById("tabs"); if (!pop) return;
+  const tr = tb && tb.getClientRects().length ? tb.getBoundingClientRect().top : innerHeight, over = pop.getBoundingClientRect().top + pop.offsetHeight + 8 - Math.min(tr, innerHeight);
+  if (over > 0) scrollBy({ top: over, behavior: MO() && MO().calm() ? "auto" : "smooth" }); }, true);
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-mform"); if (!f) return; ev.preventDefault(); saveMood(f); });
 D.addEventListener("submit", ev => { const f = ev.target.closest && ev.target.closest("#c4-sform"); if (!f) return; ev.preventDefault(); saveSize(f); });
 

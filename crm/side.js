@@ -38,7 +38,8 @@ const K_NAV = "beju-crm-nav";
 let PAGE = "dashboard", ME = null, CACHE = {}, TIMER = null, CH = null, DRAG = null, SEQ = 0, EDIT = null, ON = false;
 const sb = () => window.BEJU_CRM_SB;
 const planAmt = r => r && r.interval === "month" ? MRR(r) : +(r && r.amount) || 0;   // "$450 / mo" for a $900 plan billed every 2 months
-const MRR = r => window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +(r && r.amount) || 0;   // 12-06 audit: monthly value (a 2-month plan counts half), crm.js
+const MRR = r => window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +(r && r.amount) || 0;
+const retUsd = r => !(r && r.currency) || /^usd$/i.test(r.currency);   // r10: same rule as metrics.js retUsd (Weekly MRR)   // 12-06 audit: monthly value (a 2-month plan counts half), crm.js
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 async function all(table, cols, mod) {   // REST returns at most 1,000 rows per call
   const out = [];
@@ -86,12 +87,15 @@ NAV.addEventListener("focusout", hideTip);
 function drawer(open) {
   NAV.classList.toggle("open", open); MENU.setAttribute("aria-expanded", open ? "true" : "false");
   [APP, $("#tabs")].forEach(el => { if (el) el.inert = open; });   // r7: the page, top bar and tab bar behind the open drawer take no focus
+  navInert();
   if (open) { SCRIM.hidden = false; requestAnimationFrame(() => SCRIM.classList.add("on")); setTimeout(() => $('[aria-current="page"]', NAV)?.focus(), RM ? 0 : 200); }
   else { SCRIM.classList.remove("on"); setTimeout(() => { if (!NAV.classList.contains("open")) SCRIM.hidden = true; }, 300); }
 }
 MENU.addEventListener("click", () => drawer(!NAV.classList.contains("open")));
 SCRIM.addEventListener("click", () => drawer(false));
-PHONE.addEventListener("change", () => { if (!PHONE.matches && NAV.classList.contains("open")) drawer(false); });   // r7: never leave the page inert after a resize
+PHONE.addEventListener("change", () => { if (!PHONE.matches && NAV.classList.contains("open")) drawer(false); navInert(); });   // r7: never leave the page inert after a resize
+function navInert() { const off = PHONE.matches && !NAV.classList.contains("open"); if (off && NAV.contains(document.activeElement)) MENU.focus(); NAV.inert = off; }   // r10: the menu now comes before the page in Tab order; the closed phone drawer (off screen) takes no focus
+navInert();
 NAV.addEventListener("click", ev => { if (PHONE.matches && ev.target.closest("[data-act]")) drawer(false); });
 
 /* ---------------- router (?p=) ---------------- */
@@ -100,7 +104,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   u.searchParams.set("p", p);   // Astra M3: the classic home keeps ?p=dashboard (a bare URL opens Today), so reload / Back show the same screen
-  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f"); if (p !== "inbox" || !("side" in extra)) u.searchParams.delete("side");   // r8: Inbox "Both sides" clears ?side=   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f"); if (p !== "inbox" || !("side" in extra)) u.searchParams.delete("side"); if (p !== "contacts" || !("st" in extra)) u.searchParams.delete("st");   // r8: Inbox "Both sides" clears ?side=   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)   // r10: ?st= (Journey "Lead" card) stays on Contacts only
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -116,7 +120,7 @@ document.addEventListener("click", ev => { if (!ON || !ev.target.closest('[data-
 function show(p) {
   if (p === "clientlist" && param("c") && EXT.clients) { go("clients", { c: param("c") }, true); return; }   // r4 QA: DS.md's ?p=clientlist&c=<id> opens the client panel
   window.BEJU_PEEK_CLOSE?.();
-  const was = PAGE; NAVF = was !== p && PAGE_EL.contains(document.activeElement); PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
+  const was = PAGE, ae = document.activeElement; NAVF = PAGE_EL.contains(ae) && (was !== p || (ae.closest(".ssub") ? "sub" : false)); PAGE = p;   // r10: a same-page sub-menu link (Renewals, Unpaid) gets its focus back after the repaint EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
   const lit = SUB_PARENT[p] || p;   // 12-19: a page in a second sidebar lights its group in the main one
   $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === lit && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
@@ -168,7 +172,7 @@ function syncApp() {
   ON = !APP.hidden; NAV.hidden = !ON; applyRail();
   const sk = $("#skip"); if (sk) sk.hidden = !ON;   // r8: the skip link only with the signed-in CRM
   if (ON) { show(pageFromUrl()); startRealtime(); todoBadge(); }
-  else { window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
+  else { ++SEQ; /* r10: a read still in flight at sign-out never refills CACHE for the next sign-in */ window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
 }
 
 async function me() {
@@ -283,7 +287,7 @@ async function renderPage(quiet, force) {   // force = read again even when the 
     if (keep && (DRAG || SAVING || EDIT || held())) return;   // r9: a form opened (or a drag / save started) while this read ran is never wiped; the next refresh paints
     if (CACHE[p] !== d) { CACHE[p] = d; UPD[p] = Date.now(); } UPD_FAIL = 0; LASTD[p] = d;
     PAGE_EL.innerHTML = wrapSub(p, header(p, d) + VIEW[p](d)); subCounts(); PAINTED = p; updTick();
-    if (NAVF && !keep) { NAVF = false; const a = document.activeElement, h = $(".sp-h h1", PAGE_EL) || $("h1", PAGE_EL); if (h && (!a || a === document.body || !a.isConnected)) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }   // r9: keyboard focus lands on the new page, not on <body>
+    if (NAVF && !keep) { const sub = NAVF === "sub" && $(".ssub a[aria-current]", PAGE_EL); NAVF = false; const a = document.activeElement, h = sub || $(".sp-h h1", PAGE_EL) || $("h1", PAGE_EL); if (h && (!a || a === document.body || !a.isConnected)) { if (!sub) h.tabIndex = -1; h.focus({ preventScroll: true }); } }   // r9: keyboard focus lands on the new page, not on <body>
     applyVars(PAGE_EL); if (p === "todos") wireBoard(); if (p === "clients") { wireClients(); window.BEJU_HEALTH_STRIP?.(PAGE_EL, sb()); } if (p === "weekly") wireWeekly(); if (p === "expenses") wireExpenses(); if (p === "email") wireEmail(); if (p === "slack") wireSlack(); if (EXT[p] && EXT[p].wire) EXT[p].wire(API); countUps(PAGE_EL); fadeSync(); requestAnimationFrame(fadeSync);
   } catch (e) {
     if (seq !== SEQ || p !== PAGE) return;
@@ -1209,7 +1213,7 @@ async function loadWeekly() {
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
     all("pipeline", "email,name,status,yes_at,delivered_at,last_reply_at,paid,fu_stage,fu_day0,notes,updated_at"),
     all("payments", "client_id,email,payer_name,amount,currency,refunded,voided_at,paid_at"),
-    optL(all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
+    optL(all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
     all("deliveries", "delivered_at", q => q.gte("delivered_at", from)),
     optL(all("promises", "lead_email,promise,owner,due_at,status", q => q.eq("status", "open"))),
     optL(all("fu_state", "email,state,due_at")),
@@ -1256,11 +1260,11 @@ async function loadWeekly() {
     fuOver: fu.filter(f => f.state === "active" && f.due_at && new Date(f.due_at) < new Date()).length };
   if (HOT.weekAgo == null) missing.push("Hot leads a week ago: no saved snapshot yet. This page saves one each week from now on, so the comparison appears next week.");
   /* clients / retention */
-  const live = retainers.filter(r => /active|trialing|past_due/i.test(r.status || "") && !r.cancel_at_period_end), mrr = live.reduce((a, r) => a + MRR(r), 0), newR = live.filter(r => inC(dayOf(r.started_at)));
+  const live = retainers.filter(r => /active|trialing|past_due/i.test(r.status || "") && !r.cancel_at_period_end), mrr = live.filter(retUsd).reduce((a, r) => a + MRR(r), 0), newR = live.filter(r => inC(dayOf(r.started_at)));   // r10: USD only, the metrics.mrr rule (no currency = USD); another currency is never added as dollars
   const firstPay = {}; pays.forEach(p => { const key = p.client_id || lc(p.email); if (!firstPay[key] || p.day < firstPay[key]) firstPay[key] = p.day; });
   const repeat = new Set(pays.filter(p => inC(p.day) && firstPay[p.client_id || lc(p.email)] < w0).map(p => p.client_id || lc(p.email)));
   const cName = Object.fromEntries(clients.map(c => [c.id, c.name]));
-  const CL = { mrr, mrrNew: newR.reduce((a, r) => a + MRR(r), 0), newR: newR.map(r => `${r.name} ${usd(MRR(r))}/mo`), churned: retainers.filter(r => inC(dayOf(r.canceled_at))).map(r => r.name), repeat: [...repeat].map(x => cName[x] || x),
+  const CL = { mrr, mrrNew: newR.filter(retUsd).reduce((a, r) => a + MRR(r), 0), newR: newR.map(r => retUsd(r) ? `${r.name} ${usd(MRR(r))}/mo` : `${r.name} (${String(r.currency).toUpperCase()}, not in MRR)`), churned: retainers.filter(r => inC(dayOf(r.canceled_at))).map(r => r.name), repeat: [...repeat].map(x => cName[x] || x),
     vids: both(deliveries, r => r.delivered_at), promOpen: promises.length, promLate: promises.filter(p => p.due_at && new Date(p.due_at) < new Date()).length,
     renew: live.slice().sort((a, b) => String(a.current_period_end).localeCompare(String(b.current_period_end))).map(r => ({ name: r.name, day: dayOf(r.current_period_end), amount: r.amount })) };
   /* samples */
@@ -1305,7 +1309,7 @@ async function loadWeekly() {
   const inbW = {}; idl.filter(r => inC(r.day)).forEach(r => { const o = inbW[r.email] = inbW[r.email] || { sent: 0, bnc: 0, rep: 0 }; o.sent += +r.sent || 0; o.bnc += +r.bounced || 0; o.rep += +r.replies || 0; });
   const redInb = Object.values(inbW).filter(o => o.sent >= 30 && o.bnc / o.sent > .02).length, posNow = rt(CW.opp, CW.nl), rpk = C28.nl ? 1000 * R28 / C28.nl : null, rpkT = 10000 / 1.61, bncNow = rt(CI.bnc, CI.sent);
   const TILES = [
-    { label: "Cash collected", v: weekRev, f: usd, cf: "usd", key: "wk-cash", short: `pace ${usd(pace)}`, st: stc(weekRev, pace), sub: `pace for $10k: ${usd(pace)} by today · MRR ${usd(mrr)}`, tip: "Money paid this week (Stripe + logged payments, refunds out) against $10,000 a week, pro-rated to today.", spark: W8.map(x => ({ v: x.rev, now: x.now })) },
+    { label: "Cash collected", v: weekRev, f: usd, cf: "usd", key: "wk-cash", short: `pace ${usd(pace)}`, st: stc(weekRev, pace), sub: `pace for $10k a week: ${usd(pace)} by today · MRR ${usd(mrr)}`, tip: "Money paid this week (Stripe + logged payments, refunds out) against $10,000 a week, pro-rated to today.", spark: W8.map(x => ({ v: x.rev, now: x.now })) },
     { label: "Positive reply rate", v: posNow, f: v => v.toFixed(1) + "%", cf: "pct", key: "wk-pos", short: `${int(CW.opp)} of ${int(CW.nl)} leads`, st: stc(posNow, 2, { n: CW.nl }), sub: `${int(CW.opp)} positive of ${int(CW.nl)} new leads · bar 2%`, tip: "Positive replies (Instantly opportunities) ÷ new leads contacted this week. Green at 2% or more; grey under 100 leads.", spark: W8.map(x => ({ v: rt(x.opp, x.nl) || 0, now: x.now })) },
     { label: "New leads contacted", v: CW.nl, f: int, cf: "int", key: "wk-new", short: `${int(CW.nl / k)} a day · plan 230`, st: stc(CW.nl, 230 * k), sub: `${int(CW.nl / k)} a day vs the 230 plan`, tip: "First emails sent to new leads this week, against 230 a day.", spark: W8.map(x => ({ v: x.nl, now: x.now })) },
     { label: "Revenue per 1,000 leads", v: rpk, f: usd, short: `target ${usd(rpkT)}`, st: stc(rpk, rpkT, { n: C28.nl }), sub: `last 28 days: ${usd(R28)} ÷ ${int(C28.nl)} leads · target ${usd(rpkT)}`, tip: "Cash in the last 28 days ÷ new leads contacted in the last 28 days × 1,000. One number for the whole funnel. Target = $10k ÷ 1,610 leads a week.", spark: W8.map(x => ({ v: x.nl ? 1000 * x.rev / x.nl : 0, now: x.now })) },
@@ -1448,7 +1452,7 @@ function viewWeekly(d) {
   const hero = `<section class="card sp-card ec-hero wk-hero" aria-labelledby="wk-ov"><div class="ec-hh"><h2 id="wk-ov">Week of ${esc(dLabel(d.w0))}</h2><span class="ec-asof">day ${d.k} of 7</span><span class="wk-verd st-${V.st}" title="${esc(`${V.word} because ${V.why}`)}">${dot(V.st)}${V.word}</span><span class="wk-why">${esc(V.why)}</span></div>
     <div class="ec-btns">${wkPick(d)}</div><div class="ec-board wk-board">${H3.map(tile).join("")}</div>${wkFoot([], "wk-h-hero")}
     ${wkHowP("wk-h-hero", [esc(`${V.word} because ${V.why}.`), `Compared with the same ${d.k} day${d.k === 1 ? "" : "s"} last week and the 4 full weeks before.`, `Dots: ${dot("g")} at or above target · ${dot("a")} within 20% · ${dot("r")} below target · ${dot("x")} too early (small sample).`,
-      "Bars: the last 8 weeks; the faded bar is this week so far.", ...H3.map(x => esc(tipOf(x))), `The verdict also counts revenue per 1,000 leads (in This week toward $10k) and the bounce rate (in Engine &amp; deliverability).`])}</section>`;
+      "Bars: the last 8 weeks; the faded bar is this week so far.", ...H3.map(x => esc(tipOf(x))), `The verdict also counts revenue per 1,000 leads (in This week toward $10k a week) and the bounce rate (in Engine &amp; deliverability).`])}</section>`;
   /* winner of the week (v7, SIMAS 11-21 "showcase the winner"): smaller, the rows beside the number */
   const main = W.LEAGUE.filter(x => W.mainIds.includes(x.id)).sort((a, b) => b.pos28 - a.pos28), rest = W.LEAGUE.filter(x => !W.mainIds.includes(x.id)).sort((a, b) => b.d28.nl - a.d28.nl), top = main[0];
   const abS = W.AB.filter(x => x.sending), wins = W.AB.filter(x => /wins/.test(x.status)).length;
@@ -1459,7 +1463,7 @@ function viewWeekly(d) {
     ${wkFoot([], "wk-h-win")}${wkHowP("wk-h-win", ["Winner = the best 28-day positive rate among the main campaigns, with 100+ new leads and at least 2%."])}</section>`;
   /* the $10k bridge */
   const B = W.BR, fr = Math.min(100, Math.round(B.total / 100)), px = Math.min(100, Math.round(B.pace / 100));
-  const bridge = sec("This week toward $10k", B.st, `<div class="wk-stats">${stat("Left this week", usd(B.gap), "", { tip: `${usd(B.total)} collected this week (cash, not MRR): ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`,
+  const bridge = sec("This week toward $10k a week", B.st, `<div class="wk-stats">${stat("Left this week", usd(B.gap), "", { tip: `${usd(B.total)} collected this week (cash, not MRR): ${usd(B.gap)} short of $10k, ${B.total >= B.pace ? "ahead of" : "behind"} the ${usd(B.pace)} pace for day ${W.k}.`,
       extra: `<div class="cl-pb wk-pb" role="img" aria-label="${usd(B.total)} of $10,000 collected; pace for today ${usd(B.pace)}"><i data-v="w:${Math.max(2, fr)}%"></i><em data-v="x:${px}%" title="Pace for day ${W.k}: ${usd(B.pace)}"></em></div>` })}
     ${stat("Monthly plans", usd(B.monthly), "", { tip: "Subscription payments this week (cash in: a plan billed every 2 months counts its whole payment here)" })}${stat("Packs & one-offs", usd(B.packs), `${int(B.n)} payment${B.n === 1 ? "" : "s"}`)}${stat("New clients", usd(B.fromNew), "", { tip: "First payment this week" })}${stat("Repeat clients", usd(B.fromRepeat), "", { tip: "Paid before" })}
     ${stat("New MRR", usd(B.mrrNew))}${stat("Per 1,000 leads", val(RPK), esc(RPK.short), { st: RPK.st, tip: tipOf(RPK), extra: spark(RPK.spark) })}</div>
@@ -1513,7 +1517,7 @@ function viewWeekly(d) {
      ${wkFoot([wkAll("ch", W.CH.length, WKTOP.ch), wkTg("wk-m-log", "Full change log")], "wk-h-ch")}${wkPan("wk-m-log", `<div class="wk-log" id="wk-log">${logHtml(d.changes)}</div>`)}
      ${wkHowP("wk-h-ch", [`${W.CH.length} changes in the last 14 days: ${nT("Rule")} rules, ${nT("Experiment")} experiments, ${nT("Ops")} ops. ${nWk} proven to work so far, ${nEa} too early to judge.`, "Chip colour = the kind: orange rule, blue experiment, grey ops (hover for the word).", "Before / since = the positive rate of all campaigns in the 14 days before the change and since it (hover for the leads and days). Worked = 15%+ better · Worse = 15%+ lower · Too early = under 7 days or 300 leads · Confounded = another change in the same area within 7 days.", "The full change log lists every change, newest first."])}`, "", W.CH.length);
   /* next week: the 3 actions; every section's own "Do next" under More */
-  const DOS = [["This week toward $10k", "Close the leads already waiting on a price or a scope first: they are one step from paying."],
+  const DOS = [["This week toward $10k a week", "Close the leads already waiting on a price or a scope first: they are one step from paying."],
     ["A/B tests", wins ? "Roll each winner out to its campaign and log the change below." : "Keep the split running and don't change copy mid-test, or the result resets."],
     ["Engine &amp; deliverability", E.perDay < 230 ? `Fill the lead queues: about ${int(Math.max(0, 230 - E.perDay))} more new leads a day are needed.` : "Hold the volume and watch the inboxes listed above."],
     ["Sales &amp; delivery", S.promLate ? `Clear the ${S.promLate} late promise${S.promLate === 1 ? "" : "s"} before any new sales email.` : S.in30 != null && S.in30 < 80 ? "Answer hot leads faster: the goal is 80% within 30 minutes." : "Keep replies under 30 minutes and keep every promise on time."],
@@ -1601,7 +1605,7 @@ async function loadTaskList() {
     all("tasks", TCOLS, r => r.in("source", FSRC).eq("status", "done").gte("done_at", since))]);
   return open.concat(done).map(tCard);
 }
-async function loadTodos() { const t = new URL(location.href).searchParams.get("t"); EDIT = t ? { id: +t } : null;   /* 11-28 deep link: ?p=todos&t=<task id> opens that card */
+async function loadTodos() { const t = new URL(location.href).searchParams.get("t"); if (PAINTED !== "todos") EDIT = t ? { id: +t } : null;   /* 11-28 deep link: ?p=todos&t=<task id> opens that card. r10: only on the first paint; a quiet re-read (refresh, timer, live) never reopens it, so a closed panel no longer froze the board */
   await me(); const [list, pn] = await Promise.all([loadTaskList(), promNames()]); PNAME = pn; return list; }
 const overdue = d => d && d < dayOf(Date.now());
 const cardsIn = (list, col) => list.filter(c => c.col === col).sort(col === "done" ? (a, b) => String(b.done || "").localeCompare(String(a.done || "")) : (a, b) => a.pos - b.pos || a.id - b.id);
@@ -1673,6 +1677,7 @@ function flipCards(root, before, from) {   // from = { id, rect } of the ghost f
 }
 function renderTodos(panel = false) {
   const bd = $("#sd-board"); if (PAGE !== "todos" || !CACHE.todos || !bd || (DRAG && DRAG.on)) return;
+  if (!EDIT) dropT();   // r10: any way the panel closes (tick, delete, save) drops ?t=, so a reload does not reopen the card
   const before = cardRects(bd), from = GHOST_FROM; GHOST_FROM = null;
   const sx = bd.scrollLeft, tops = {}; $$(".sd-col", bd).forEach(c => { tops[c.dataset.col] = c.scrollTop; });   // r9: each column scrolls on its own; a save keeps its place
   bd.innerHTML = boardHtml(CACHE.todos); bd.scrollLeft = sx; $$(".sd-col", bd).forEach(c => { if (tops[c.dataset.col]) c.scrollTop = tops[c.dataset.col]; }); fadeSync(); flipCards(bd, before, from);
@@ -1680,9 +1685,10 @@ function renderTodos(panel = false) {
   todoBadge();
 }
 const openPanel = e => { EDIT = e; renderTodos(true); };
+const dropT = () => { const u = new URL(location.href); if (!u.searchParams.has("t")) return; u.searchParams.delete("t"); history.replaceState(history.state, "", u); };   // r10: a closed deep-linked card leaves the URL (reload no longer reopens it)
 const FIXDRAFT = {};   // card id -> a typed, not yet sent "What needs fixing" note (survives a re-render)
 const pendingFix = () => { const ta = $("#sd-pan textarea[name=fix]"); return ta && ta.value.trim() ? ta : null; };
-const closePanel = () => { const pf = pendingFix(); if (pf) { pf.form.requestSubmit(); return; } const id = EDIT && EDIT.id; EDIT = null; renderTodos(true); if (id && id !== "new") $(`[data-card="${id}"]`)?.focus(); };
+const closePanel = () => { const pf = pendingFix(); if (pf) { pf.form.requestSubmit(); return; } const id = EDIT && EDIT.id; EDIT = null; dropT(); renderTodos(true); if (id && id !== "new") $(`[data-card="${id}"]`)?.focus(); };
 function posBetween(list, col, idx, skipId) { const cs = cardsIn(list, col).filter(c => c.id !== skipId), a = cs[idx - 1], b = cs[idx]; return a && b ? (a.pos + b.pos) / 2 : a ? a.pos + 1024 : b ? b.pos - 1024 : 1024; }
 async function mirror(c, patch, t) {   // the same change on the old list's row (best effort; the tasks row is the one that counts)
   const has = k => k in patch, nowI = new Date().toISOString(), flip = has("st") && (patch.st === "done") !== (c.st === "done");
@@ -1764,14 +1770,14 @@ function wireBoard() {
     if (t.hasAttribute("data-reopen")) { await saveCard(id, { st: "todo" }); return; }
     if (t.hasAttribute("data-del")) {
       if (!confirm(`Remove "${c.title}"? You can undo it right after.`)) return;
-      const list = CACHE.todos; EDIT = null; CACHE.todos = list.filter(x => x.id !== id); renderTodos(true);
+      EDIT = null; CACHE.todos = CACHE.todos.filter(x => x.id !== id); renderTodos(true);
       try {
         /* 12-19 round 2 (SIMAS "CRUD"): never a hard delete. The task is dropped (status 'dropped'), its board card goes to done, and Undo brings both back. */
         const tt = { status: "dropped", done_at: new Date().toISOString(), updated_at: new Date().toISOString() }; try { await mirror(c, { st: "done" }, tt); } catch {}
         const ok = await must(sb().from("tasks").update(tt).eq("id", id).select("id")); if (!ok || !ok.length) throw new Error("not allowed");
         const undo = async () => { const back = { status: c.st, done_at: c.st === "done" ? c.done : null, updated_at: new Date().toISOString() }; try { await mirror({ ...c, st: "done" }, { st: c.st }, back); } catch {} await must(sb().from("tasks").update(back).eq("id", id).select("id")); delete CACHE.todos; };
         if (window.BEJU_UNDO) window.BEJU_UNDO(`Removed "${c.title.slice(0, 60)}"`, undo, ["todos", {}]); else toast("Removed");
-      } catch (e) { CACHE.todos = list; renderTodos(); toast("Couldn't remove that to-do."); }
+      } catch (e) { if (CACHE.todos && !CACHE.todos.some(x => x.id === id)) CACHE.todos = CACHE.todos.concat(c); renderTodos(); toast("Couldn't remove that to-do."); }   // r10: only this card comes back; other changes made since stay
     }
   });
   pan.addEventListener("submit", async ev => {
@@ -1789,7 +1795,7 @@ function wireBoard() {
       const col = colOf("todo", owner), row = { title, detail, owner, due, col: "todo", pos: posBetween(CACHE.todos, col, 0), created_by: (ME && ME.name) || null };
       EDIT = null; renderTodos(true);
       try { const ins = await must(sb().from("todo_cards").insert(row).select().single()), t = await must(sb().from("tasks").select(TCOLS).eq("source", "board").eq("source_ref", String(ins.id)).maybeSingle());
-        if (t) CACHE.todos.push(tCard(t)); else CACHE.todos = await loadTaskList(); renderTodos(); } catch (e) { renderTodos(); toast("Couldn't add that to-do. Check your connection."); }
+        if (t) { if (!CACHE.todos.some(x => x.id === +t.id)) CACHE.todos.push(tCard(t)); } else CACHE.todos = await loadTaskList(); renderTodos(); } catch (e) { renderTodos(); toast("Couldn't add that to-do. Check your connection."); }
     } else { const id = +f.dataset.form; delete FIXDRAFT[id]; EDIT = null; renderTodos(true); if (await saveCard(id, { title, detail, owner, due }) && note) toast("Note sent to Simas's Claude"); }
   });
   pan.addEventListener("change", ev => {
@@ -1929,13 +1935,14 @@ function slackLive(on) {
 window.BEJU_CRM_PAGE = (p, extra = {}) => { if (!ON || !PAGES[p]) return; if (p === "slack" && extra.ts) SLF = "all"; delete CACHE[p]; go(p, extra); };
 
 /* live updates from the other founder (board + the menu badge) */
-let RT_T = null, RT_SEQ = 0;
+let RT_T = null;
 function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-22: tasks too, so crm-api / Claude adds show live
     todoBadge();
     if (PAGE !== "todos") return;
     if (DRAG || EDIT || SAVING) { RT_LATER = RT_LATER || !!SAVING; return; }   // a write of ours in flight: reload once it lands (a half-written row made cards jump)
-    const sq = ++RT_SEQ;   // r9: only the newest read paints (an older, slower one never overwrites it)
-    try { const L = await loadTaskList(); if (sq !== RT_SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; renderTodos(); } catch {}
+    if (PAINTED !== "todos") return;   // r10: a full page read is under way; it reads the newest list itself
+    const sq = ++SEQ;   // r9: only the newest read paints. r10: one counter with renderPage, so neither paints an older list over a newer one
+    try { const L = await loadTaskList(); if (sq !== SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;

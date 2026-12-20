@@ -34,7 +34,7 @@ const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return 
 const safe = u => /^https:\/\//i.test(u || "") ? u : "";
 const must = r => { if (r.error) throw r.error; return r.data; };
 const w5 = p => "hb-w" + Math.max(0, Math.min(100, Math.round((+p || 0) / 5) * 5));
-const initials = s => { const w = String(s || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/); return ((w[0] || "?")[0] + ((w[1] || w[0] || "")[w[1] ? 0 : 1] || "")).toUpperCase(); };
+const initials = s => { const w0 = String(s || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/), t = w0.filter(x => !/^(dr|mr|mrs|ms|miss|mx|prof|sir|dame)$/i.test(x)), w = t.length ? t : w0;   /* r10 #27: "Dr. Judy Rosenberg" = JR, as on Clients */ return ((w[0] || "?")[0] + ((w[1] || w[0] || "")[w[1] ? 0 : 1] || "")).toUpperCase(); };
 function vStart(ymd) {   // the UTC instant of Vilnius midnight on ymd
   const g = new Date(ymd + "T00:00:00Z"), p = {};
   new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(g).forEach(x => p[x.type] = x.value);
@@ -134,7 +134,7 @@ function tdPosts(A) {   // today's GHL scheduled posts (platforms per post); nul
   const t = vDate(Date.now()), a = new Date(vStart(t)).toISOString(), b = new Date(vStart(addD(t, 1))).toISOString();
   return A.all("ghl_scheduled_posts", "client_id,kind,platforms,status,scheduled_at", q => q.gte("scheduled_at", a).lt("scheduled_at", b)).catch(() => null);
 }
-const tdAvatar = (id, name, href, p, x) => `<a class="ds-avatar" data-c="${tdHash(id || name)}" href="${esc(href)}" data-hb-p="${esc(p)}" data-hb-x="${esc(x)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(initials(name))}</a>`;
+const tdAvatar = (id, name, href, p, x, ini) => `<a class="ds-avatar" data-c="${tdHash(id || name)}" href="${esc(href)}" data-hb-p="${esc(p)}" data-hb-x="${esc(x)}" title="${esc(name)}" aria-label="${esc(name)}">${esc(ini || initials(name))}</a>`;
 const tdAvatars = (list, max = 4) => list.length ? `<span class="ds-avatars td-avs">${list.slice(0, max).join("")}${list.length > max ? `<span class="ds-avatar ds-more">+${list.length - max}</span>` : ""}</span>` : "";
 const tdPlat = posts => { const s = new Set(); (posts || []).forEach(p => (p.platforms || []).forEach(x => s.add(lc(x)))); return ["instagram", "tiktok", "youtube", "facebook", "linkedin", "x"].filter(x => s.has(x)); };
 function tdRisk(J) {
@@ -142,7 +142,7 @@ function tdRisk(J) {
   const F = c => c.health_flags || [], risk = c => !!(c.mood && c.mood.mood === "risk"), red = c => risk(c) || F(c).some(f => f.level === "red");
   return J.filter(c => c.stage !== "lost" && (F(c).length > 0 || risk(c)))
     .map(c => { const f = risk(c) ? null : (F(c).find(f => f.level === "red") || F(c)[0] || {});
-      return { id: c.id, name: c.name, red: red(c), key: f ? f.key || f.text || "" : "risk", why: f ? f.text || "" : (c.mood.reason || "Marked at risk") }; })
+      return { id: c.id, name: c.name, ini: c.initials || "", red: red(c), key: f ? f.key || f.text || "" : "risk", why: f ? f.text || "" : (c.mood.reason || "Marked at risk") }; })
     .sort((a, b) => (b.red ? 1 : 0) - (a.red ? 1 : 0));   // red and at-risk first, so the avatars lead with the worst
 }
 function tdRiskCard(J) {
@@ -153,14 +153,16 @@ function tdRiskCard(J) {
   if (J === undefined) return `<section ${sec} aria-busy="true">${head}<span class="ds-skel ds-skel-num"></span><span class="ds-skel ds-skel-line w60"></span></section>`;
   if (!R) return `<section ${sec}>${head}<b class="ds-hl-num ds-missing">—</b><span class="ds-hl-foot"><span class="ds-hl-sub">Client journey not read</span></span></section>`;
   const why = c => `${c.name}: ${c.why || "flagged"}`;
-  const avs = R.map(c => tdAvatar(c.id, why(c), `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id)));
+  const avs = R.map(c => tdAvatar(c.id, why(c), `?p=clients&c=${encodeURIComponent(c.id)}`, "clients", "c=" + encodeURIComponent(c.id), c.ini));
   /* r8: one short line, grouped by reason (flag key), biggest group first; the full list stays in the title */
   const TDW = { no_contact: "no contact", late: "with late videos", nothing_sent: "nothing delivered", size_mismatch: "order size mismatch", sub_ended: "subscription ended", risk: "at-risk mood" };
   const grp = new Map(); R.forEach(c => { const k = c.key || c.why || "flagged"; const g = grp.get(k) || grp.set(k, { n: 0, text: c.why || "flagged" }).get(k); g.n++; });
   const G = [...grp.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, g]) => g.n > 1 ? `${g.n} ${TDW[k] || g.text}` : g.text);
   const sub = !R.length ? "No flags, no at-risk mood" : G.slice(0, 3).join(" · ") + (G.length > 3 ? ` · +${G.length - 3} more` : "");
-  return `<section ${sec} data-tone="${!R.length ? "ok" : R.some(c => c.red) ? "risk" : "watch"}">${head}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
-    <span class="ds-hl-foot">${tdAvatars(avs, 5)}<span class="ds-hl-sub td-why" title="${esc(R.length ? R.map(why).join(" · ") : sub)}">${esc(sub)}</span></span></section>`;
+  /* r10 #20: the avatars sit in the label row (as the ring does on Cash), so the foot is one line and the 9 shares the other cards' baseline */
+  const headAv = head.replace(/<\/span>$/, () => `${tdAvatars(avs, 2)}</span>`);
+  return `<section ${sec} data-tone="${!R.length ? "ok" : R.some(c => c.red) ? "risk" : "watch"}">${headAv}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>
+    <span class="ds-hl-foot"><span class="ds-hl-sub td-why" title="${esc(R.length ? R.map(why).join(" · ") : sub)}">${esc(sub)}</span></span></section>`;
 }
 function tdPaintRisk(A) {
   const gen = TD_GEN;   // r8: a read from before a drop() never paints; join the newer read instead
@@ -195,11 +197,12 @@ function viewToday(D, A) {
   /* 3. videos due today */
   /* r7: the card counts videos and posts across clients, so it opens Obligations (every open one, late first), never one client's panel */
   const vids = o.videosDue, vLate = vids.filter(x => ms(x.due_at) < now).length, plats = tdPlat(D.posts);
-  const vGo = vids.length || o.n["due.posts"] ? `href="?p=obligations" data-hb-p="obligations"` : `href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda"`;
+  /* r10 #14: k=video asks Obligations for video rows only (old ?p=obligations still works) */
+  const vGo = vids.length ? `href="?p=obligations&amp;k=video" data-hb-p="obligations" data-hb-x="k=video"` : o.n["due.posts"] ? `href="?p=obligations" data-hb-p="obligations"` : `href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda"`;
   const c3 = `<a class="ds-card ds-headline td-vids" ${vGo}${vLate ? ' data-tone="risk"' : ""} data-tilt="3">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="${vLate ? "risk" : "pink"}">${tdIcon("video")}</i><span>Videos due</span></span>
-    <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span>${vLate ? `<small class="td-late">/ ${nf.format(vLate)} late</small>` : ""}</b>
-    <span class="ds-hl-foot">${plats.length ? `<span class="ds-logos">${plats.map(p => tdLogo(p)).join("")}</span>` : ""}<span class="ds-hl-sub"><span data-m="due.posts">${nf.format(o.n["due.posts"])}</span> posts due</span></span></a>`;
+    <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span></b>
+    <span class="ds-hl-foot">${plats.length ? `<span class="ds-logos">${plats.map(p => tdLogo(p)).join("")}</span>` : ""}<span class="ds-hl-sub">${vLate ? `<span class="r4-bad">${nf.format(vLate)} late</span> · ` : ""}<span data-m="due.posts">${nf.format(o.n["due.posts"])}</span> posts due</span></span></a>`;
   /* 4. clients at risk: painted from the cached journey, else a skeleton that reveals */
   const J = TD_J || undefined;   // last good read stays on screen; a stale one refreshes in the background
   if (!TD_J || now - TD_JAT > 60000) setTimeout(() => tdPaintRisk(A), 0);
@@ -229,6 +232,7 @@ function viewToday(D, A) {
     return `<li>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}</li>`; };
   const list = `<section class="ds-card td-list" id="td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
     ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
+    ${!o.goesKnown ? `<p class="td-note">Approvals not read yet, so they are not in this list.</p>` : ""}
     ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
   return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}</div>`;
 }
@@ -656,7 +660,7 @@ function moneyCharts(B, T, eur) {
       io.innerHTML = `<div class="mw-io">${M.map(m => { const net = m.inEur != null && m.out != null ? m.inEur - m.out : null;
         return `<div class="mw-ic${m.ym === cur ? " now" : ""}" title="${esc(`in ${eur(m.inEur)}, out ${eur(m.out)}`)}"><span class="mw-iv"><i class="in ${m.inEur != null ? h(m.inEur) : "rl-h0"}"></i><i class="out ${m.out != null ? h(m.out) : "rl-h0"}"></i></span><b>${eur(m.inEur)}</b><small class="mw-io-o">out ${eur(m.out)}</small><small class="mw-io-n${net != null && net < 0 ? " neg" : ""}">${net == null ? "—" : (net < 0 ? "−" : "+") + eur(Math.abs(net))}</small><small>${esc(new Date(m.ym + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }))}</small></div>`; }).join("")}</div>
         <div class="mw-leg"><span><i class="in"></i>in (Stripe, after refunds)</span><span><i class="out"></i>out (spend logged in the Finance sheet)</span></div>
-        <p class="rl-foot">EUR. Last column = this month so far. In = the Expenses page's "Money in" rule. Out = logged spend, tracked from ${esc(new Date(T.first + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }))}; earlier months show "—".</p>`; } }
+        <p class="rl-foot">EUR. Last column = this month so far. In = the Expenses page's "Money in" rule. Out = rows logged in the Finance sheet, by their date${B && B.total != null && M[M.length - 1].out != null && eur(B.total) !== eur(M[M.length - 1].out) ? `. So this month's ${eur(M[M.length - 1].out)} differs from the ${eur(B.total)} in Expenses this month, which also counts repeat bills, Stripe fees and bills still to pay (paid ${eur(B.paid)} + to pay ${eur(B.toPay)})` : ""}. Tracked from ${esc(new Date(T.first + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }))}; earlier months show "—".</p>`; } }
 }
 /* 12-19 round 4 (r4-pages): design-system pieces for Money / Inbox / Forms / Claude tabs. One headline, one number, one short line. */
 const pgI = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
@@ -689,7 +693,7 @@ function viewMoney(S, A) {
       ${pgHl({ icon: "renew", tone: "money", key: "money.mrr", label: "Monthly recurring", text: m.mrr == null ? "—" : usd(m.mrr), bar: pct, sub: `${Math.round(pct)}% of ${usd(GOAL)}`, href: "?p=money&s=retainers", p: "money", x: "s=retainers" })}
       ${pgHl({ icon: "money", tone: "ok", key: "money.month", label: "Paid this month", text: usd(m.month), sub: `${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` + ${esc(m.monthOther.map(money).join(", "))}` : ""}`, href: "?p=money&s=paid", p: "money", x: "s=paid" })}
       ${pgHl({ icon: "send", tone: over > 0 ? "risk" : "watch", key: "money.unpaid", label: "Unpaid", text: usd(m.unpaidUsd), sub: over > 0 ? `<span class="r4-bad"><span data-m="money.overdue">${usd(over)}</span> overdue</span>` : `<span data-m="money.overdue">${usd(0)}</span> overdue`, href: "?p=money&s=unpaid", p: "money", x: "s=unpaid" })}
-      ${pgHl({ icon: "calendar", tone: "watch", key: "renewals.due", label: "Renewals, 14 days", text: nf.format(o.renewals.length), sub: o.renewals.length ? `next ${esc(dmy(o.byStage.renewal.slice().sort((a, b) => ms(a.due) - ms(b.due))[0].due))}` : "none due", href: "?p=money&s=retainers", p: "money", x: "s=retainers" })}
+      ${pgHl({ icon: "calendar", tone: "watch", key: "renewals.due", label: "Renewals, 14 days", text: nf.format(o.renewals.length), sub: o.renewals.length ? `next ${esc(dmy(o.byStage.renewal.slice().sort((a, b) => ms(a.due) - ms(b.due))[0].due))}` : "none due", href: "?p=clients&s=renewals", p: "clients", x: "s=renewals" })}
     </div>
     <div class="rl-ov"${s ? " hidden" : ""}>
     ${monthsChart(o, why)}

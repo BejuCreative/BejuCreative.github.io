@@ -57,7 +57,8 @@ const today = () => ymd(Date.now());
 const isD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(Date.parse(s + "T12:00:00Z"));
 const gmt = d => { const h = Math.round(off(vStart(d) + 12 * 36e5) / 36e5);   // the shown days' offset, not today's (r3 #30)
   return `GMT${h >= 0 ? "+" : "−"}${Math.abs(h)}`; };
-const whenLong = e => { const d = ymd(e.at); return `${fd(d, { weekday: "long", day: "numeric", month: "long" })}${e.timed ? ` · ${hm(e.at)} – ${hm(e.end)}` : e.kind === "task" || e.kind === "sched" || e.ret ? "" : ` · by ${hm(e.at)}`}`; };
+const span = e => hm(e.at) + (e.endAt ? ` – ${hm(e.endAt)}` : "");   // r5 #39: the real end; the 15-min floor is only for block height
+const whenLong = e => { const d = ymd(e.at); return `${fd(d, { weekday: "long", day: "numeric", month: "long" })}${e.timed ? ` · ${span(e)}` : e.kind === "task" || e.kind === "sched" || e.ret ? "" : ` · by ${hm(e.at)}`}`; };
 
 /* ---------- state: view + day live in the URL; the popover, ticks and scroll here ---------- */
 const ST = { sel: null, pop: null, only: null, onlyKey: null, D: null, api: null, saving: false, allOpen: false, scroll: null, lastKey: "", plus: false, rail: false };
@@ -104,9 +105,9 @@ function events(D) {
   const deEm = t => String(t || "").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, m => nm.get(lc(m)) || m);
   calls.forEach(c => { const at = ms(c.start_at); if (!at) return;
     if (c.status === "held" && booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(ms(b.start_at) - at) <= 2 * 36e5)) return;   // the booking already shows it
-    const end = Math.max(ms(c.end_at) || 0, at + 15 * MIN), x = byEm.get(lc(c.email));
+    const endAt = ms(c.end_at) > at ? ms(c.end_at) : 0, end = Math.max(endAt, at + 15 * MIN), x = byEm.get(lc(c.email));
     const cancelled = /^cancel/i.test(c.status || ""), agreed = c.status === "agreed", rid = agreed ? (/^fathom-(\d+)/.exec(c.uid || "") || [])[1] || "" : "";
-    out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, title: (okN(c.name) && c.name) || nm.get(lc(c.email)) || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
+    out.push({ id: "call:" + c.uid, kind: "call", timed: true, at, end, endAt, title: (okN(c.name) && c.name) || nm.get(lc(c.email)) || c.email || "Call", what: c.title || "", email: lc(c.email), url: safe(c.meet_url),
       cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at,
       organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
   const O = window.BEJU_OPS, live = O && D.S ? (O.model(D.S).money.live || []) : [], retClients = new Set();
@@ -212,7 +213,7 @@ function lanes(Lx) {   // side by side when calls overlap
 function grid(days, vis) {
   const t = today(), m = byDay(vis), n = days.length, max = 3;
   const head = days.map(d => `<div class="gc-dh${d === t ? " now" : ""}"><small>${esc(fd(d, { weekday: "short" }))}</small><button type="button" class="gc-dn" data-day="${d}" aria-label="Open ${esc(fd(d, { weekday: "long", day: "numeric", month: "long" }))}">${+d.slice(8)}</button></div>`).join("");
-  const allD = days.map(d => (m.get(d) || []).filter(e => !e.timed)), most = Math.max(0, ...allD.map(x => x.length)), cap = ST.allOpen || n === 1 ? 99 : max;
+  const allD = days.map(d => (m.get(d) || []).filter(e => !e.timed)), most = Math.max(0, ...allD.map(x => x.length)), cap = ST.allOpen || n === 1 ? Infinity : max;
   const all = days.map((d, i) => { const Lx = allD[i];
     return `<div class="gc-adc" data-slot="${d}">${Lx.slice(0, Lx.length > cap ? cap - 1 : cap).map(e => chip(e)).join("")}${Lx.length > cap ? `<button type="button" class="gc-more" data-all>+${Lx.length - cap + 1}<span class="gc-mw2"> more</span></button>` : ""}</div>`; }).join("");
   const cols = days.map(d => {
@@ -221,7 +222,7 @@ function grid(days, vis) {
       .map(e => ({ ev: e, s: minOf(e.at), e: e.end >= s1 ? 1440 : minOf(e.end) }));   // clock minutes, so a DST day keeps events on their hour row (r5 #48)
     const evs = lanes(segs).map(([x, l, k]) => { const e = x.ev, dur = Math.max(x.e - x.s, 0), short = dur < 45;
       return `<button type="button" class="gc-ev ${kcls(e)}${short ? " short" : ""}" data-ev="${esc(e.id)}" data-v="t:${x.s.toFixed(1)};d:${Math.max(dur, 20).toFixed(1)};l:${l};n:${k}" title="${esc(tip(e))}" aria-label="${esc(tip(e))}">
-        <span class="gc-et">${e.clientId || e.email ? avatar(e) : ""}<b>${esc(e.title)}</b>${short ? `<small>${esc(hm(e.at))}</small>` : ""}</span>${short ? "" : `<small>${esc(hm(e.at))} – ${esc(hm(e.end))}</small>${dur >= 75 && e.what ? `<small class="gc-ew">${esc(e.what)}</small>` : ""}`}</button>`; }).join("");
+        <span class="gc-et">${e.clientId || e.email ? avatar(e) : ""}<b>${esc(e.title)}</b>${short ? `<small>${esc(hm(e.at))}</small>` : ""}</span>${short ? "" : `<small>${esc(span(e))}</small>${dur >= 75 && e.what ? `<small class="gc-ew">${esc(e.what)}</small>` : ""}`}</button>`; }).join("");
     const nowL = d === t ? `<i class="gc-now" data-v="t:${minOf(Date.now())}" aria-hidden="true"></i>` : "";
     return `<div class="gc-col${d === t ? " now" : ""}${dow(d) > 4 ? " we" : ""}" data-slot="${d}">${evs}${nowL}</div>`; }).join("");
   const hrs = Array.from({ length: 24 }, (_, i) => `<small>${i ? String(i).padStart(2, "0") + ":00" : ""}</small>`).join("");
@@ -241,7 +242,7 @@ function month(d, vis) {
   return `<div class="gc-month gc-w${weeks}"><div class="gc-mw">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<small>${x}</small>`).join("")}</div><div class="gc-mb">${cells}</div></div>`;
 }
 function agRow(e) {
-  const when = e.timed ? `${hm(e.at)} – ${hm(e.end)}` : e.kind === "sched" ? `From ${hm(e.at)}` : e.kind === "task" || e.ret ? "All day" : `By ${hm(e.at)}`;
+  const when = e.timed ? span(e) : e.kind === "sched" ? `From ${hm(e.at)}` : e.kind === "task" || e.ret ? "All day" : `By ${hm(e.at)}`;
   const side = e.kind === "sched" ? logos(e.plats, 16) : e.kind === "call" && (e.clientId || e.email) ? avatar(e) : "";
   const sub = e.kind === "call" ? (e.agreed ? "Agreed on a call, not booked" : e.cancelled ? "Cancelled" : e.what) : e.kind === "sched" ? (e.failed ? `${e.failed} failed` : "") : e.late && !e.done ? "Late" : "";
   return `<li><button type="button" class="gc-ar ${kcls(e)}" data-ev="${esc(e.id)}" aria-label="${esc(tip(e))}"><span class="gc-at">${esc(when)}</span><i class="gc-dot" aria-hidden="true"></i>
@@ -317,6 +318,14 @@ function popEl() {
   document.body.appendChild(POP);
   POP.addEventListener("click", popClick); POP.addEventListener("submit", ev => { ev.preventDefault(); save(ev.target); });
   POP.addEventListener("input", ev => { const f = ev.target.closest(".gc-add"); if (f && ev.target.matches("[aria-invalid]")) unbad(f); });
+  POP.addEventListener("keydown", ev => {   // r5 #26: Tab and Shift+Tab stay inside the open popover
+    if (ev.key !== "Tab") return;
+    const fs = [...POP.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter(x => x.offsetParent !== null || x.getClientRects().length);
+    if (!fs.length) return ev.preventDefault();
+    const a = document.activeElement, i = fs.indexOf(a);
+    if (ev.shiftKey && (i <= 0)) { ev.preventDefault(); fs[fs.length - 1].focus(); }
+    else if (!ev.shiftKey && (i === fs.length - 1 || i < 0)) { ev.preventDefault(); fs[0].focus(); }
+  });
   return POP;
 }
 function popHtml(p) { return p.type === "ev" ? evPop(EV_BY.get(p.id)) : p.type === "day" ? dayPop(p.d) : addPop(p.d); }

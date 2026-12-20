@@ -105,11 +105,11 @@ function viewOverview(x, A) {
   return `<div class="ds-page r4-pg r4-ot">
     ${heads}
     <div class="r4-two">
-      ${card("Lead funnel today", funnel, `<span class="r4-kc">${P ? `${N(P.total.all)} pushes all time` : ""}</span>`, "", "journey", "teal")}
+      ${card("Lead funnel today", funnel, `<span class="r4-kc">${P ? `${N(P.total.all)} pushes, with repeats` : ""}</span>`, "", "journey", "teal")}
       ${card("Sent per day", days, why, "", LG("instantly", 18), "neutral")}
     </div>
     ${card("Positive replies by audience", audT, `<a class="r4-kc" href="?p=sources" data-hb-p="sources">Lead sources</a>`, "", "users", "pink")}
-    ${card(`Campaigns, last 7 days <span class="ds-count">${N(o.shown.length)}</span>`, campT, `<a class="r4-kc" href="?p=email" data-hb-p="email">All ${N(o.shown.length + o.hidden)}</a>`, "", "send", "accent")}
+    ${card(`Campaigns, last 7 days <span class="ds-count">${N(o.shown.length)}</span>`, campT, `<a class="r4-kc" href="?p=email" data-hb-p="email">All ${N(o.shown.length + o.hidden)}</a>${info(A, ["Positive, 7 d = replies marked interested in the last 7 days. The email they answered can be older, so a row can show positives with 0 sent or 0 replies this week."])}`, "", "send", "accent")}
   </div>`;
 }
 

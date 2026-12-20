@@ -112,8 +112,8 @@ html[data-pg="inbox"] #spage .ib-list>.rl-foot,html[data-pg="forms"] #spage .ib-
 .r4-ibr .ib-rb{display:grid;gap:3px;min-width:0;flex:1}
 .r4-ibr .ib-r1 b{font-weight:600}
 .r4-ibr.in .ib-r1 b::before{background:var(--ds-accent)}
-.r4-ibr .ib-sub{color:var(--ds-ink-2);display:flex;align-items:center;gap:4px}
-.r4-ibr .ib-sub .ds-i{color:var(--ds-ok-ink)}
+.r4-ibr .ib-sub{color:var(--ds-ink-2);display:block;min-width:0}   /* r5 #11: block, not flex: a flex box drops text-overflow, so a long subject was cut mid-word */
+.r4-ibr .ib-sub .ds-i{color:var(--ds-ok-ink);vertical-align:-3px;margin-right:4px}
 .r4-ibr .ib-tags{align-items:center;gap:6px;margin-top:4px}
 .r4-ibr .ib-tags:empty{display:none}
 .r4-ibr .ds-pill{height:20px;padding:0 8px;font-size:11px}
@@ -172,6 +172,7 @@ html[data-pg="samples"] #spage .sm-card .sm-clk{color:var(--ds-mute);font-size:v
 html[data-pg="samples"] #spage .sm-card .sm-nm{font-weight:600}
 html[data-pg="samples"] #spage .sm-card .sm-sh{color:var(--ds-ink-2)}
 html[data-pg="samples"] #spage .sm-ch h2{font-weight:600;letter-spacing:-.01em}
+html[data-pg="samples"] #spage .sm-who{justify-self:start;align-self:start}   /* r5 #42: All / Simas / Benas */
 
 /* ---------- Approvals ---------- */
 .r4-apok{padding:var(--ds-s7) var(--ds-s4)}
@@ -200,3 +201,13 @@ html[data-pg="ai"] #spage .aw-wait~.sp-note,html[data-pg="ai"] #spage .aw-none+.
 html[data-pg="ai"] #spage .aw-wrap>.ds-hrow{margin-bottom:var(--ds-s4)}
 /* r4 #14: the newest Instantly day is the US sending day, not the Vilnius date */
 .r4-tbl .r4-us{font-size:var(--ds-fs-xs);font-weight:500;color:var(--ds-mute)}
+
+/* r5 #48: phone tables on Outreach: tighter cells, so "Sent per day" fits the card */
+@media (max-width:600px){
+  .r4-ot .r4-tbl td,.r4-ot .r4-tbl th{padding-left:6px;padding-right:6px}
+}
+/* r5 #49: phone tap targets at least 44 px tall. Text links grow up and down by a negative margin, so rows keep their height */
+@media (max-width:600px){
+  a.r4-kc,html[data-pg="money"] #spage button.rl-link,html[data-pg="activity"] #spage .w2a-lk{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px}
+  html[data-pg="samples"] #spage .sm-who>button{height:44px}
+}

@@ -44,7 +44,7 @@ body{color:var(--rl-ink)}
 @media (min-width:601px){
   .snav{left:0;top:0;bottom:0;translate:none;height:100dvh;max-height:none;width:var(--rl-side);border-radius:0;border:0;padding:var(--rl-s5) var(--rl-s3) var(--rl-s3);
     background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow-y:auto}
-  html.sn-m .snav{width:76px}
+  html.sn-m .snav{width:76px;left:0}   /* r10: side.css's round-5 40 px rail gap put the collapsed rail's logo over the search field */
 }
 .snav::before{display:none}
 .snav{color:var(--rl-shell-ink);gap:0}

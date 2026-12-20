@@ -2268,11 +2268,14 @@ function palItems(q) {
     cmd("Wall mode on / off", "W", "expand", toggleWall), cmd("Celebrate", "confetti", "bolt", confetti), cmd("Sign out", "", "out", signOut)];
   const pages = $$("#snav .sn-list a[data-nav]").map(a => ({ g: "Go to", label: ($(".sn-lbl", a) || a).textContent.trim(), hint: "page", icon: "chev", run: () => { if (a.dataset.t) { goPage("dashboard"); setTab(a.dataset.t); } else goPage(a.dataset.nav); } }));   // 12-10: every menu page
   const jumps = CARDS.filter(c => c.title && !(PHONE.matches && TABOF[c.id] === "none") && !(TABOF[c.id] === "cut" && !c.focus)).map(c => ({ g: "Jump to", label: c.title, hint: c.grid === 2 ? "client portal" : "card", icon: "chev", run: () => jump(c.id) }));
-  const leads = q && RAW ? RAW.pipeline.filter(p => [p.name, p.show, p.email].some(v => lc(v).includes(q))).slice(0, 7).map(p => ({ g: "Leads", label: p.name || p.email, hint: cut(p.show || p.email, 40), icon: "user", run: () => openLead(p.email) })) : [];
+  const leads = q && RAW ? RAW.pipeline.filter(p => [p.name, p.show, p.email].some(v => lc(v).includes(q))).slice(0, 7).map(p => ({ g: "Leads", label: p.name || p.email, hint: cut(p.show || p.email, 40), icon: "user", email: p.email, run: () => openLead(p.email) })) : [];
   const cls = q && D ? D.pClients.filter(c => [c.name, c.email].some(v => lc(v).includes(q))).slice(0, 4).map(c => ({ g: "Portal clients", label: c.name || c.email, hint: c.email, icon: "user", run: () => openDrill("client", "e:" + lc(c.email)) })) : [];
   const f = x => !q || lc(x.label + " " + x.hint).includes(q);
   let more = []; try { more = q && window.BEJU_PAL_MORE ? window.BEJU_PAL_MORE(q) || [] : []; } catch {}   // 12-19 hub.js: clients, tasks and threads (fetched async; it calls BEJU_PAL_RENDER when they arrive)
-  return [...leads, ...cls, ...more, ...pages.filter(f).slice(0, q ? 6 : 0), ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
+  /* 12-20 r10 #28: clients first, and a lead whose client is already listed (same email or same name) is left out: a paying client is not shown as a lead */
+  const listed = new Set(q && RAW ? [...cls.flatMap(c => [lc(c.hint), lc(c.label)]), ...(RAW.clients || []).filter(c => lc(c.name).includes(q)).flatMap(c => [lc(c.name), ...(c.emails || []).map(lc)])].filter(Boolean) : []);
+  const mCl = more.filter(x => x.g === "Clients"), mRest = more.filter(x => x.g !== "Clients");
+  return [...cls, ...mCl, ...leads.filter(l => !listed.has(lc(l.email)) && !listed.has(lc(l.label))), ...mRest, ...pages.filter(f).slice(0, q ? 6 : 0), ...cmds.filter(f), ...jumps.filter(f).slice(0, q ? 10 : 7)];
 }
 window.BEJU_PAL_RENDER = () => palRender();
 function palRender() { if (!PAL) return; PAL.items = palItems($("#pal-q").value); PAL.sel = clamp(PAL.sel, 0, Math.max(0, PAL.items.length - 1)); let g = "";

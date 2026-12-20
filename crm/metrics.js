@@ -245,13 +245,15 @@ function ops(S, now, opt) {
   const obl = S.obligations || [], open = obl.filter(x => x.status === "open");
   const liveRet = (S.retainers || []).filter(retLive), retCid = r => (byEmail[lc(r.email)] || {}).id || null, oblR = open.filter(x => x.kind === "renewal" && x.due_at), usedObl = new Set();
   const renewals = [];
+  /* r10 #36: "within 14 days" = Vilnius calendar days (charge day minus today), the same rule as Clients (clients4.js days_left) */
+  const daysTo = x => Math.round((Date.parse(dayOf(x)) - Date.parse(dayOf(now))) / DAYMS), inRenew = x => daysTo(x) <= RENEW_DAYS;
   liveRet.forEach(r => { const due = t(r.current_period_end); if (!due) return; const cid = retCid(r);
     const ob = cid ? oblR.find(x => !usedObl.has(x.id) && x.client_id === cid && Math.abs(t(x.due_at) - due) <= RENEW_DAYS * DAYMS) : null;
     if (ob) usedObl.add(ob.id);
-    if (due <= now + RENEW_DAYS * DAYMS) renewals.push({ id: ob ? ob.id : null, card: ob ? "obl:" + ob.id : "ret:" + r.id, ret_id: r.id, client_id: cid, kind: "renewal", status: "open",
+    if (inRenew(due)) renewals.push({ id: ob ? ob.id : null, card: ob ? "obl:" + ob.id : "ret:" + r.id, ret_id: r.id, client_id: cid, kind: "renewal", status: "open",
       due_at: new Date(due).toISOString(), title: ob ? ob.title : "Retainer renews", amount: +r.amount || 0, source: "stripe" }); });
   const retClients = new Set(liveRet.map(retCid).filter(Boolean));
-  oblR.filter(x => !usedObl.has(x.id) && !retClients.has(x.client_id) && t(x.due_at) <= now + RENEW_DAYS * DAYMS).forEach(x => renewals.push({ ...x, card: "obl:" + x.id, source: "obligation" }));
+  oblR.filter(x => !usedObl.has(x.id) && !retClients.has(x.client_id) && inRenew(t(x.due_at))).forEach(x => renewals.push({ ...x, card: "obl:" + x.id, source: "obligation" }));
   renewals.sort((a, b) => t(a.due_at) - t(b.due_at));
   renewals.forEach(x => { const c = byId[x.client_id] || {}; cards.push({ id: x.card, stage: "renewal", title: c.name || "Client", clientId: x.client_id || null, at: t(x.due_at), due: t(x.due_at), late: t(x.due_at) < now, what: x.title }); });
   const byStage = {}; STAGES.forEach(([k]) => { byStage[k] = []; });

@@ -117,6 +117,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-vleg{margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:var(--ds-fs-xs);color:var(--ds-mute)}
 .c4-k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:var(--ds-s2)} .c4-k:first-child{margin-left:0}
 .c4-k.b{background:var(--ds-accent-line)} .c4-k.s{background:var(--ds-accent)} .c4-k.p{background:var(--ds-ok)}
+.c4-vbar>.c4-vb-m{left:auto;right:0;background:var(--ds-risk)} .c4-k.m{background:var(--ds-risk)}   /* r10 #24: videos still to make, from the right */
 .c4-left-big{margin:0;font-size:var(--ds-fs);color:var(--ds-ink-2)} .c4-left-big b{font-size:var(--ds-fs-lg);color:var(--ds-ink)}
 
 /* money + renewal countdown */
@@ -144,7 +145,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-pcard-t{flex:1;display:grid;min-width:0}
 .c4-pcard-t b{font-size:var(--ds-fs-xl);font-weight:600;letter-spacing:var(--ds-track-num);line-height:1.1;font-variant-numeric:tabular-nums}
 .c4-pcard-t span{font-size:var(--ds-fs-sm);color:var(--ds-mute)}
-.c4-pcard-t small{font-size:var(--ds-fs-xs);color:var(--ds-faint)}   /* r8 #24: where the card goes */
+.c4-pcard-t small{font-size:var(--ds-fs-xs);color:var(--ds-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* r8 #24, r10 #1: what the card counts, one line on every card (the full rule is the title) */
 .c4-pcard>.ds-i{color:var(--ds-faint);transition:transform var(--ds-t) var(--ds-spring)}
 .c4-pcard:hover>.ds-i{transform:translateX(3px);color:var(--ds-accent)}
 .c4-board{display:flex;gap:var(--ds-s3);overflow-x:auto;padding-bottom:var(--ds-s3);scroll-snap-type:x proximity;align-items:flex-start}
@@ -178,15 +179,24 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-rlist>li+li{border-top:1px solid var(--ds-line)}
 
 /* ---------- narrower screens ---------- */
-@media (max-width:1180px){
-  .c4-thead,.c4-row{grid-template-columns:32px minmax(140px,1.4fr) 140px 48px minmax(110px,1fr) minmax(100px,.8fr)}
-  .c4-thead>:last-child,.c4-row .c4-flag{display:none}
+/* r10 #8: when the list card is narrow (any window width: the sidebar can be open or shut), Mood gives way first (the face still shows in
+   the panel) and the "Watch out" reason stays readable (it was squeezed to an icon at 1181-1320 and gone below 1180) */
+.c4-card{container-type:inline-size}
+@container (max-width:820px){
+  .c4-thead,.c4-row{grid-template-columns:32px minmax(120px,1.2fr) 124px minmax(88px,.8fr) minmax(80px,.6fr) minmax(140px,1.2fr)}
+  .c4-thead>:nth-child(4),.c4-row .c4-md{display:none}
+  .c4-thead .c4-col{white-space:normal;line-height:1.25}
+  .c4-row .c4-left{flex-wrap:wrap;white-space:normal;row-gap:2px}   /* "2 to make" and the "2 late" pill stack instead of running into Renewal */
 }
+/* r10 #8: headline labels wrap to two lines instead of "Active clie…" */
+@media (min-width:601px){ .c4-hrow .ds-hl-label>span{white-space:normal} }
+@media (min-width:601px) and (max-width:1180px){ .c4-hrow .ds-hl-sub{white-space:normal} .c4-hrow .ds-hl-foot{min-height:2.9em;align-items:flex-start} }   /* every foot two lines tall, so the numbers stay level */
 @media (max-width:760px){
   .c4-card{padding:var(--ds-s3)}
   .c4-q{max-width:none;flex-basis:100%}
   .c4-tabs{flex-basis:100%}
   .c4-drops{margin-left:0}
+  .c4-drops>.c4-drop:first-child .ds-drop-pop{left:0;right:auto;transform-origin:top left}   /* r10 #7: the left button's menu opens to the right, on screen */
   .c4-thead{display:none}
   .c4-row{grid-template-columns:36px minmax(0,1fr) auto;min-height:64px}
   .c4-row .c4-col{display:none}
@@ -207,7 +217,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
   .c4-links{grid-template-columns:1fr}
   .c4-board{margin:0 calc(-1 * var(--ds-s4));padding:0 var(--ds-s4) var(--ds-s3);scroll-padding:0 var(--ds-s4)}
   .c4-colm:not(.is-empty){flex:0 0 78%}
-  .c4-pipes{gap:var(--ds-s2)} .c4-pcard{padding:var(--ds-s3);gap:var(--ds-s2);flex-direction:column;align-items:flex-start} .c4-pcard>.ds-i{display:none} .c4-pcard .ds-ico{width:28px;height:28px}
+  .c4-pipes{gap:var(--ds-s2)} .c4-pcard{padding:var(--ds-s3);gap:var(--ds-s2);flex-direction:column;align-items:flex-start} .c4-pcard>.ds-i{display:none} .c4-pcard .ds-ico{width:28px;height:28px} .c4-pcard-t small{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){.c4-step.is-cur .c4-dot{animation:none}.c4-row,.c4-face,.c4-link,.c4-faces>button,.c4-vbar>i{transition:none}}
 html[data-motion="calm"] .c4-step.is-cur .c4-dot{animation:none}

@@ -84,7 +84,7 @@ const byId = id => { const m = /^(simas|benas)-([a-z]+)/.exec(id || ""); return 
 /* 12-19 (SIMAS "I can't understand half of it"): plain words for a founder. No ids, step keys, cron names, paths or JSON on screen. */
 const DOES = { hub: "planning and building the business", autopilot: "answering lead emails and running the daily jobs", video: "making client and sample videos",
   scraper: "finding and checking new leads", build: "doing one-off build jobs", hq: "Benas's main AI, running his side" };
-const aiName = (side, lane) => (side === "benas" ? "Benas's " : "") + ((LANES[lane] || [lane])[0] || lane);
+const aiName = (side, lane) => (SIDE[side] ? SIDE[side] + "'s " : "") + ((LANES[lane] || [lane])[0] || lane);   // 12-20 r10 #3: every AI says whose it is
 const plain = s => String(s || "")
   .replace(/^\s*OPS ALERT:\s*send dispatching for (\d+) min:\s*\S*\s*to\s+([^\s(]+?)[.,]?\s.*$/i, "Alert: the email to $2 has been stuck sending for $1 min")
   .replace(/^\s*OPS ALERT:\s*/i, "Alert: ").replace(/\bPAYMENT WITHOUT PLAN\b/g, "Payment with no plan set:").replace(/::/g, ":")
@@ -192,8 +192,8 @@ async function loadSupervisor(A) {
   ]);
   return { jobs: must(jobs), hand: must(hand), ap, dr, cards: must(cards), who: (me && me.who) || "Both", rules: rules.error ? null : rules.data, cron: cron.error ? null : cron.data, health: health.error ? null : health.data, at: new Date().toISOString() };
 }
-const ORDER = ["hub", "autopilot", "video", "scraper", "build"];
-const rank = a => (a.side === "simas" ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);
+const ORDER = ["hub", "hq", "autopilot", "video", "scraper", "build"];
+const rank = (a, vs) => (a.side === (vs || "simas") ? 0 : 100) + (ORDER.includes(a.lane) ? ORDER.indexOf(a.lane) : 50);   // the viewer's own side first
 /* 12-19 #16: the side, like crm_sync_health: the side column, then the id prefix (simas-hub, benas-hq) */
 /* 12-19 r7 #43: last sign of life = the later of updated_at and seen_at (`ai_jobs_sync.py beat` moves only seen_at), same as Today and AI work */
 const seenJ = j => Math.max(ms(j.updated_at), ms(j.seen_at));
@@ -201,7 +201,8 @@ const jobSide = j => j.side === "simas" || j.side === "benas" ? j.side : ((/^(si
 function agents(d) {
   const now = Date.now(), M = {};
   const get = (side, lane) => M[side + ":" + lane] || (M[side + ":" + lane] = { side, lane, jobs: [], blocked: [] });
-  ["hub", "autopilot", "video", "scraper"].forEach(l => get("simas", l));
+  /* 12-20 r10 #3: seed both sides' lanes (ops.js RUN_LANES, minus middleman), not only Simas's */
+  ["hub", "autopilot", "video", "scraper"].forEach(l => get("simas", l)); ["hq", "autopilot", "video"].forEach(l => get("benas", l));
   d.jobs.forEach(j => get(jobSide(j), j.lane || "other").jobs.push(j));
   d.hand.filter(h => h.status === "blocked" && h.claimed_by).forEach(h => { const m = /^(simas|benas)-([a-z]+)/.exec(h.claimed_by); if (m) get(m[1], m[2]).blocked.push(h); });
   return Object.values(M).map(a => {
@@ -210,8 +211,9 @@ function agents(d) {
     const failed = a.jobs.filter(j => j.status === "failed" && now - ms(j.updated_at) < DAY && ms(j.updated_at) > okAt), last = a.jobs[0] || null;
     const st = a.blocked.length || failed.length ? ["Needs you", "r"] : fresh.some(j => j.status === "running") ? ["Working", "g"] : fresh.length ? ["Queued", "o"] : run.length ? [`Quiet ${hrs((now - seenJ(run[0])) / 36e5)}`, "o"] : ["Idle", ""];
     return { ...a, run, fresh, failed, last, st, working: fresh.some(j => j.status === "running") };
-  }).sort((x, y) => rank(x) - rank(y));
+  }).sort((x, y) => rank(x, viewSide(d)) - rank(y, viewSide(d)));
 }
+const viewSide = d => /^(simas|benas)$/i.test(d.who || "") ? d.who.toLowerCase() : "";   // "" = Both: show every side
 /* 12-19 HUB/SIMAS: Sync health. Each shared table, per side: when it was last written and how many rows in 24 h (rpc crm_sync_health).
    Red = nothing for over 24 h. Threads have no write time, so their cell is the newest message. */
 const SH_ROWS = [["ai_jobs", "AI jobs (tab reports)"], ["push_ledger", "Push ledger"], ["send_reservations", "Send reservations"], ["reply_events", "Reply events"],
@@ -243,8 +245,9 @@ function viewSupervisor(d) {
   /* needs you: every item has ONE action */
   const need = [];
   if (Q) Q.items.forEach(x => need.push({ t: `Approve or change: ${plain(x.title)}`, s: `asked by ${x.requester}, ${ago(x.at)}${x.status === "held" ? " · on hold" : ""}`, a: go("approvals", "Review", "id=" + encodeURIComponent(x.link)), at: ms(x.at) }));
-  A.forEach(a => a.blocked.forEach(h => need.push({ t: `${aiName(a.side, a.lane)} is stuck: ${plain(h.title)}`, s: `waiting since ${ago(h.updated_at || h.created_at)}`, a: go("ai", "Answer"), at: ms(h.updated_at) })));
-  A.forEach(a => { if (a.failed.length && !a.fresh.length) need.push({ t: `${aiName(a.side, a.lane)} could not finish: ${plain(a.failed[0].title)}`, s: ago(a.failed[0].updated_at), a: go("ai", "See what broke"), at: ms(a.failed[0].updated_at) }); });
+  const mySide = a => !viewSide(d) || a.side === viewSide(d);   // 12-20 r10 #3: the other founder's stuck or failed AI is not "Needs you" (same rule as the to-dos)
+  A.filter(mySide).forEach(a => a.blocked.forEach(h => need.push({ t: `${aiName(a.side, a.lane)} is stuck: ${plain(h.title)}`, s: `waiting since ${ago(h.updated_at || h.created_at)}`, a: go("ai", "Answer"), at: ms(h.updated_at) })));
+  A.filter(mySide).forEach(a => { if (a.failed.length && !a.fresh.length) need.push({ t: `${aiName(a.side, a.lane)} could not finish: ${plain(a.failed[0].title)}`, s: ago(a.failed[0].updated_at), a: go("ai", "See what broke"), at: ms(a.failed[0].updated_at) }); });
   const mine = t => d.who === "Both" || !t.owner || /^both$/i.test(t.owner) || String(t.owner).toLowerCase() === d.who.toLowerCase();   // 12-19 #14: the other founder's big to-dos are not "Needs you"
   d.cards.filter(mine).forEach(t => need.push({ t: plain(t.title), s: `big to-do for ${t.owner || "both"} · ${ago(t.created_at)}`, a: go("todos", "Open", "t=" + t.id), at: ms(t.created_at) }));
   const needRow = x => `<li class="hb-ok r4-ok"><span class="hb-okb"><b>${esc(cut(x.t, 110))}</b><small>${esc(cut(x.s, 60))}</small></span>${x.a}</li>`;
@@ -343,11 +346,11 @@ async function loadAutomations(A) {
 }
 function autoModel(d) {
   const list = [];
-  const jobsSeen = new Set(LAUNCHD.concat(d.runs.map(r => r.job)));
+  const jobsSeen = new Set(LAUNCHD.concat(d.runs.map(r => r.job), d.runs24.map(r => r.job)));   // 12-20 r10 #38: a failure from last month's last 24 h still gets a row
   jobsSeen.forEach(name => {
     const rs = d.runs.filter(r => r.job === name), m = JOBS[name] || ["Mac (launchd)", "System", "A launchd job wrapped by run_job.py.", ""];
-    const ok = rs.filter(r => r.ok).length, last = rs[0];
-    list.push({ name, src: m[0], cat: m[1], what: m[2], sched: m[3] || "", fail24: d.runs24.filter(r => r.job === name && !r.ok).length, runs: rs.length, ok, since: rs.length ? vDate(rs[rs.length - 1].started_at) : null, last: last ? last.started_at : null, lastOk: last ? last.ok : null, lastMsg: last && !last.ok ? last.detail : "", note: rs.length ? "" : "No run logged yet: logging started 19 Dec" });
+    const ok = rs.filter(r => r.ok).length, last = rs[0] || d.runs24.find(r => r.job === name);
+    list.push({ name, src: m[0], cat: m[1], what: m[2], sched: m[3] || "", fail24: d.runs24.filter(r => r.job === name && !r.ok).length, runs: rs.length, ok, since: rs.length ? vDate(rs[rs.length - 1].started_at) : null, last: last ? last.started_at : null, lastOk: last ? last.ok : null, lastMsg: last && !last.ok ? last.detail : "", note: last ? "" : "No run logged yet: logging started 19 Dec" });
   });
   d.cron.forEach(c => {
     const m = JOBS[c.jobname] || ["Supabase cron", "System", "A Supabase cron job."];
@@ -591,7 +594,8 @@ async function badges() {
   try {
     const now = Date.now(), endT = vStart(addD(today(), 1)).toISOString(), d2 = new Date(now - 2 * DAY).toISOString(), q2h = new Date(now - QUIET_H * 36e5).toISOString(), d1 = new Date(now - DAY).toISOString();
     const head = { count: "exact", head: true };
-    const [enq, obl, blk, fj, live, jr, cron] = await Promise.all([
+    const d30 = new Date(now - 30 * DAY).toISOString();
+    const [enq, obl, blk, fj, live, jr, cron, oblM] = await Promise.all([
       sb.from("reply_events").select("msg_id", head).eq("actionable", true).is("first_response_at", null).gte("received_at", d2),
       sb.from("obligations").select("id", head).eq("status", "open").lt("due_at", endT),
       sb.from("ai_handoffs").select("id", head).eq("status", "blocked"),
@@ -599,9 +603,10 @@ async function badges() {
       sb.from("ai_jobs").select("id", head).eq("status", "running").or(`updated_at.gte.${q2h},seen_at.gte.${q2h}`),
       sb.from("job_runs").select("id", head).eq("ok", false).gte("started_at", d1),
       sb.rpc("admin_cron_stats"),
+      sb.from("obligations").select("id", head).eq("status", "missed").gte("due_at", d30),   // 12-20 r10 #13: missed in 30 d, as the page's "Late or missed"
     ]);
     if (!enq.error) setBadge("sn-enq-n", enq.count, `Contacts · ${enq.count || 0} human replies not answered (48 h)`);
-    if (!obl.error) setBadge("sn-obl-n", obl.count, `Obligations · ${obl.count || 0} due today or late`);
+    if (!obl.error && !oblM.error) { const n = (obl.count || 0) + (oblM.count || 0); setBadge("sn-obl-n", n, `Obligations · ${n} due today, late or missed`); }
     if (!blk.error && !fj.error) supBadge(blk.count || 0, fj.count || 0);
     if (!jr.error && !cron.error) { const f = (jr.count || 0) + (cron.data || []).reduce((a, c) => a + (c.runs_24h - c.ok_24h), 0); setBadge("sn-auto-n", f, `Automations · ${f} failed runs (24 h)`); }
     const dot = document.getElementById("sn-live"); if (dot && !live.error) { dot.classList.toggle("on", live.count > 0); liveTag(live.count > 0); const a = dot.closest("a"); if (a) a.dataset.tip = (live.count > 0 ? `Supervisor · ${live.count} agent job${live.count > 1 ? "s" : ""} working` : "Supervisor · no agent working now") + (SUP_TIP ? ` · ${SUP_TIP}` : ""); }

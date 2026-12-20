@@ -56,3 +56,6 @@
 
 /* r9 QA: a link inside a page moves focus to the new page's title (side.js); the title shows no ring for that */
 #spage h1[tabindex="-1"]:focus{outline:none}
+
+/* r10 QA: on a phone, focus scrolled into view (Tab through a list) stopped under the fixed bottom tab bar (#tabs, about 65 px + the safe area) */
+@media (max-width:600px){html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
