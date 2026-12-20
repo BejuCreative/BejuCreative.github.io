@@ -9,19 +9,35 @@ export interface Order {
   channel_name: string; channel_url: string; video: string; style: string; cta: string; ig_or_phone: string;
 }
 
-const s = (v: unknown, n = 300) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+const s = (v: unknown, n = 300) => String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+// links must be plain http(s) URLs; anything else (javascript:, data:, text) is dropped
+const url = (v: unknown, n = 300) => { const x = s(v, n); return /^https?:\/\/[^\s]+$/i.test(x) ? x : ""; };
+export const MIN_FILL_MS = 6000;                          // a person needs more than 6 s for even the shortest (cold) flow
+export const MAX_BODY = 12000;
+
+// Bot checks on the raw body: honeypot filled, or the page sent its elapsed time and it is too fast. Old cached pages send
+// no "ms": those pass (the per-IP and per-email limits still apply). Returns the reason, or "" for a person.
+export function botReason(a: Record<string, unknown>): string {
+  if (s(a.website) || s(a.website_url)) return "honeypot";
+  const ms = Number(a.ms);
+  if (a.ms !== undefined && a.ms !== "" && Number.isFinite(ms) && ms < MIN_FILL_MS) return "too_fast";
+  return "";
+}
+
+// Slack mrkdwn: user text can't ping (<!channel>), link or format
+export const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[*_~`]/g, "");
 const REV_KEYS = ["under2k", "2-10k", "10-50k", "50k+", "na"];
 const SELL_KEYS = ["coaching", "course", "consulting", "membership", "product", "nothing"];
 
 export function parse(a: Record<string, unknown>): Order | null {
   const email = s(a.email, 200).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return null;
+  if (email.length > 160 || !/^[^\s@"'(),;:]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return null;
   const mode = (["inbound", "audit", "cold"].includes(s(a.mode)) ? s(a.mode) : "inbound") as Mode;
   const sells = String(a.sells_keys ?? "").split(",").map(x => x.trim()).filter(x => SELL_KEYS.includes(x));
   const subs = Number(a.subscribers); const rk = s(a.revenue_key, 10);
   return { email, mode, name: s(a.name, 60), revenue_key: REV_KEYS.includes(rk) ? rk : "", sells_keys: sells,
     subscribers: Number.isFinite(subs) && subs > 0 ? Math.round(subs) : 0, channel_name: s(a.channel_name, 120),
-    channel_url: s(a.channel_url, 300), video: s(a.video, 300), style: s(a.style, 60), cta: s(a.cta, 80), ig_or_phone: s(a.ig_or_phone, 80) };
+    channel_url: url(a.channel_url), video: url(a.video) || s(a.video, 120), style: s(a.style, 60), cta: s(a.cta, 80), ig_or_phone: s(a.ig_or_phone, 80) };
 }
 
 // Inbound/audit: auto-accept only when they sell something and have 5k+ subscribers. Everyone else is still accepted on the
@@ -67,9 +83,9 @@ export const COLS = ["Lead email", "Name", "Show / channel", "Owner", "Inbox", "
 export function slackText(o: Order, g: { tier: string; review: boolean }, own: string) {
   const head = g.tier === "hot" ? ":fire: HOT sample order" : ":eyes: Sample order needs a founder review";
   return [`${head} (${o.mode}) · owner ${own}`,
-    `${o.name || "?"} · ${o.email}${o.ig_or_phone ? " · " + o.ig_or_phone : ""}`,
-    `${o.channel_name || o.channel_url || "no channel"}${o.subscribers ? " · " + o.subscribers.toLocaleString("en-US") + " subs" : ""}`,
-    `sells ${o.sells_keys.join(", ") || "?"} · revenue ${o.revenue_key || "?"} · style ${o.style || "?"} · CTA ${o.cta || "?"}`,
+    `${esc(o.name) || "?"} · ${esc(o.email)}${o.ig_or_phone ? " · " + esc(o.ig_or_phone) : ""}`,
+    `${esc(o.channel_name || o.channel_url) || "no channel"}${o.subscribers ? " · " + o.subscribers.toLocaleString("en-US") + " subs" : ""}`,
+    `sells ${o.sells_keys.join(", ") || "?"} · revenue ${o.revenue_key || "?"} · style ${esc(o.style) || "?"} · CTA ${esc(o.cta) || "?"}`,
     g.review ? "Page told them: our team reviews every request and replies within 24 hours." : "Page offered the 15-min call. Build within 24 h.",
   ].join("\n");
 }

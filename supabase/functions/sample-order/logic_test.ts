@@ -28,3 +28,25 @@ Deno.test("vilnius time + row status", () => {
   const r = samplesRow(o, g, "Benas", new Date("2026-12-20T20:05:00Z"));
   assertEquals([r.Status, r["Due at"], r.Owner], ["QUALIFY", "2026-12-21 22:05", "Benas"]);
 });
+import { botReason, esc, slackText } from "./logic.ts";
+Deno.test("bots: honeypot and too fast; no ms passes", () => {
+  assertEquals(botReason({ website: "x" }), "honeypot");
+  assertEquals(botReason({ ms: 1200 }), "too_fast");
+  assertEquals(botReason({ ms: 45000 }), "");
+  assertEquals(botReason({}), "");
+});
+Deno.test("links: only http(s) kept", () => {
+  assertEquals(parse({ ...base, channel_url: "javascript:alert(1)" })!.channel_url, "");
+  assertEquals(parse({ ...base, channel_url: "https://youtube.com/@a" })!.channel_url, "https://youtube.com/@a");
+});
+Deno.test("email: rejects junk and long", () => {
+  assertEquals(parse({ ...base, email: "a@b" }), null);
+  assertEquals(parse({ ...base, email: "x".repeat(170) + "@b.co" }), null);
+  assertEquals(parse({ ...base, email: "<a>@b.co" }), null);
+});
+Deno.test("slack text can't ping or link", () => {
+  const o = parse({ ...base, name: "<!channel> hi", revenue_key: "50k+" })!;
+  const t = slackText(o, grade(o), "Benas");
+  assertEquals(t.includes("<!channel>"), false);
+  assertEquals(esc("a<b>&"), "a&lt;b&gt;&amp;");
+});

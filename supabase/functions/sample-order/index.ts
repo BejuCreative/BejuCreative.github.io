@@ -4,13 +4,28 @@
 //   2) Samples row: CRM pipeline insert first, then the Samples sheet append (same as samples/pipeline_write.pipeline_insert;
 //      ops-sync copies sheet -> pipeline every 10 min, so the sheet copy keeps it). Skipped when the lead already has a row
 //      (a cold yes already has one; the brief is joined from briefs).
-//   3) GHL webhook (GHL_SAMPLE_WEBHOOK; skipped while unset) with tags sample_inbound|sample_cold, hot, founder_review
+//   3) GHL: the webhook GHL_SAMPLE_WEBHOOK when set; otherwise straight API (GHL_BEJU_TOKEN/LOCATION): contact + tags
+//      sample_inbound|sample_cold, sample_from_audit, hot, founder_review + BJ Inbound deal at "Sample ordered" + internal note
 //   4) Slack alert in #claude-sync for hot orders and founder reviews (same channel + token as the audit's hot alert)
-// Rules (tier, auto-accept, owner, row shape) live in logic.ts. Public endpoint: origin check, size cap, no secrets in.
+// Rules (tier, auto-accept, owner, row shape, bot checks) live in logic.ts. Public endpoint, hardened 12-21: origin allow-list
+// (CORS), JSON only, 12 KB cap, honeypot + fill-time check (bots get ok and nothing runs), 12 req/min burst + 4 orders/h per IP
+// (hashed), once a day per email, links must be http(s), Slack text escaped. Responses never carry secrets or the webhook URL.
 // An email ending in @example.test runs dry: returns what it would do, writes nothing (deploy checks).
 // Secrets from env only: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN, TEAM_SHEET_ID,
-// SLACK_TOKEN (optional), GHL_SAMPLE_WEBHOOK (optional).
-import { COLS, grade, owner, parse, samplesRow, slackText, tags } from "./logic.ts";
+// SLACK_TOKEN (optional), GHL_SAMPLE_WEBHOOK (optional), GHL_BEJU_TOKEN + GHL_BEJU_LOCATION (optional).
+import { botReason, COLS, grade, MAX_BODY, owner, parse, samplesRow, slackText, tags } from "./logic.ts";
+
+const PER_IP_HOUR = 4;                                    // real orders per IP per hour (an office or a family can share one)
+const BURST = new Map<string, number[]>();                // per-isolate burst guard: 12 requests a minute per IP
+function burst(ip: string) {
+  const now = Date.now(), t = (BURST.get(ip) ?? []).filter(x => now - x < 60000); t.push(now); BURST.set(ip, t);
+  if (BURST.size > 5000) BURST.clear();
+  return t.length > 12;
+}
+async function sha(x: string) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x + "|beju-sample"));
+  return [...new Uint8Array(b)].slice(0, 16).map(v => v.toString(16).padStart(2, "0")).join("");
+}
 
 const ORIGIN = /^https:\/\/(www\.)?bejucreative\.digital$|^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 const SLACK_CHANNEL = "C0C5UD86XFX";
@@ -29,6 +44,30 @@ async function googleToken() {
   if (!r.ok) throw new Error("google token " + r.status);
   return (await r.json()).access_token as string;
 }
+// GHL without a workflow (12-21): the contact, its tags, the "BJ Inbound" deal at "Sample ordered" and an internal note, straight
+// through the API with the location token the playbook already uses. Sends nothing to the lead: no workflow is triggered here
+// (every BJ workflow is a draft today; if Simas's side later adds a tag-triggered one, that is their send, under their rules).
+const GHL = "https://services.leadconnectorhq.com";
+const BJ_INBOUND = "71WQ60QyI04ZTf0PUEP4", SAMPLE_ORDERED = "30e699ef-5397-42b0-a5ee-7338dd3b70e7";
+async function ghlApi(o: { email: string; name: string; tags: string[]; title: string; note: string; ig: string }): Promise<string> {
+  const tok = env("GHL_BEJU_TOKEN"), loc = env("GHL_BEJU_LOCATION");
+  if (!tok || !loc) return "skipped";
+  const h = { Authorization: `Bearer ${tok}`, Version: "2021-07-28", "Content-Type": "application/json", Accept: "application/json", "User-Agent": "beju-sample/1.0" };
+  const call = (path: string, body: unknown) => fetch(GHL + path, { method: "POST", headers: h, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+  try {
+    const up = await call("/contacts/upsert", { locationId: loc, email: o.email, firstName: o.name || undefined, source: "Sample quiz" });
+    if (!up.ok) return `upsert_${up.status}`;
+    const id = (await up.json().catch(() => ({})))?.contact?.id as string | undefined;
+    if (!id) return "no_id";
+    const steps = await Promise.all([
+      call(`/contacts/${id}/tags`, { tags: o.tags }),                                   // adds; never removes the contact's other tags
+      call("/opportunities/upsert", { locationId: loc, pipelineId: BJ_INBOUND, pipelineStageId: SAMPLE_ORDERED, contactId: id, name: o.title, status: "open" }),
+      call(`/contacts/${id}/notes`, { body: o.note }),
+    ].map(p => p.then(r => r.ok, () => false)));
+    return steps.every(Boolean) ? "ok" : "partial_" + steps.map(x => x ? 1 : 0).join("");
+  } catch { return "failed"; }
+}
+
 async function slack(text: string) {
   const t = env("SLACK_TOKEN"); if (!t) return "skipped";
   const r = await fetch("https://slack.com/api/chat.postMessage", { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
@@ -43,10 +82,17 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(o) });
   if (req.method !== "POST") return out({ ok: false }, 405);
   if (!ORIGIN.test(o)) return out({ ok: false, error: "origin" }, 403);
-  const raw = await req.text(); if (raw.length > 12000) return out({ ok: false, error: "too_big" }, 413);
+  if (!/^(application\/json|text\/plain)/i.test(req.headers.get("content-type") ?? "")) return out({ ok: false, error: "type" }, 415);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return out({ ok: false, error: "too_big" }, 413);
+  const raw = await req.text(); if (raw.length > MAX_BODY) return out({ ok: false, error: "too_big" }, 413);
   let a: Record<string, unknown>; try { a = JSON.parse(raw); } catch { return out({ ok: false, error: "json" }, 400); }
-  if (String(a.website ?? "").trim()) return out({ ok: true });                 // honeypot
+  if (!a || typeof a !== "object" || Array.isArray(a)) return out({ ok: false, error: "json" }, 400);
+  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  if (burst(ip)) return out({ ok: false, error: "slow" }, 429);
+  const bot = botReason(a);
+  if (bot) { console.log("sample-order drop", bot); return out({ ok: true }); }   // bots get a normal answer and nothing runs
   const ord = parse(a); if (!ord) return out({ ok: false, error: "email" }, 400);
+  const ipH = await sha(ip);
   const g = grade(ord), tg = tags(ord, g), dry = ord.email.endsWith("@example.test");
   const local = /^http:\/\/(localhost|127\.0\.0\.1)/.test(o);                 // local page = test: dry as well
 
@@ -62,11 +108,16 @@ Deno.serve(async (req) => {
   if (dry || local) return out({ ok: true, dry: true, tier: g.tier, review: g.review, owner: own, tags: tg, samples_row: row, ghl: ghlPayload,
     slack: g.tier === "hot" || g.review ? slackText(ord, g, own) : null });
 
+  // 0) per-IP limit over the last hour (stored orders carry the IP hash, never the IP)
+  const since = new Date(now.getTime() - 3600e3).toISOString();
+  const rl = await sb(`funnel_events?select=email&event=eq.sample_ordered&data->>ip_h=eq.${ipH}&at=gte.${encodeURIComponent(since)}&limit=${PER_IP_HOUR}`).catch(() => null);
+  if (rl && rl.ok && ((await rl.json().catch(() => [])) as unknown[]).length >= PER_IP_HOUR) return out({ ok: false, error: "slow" }, 429);
+
   // 1) once a day per email: the dedupe row decides whether steps 2-4 run
   const day = now.toISOString().slice(0, 10);
   const fe = await sb("funnel_events?on_conflict=dedupe_key", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({ email: ord.email, event: "sample_ordered", stage: g.review ? "review" : "ordered", source: ord.mode, tier: g.tier,
-      data: { tags: tg, owner: own, subscribers: ord.subscribers, audit_id: a.audit_id ?? null }, dedupe_key: `sample_ordered|${ord.email}|${day}` }) }).catch(() => null);
+      data: { tags: tg, owner: own, subscribers: ord.subscribers, audit_id: String(a.audit_id ?? "").slice(0, 80) || null, ip_h: ipH }, dedupe_key: `sample_ordered|${ord.email}|${day}` }) }).catch(() => null);
   const fresh = fe && fe.ok ? ((await fe.json().catch(() => [])) as unknown[]).length > 0 : true;   // table error: still hand off
   if (!fresh) return out({ ok: true, dup: true });
 
@@ -95,7 +146,15 @@ Deno.serve(async (req) => {
   if (hook) {
     const r = await fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ghlPayload), signal: AbortSignal.timeout(10000) }).catch(() => null);
     done.ghl = r?.ok ? "ok" : "failed";
-  } else done.ghl = "skipped";
+  } else {
+    const r = await ghlApi({ email: ord.email, name: ord.name, tags: tg, ig: ord.ig_or_phone,
+      title: `Sample · ${(ord.channel_name || ord.name || ord.email).slice(0, 60)}`,
+      note: [`Sample quiz order (${ord.mode}) · tier ${g.tier}${g.review ? " · FOUNDER REVIEW" : ""} · owner ${own}`,
+        `Channel: ${ord.channel_name || ord.channel_url || "?"}${ord.subscribers ? " (" + ord.subscribers + " subs)" : ""}`,
+        `Video: ${ord.video || "team picks"} · style ${ord.style || "?"} · CTA ${ord.cta || "?"}`,
+        `Sells: ${ord.sells_keys.join(", ") || "?"} · revenue ${ord.revenue_key || "?"}${ord.ig_or_phone ? " · reach " + ord.ig_or_phone : ""}`].join("\n") });
+    done.ghl = r.startsWith("partial") || r.startsWith("upsert") || r === "no_id" ? r + "_failed" : r;
+  }
   // 4) Slack: hot orders and founder reviews
   done.slack = g.tier === "hot" || g.review ? await slack(slackText(ord, g, own)) : "none";
   if (Object.values(done).some(v => /failed/.test(v))) console.error("sample-order", ord.email.replace(/^(.).*@/, "$1***@"), JSON.stringify(done));
