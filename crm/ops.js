@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -79,11 +79,12 @@ async function readSnap(A) {
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
     sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
+    A.all("scope_items", "id,client_id,area,title,due_at,status").catch(() => null),   // 12-20: what we promised each client (Hub fills it, read-only here)
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -178,6 +179,39 @@ function tdPaintRisk(A) {
     const busy = box.hasAttribute("aria-busy"), html = tdRiskCard(J || null); if (!busy && box.outerHTML === html) return;
     box.outerHTML = html; const nb = document.getElementById("td-risk"); if (busy && nb && window.BEJU_MOTION) window.BEJU_MOTION.reveal(nb); });
 }
+/* 12-20 (SIMAS via Hub): what we PROMISED each client (public.scope_items), grouped client -> area, read-only.
+   Open = not started / in progress / waiting; live = delivered; dropped never counts. An open item past its date says "overdue: check"
+   (many rows are stale; never read as missed). Areas use the Funnel page's names (funnel.js AREAS). */
+const SC_AREA = { setup: "Setup & calls", websites: "Websites", lead_magnets: "Lead magnets & emails", posting: "Posting", shorts: "Shorts", seo: "SEO & GEO",
+  reports: "Reports & calls", other: "Other", asks: "Asked" };
+const SC_OPEN = new Set(["not_started", "in_progress", "waiting_client", "waiting_founder"]);
+function scopeAreas(items) {
+  const g = new Map(); (items || []).filter(i => i.status !== "dropped").forEach(i => { const k = i.area || "other"; (g.get(k) || g.set(k, []).get(k)).push(i); });
+  return [...g.entries()].map(([area, L]) => { const open = L.filter(i => SC_OPEN.has(i.status)), dues = open.map(i => ms(i.due_at)).filter(Boolean).sort((a, b) => a - b);
+    return { area, name: SC_AREA[area] || "Other", open: open.length, total: L.length, next: dues[0] || 0 }; })
+    .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (a.next || 9e15) - (b.next || 9e15) || a.name.localeCompare(b.name));
+}
+const scopeDue = (t, now) => !t ? "no date" : t < now ? "overdue: check" : "next " + dmy(t);
+function scopeCard(S, now) {
+  if (!Array.isArray(S.scopeItems)) return `<section class="ds-card td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients</h2></header><p class="td-note">Promised items could not be read.</p></section>`;
+  const by = new Map(); S.scopeItems.forEach(i => { if (i.client_id) (by.get(i.client_id) || by.set(i.client_id, []).get(i.client_id)).push(i); });
+  const rows = [...by.entries()].map(([cid, L]) => { const A = scopeAreas(L), open = A.reduce((a, x) => a + x.open, 0), next = A.filter(x => x.open && x.next).map(x => x.next).sort((a, b) => a - b)[0] || 0;
+    return { cid, name: cname({ S }, cid), A, open, total: A.reduce((a, x) => a + x.total, 0), next }; }).filter(r => r.total)
+    .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (a.next || 9e15) - (b.next || 9e15));
+  const li = r => `<li><a class="ds-row" href="?p=clients&amp;c=${esc(encodeURIComponent(r.cid))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(r.cid))}"><i class="ds-ico" data-tone="${r.next && r.next < now ? "watch" : "info"}">${tdIcon("check")}</i>
+    <span class="ds-row-main"><span class="ds-row-t">${esc(r.name)} · ${nf.format(r.open)} open of ${nf.format(r.total)}</span><span class="ds-row-s">${esc(r.A.map(x => `${x.name} ${x.open}/${x.total}`).join(" · "))}</span></span>
+    <span class="ds-row-end">${esc(scopeDue(r.next, now))}</span></a></li>`;
+  return `<section class="ds-card td-list" id="td-scope"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
+    ${rows.length ? `<ul class="ds-list">${rows.map(li).join("")}</ul>` : `<div class="ds-empty"><b>No promised items logged yet</b></div>`}</section>`;
+}
+/* the client page: the same groups for one client, with the open items' titles */
+function scopeClientCard(S, cid, now) {
+  if (!Array.isArray(S.scopeItems)) return card("Promised in the scope", empty("Promised items could not be read."));
+  const L = S.scopeItems.filter(i => i.client_id === cid), A = scopeAreas(L);
+  if (!A.length) return card("Promised in the scope", empty("No promised items logged for this client yet."));
+  const titles = area => L.filter(i => (i.area || "other") === area && SC_OPEN.has(i.status)).sort((a, b) => (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15)).slice(0, 4).map(i => cut(i.title, 60));
+  return card("Promised in the scope", `<ul class="rl-rows">${A.map(x => `<li class="rl-row"><span class="rl-when${x.open && x.next && x.next < now ? " late" : ""}">${esc(x.open ? scopeDue(x.next, now) : "all delivered")}</span><span class="rl-rb"><b>${esc(x.name)} · ${nf.format(x.open)} open of ${nf.format(x.total)}</b>${x.open ? `<small>${esc(titles(x.area).join(" · "))}</small>` : ""}</span></li>`).join("")}</ul>`);
+}
 function viewToday(D, A) {
   const S = D.S || D, o = model(S), now = Date.now(), t0 = vDate(now), start = vStart(t0), endToday = vStart(addD(t0, 1));
   /* 1. money this month */
@@ -242,7 +276,7 @@ function viewToday(D, A) {
     ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
     ${!o.goesKnown ? `<p class="td-note">Approvals not read yet, so they are not in this list.</p>` : ""}
     ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
-  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}</div>`;
+  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}${scopeCard(S, now)}</div>`;
 }
 function goalCard(o) {
   const m = o.money, pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
@@ -576,6 +610,7 @@ function viewClient(x) {
       ${kpi("refresh", "violet", "client.monthly", c.monthly ? usd(c.monthly) : "—", "a month (live retainer)")}
       ${kpi("cash", "green", "client.paid", usd(c.paid), `paid in total${c.lastPaid ? ` · last ${esc(dmy(c.lastPaid))}` : ""}`)}
     </div>
+    ${scopeClientCard(x.S, x.id, now)}
     <div class="rl-two">
       <div class="rl-col2">
         ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}${k.note ? " · " + esc(cut(k.note, 80)) : ""}</small>${k.status === "open" ? oblForm(k) : ""}</span><span class="rl-acts">${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) + edLink("obl" + k.id, "Close") : chip(k.status, k.status === "missed" ? "r" : "g")}</span></li>`).join("")}</ul>` : empty("No obligations."))}
