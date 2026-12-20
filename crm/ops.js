@@ -183,7 +183,8 @@ function tdPaintRisk(A) {
    Open = not started / in progress / waiting; live = delivered; dropped never counts. An open item past its date says "overdue: check"
    (many rows are stale; never read as missed). Areas use the Funnel page's names (funnel.js AREAS). */
 const SC_AREA = { setup: "Setup & calls", websites: "Websites", lead_magnets: "Lead magnets & emails", posting: "Posting", shorts: "Shorts", seo: "SEO & GEO",
-  reports: "Reports & calls", other: "Other", asks: "Asked" };
+  reports: "Reports & calls", other: "Other", asks: "Asked",
+  funnel: "Funnel", calls: "Calls", book_animation: "Book animation", gift_house: "Gift House", videos: "Videos" };   // 12-20: Hub widened scope_items_area_check
 const SC_OPEN = new Set(["not_started", "in_progress", "waiting_client", "waiting_founder"]);
 function scopeAreas(items) {
   const g = new Map(); (items || []).filter(i => i.status !== "dropped").forEach(i => { const k = i.area || "other"; (g.get(k) || g.set(k, []).get(k)).push(i); });
