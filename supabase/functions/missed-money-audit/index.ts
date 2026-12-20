@@ -90,6 +90,7 @@ async function channelData(channelId: string) {
     description: (c.snippet.description ?? "").slice(0, 600),
     subscribers: Number(c.statistics?.subscriberCount ?? 0),
     videos: vids.slice(0, 20),
+    long_videos: long.slice(0, 10), // v6: Short ideas come from long videos; Shorts-heavy channels had too few in the latest 20
     long_last_90d: last90.filter((v: any) => v.seconds > 180).length,
     shorts_last_90d: last90.filter((v: any) => v.seconds <= 180).length,
     last_upload: vids[0]?.published ?? null,
@@ -143,11 +144,11 @@ Short ideas = five vertical Shorts we would make from their own recent long vide
 - "transcripts" holds the captions of some of their videos, keyed by exact title. Prefer those videos for Short ideas.
 - "quote": for a video in "transcripts", copy one line they actually say, 8 to 25 words, character for character from that transcript, that would open a Short well (a strong claim, a story beat, a clear lesson). Do not fix grammar, do not join lines from different places, do not add words. For a video without a transcript, "quote" is "".
 - "moment": one sentence on the moment to pull. With a quote, describe what they are making a point about there. Without a transcript, infer it only from the title and write it like "The moment you explain why…" or "Your answer to…", never claiming what they said.
-- "hook": the first line on screen, at most 9 words, specific to that topic, no clickbait. Never in quotation marks.
+- "hook": the first line on screen, at most 9 words, specific to that topic, no clickbait. Never in quotation marks. Never promise a reveal ("what nobody tells you", "then he built this").
 - "title": the Short's title, at most 8 words.
 - Never write timestamps. Never say you watched, listened to, saw or heard anything.
 
-Voice: plain, warm, direct and confident, like a sharp strategist talking to a peer. Sentences under 20 words. No hype, no exclamation marks, no emoji, no jargon.
+Voice: plain, warm, direct and confident, like a sharp strategist talking to a peer. Short sentences: 16 words or fewer, never 20 or more. No hype, no exclamation marks, no emoji, no jargon.
 No filler: never "in today's world", "unlock", "game-changer", "leverage", "elevate", "seamless", "journey", "empower", "harness", "robust", "crucial". No dashes of any kind. No lists of three. Each of the three leaks opens differently and is built differently: vary sentence shape and length.
 Every number you write must appear in the data exactly as given.
 Never mention AI, models, tools or algorithms. Never use the words free, clip, clips, cut, guarantee, viral. Never invent statistics, percentages, benchmarks or client results. No medical, legal or financial advice. English only.
@@ -159,8 +160,9 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
     channel: ch ? { name: ch.name, subscribers: ch.subscribers, about: ch.description, long_videos_last_90_days: ch.long_last_90d, shorts_last_90_days: ch.shorts_last_90d,
       last_upload: ch.last_upload?.slice(0, 10), typical_views_per_long_video: fmt(ch.median_long_views),
       recent_long_videos_with_a_link_in_description: `${ch.long_with_link} of ${ch.long_checked}` } : { note: "No YouTube channel data. Use only their answers.", link },
-    recent_videos: (ch?.videos ?? []).slice(0, 15).map((v: any) => ({ title: v.title, views: fmt(v.views), published: v.published.slice(0, 10), is_short: v.seconds <= 180 })),
-    answers: { sells: sellsText(answers), ...(answers.editor ? { who_handles_their_content: EDITOR_LABEL[answers.editor] } : {}), offer_price: PRICE[answers.price]?.label, publishes_long_videos: POSTING_LABEL[answers.posting], new_leads_now: LEADS_LABEL[answers.leads], after_a_video_viewers_go_to: LEAK[answers.destination]?.label },
+    // Short ideas come from long videos only (a Short is not a source for a Short); Shorts are listed only when there is no long video
+    recent_videos: ((ch?.long_videos?.length ?? 0) ? ch.long_videos : (ch?.videos ?? []).slice(0, 10)).map((v: any) => ({ title: v.title, views: fmt(v.views), published: v.published.slice(0, 10), is_short: v.seconds <= 180 })),
+    answers: { sells: sellsText(answers), ...(answers.editor ? { who_handles_their_content: EDITOR_LABEL[answers.editor] } : {}), offer_price: PRICE[answers.price]?.label?.replace(/\s*[–—]\s*/g, " to "), publishes_long_videos: POSTING_LABEL[answers.posting], new_leads_now: LEADS_LABEL[answers.leads], after_a_video_viewers_go_to: LEAK[answers.destination]?.label },
     reach: { shorts_known: rc.shorts_known, shorts_last_90_days: rc.shorts_last_90d, shorts_per_month_now: rc.shorts_per_month_now, plan_shorts_per_month: rc.plan_per_month,
       extra_shorts_per_month: rc.extra_shorts_per_month,
       views_per_short: rc.views_per_short.source === "your_shorts" ? `${fmt(rc.views_per_short.low)} (median of their own Shorts)` : `${fmt(rc.views_per_short.low)} to ${fmt(rc.views_per_short.high)} (our working assumption)`,
@@ -170,10 +172,10 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
       : { monthly_views: fmt(m.monthly_views), views_not_turning_into_leads: `$${fmt(m.low.money)} to $${fmt(m.high.money)} a month`,
         people_who_never_find_you: `$${fmt(rc.low.money)} to $${fmt(rc.high.money)} a month`, total_missed_per_month: `$${fmt(tot.low)} to $${fmt(tot.high)}` },
   };
-  const vids = (ch?.videos ?? []) as any[];
+  const vids = [...new Map([...(ch?.long_videos ?? []), ...(ch?.videos ?? [])].map((v: any) => [v.id, v])).values()] as any[];
   const transcripts = Object.fromEntries(vids.filter((v) => caps.has(v.id)).map((v) => [v.title, forModel(caps.get(v.id)!)]));
   const allowed = allowedNumbers(data);
-  const titles = new Set(vids.map((v) => v.title));
+  const titles = new Set((data.recent_videos as any[]).map((v) => v.title)); // only titles the model was shown
   const ask = async (extra: string) => {
     const res: any = await client.beta.messages.create({
       model: MODEL,
@@ -199,7 +201,7 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
       cache_read_input_tokens: (usage.cache_read_input_tokens ?? 0) + (r2.usage.cache_read_input_tokens ?? 0), cache_creation_input_tokens: (usage.cache_creation_input_tokens ?? 0) + (r2.usage.cache_creation_input_tokens ?? 0) };
   }
   const res = { usage };
-  const byTitle = new Map((ch?.videos ?? []).map((v: any) => [v.title, v.id]));
+  const byTitle = new Map(vids.map((v: any) => [v.title, v.id]));
   out.shorts = (out.shorts ?? []).filter((s: any) => !ch || titles.has(s.from_video)).slice(0, 5)
     .map((s: any) => shortGate({ ...s, video_id: byTitle.get(s.from_video) ?? null }, caps));
   out.leaks = (out.leaks ?? []).slice(0, 3);
@@ -214,7 +216,7 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
 }
 
 // Hard clean after the rewrite: dashes become sentence breaks. Nothing else is guessed.
-const tidy = (t: string) => String(t ?? "").replace(/\s*[—–]\s*/g, ", ").replace(/\s+/g, " ").trim();
+const tidy = (t: string) => String(t ?? "").replace(/(\d)\s*[—–]\s*(\$?\d)/g, "$1 to $2").replace(/\s*[—–]\s*/g, ", ").replace(/\s+/g, " ").trim();
 
 // The quote gate (no-watched-claims 12-20): a quote and its timestamp survive only when verbatim in the fetched captions.
 // Any other quoted text or timestamp in the idea is removed; a "moment" that claims a quote it cannot prove falls back to the title.
@@ -411,7 +413,7 @@ Deno.serve(async (req) => {
       // v6: captions for the 5 most-viewed recent long videos (parallel, 8 s cap). No captions = title-based ideas.
       // 12-20 test: from Supabase's servers YouTube refuses the caption fetch (0 of 7 videos: 403 / timeouts), so this is
       // OFF unless AUDIT_CAPTIONS=on. Off = title-based ideas, no quotes, no wait. The quote gate stays in place for when it is on.
-      const capIds = ch && Deno.env.get("AUDIT_CAPTIONS") === "on" ? ch.videos.filter((v: any) => v.seconds > 180).sort((a: any, b: any) => b.views - a.views).slice(0, 5).map((v: any) => v.id) : [];
+      const capIds = ch && Deno.env.get("AUDIT_CAPTIONS") === "on" ? (ch.long_videos ?? []).slice().sort((a: any, b: any) => b.views - a.views).slice(0, 5).map((v: any) => v.id) : [];
       const tc = Date.now();
       const caps = capIds.length ? await fetchTranscripts(capIds, 8000).catch(() => new Map()) : new Map();
       const capMs = Date.now() - tc;

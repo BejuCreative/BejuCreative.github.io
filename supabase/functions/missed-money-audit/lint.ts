@@ -3,7 +3,7 @@
 
 export const BANNED = ["in today's world", "unlock", "game-changer", "game changer", "leverage", "elevate", "seamless", "delve",
   "landscape", "empower", "supercharge", "harness", "robust", "journey", "unleash", "skyrocket", "crucial", "it's not just",
-  "not just about", "the power of", "take it to the next level", "in the world of", "watched", "listened", "we noticed", "free", "clip", "viral", "guarantee"];
+  "not just about", "the power of", "take it to the next level", "every single", "in the world of", "watched", "listened", "we noticed", "free", "clip", "viral", "guarantee"];
 
 export const sentences = (t: string) => String(t ?? "").split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
@@ -32,9 +32,14 @@ export function lint(out: any, allowed: Set<string>, titles: Set<string>) {
   // no repeated sentence shapes: two leaks must not open the same way
   const open = (t: string, n: number) => String(t ?? "").toLowerCase().split(/\s+/).slice(0, n).join(" ");
   const L = out.leaks ?? [];
-  for (const [f, n] of [["evidence", 2], ["what_good_looks_like", 2]] as const) {
+  for (const [f, n] of [["evidence", 2], ["what_good_looks_like", 1]] as const) {
     const seen = new Map<string, number>();
     L.forEach((l: any, i: number) => { const o = open(l[f], n); if (seen.has(o)) p.push(`leak ${seen.get(o)! + 1} and leak ${i + 1} ${f} both open with "${o}"; vary them`); else seen.set(o, i); });
+  }
+  // the same pet adjective in two "what good looks like" lines reads like a template
+  for (const w of ["steady", "consistent", "strong", "powerful", "reliable", "predictable", "seamless", "effortless"]) {
+    const hit = L.map((l: any, i: number) => new RegExp(`\\b${w}`, "i").test(l.what_good_looks_like ?? "") ? i + 1 : 0).filter(Boolean);
+    if (hit.length >= 2) p.push(`leaks ${hit.join(" and ")} what_good_looks_like both use "${w}"; use different words`);
   }
   (out.shorts ?? []).forEach((s: any, i: number) => { if (!titles.has(s.from_video)) p.push(`short ${i + 1}: from_video is not an exact title from recent_videos`); });
   return p;

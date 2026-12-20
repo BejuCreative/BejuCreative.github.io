@@ -53,7 +53,13 @@ Deno.test("v6 lint: catches slop, dashes, invented numbers, long sentences, same
             { title: "C", evidence: "Your offer is hidden.", what_good_looks_like: "Buyers know it." }],
     shorts: [{ from_video: "Nope", moment: "m", hook: "h", title: "t" }] };
   const p = lint(out, allowed, new Set(["Real title"])).join("\n");
-  for (const k of ["unlock", "dash", "number 37", "words; keep under 20", "both open with \"you posted\"", "both open with \"top creators\"", "exact title"]) eq(p.includes(k), true, k);
+  for (const k of ["unlock", "dash", "number 37", "words; keep under 20", "both open with \"you posted\"", "both open with \"top\"", "exact title"]) eq(p.includes(k), true, k);
   eq(p.includes("number 4000"), false);
   eq(lint({ ...out, headline_leak: "You work with a freelancer.", bridge: "", leaks: [], shorts: [] }, allowed, new Set()).length, 0);
+});
+
+Deno.test("v6 lint: same pet adjective across leaks is flagged", () => {
+  const out = { headline_leak: "", bridge: "", shorts: [],
+    leaks: [{ title: "A", evidence: "One.", what_good_looks_like: "A steady flow." }, { title: "B", evidence: "Two.", what_good_looks_like: "Buyers see a steady rhythm." }, { title: "C", evidence: "Three.", what_good_looks_like: "Calls." }] };
+  eq(lint(out, new Set(), new Set()).some((p) => p.includes('"steady"')), true);
 });
