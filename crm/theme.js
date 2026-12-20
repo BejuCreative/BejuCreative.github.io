@@ -8,6 +8,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   var MODE = { frost: "light", graphite: "dark", forest: "dark", ocean: "dark", sunset: "dark" }, t = null, m = null;
   var BG = { frost: "#eef1f8", graphite: "#0b0c0e", forest: "#070805", ocean: "#041226", sunset: "#1a0e16" };
   try { t = localStorage.getItem("beju-crm-look"); m = localStorage.getItem("beju-crm-motion"); } catch (e) {}
+  /* 12-21 (Simas): the new navy menu lives on the light look; show it once on every device, Look can switch back after. */
+  try { if (!localStorage.getItem("beju-crm-navy1221")) { t = "frost"; localStorage.setItem("beju-crm-look", t); localStorage.setItem("beju-crm-navy1221", "1"); } } catch (e) {}
   if (!MODE[t]) t = "frost";
   var h = document.documentElement;
   h.dataset.theme = t; h.dataset.mode = MODE[t]; h.dataset.motion = m === "calm" ? "calm" : "full";
