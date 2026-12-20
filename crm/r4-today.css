@@ -51,3 +51,35 @@ html[data-motion="calm"] .td-ring.is-anim .td-ring-fg{animation:none}
 
 /* r6: the Inbox reader (ops.js; this file loads on every page) and the Today list are scrolled into view below the fixed top bar */
 #ib-conv,#td-list{scroll-margin-top:calc(76px + env(safe-area-inset-top))}
+
+/* 12-20 SIMAS: bento Today. Tiles: To do (wide, left) + Calls (right), then three equal tiles. Phone: one column. */
+.td-page>.bt-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-areas:"todo calls" "todo deliver" "scope replies";align-items:start;gap:var(--ds-s4);margin-top:var(--ds-s4)}
+.bt-grid>.bt-tile{margin:0;display:flex;flex-direction:column;min-width:0}
+#bt-todo{grid-area:todo;align-self:stretch}#bt-calls{grid-area:calls}#bt-deliver{grid-area:deliver}#bt-scope{grid-area:scope}#bt-replies{grid-area:replies}
+.bt-tile .ds-card-h h2{white-space:nowrap}
+.bt-tile .ds-card-h{margin-bottom:var(--ds-s2)}
+.bt-tile .ds-card-h h2{font-size:var(--ds-fs-md);margin:0}
+.bt-tile .ds-card-h .td-mine{margin-left:auto}
+.bt-tile .bt-late{margin-left:auto}
+.bt-tile .bt-late+.td-mine{margin-left:var(--ds-s2)}
+.bt-li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--ds-s2)}
+.bt-li>.ds-row{margin-right:0}
+.bt-acts{display:flex;gap:4px;opacity:.55;transition:opacity .15s}
+.bt-li:hover .bt-acts,.bt-li:focus-within .bt-acts{opacity:1}
+.bt-act{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid var(--ds-line-2);border-radius:var(--ds-r-sm);background:var(--ds-card);color:var(--ds-mute);cursor:pointer}
+.bt-act svg{width:15px;height:15px}
+.bt-act:hover{background:var(--ds-risk-soft);color:var(--ds-risk-ink);border-color:transparent}
+.bt-act.is-ok:hover{background:var(--ds-ok-soft);color:var(--ds-ok-ink)}
+.bt-act[disabled]{opacity:.4;cursor:default}
+.bt-going{opacity:.4;transition:opacity .2s}
+.bt-err{grid-column:1/-1;color:var(--ds-risk-ink);font-size:var(--ds-fs-xs)}
+.bt-empty{display:flex;align-items:center;gap:var(--ds-s2);margin:auto 0;color:var(--ds-mute);font-size:var(--ds-fs-sm)}
+.bt-empty svg{width:16px;height:16px;color:var(--ds-ok)}
+.bt-more>summary,.bt-fold>summary{cursor:pointer;list-style:none;color:var(--ds-mute);font-size:var(--ds-fs-sm);font-weight:600;padding:var(--ds-s2) 0}
+.bt-more>summary::-webkit-details-marker,.bt-fold>summary::-webkit-details-marker{display:none}
+.bt-more>summary:hover,.bt-fold>summary:hover{color:var(--ds-ink)}
+.bt-fold{margin-top:var(--ds-s4)}
+.bt-fold>summary{padding:var(--ds-s3) var(--ds-s1)}
+.bt-fold>summary::before{content:"▸ "}
+.bt-fold[open]>summary::before{content:"▾ "}
+@media (max-width:900px){.td-page>.bt-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"todo" "calls" "deliver" "scope" "replies"}.bt-acts{opacity:1}}

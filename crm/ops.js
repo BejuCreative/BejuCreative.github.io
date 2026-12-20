@@ -303,58 +303,67 @@ function viewToday(D, A) {
   if (!TD_J || now - TD_JAT > 60000) setTimeout(() => tdPaintRisk(A), 0);
   const c4 = tdRiskCard(J);
 
-  /* the Today list */
-  const rows = [];
+  /* 12-20 SIMAS (bento Today): the one long list became tiles, one per kind of work. Every task, promise and promised item has
+     Done (✓) and Remove (✕), so nothing sits in the list forever. Done: call task done_at, promise 'kept', scope item 'live'.
+     Remove: call task closed as dismissed, promise 'void', scope item 'dropped'. Each tile shows 6 rows, the rest under "Show more". */
+  const T = { todo: [], calls: [], deliver: [], replies: [], scope: [] };
   const lateW = at => `late ${age(at)}`;
-  calls.forEach(c => { const g = callGo(c) || { href: "", p: "job", x: "" }; rows.push({ at: c.at, ico: ["phone", "info"], t: c.title, s: c.held ? "Call · Fathom" : "Call", end: hm(c.at), done: (c.end || c.at + 30 * 6e4) < now,
+  calls.forEach(c => { const g = callGo(c) || { href: "", p: "job", x: "" }; T.calls.push({ at: c.at, ico: ["phone", "info"], t: c.title, s: c.held ? "Call · Fathom" : "Call", end: hm(c.at), done: (c.end || c.at + 30 * 6e4) < now,
     href: g.href, p: g.p, x: g.x }); });
-  agreed.forEach(c => rows.push({ at: c.at, ico: ["calendar", "watch"], t: c.title, s: "Agreed on a call · book it", end: hm(c.at), book: bookUrl(c) }));
+  agreed.forEach(c => T.calls.push({ at: c.at, ico: ["calendar", "watch"], t: c.title, s: "Agreed on a call · book it", end: hm(c.at), book: bookUrl(c) }));
+  (S.fathom || []).forEach(f => T.calls.push({ at: ms(f.slot_start) || now, late: true, ico: ["phone", "risk"], t: `${f.lead_name || f.lead_email || "A lead"}: agreed call, card FAILED`,
+    s: f.slot_text ? `Agreed in a Fathom call · ${f.slot_text}` : "Agreed in a Fathom call · no exact time", end: "", href: "?p=calendar", p: "calendar", x: "" }));   // Astra 12-20 #13
   const group = (list, kind) => { const g = new Map(); list.forEach(x => { const k = x.client_id || "?"; (g.get(k) || g.set(k, []).get(k)).push(x); }); return [...g.entries()].map(([cid, L]) => {
     const late = L.filter(x => ms(x.due_at) < now), first = ms(L[0].due_at), posts = kind === "post" ? (D.posts || []).filter(p => p.client_id === cid) : [];
     const word = kind === "post" ? (L.length === 1 ? "post" : "posts") : (L.length === 1 ? "video" : "videos");
     return { at: first, late: !!late.length, ico: kind === "post" ? ["send", "teal"] : ["video", "pink"], logos: tdPlat(posts), t: cname(o, cid), s: late.length ? `${late.length} ${kind === "post" ? (late.length === 1 ? "post" : "posts") : (late.length === 1 ? "video" : "videos")} late${L.length > late.length ? ` · ${L.length - late.length} due today` : ""}` : `${L.length} ${word}${kind === "post" ? " to post" : " to send"}`,
       end: late.length ? lateW(ms(late[0].due_at)) : hm(first), href: cid !== "?" ? `?p=clients&c=${encodeURIComponent(cid)}` : "", p: "clients", x: cid !== "?" ? "c=" + encodeURIComponent(cid) : "" }; }); };
-  group(o.videosDue, "video").forEach(r => rows.push(r));
-  group(o.postsDue, "post").forEach(r => rows.push(r));
-  o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due)).slice(0, 8).forEach(r => rows.push({ at: ms(r.due), late: true, logo: "gmail", t: r.name || r.email, s: "Reply waiting on us", end: `${age(ms(r.due))}`,
+  group(o.videosDue, "video").forEach(r => T.deliver.push(r));
+  group(o.postsDue, "post").forEach(r => T.deliver.push(r));
+  o.waiting.forEach(r => T.replies.push({ at: ms(r.due), late: true, logo: "gmail", t: r.name || r.email, s: "Reply waiting on us", end: `${age(ms(r.due))}`,
     href: `?p=job&id=${encodeURIComponent("lead:" + lc(r.email))}`, p: "job", x: leadX(r.email) }));
-  if (o.waiting.length > 8) rows.push({ at: now, ico: ["mail", "neutral"], t: `${o.waiting.length - 8} more replies waiting`, s: "", end: "", href: "?p=inbox", p: "inbox", x: "" });
-  (S.fathom || []).forEach(f => rows.push({ at: ms(f.slot_start) || now, late: true, ico: ["phone", "risk"], t: `${f.lead_name || f.lead_email || "A lead"}: agreed call, card FAILED`,
-    s: f.slot_text ? `Agreed in a Fathom call · ${f.slot_text}` : "Agreed in a Fathom call · no exact time", end: "", href: "?p=calendar", p: "calendar", x: "" }));   // Astra 12-20 #13
-  if (o.goes.length) rows.push({ at: Math.min(...o.goes.map(g => ms(g.at) || now)), late: true, ico: ["check", "accent"], t: `${o.goes.length} ${o.goes.length === 1 ? "approval" : "approvals"} waiting`, s: "Needs a founder's OK", end: "", href: "?p=approvals", p: "approvals", x: "" });
-  /* 12-20 Hub (unified action queue, plan crm-action-queue-plan-1220.md): open call tasks, open promises, promised scope items due
-     within 2 days (one row per client) and call next steps not in the CRM join this list. Each has an owner; "Mine" hides the other
-     founder's rows (Both / no owner always stay). No owner or no date is said in the row, never dropped. */
+  if (o.goes.length) T.todo.push({ at: Math.min(...o.goes.map(g => ms(g.at) || now)), late: true, ico: ["check", "accent"], t: `${o.goes.length} ${o.goes.length === 1 ? "approval" : "approvals"} waiting`, s: "Needs a founder's OK", end: "", href: "?p=approvals", p: "approvals", x: "" });
   const ownerOf = w => /^(Simas|Benas|Both)$/.test(w || "") ? w : "";
   const emName = e => { const c = (S.clients || []).find(x => (x.emails || []).map(lc).includes(lc(e))); return c ? c.name : e || "A lead"; };
   const leadGo = e => e ? { href: `?p=job&id=${encodeURIComponent("lead:" + lc(e))}`, p: "job", x: leadX(e) } : { href: "", p: "job", x: "" };
   (S.callTasks || []).forEach(t => { const due = ms(t.due_at), g = leadGo(t.lead_email);
-    rows.push({ at: due || now, late: !!due && due < now, ico: ["check", "info"], owner: ownerOf(t.owner), t: t.text, s: `Call task · ${emName(t.lead_email)} · ${ownerOf(t.owner) || "no owner"}${due ? "" : " · no date"}`,
+    T.todo.push({ at: due || now, late: !!due && due < now, ico: ["check", "info"], owner: ownerOf(t.owner), act: ["task", t.id], t: t.text, s: `Call task · ${emName(t.lead_email)} · ${ownerOf(t.owner) || "no owner"}${due ? "" : " · no date"}`,
       end: due ? (due < now ? `late ${age(due)}` : dmy(due)) : "", ...g }); });
   (S.promises || []).filter(p => p.status === "open").forEach(p => { const due = ms(p.due_at), g = leadGo(p.lead_email);
-    rows.push({ at: due || now, late: !!due && due < now, ico: ["mail", "watch"], owner: ownerOf(p.owner), t: p.promise, s: `Promise · ${emName(p.lead_email)} · ${ownerOf(p.owner) || "no owner"}${due ? "" : " · no date"}`,
+    T.todo.push({ at: due || now, late: !!due && due < now, ico: ["mail", "watch"], owner: ownerOf(p.owner), act: ["promise", p.id], t: p.promise, s: `Promise · ${emName(p.lead_email)} · ${ownerOf(p.owner) || "no owner"}${due ? "" : " · no date"}`,
       end: due ? (due < now ? `late ${age(due)}` : dmy(due)) : "", ...g }); });
-  if (Array.isArray(S.scopeItems)) { const soon = new Map();
-    S.scopeItems.filter(i => SC_OPEN.has(i.status) && i.due_at && ms(i.due_at) < now + 2 * DAY).forEach(i => { (soon.get(i.client_id) || soon.set(i.client_id, []).get(i.client_id)).push(i); });
-    soon.forEach((L, cid) => { const late = L.filter(i => ms(i.due_at) < now), first = Math.min(...L.map(i => ms(i.due_at)));
-      rows.push({ at: first, late: !!late.length, ico: ["star", "accent"], owner: "", t: cname(o, cid), s: `${L.length} promised ${L.length === 1 ? "item" : "items"} due${late.length ? ` · ${late.length} overdue` : ""}: ${cut(L.map(i => i.title).join(" · "), 90)}`,
-        end: late.length ? `late ${age(first)}` : dmy(first), href: `?p=clients&c=${encodeURIComponent(cid)}`, p: "clients", x: "c=" + encodeURIComponent(cid) }); }); }
+  if (Array.isArray(S.scopeItems)) S.scopeItems.filter(i => SC_OPEN.has(i.status) && i.due_at && ms(i.due_at) < now + 2 * DAY).forEach(i => { const due = ms(i.due_at);
+    T.scope.push({ at: due, late: due < now, ico: ["star", "accent"], owner: "", act: ["scope", i.id], t: i.title, s: `${cname(o, i.client_id)} · ${SC_AREA[i.area] || i.area || "other"}`,
+      end: due < now ? `late ${age(due)}` : dmy(due), href: `?p=clients&c=${encodeURIComponent(i.client_id)}`, p: "clients", x: "c=" + encodeURIComponent(i.client_id) }); });
+  let fxN = 0;
   if (Array.isArray(S.fxCalls)) { const fx = fxCommitments(S.fxCalls, { clients: S.clients, scope: S.scopeItems, obl: [...(S.obligations || []), ...(S.oblRecent || [])], promises: S.promises, calls: S.calls15 }, now).filter(x => x.late);
-    if (fx.length) rows.push({ at: Math.min(...fx.map(x => x.at)), late: true, ico: ["phone", "risk"], owner: "", t: `${fx.length} call next ${fx.length === 1 ? "step" : "steps"} not in the CRM`, s: "Said on a call over 24 h ago · log each one", end: "", href: "#td-fx", p: "", x: "" }); }
+    fxN = fx.length; if (fx.length) T.todo.push({ at: Math.min(...fx.map(x => x.at)), late: true, ico: ["phone", "risk"], owner: "", t: `${fx.length} call next ${fx.length === 1 ? "step" : "steps"} not in the CRM`, s: "Said on a call over 24 h ago · open the list below", end: "", href: "#td-fx", p: "", x: "" }); }
   const me = (ME && ME.who) || "", mine = localStorage.getItem("beju-td-mine") === "1" && /^(Simas|Benas)$/.test(me);
-  const hidden = mine ? rows.filter(r => r.owner && r.owner !== me && r.owner !== "Both").length : 0;
-  if (mine) for (let k = rows.length - 1; k >= 0; k--) if (rows[k].owner && rows[k].owner !== me && rows[k].owner !== "Both") rows.splice(k, 1);
-  rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
+  const notMine = r => r.owner && r.owner !== me && r.owner !== "Both";
+  let hidden = 0;
+  Object.keys(T).forEach(k => { if (mine) { hidden += T[k].filter(notMine).length; T[k] = T[k].filter(r => !notMine(r)); }
+    T[k].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at); });
   const lead = r => r.logo ? `<i class="ds-ico td-lg">${tdLogo(r.logo, 18)}</i>` : `<i class="ds-ico" data-tone="${r.late && r.ico[0] !== "check" ? "risk" : r.ico[1]}">${tdIcon(r.ico[0])}</i>`;
   const rowEnd = r => `${r.logos && r.logos.length ? `<span class="ds-logos ds-hide-phone">${r.logos.map(p => tdLogo(p, 15)).join("")}</span>` : ""}${r.book ? `<a class="ds-btn sm" href="${esc(safe(r.book))}" target="_blank" rel="noopener noreferrer">Book</a>` : ""}${r.end ? `<span class="ds-pill" data-tone="${r.late ? "risk" : r.done ? "neutral" : "info"}">${esc(r.end)}</span>` : ""}`;
-  const row = r => { const inner = `${lead(r)}<span class="ds-row-main"><span class="ds-row-t">${esc(cut(r.t, 60))}</span>${r.s ? `<span class="ds-row-s">${esc(r.s)}</span>` : ""}</span><span class="ds-row-end">${rowEnd(r)}</span>`;
-    return `<li>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}</li>`; };
-  const list = `<section class="ds-card td-list" id="td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2>${/^(Simas|Benas)$/.test(me) ? `<span class="rl-seg td-mine" role="group" aria-label="Whose tasks"><button type="button" data-tdmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-tdmine="1" aria-pressed="${mine}">Mine</button></span>` : ""}</header>
-    ${hidden ? `<p class="td-note">${nf.format(hidden)} of the other founder's ${hidden === 1 ? "task is" : "tasks are"} hidden (Mine).</p>` : ""}
-    ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
-    ${!o.goesKnown ? `<p class="td-note">Approvals not read yet, so they are not in this list.</p>` : ""}
-    ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
-  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}${fxCard(S, now)}${scopeCard(S, now)}</div>`;
+  const acts = r => r.act ? `<span class="bt-acts"><button type="button" class="bt-act is-ok" data-tdact="done" data-k="${esc(r.act[0])}" data-id="${esc(r.act[1])}" title="Done" aria-label="Done: ${esc(cut(r.t, 40))}">${tdIcon("check")}</button><button type="button" class="bt-act" data-tdact="drop" data-k="${esc(r.act[0])}" data-id="${esc(r.act[1])}" title="Remove, not needed" aria-label="Remove: ${esc(cut(r.t, 40))}">${tdIcon("x")}</button></span>` : "";
+  const row = r => { const inner = `${lead(r)}<span class="ds-row-main"><span class="ds-row-t">${esc(cut(r.t, 70))}</span>${r.s ? `<span class="ds-row-s">${esc(r.s)}</span>` : ""}</span><span class="ds-row-end">${rowEnd(r)}</span>`;
+    return `<li${r.act ? ' class="bt-li"' : ""}>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}${acts(r)}</li>`; };
+  const SHOW = 6;
+  const tile = (k, icon, tone, title, cls, head = "", note = "") => { const L = T[k], late = L.filter(r => r.late).length;
+    return `<section class="ds-card bt-tile ${cls}" id="bt-${k}"><header class="ds-card-h"><i class="ds-ico" data-tone="${late ? "risk" : tone}">${tdIcon(icon)}</i><h2>${title} <span class="ds-count" data-bt-n>${nf.format(L.length)}</span></h2>${late ? `<span class="ds-pill bt-late" data-tone="risk">${nf.format(late)} late</span>` : ""}${head}</header>${note}
+      ${L.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${L.slice(0, SHOW).map(row).join("")}</ul>${L.length > SHOW ? `<details class="bt-more"><summary>Show ${nf.format(L.length - SHOW)} more</summary><ul class="ds-list">${L.slice(SHOW).map(row).join("")}</ul></details>` : ""}`
+        : `<p class="bt-empty">${tdIcon("check")}<span>Nothing here</span></p>`}</section>`; };
+  const mineSeg = /^(Simas|Benas)$/.test(me) ? `<span class="rl-seg td-mine" role="group" aria-label="Whose tasks"><button type="button" data-tdmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-tdmine="1" aria-pressed="${mine}">Mine</button></span>` : "";
+  const notes = `${hidden ? `<p class="td-note">${nf.format(hidden)} of the other founder's ${hidden === 1 ? "item is" : "items are"} hidden (Mine).</p>` : ""}${!o.goesKnown ? `<p class="td-note">Approvals not read yet.</p>` : ""}`;
+  const bento = `<div class="bt-grid" id="td-list">
+    ${tile("todo", "bolt", "accent", "To do", "bt-big", mineSeg, notes)}
+    ${tile("calls", "phone", "info", "Calls", "bt-side")}
+    ${tile("deliver", "video", "pink", "Deliver today", "bt-third")}
+    ${tile("scope", "star", "accent", "Promised, due in 2 days", "bt-third")}
+    ${tile("replies", "mail", "info", "Replies waiting", "bt-third", "", !o.repliesKnown ? `<p class="td-note">Replies not read yet.</p>` : "")}
+  </div>`;
+  const fx = fxCard(S, now), sc = scopeCard(S, now);
+  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${bento}${fx ? `<details class="bt-fold" id="td-fx-fold"${fxN ? " open" : ""}><summary>Said on calls, not in the CRM</summary>${fx}</details>` : ""}<details class="bt-fold"><summary>Everything promised, by client</summary>${sc}</details></div>`;
 }
 /* 12-19: the whole email, not the 60-char preview. The quoted older mail under "On ... wrote:" is cut, since it is already in the list. */
 const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/g, ""); const q = b.search(/\n\s*(On .{4,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
@@ -487,7 +496,7 @@ function viewClients(S) {
     <span class="rl-av">${esc(initials(c.name))}</span><span class="rl-rb"><b>${esc(c.name)}</b><small>${esc(c.show || c.emails[0] || "")}</small></span>
     <span class="rl-cc"><small>Videos owed</small><b>${c.leftKnown ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
-    ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}${sec === "pack" ? packBar(c) : ""}</a>`;
+    ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}${c.plan === "pack" ? packBar(c) : ""}</a>`;
   /* 12-19 wave 2 (Pack): one small bar per client, videos done / bought on open orders (order_progress). Unknown size = "—", no bar. */
   const packBar = c => `<span class="cl2-pb"><small>${c.bought ? `${nf.format(c.done)} / ${nf.format(c.bought)} done` : c.orders ? `${nf.format(c.done)} / ? done` : "—"}</small>${c.bought ? `<span class="rl-bar"><i class="${w5(100 * c.done / c.bought)}"></i></span>` : ""}</span>`;
   /* 12-19 SIMAS: Clients second sidebar. Plan = their open orders (monthly / pack or custom); owner = the founder on the client's lead record (pipeline). */
@@ -499,7 +508,13 @@ function viewClients(S) {
     c.owner = c.emails.map(e => ownerBy[lc(e)]).find(Boolean) || ""; });
   const me = (window.BEJU_CRM_API && ME && ME.who) || "", mine = (localStorage.getItem("beju-cl-mine") === "1") && /^(Simas|Benas)$/.test(me);
   const pool = o.clients.filter(c => (!mine || c.owner === me) && (sec === "late" ? c.late : /^(monthly|pack|past)$/.test(sec) ? c.plan === sec : true));
-  const late = pool.filter(c => c.late), active = pool.filter(c => !c.late && (c.orders || c.monthly || (c.next && ms(c.next.due_at)))), rest = pool.filter(c => !late.includes(c) && !active.includes(c));
+  const late = pool.filter(c => c.late);
+  /* 12-20 SIMAS: three groups. Retainers on top, then packs still being delivered, then clients who paid and got everything.
+     A pack with an unknown size ("?") stays with the open packs, never counted as finished. Late clients sort first in each group. */
+  const lateFirst = L => L.sort((a, b) => (b.late || 0) - (a.late || 0) || ms((a.next || {}).due_at || 9e15) - ms((b.next || {}).due_at || 9e15) || a.name.localeCompare(b.name));
+  const retainers = lateFirst(pool.filter(c => c.plan === "monthly"));
+  const packsOpen = lateFirst(pool.filter(c => c.plan === "pack" && (c.bought == null || c.done < c.bought || c.late)));
+  const rest = pool.filter(c => !retainers.includes(c) && !packsOpen.includes(c)).sort((a, b) => ms(b.lastPaid) - ms(a.lastPaid) || a.name.localeCompare(b.name));
   const arch = S.archived || [];
   /* r8: with Mine on, the tiles count only the pool (own keys, so they never clash with the all-clients numbers on other pages) */
   const sumP = f => pool.reduce((n, c) => n + (+f(c) || 0), 0), mk = k => mine ? k + ".mine" : k;
@@ -518,9 +533,9 @@ function viewClients(S) {
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
     ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
       return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.leftKnown ? nf.format(c.left) : "—"}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
-    ${sec !== "deliver" && late.length ? card("Needs something", `<div class="rl-clist">${late.map(row).join("")}</div>`) : ""}
-    ${sec === "deliver" || (sec === "past" && !active.length) ? "" : card("Working with now", active.length ? `<div class="rl-clist">${active.map(row).join("")}</div>` : empty("No open orders or retainers."))}
-    ${sec !== "deliver" && rest.length ? `<details class="rl-card cl2-past" id="cl2-past"${CL_PAST || sec === "past" || CL_Q ? " open" : ""}><summary class="rl-ch"><h2>Past clients <i class="rl-cnt">${nf.format(rest.length)}</i></h2><span class="rl-link cl2-show" aria-hidden="true"></span></summary><div class="rl-clist">${rest.map(row).join("")}</div></details>` : ""}
+    ${sec === "deliver" ? "" : `${retainers.length || !sec ? card(`Retainers <i class="rl-cnt">${nf.format(retainers.length)}</i>`, retainers.length ? `<div class="rl-clist">${retainers.map(row).join("")}</div>` : empty("No live retainers.")) : ""}
+    ${packsOpen.length || !sec ? card(`Packs in progress <i class="rl-cnt">${nf.format(packsOpen.length)}</i>`, packsOpen.length ? `<div class="rl-clist">${packsOpen.map(row).join("")}</div>` : empty("No packs being delivered.")) : ""}
+    ${rest.length ? `<details class="rl-card cl2-past" id="cl2-past"${CL_PAST || sec === "past" || CL_Q ? " open" : ""}><summary class="rl-ch"><h2>Paid, everything delivered <i class="rl-cnt">${nf.format(rest.length)}</i></h2><span class="rl-link cl2-show" aria-hidden="true"></span></summary><div class="rl-clist">${rest.map(row).join("")}</div></details>` : ""}`}
     ${arch.length ? card("Archived", `<ul class="rl-rows">${arch.map(c => `<li class="rl-row dim"><span class="rl-rb"><b>${esc(c.name)}</b><small>archived ${esc(dmy(c.archived_at))}</small></span><button type="button" class="rl-link" data-ed-now="clientRestore" data-id="${esc(c.id)}">Restore</button></li>`).join("")}</ul>`) : ""}
     <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders${sec === "pack" ? ". Bars = videos delivered / bought on open orders (order_progress); ? = size not set" : ""}. ${go("clients", "Classic client board", "", "rl-link")}</p>
   </div>`;
@@ -1127,6 +1142,22 @@ function wireForms(A) {
 let CACHE_FM = null;
 P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief, newest first."], async A => (CACHE_FM = await loadForms(A)), viewForms, wireForms);
 
+/* 12-20 SIMAS (bento Today): Done / Remove on a task, promise or promised item. One row update, then the row leaves. */
+document.addEventListener("click", async ev => { const b = ev.target.closest("[data-tdact]"); if (!b) return; ev.preventDefault();
+  const A = window.BEJU_CRM_API, li = b.closest("li"), k = b.dataset.k, id = +b.dataset.id, ok = b.dataset.tdact === "done", at = new Date().toISOString();
+  const who = (ME && ME.who) || "Founder";
+  const W = { task: ["call_tasks", { done_at: at, done_by: ok ? who : who + " (removed)" }], promise: ["promises", { status: ok ? "kept" : "void", closed_at: at }],
+    scope: ["scope_items", ok ? { status: "live", done_at: at } : { status: "dropped" }] }[k];
+  if (!A || !W || !id || !li) return;
+  li.classList.add("bt-going"); li.querySelectorAll("button").forEach(x => { x.disabled = true; });
+  try { const r = await A.sb().from(W[0]).update(W[1]).eq("id", id).select("id"); if (r.error) throw r.error; if (!(r.data || []).length) throw new Error("this login may not edit it");
+    if (SNAP) { if (k === "task") SNAP.callTasks = (SNAP.callTasks || []).filter(x => x.id !== id);
+      const L = k === "promise" ? SNAP.promises : k === "scope" ? SNAP.scopeItems : null; (L || []).forEach(x => { if (x.id === id) Object.assign(x, W[1]); }); }
+    const tile = li.closest(".bt-tile"); li.remove();
+    if (tile) { const n = tile.querySelector("[data-bt-n]"); if (n) n.textContent = nf.format(tile.querySelectorAll(".ds-list > li").length); }
+  } catch (e) { li.classList.remove("bt-going"); li.querySelectorAll("button").forEach(x => { x.disabled = false; });
+    li.insertAdjacentHTML("beforeend", `<small class="bt-err">Not saved: ${esc(cut(e.message || String(e), 80))}</small>`); }
+});
 /* 12-20: Today "Both / Mine" chip (action queue owner filter, kept in this browser) */
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-tdmine]"); if (!b) return;
   localStorage.setItem("beju-td-mine", b.dataset.tdmine); window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("overview", {}); });
