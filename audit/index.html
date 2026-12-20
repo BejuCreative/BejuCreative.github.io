@@ -468,7 +468,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
       <div class="hp" aria-hidden="true"><label>Website<input id="website" tabindex="-1" autocomplete="off"></label></div>
       <p class="err" id="gateErr" role="alert"></p>
       <button class="btn full" type="submit" id="gateBtn">Show my full report</button>
-      <p class="note">One email with your report, then a few short notes on closing these leaks. Leave any time.</p>
+      <p class="note" id="consentNote">One email with your report, then a few short notes on closing these leaks. Leave any time.</p>
     </form>
   </section>
 
@@ -922,10 +922,11 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     S.first = nm.split(" ")[0].replace(/^./, c => c.toUpperCase()).slice(0, 30);
     S.email = email; save();
     const r = S.report;
+    const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
     try {
       await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
         answers: S.answers, low: r.math.low.money, high: r.math.high.money, headline_leak: r.headline_leak,
-        video_id: S.video_id || "", keyword: S.keyword || "audit", ...attrib() }, 12000);
+        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 12000);
     } catch (_) { /* never block the report on the lead call */ }
     S.unlocked = true; save();
     T("lead_submit", { email, ...aid() });

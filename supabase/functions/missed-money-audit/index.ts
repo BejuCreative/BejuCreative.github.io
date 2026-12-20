@@ -412,6 +412,10 @@ Deno.serve(async (req) => {
       const answers = cleanLoose(body.answers);
       const videoId = String(body.video_id ?? "").replace(/[^\w-]/g, "").slice(0, 40);
       const keyword = String(body.keyword ?? "").replace(/[^\w-]/g, "").slice(0, 40).toLowerCase() || "audit";
+      // Consent record for GHL (Simas's side emails nobody without it): the page sends the exact gate wording it showed.
+      const consent = body.consent === true;
+      const consentText = String(body.consent_text ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 300);
+      const consentAt = new Date().toISOString();
 
       // Trust the stored run (not the browser) for the numbers and the tier.
       const run = okId ? await runById(auditId) : null;
@@ -427,7 +431,8 @@ Deno.serve(async (req) => {
       // GHL handover contract (agreed with Simas's side 12-19): the seven v1 fields stay exactly as they were
       // (12-20: lead_keyword, not keyword). v2 adds tier ("hot"/"warm"/"cold"), total_low, total_high, channel_name, src ("audit"). Flat payload.
       const ghlPayload = { first_name: first, email, channel_url: channelUrl, answers, report_url: reportUrl, video_id: videoId, lead_keyword: keyword,
-        tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName, src: "audit" };
+        tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName, src: "audit",
+        consent, consent_text: consentText, consent_at: consentAt };
       const hook = Deno.env.get("GHL_AUDIT_WEBHOOK");
       let ghl = "skipped";
       if (hook) {
