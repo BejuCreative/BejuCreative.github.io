@@ -7,7 +7,7 @@
 "use strict";
 const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", GOAL = +(window.BEJU_CRM || {}).monthlyGoal || 10000;
 const STEPS = [["bj-dm-sent", "DM sent"], ["bj-optin", "Email captured"], ["bj-nurture-done", "Nurture done"], ["bj-booked", "Call booked"], ["bj-noshow", "No-show"], ["paid", "Paid"]];
-const PAID = ["paid", "bj-paid", "bj-client", "client"], TEST = ["test", "internal-test"];
+const PAID = ["stripe-paid", "paid", "bj-paid", "bj-client", "client"], TEST = ["test", "internal-test"];
 const FUNNEL = t => t.startsWith("bj-") && t !== "bj-client";
 const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 const tAt = (r, t) => { const v = (r.tag_at || {})[t]; return v ? { at: new Date(String(v).split("|")[0]), est: /\|est$/.test(v) } : null; };
@@ -55,9 +55,9 @@ function view(d, A) {
     <ol class="ibd-steps">${STEPS.map(([, l], i) => `<li><span>${esc(l)}</span><b>${counts[i]}</b><small>${pct(i) || "&nbsp;"}</small></li>`).join("")}</ol>
     <p class="ibd-mut">${mrr != null ? `Goal: MRR ${A.usd(mrr)} of ${A.usd(GOAL)}, ${A.usd(Math.max(0, GOAL - mrr))} to go. ` : ""}${anyEst ? "Some dates are estimates: GHL keeps no tag date, so a tag seen on the first sync counts from the day the contact was added." : ""}</p></section>`;
   /* 2. per video */
-  const vids = [...new Set(rows.flatMap(r => r.tags.filter(t => /^bj-v-/.test(t))))].sort();
-  const vrow = v => { const R = rows.filter(r => has(r, v)), kw = {};
-    R.forEach(r => r.tags.filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
+  const vids = [...new Set(rows.flatMap(r => (r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t))))].sort();
+  const vrow = v => { const R = rows.filter(r => (r.tags_ever || r.tags).includes(v)), kw = {};
+    R.forEach(r => (r.tags_ever || r.tags).filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
     const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
     const c = s => R.filter(r => inP(stepAt(r, s))).length;
     return `<tr><td><b>${esc(v.slice(5).toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c("bj-optin")}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
@@ -78,10 +78,10 @@ function view(d, A) {
   const last = r => `<span class="ibd-c">Last message ${esc(when(r.last_msg_at))}</span>`;
   const human = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Needs a human <span class="ibd-n">${noshow.length + unpaid.length + handR.length + bad.length}</span></h2></div>
     ${[["No-show, not rebooked", noshow, last], ["Call done 24 h+ ago, no payment", unpaid, r => `<span class="ibd-c">Call ${esc(r.cf.booking_start_local)}</span>`],
-       ["AI DM hand-offs", handR, last, hand.length ? "" : "The hand-off tag is not set yet."], ["Bad email stuck in the DM", bad, last]].map(([l, R, c, why]) =>
+       ["AI DM hand-offs and \"stop\" replies", handR, r => `<span class="ibd-c">${r.tags.includes("bj-dm-stop") ? "said stop · " : ""}Last message ${esc(when(r.last_msg_at))}</span>`, hand.length ? "None yet. The AI bot is not live." : "The hand-off tag is not set yet."], ["Bad email stuck in the DM", bad, last]].map(([l, R, c, why]) =>
       `<h3>${esc(l)} <span class="ibd-n">${R.length}</span></h3>${R.length ? `<ul class="ibd-l">${R.map(r => `<li><div class="ibd-who">${who(r)}</div>${c(r)}</li>`).join("")}</ul>` : `<p class="ibd-mut">${esc(why || "None.")}</p>`}`).join("")}</section>`;
   return `<div class="ibd">${funnel}${videos}
-    <div class="ibd-2">${list("Hot leads to act on today", hot, last, "No hot leads without a booked call.")}
+    <div class="ibd-2">${list("Hot leads to act on today · score ≥ 15", hot, last, "No hot leads without a booked call.")}
     ${list("Upcoming calls", calls, r => `<span class="ibd-c"><b>${esc(r.cf.booking_start_local)}</b>${r.cf.booking_status ? ` · ${esc(r.cf.booking_status)}` : ""}</span>`, "No calls booked.")}</div>
     ${human}${list("Re-engage pool", re, last, "Nobody in the re-engage pool.")}
     <p class="ibd-mut ibd-foot">GHL sub-account BJ, read-only, synced every 30 min. ${rows.length} funnel contacts shown${showTest ? " (test contacts included)" : ""}; test contacts and existing clients are hidden.</p></div>`;

@@ -1,0 +1,37 @@
+/* ghlhub.css: the GHL hub page (ghlhub.js). */
+.gx{display:grid;gap:var(--ds-s4)}
+.gx-accs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--ds-s3)}
+.gx-acc{display:grid;gap:8px;padding:var(--ds-s4);border-radius:var(--rl-r-card);background:var(--ds-card);box-shadow:var(--ds-sh-1);color:var(--ds-ink);text-decoration:none;position:relative;transition:box-shadow var(--ds-t) var(--ds-ease)}
+.gx-acc:hover{box-shadow:var(--ds-sh-2)} .gx-acc.on{box-shadow:0 0 0 2px var(--ds-accent),var(--ds-sh-2)}
+.gx-acc>b{font-size:var(--ds-fs-md);font-weight:600}
+.gx-tag{position:absolute;top:14px;right:14px;font-size:var(--ds-fs-xs);padding:2px 8px;border-radius:var(--ds-r-pill);background:var(--ds-accent-soft);color:var(--ds-accent-2);font-weight:600}
+.gx-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.gx-kv i{font-style:normal;font-weight:600;color:var(--ds-ink);margin-right:4px;font-size:var(--ds-fs-sm)}
+.gx-warn{font-size:var(--ds-fs-xs);color:var(--ds-risk-ink);font-weight:600} .gx-ok{font-size:var(--ds-fs-xs);color:var(--ds-ok-ink)}
+.gx-alert{background:var(--ds-risk-soft);box-shadow:none} .gx-alert ul{margin:0;padding-left:18px;color:var(--ds-risk-ink);font-weight:500}
+.gx-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ds-s4)}
+.gx-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--ds-s3);margin-bottom:var(--ds-s3);flex-wrap:wrap}
+.gx-sec h2{margin:0;font-size:var(--ds-fs-md);font-weight:600}
+.gx-sec h3{margin:var(--ds-s4) 0 var(--ds-s2);font-size:var(--ds-fs-sm);font-weight:600;color:var(--ds-ink-2)} .gx-sec h3 small{font-weight:450;color:var(--ds-mute);margin-left:6px}
+.gx-sec h3:first-child{margin-top:0}
+.gx-mut{color:var(--ds-mute);font-size:var(--ds-fs-sm);margin:0}
+.gx-l{list-style:none;margin:0;padding:0}
+.gx-l li{display:flex;justify-content:space-between;align-items:center;gap:var(--ds-s3);padding:9px 0;border-bottom:1px solid var(--ds-line);font-size:var(--ds-fs-sm)}
+.gx-l li:last-child{border-bottom:0} .gx-l li>span:first-child{display:grid;min-width:0} .gx-l small{color:var(--ds-mute);font-size:var(--ds-fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gx-l a{color:var(--ds-accent)}
+.gx-c{font-size:var(--ds-fs-xs);color:var(--ds-mute);white-space:nowrap}
+.gx-pill{font-size:var(--ds-fs-xs);font-weight:600;padding:2px 9px;border-radius:var(--ds-r-pill);white-space:nowrap;background:var(--ds-neutral-soft);color:var(--ds-neutral-ink)}
+.gx-pill.live{background:var(--ds-ok-soft);color:var(--ds-ok-ink)} .gx-pill.draft{background:var(--ds-watch-soft);color:var(--ds-watch-ink)} .gx-pill.bad{background:var(--ds-risk-soft);color:var(--ds-risk-ink)}
+.gx-st{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gx-st li{display:grid;grid-template-columns:minmax(90px,1.2fr) 2fr 36px 70px;align-items:center;gap:10px;font-size:var(--ds-fs-sm)}
+.gx-st b{text-align:right;font-variant-numeric:tabular-nums} .gx-st small{color:var(--ds-mute);font-size:var(--ds-fs-xs);text-align:right}
+.gx-bar{height:8px;border-radius:var(--ds-r-pill);background:var(--ds-card-2);overflow:hidden;box-shadow:var(--ds-ring)} .gx-bar i{display:block;height:100%;background:var(--ds-accent);border-radius:inherit}
+.gx-bar .w0{width:0}.gx-bar .w10{width:10%}.gx-bar .w20{width:20%}.gx-bar .w30{width:30%}.gx-bar .w40{width:40%}.gx-bar .w50{width:50%}.gx-bar .w60{width:60%}.gx-bar .w70{width:70%}.gx-bar .w80{width:80%}.gx-bar .w90{width:90%}.gx-bar .w100{width:100%}
+.gx-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:var(--ds-s3)}
+.gx-nums span{display:grid;padding:var(--ds-s3);border-radius:var(--ds-r);background:var(--ds-card-2);font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.gx-nums b{font-size:var(--ds-fs-xl);font-weight:600;color:var(--ds-ink);letter-spacing:var(--ds-track-num)}
+.gx-nums .bad{background:var(--ds-risk-soft)} .gx-nums .bad b{color:var(--ds-risk-ink)}
+.gx-chips{display:flex;flex-wrap:wrap;gap:6px}
+.gx-chip{font-size:var(--ds-fs-xs);padding:3px 10px;border-radius:var(--ds-r-pill);background:var(--ds-card-2);box-shadow:var(--ds-ring);color:var(--ds-ink-2)} .gx-chip b{margin-left:4px}
+.gx-foot{text-align:center} .gx-foot a{color:var(--ds-accent)}
+@media (max-width:900px){.gx-2{grid-template-columns:1fr}}
