@@ -86,7 +86,8 @@ f.addEventListener('submit', async e => {
   e.preventDefault(); say('');
   const bad = [...f.querySelectorAll('[required]')].find(el => !el.checkValidity());
   if (bad) { bad.focus(); bad.reportValidity(); return; }
-  go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
+  if (go.disabled) return;   // in-flight guard: no double submit (Astra 12-20)
+  go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
   try {
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
       name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: f.elements.consent.checked,
@@ -96,7 +97,7 @@ f.addEventListener('submit', async e => {
     f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
   } catch (err) {
     const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email hello@bejucreative.digital.");
-  } finally { go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
+  } finally { go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
 });
 </script>
 </body>
