@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -81,13 +81,14 @@ async function readSnap(A) {
     sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
     A.all("scope_items", "id,client_id,area,title,detail,due_at,status").catch(() => null),   // 12-20: what we promised each client (Hub fills it, read-only here)
     A.all("fathom_calls", "recording_id,title,start_at,end_at,emails,client_id,lead_email,action_items,share_url", q => q.gte("start_at", new Date(now - 14 * DAY).toISOString())).catch(() => null),   // 12-20 Hub: said on a call -> must be in the CRM
-    A.all("promises", "id,lead_email,promise,status", q => q.gte("created_at", new Date(now - 60 * DAY).toISOString())).catch(() => null),
+    A.all("promises", "id,lead_email,promise,status,owner,due_at", q => q.or(`status.eq.open,created_at.gte.${new Date(now - 60 * DAY).toISOString()}`)).catch(() => null),
+    A.all("call_tasks", "id,touch_id,lead_email,text,owner,due_at", q => q.is("done_at", null)).catch(() => null),   // 12-20 action queue: open call tasks
     A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -321,12 +322,35 @@ function viewToday(D, A) {
   (S.fathom || []).forEach(f => rows.push({ at: ms(f.slot_start) || now, late: true, ico: ["phone", "risk"], t: `${f.lead_name || f.lead_email || "A lead"}: agreed call, card FAILED`,
     s: f.slot_text ? `Agreed in a Fathom call · ${f.slot_text}` : "Agreed in a Fathom call · no exact time", end: "", href: "?p=calendar", p: "calendar", x: "" }));   // Astra 12-20 #13
   if (o.goes.length) rows.push({ at: Math.min(...o.goes.map(g => ms(g.at) || now)), late: true, ico: ["check", "accent"], t: `${o.goes.length} ${o.goes.length === 1 ? "approval" : "approvals"} waiting`, s: "Needs a founder's OK", end: "", href: "?p=approvals", p: "approvals", x: "" });
+  /* 12-20 Hub (unified action queue, plan crm-action-queue-plan-1220.md): open call tasks, open promises, promised scope items due
+     within 2 days (one row per client) and call next steps not in the CRM join this list. Each has an owner; "Mine" hides the other
+     founder's rows (Both / no owner always stay). No owner or no date is said in the row, never dropped. */
+  const ownerOf = w => /^(Simas|Benas|Both)$/.test(w || "") ? w : "";
+  const emName = e => { const c = (S.clients || []).find(x => (x.emails || []).map(lc).includes(lc(e))); return c ? c.name : e || "A lead"; };
+  const leadGo = e => e ? { href: `?p=job&id=${encodeURIComponent("lead:" + lc(e))}`, p: "job", x: leadX(e) } : { href: "", p: "job", x: "" };
+  (S.callTasks || []).forEach(t => { const due = ms(t.due_at), g = leadGo(t.lead_email);
+    rows.push({ at: due || now, late: !!due && due < now, ico: ["check", "info"], owner: ownerOf(t.owner), t: t.text, s: `Call task · ${emName(t.lead_email)} · ${ownerOf(t.owner) || "no owner"}${due ? "" : " · no date"}`,
+      end: due ? (due < now ? `late ${age(due)}` : dmy(due)) : "", ...g }); });
+  (S.promises || []).filter(p => p.status === "open").forEach(p => { const due = ms(p.due_at), g = leadGo(p.lead_email);
+    rows.push({ at: due || now, late: !!due && due < now, ico: ["mail", "watch"], owner: ownerOf(p.owner), t: p.promise, s: `Promise · ${emName(p.lead_email)} · ${ownerOf(p.owner) || "no owner"}${due ? "" : " · no date"}`,
+      end: due ? (due < now ? `late ${age(due)}` : dmy(due)) : "", ...g }); });
+  if (Array.isArray(S.scopeItems)) { const soon = new Map();
+    S.scopeItems.filter(i => SC_OPEN.has(i.status) && i.due_at && ms(i.due_at) < now + 2 * DAY).forEach(i => { (soon.get(i.client_id) || soon.set(i.client_id, []).get(i.client_id)).push(i); });
+    soon.forEach((L, cid) => { const late = L.filter(i => ms(i.due_at) < now), first = Math.min(...L.map(i => ms(i.due_at)));
+      rows.push({ at: first, late: !!late.length, ico: ["star", "accent"], owner: "", t: cname(o, cid), s: `${L.length} promised ${L.length === 1 ? "item" : "items"} due${late.length ? ` · ${late.length} overdue` : ""}: ${cut(L.map(i => i.title).join(" · "), 90)}`,
+        end: late.length ? `late ${age(first)}` : dmy(first), href: `?p=clients&c=${encodeURIComponent(cid)}`, p: "clients", x: "c=" + encodeURIComponent(cid) }); }); }
+  if (Array.isArray(S.fxCalls)) { const fx = fxCommitments(S.fxCalls, { clients: S.clients, scope: S.scopeItems, obl: [...(S.obligations || []), ...(S.oblRecent || [])], promises: S.promises, calls: S.calls15 }, now).filter(x => x.late);
+    if (fx.length) rows.push({ at: Math.min(...fx.map(x => x.at)), late: true, ico: ["phone", "risk"], owner: "", t: `${fx.length} call next ${fx.length === 1 ? "step" : "steps"} not in the CRM`, s: "Said on a call over 24 h ago · log each one", end: "", href: "#td-fx", p: "", x: "" }); }
+  const me = (ME && ME.who) || "", mine = localStorage.getItem("beju-td-mine") === "1" && /^(Simas|Benas)$/.test(me);
+  const hidden = mine ? rows.filter(r => r.owner && r.owner !== me && r.owner !== "Both").length : 0;
+  if (mine) for (let k = rows.length - 1; k >= 0; k--) if (rows[k].owner && rows[k].owner !== me && rows[k].owner !== "Both") rows.splice(k, 1);
   rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
   const lead = r => r.logo ? `<i class="ds-ico td-lg">${tdLogo(r.logo, 18)}</i>` : `<i class="ds-ico" data-tone="${r.late && r.ico[0] !== "check" ? "risk" : r.ico[1]}">${tdIcon(r.ico[0])}</i>`;
   const rowEnd = r => `${r.logos && r.logos.length ? `<span class="ds-logos ds-hide-phone">${r.logos.map(p => tdLogo(p, 15)).join("")}</span>` : ""}${r.book ? `<a class="ds-btn sm" href="${esc(safe(r.book))}" target="_blank" rel="noopener noreferrer">Book</a>` : ""}${r.end ? `<span class="ds-pill" data-tone="${r.late ? "risk" : r.done ? "neutral" : "info"}">${esc(r.end)}</span>` : ""}`;
   const row = r => { const inner = `${lead(r)}<span class="ds-row-main"><span class="ds-row-t">${esc(cut(r.t, 60))}</span>${r.s ? `<span class="ds-row-s">${esc(r.s)}</span>` : ""}</span><span class="ds-row-end">${rowEnd(r)}</span>`;
     return `<li>${r.href && !r.book ? `<a class="ds-row${r.done ? " td-done" : ""}" href="${esc(r.href)}" data-hb-p="${esc(r.p)}"${r.x ? ` data-hb-x="${esc(r.x)}"` : ""}>${inner}</a>` : `<div class="ds-row">${inner}</div>`}</li>`; };
-  const list = `<section class="ds-card td-list" id="td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
+  const list = `<section class="ds-card td-list" id="td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="accent">${tdIcon("bolt")}</i><h2>Today <span class="ds-count">${nf.format(rows.length)}</span></h2>${/^(Simas|Benas)$/.test(me) ? `<span class="rl-seg td-mine" role="group" aria-label="Whose tasks"><button type="button" data-tdmine="0" aria-pressed="${!mine}">Both</button><button type="button" data-tdmine="1" aria-pressed="${mine}">Mine</button></span>` : ""}</header>
+    ${hidden ? `<p class="td-note">${nf.format(hidden)} of the other founder's ${hidden === 1 ? "task is" : "tasks are"} hidden (Mine).</p>` : ""}
     ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
     ${!o.goesKnown ? `<p class="td-note">Approvals not read yet, so they are not in this list.</p>` : ""}
     ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
@@ -1103,6 +1127,9 @@ function wireForms(A) {
 let CACHE_FM = null;
 P.forms = page("Brief forms", ["Brief <em class=\"sf\">forms</em>", "Who filled in the brief, newest first."], async A => (CACHE_FM = await loadForms(A)), viewForms, wireForms);
 
+/* 12-20: Today "Both / Mine" chip (action queue owner filter, kept in this browser) */
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-tdmine]"); if (!b) return;
+  localStorage.setItem("beju-td-mine", b.dataset.tdmine); window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("overview", {}); });
 /* 12-19: Clients "Both / Mine" chip (each founder's choice, kept in this browser) */
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-clmine]"); if (!b) return;
   localStorage.setItem("beju-cl-mine", b.dataset.clmine); const sec = new URLSearchParams(location.search).get("s");
