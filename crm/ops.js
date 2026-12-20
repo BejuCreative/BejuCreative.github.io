@@ -723,13 +723,14 @@ function viewMoney(S, A) {
     links: pgCard("Stripe links", `<label class="ds-field r4-find">${pgI("search")}<input id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, a name…" aria-label="Find a Stripe link"></label><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="r4-kc" id="rl-sl-n"></span>`, pgL("stripe", 18), "money") };
   const two = `<div class="rl-two"><div class="rl-col2">${C.unpaid}${C.ren}${C.paid}</div><div class="rl-col2">${C.ret}${C.exp}${C.links}</div></div>`;
   const over = m.overdueUsd + m.pastDueUsd;
-  const why = pgInfo(["USD. MRR = live Stripe retainers. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance).",
+  const why = pgInfo(["USD. MRR = live Stripe retainers. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance). All-time revenue = every payment, refunds and voided ones out.",
     "Unpaid = scope pages sent and not paid. Overdue = sent more than 7 days ago, plus failed retainer charges.",
     `Stripe payments are read-only here (refund in Stripe); bank / PayPal payments can be added and voided. Read ${esc(ago(o.at))}.`]);
   return `<div class="ds-page r4-pg r4-money">
     <div class="ds-hrow" data-stagger>
       ${pgHl({ icon: "renew", tone: "money", key: "money.mrr", label: "Monthly recurring", text: m.mrr == null ? "—" : usd(m.mrr), bar: pct, sub: `${Math.round(pct)}% of ${usd(GOAL)}`, href: "?p=money&s=retainers", p: "money", x: "s=retainers" })}
       ${pgHl({ icon: "money", tone: "ok", key: "money.month", label: "Paid this month", text: usd(m.month), sub: `${m.monthN} payment${m.monthN === 1 ? "" : "s"}${m.monthOther.length ? ` + ${esc(m.monthOther.map(money).join(", "))}` : ""}`, href: "?p=money&s=paid", p: "money", x: "s=paid" })}
+      ${pgHl({ icon: "chart", tone: "info", key: "money.alltime", label: "All-time revenue", text: usd(m.allTime), sub: `${m.allN} payments${m.allSince ? ` since ${esc(dmy(m.allSince))}` : ""}${m.allOther.length ? ` + ${esc(m.allOther.map(money).join(", "))}` : ""}`, href: "?p=money&s=paid", p: "money", x: "s=paid" })}
       ${pgHl({ icon: "send", tone: over > 0 ? "risk" : "watch", key: "money.unpaid", label: "Unpaid", text: usd(m.unpaidUsd), sub: over > 0 ? `<span class="r4-bad"><span data-m="money.overdue">${usd(over)}</span> overdue</span>` : `<span data-m="money.overdue">${usd(0)}</span> overdue`, href: "?p=money&s=unpaid", p: "money", x: "s=unpaid" })}
       ${pgHl({ icon: "calendar", tone: "watch", key: "renewals.due", label: "Renewals, 14 days", text: nf.format(o.renewals.length), sub: o.renewals.length ? `next ${esc(dmy(o.byStage.renewal.slice().sort((a, b) => ms(a.due) - ms(b.due))[0].due))}` : "none due", href: "?p=clients&s=renewals", p: "clients", x: "s=renewals" })}
     </div>

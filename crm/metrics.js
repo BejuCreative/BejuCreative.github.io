@@ -268,7 +268,8 @@ function ops(S, now, opt) {
   const M = mrr(S.retainers), goal = o.goal || 10000, mo = dayOf(now).slice(0, 7);
   const monthPays = pays.filter(p => dayOf(p.paid_at).slice(0, 7) === mo), usdOnly = p => !p.currency || lc(p.currency) === "usd";
   const overdue = scopesOut.filter(s => now - t(s.sent_at) > OVERDUE_DAYS * DAYMS), pastDue = (S.retainers || []).filter(r => r.status === "past_due");
-  const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], mrrOther: M ? M.other : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length,
+  const money = { mrr: M ? M.mrr : null, goal, live: M ? M.live : [], mrrOther: M ? M.other : [], ending: M ? M.ending : [], month: sum(monthPays.filter(usdOnly), p => p.amount), monthOther: monthPays.filter(p => !usdOnly(p)), monthN: monthPays.length, allTime: sum(pays.filter(usdOnly), p => p.amount), allN: pays.length, allOther: pays.filter(p => !usdOnly(p)), allSince: pays.map(p => p.paid_at).filter(Boolean).sort()[0] || null,   /* 12-21 SIMAS: all-time revenue on Money */
+   
     unpaid: scopesOut.sort((a, b) => t(a.sent_at) - t(b.sent_at)), unpaidUsd: sum(scopesOut.filter(usdOnly), s => s.amount), overdue, overdueUsd: sum(overdue.filter(usdOnly), s => s.amount), pastDue, pastDueUsd: sum(pastDue.filter(usdOnly), r => +r.amount || 0),
     recent: pays.filter(p => now - t(p.paid_at) <= 30 * DAYMS).sort((a, b) => t(b.paid_at) - t(a.paid_at)) };
   /* per client. 12-19 r4: left = videos OWED this paid period (owedByClient, one rule); leftKnown false = not known (no rpc rows, or no
