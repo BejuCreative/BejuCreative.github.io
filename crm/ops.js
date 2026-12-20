@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -84,11 +84,12 @@ async function readSnap(A) {
     A.all("promises", "id,lead_email,promise,status,owner,due_at", q => q.or(`status.eq.open,created_at.gte.${new Date(now - 60 * DAY).toISOString()}`)).catch(() => null),
     A.all("call_tasks", "id,touch_id,lead_email,text,owner,due_at", q => q.is("done_at", null)).catch(() => null),   // 12-20 action queue: open call tasks
     A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
+    sb.rpc("crm_ready_leads").then(r => r.error || !r.data || Array.isArray(r.data) || !("all" in r.data) ? null : r.data, () => null),   // 12-20 Simas: leads ready to push today
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -299,9 +300,13 @@ function viewToday(D, A) {
     <b class="ds-hl-num"><span data-count="td.vids" data-m="due.videos">${nf.format(vids.length)}</span></b>
     <span class="ds-hl-foot">${plats.length ? `<span class="ds-logos">${plats.map(p => tdLogo(p)).join("")}</span>` : ""}<span class="ds-hl-sub">${vLate ? `<span class="r4-bad">${nf.format(vLate)} late</span> · ` : ""}<span data-m="due.posts">${nf.format(o.n["due.posts"])}</span> posts due</span></span></a>`;
   /* 4. clients at risk: painted from the cached journey, else a skeleton that reveals */
-  const J = TD_J || undefined;   // last good read stays on screen; a stale one refreshes in the background
-  if (!TD_J || now - TD_JAT > 60000) setTimeout(() => tdPaintRisk(A), 0);
-  const c4 = tdRiskCard(J);
+  /* 4. 12-20 SIMAS: "Need attention" became leads ready to send: scraped and claimed (push_ledger status scraped), not yet pushed
+     to Instantly. crm_ready_leads(); null = not read, shown as "—", never a guess. Need attention still lives on Clients. */
+  const RL = S.readyLeads, rlOld = RL && RL.oldest ? ms(RL.oldest) : 0;
+  const c4 = `<a class="ds-card ds-headline td-ready" href="?p=outreach" data-hb-p="outreach" data-tone="ok" data-tilt="3">
+    <span class="ds-hl-label"><i class="ds-ico" data-tone="ok">${tdIcon("send")}</i><span>Leads ready to send</span></span>
+    <b class="ds-hl-num"><span data-count="td.ready" data-m="leads.ready">${RL ? nf.format(+RL.all || 0) : "—"}</span></b>
+    <span class="ds-hl-foot"><span class="ds-hl-sub">${RL ? `Simas ${nf.format(+RL.simas || 0)} · Benas ${nf.format(+RL.benas || 0)}${rlOld ? ` · oldest ${esc(age(rlOld))}` : ""}` : "Not read yet"}</span></span></a>`;
 
   /* 12-20 SIMAS (bento Today): the one long list became tiles, one per kind of work. Every task, promise and promised item has
      Done (✓) and Remove (✕), so nothing sits in the list forever. Done: call task done_at, promise 'kept', scope item 'live'.
