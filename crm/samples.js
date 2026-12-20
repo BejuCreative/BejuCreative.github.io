@@ -158,6 +158,10 @@ function cardEl(c, now) {
 /* ---------------- page state ---------------- */
 let A = null, M = null, LAST = null, OPEN = new Set(), LIM = {}, HOLDS_OPEN = false, FIRST = true, PAN = null, CELEB = new Set(), TAB = 0, CU_DONE = false;
 let WHO = "";   // r5 #42: the owner filter, read-only: "" = all, "S" = Simas, "B" = Benas (the card's owner: the pipeline owner, else the inbox that got the yes)
+/* r6 #18: the last choice is kept on this device; with none saved, the signed-in founder's own side */
+const WHO_K = "beju-sm-who", WHO_OK = ["", "S", "B"];
+const whoSaved = () => { try { const v = localStorage.getItem(WHO_K); return WHO_OK.includes(v) ? v : null; } catch { return null; } };
+{ const v = whoSaved(); if (v != null) WHO = v; }
 const root = () => document.getElementById("sm");
 
 function view() {
@@ -169,7 +173,7 @@ function view() {
     </section>
     <div class="ds-tabs sm-who" role="group" aria-label="Whose samples">${[["", "All"], ["S", "Simas"], ["B", "Benas"]].map(([k, l]) => `<button type="button" data-who="${k}" class="${k === WHO ? "on" : ""}" aria-pressed="${k === WHO}">${l}</button>`).join("")}</div>
     <div class="sm-tabs" role="tablist" aria-label="Stages">${COLS.map((c, i) => `<button type="button" role="tab" class="sm-tab" id="sm-tab-${c[0]}" data-tab="${i}" aria-controls="sm-col-${c[0]}" aria-selected="${i === 0}"><span>${c[1]}</span><b class="sm-tc" data-tc="${c[0]}">0</b></button>`).join("")}</div>
-    <div class="sm-wrap"><div class="sm-board" id="sm-board">${COLS.map((c, i) => `<section class="sm-col" id="sm-col-${c[0]}" data-col="${c[0]}" aria-labelledby="sm-h-${c[0]}">
+    <div class="sm-wrap"><div class="sm-board" id="sm-board">${COLS.map((c, i) => `<section class="sm-col${i === 0 ? " is-cur" : ""}" id="sm-col-${c[0]}" data-col="${c[0]}" aria-labelledby="sm-h-${c[0]}">
       <header class="sm-ch"><span class="sm-step" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span><h2 id="sm-h-${c[0]}">${c[1]}</h2><span class="sm-lt" data-lt="${c[0]}"></span><b class="sm-cnt" data-cnt="${c[0]}" aria-label="0 cards">0</b></header>
       <div class="sm-list" data-list="${c[0]}"></div><button type="button" class="sm-older" data-older="${c[0]}" aria-expanded="false" hidden></button></section>`).join("")}</div></div>
     <div class="sm-quiet" id="sm-quiet"><span class="sm-qt" aria-live="polite"></span><ul class="sm-holds" id="sm-holds" hidden></ul></div>
@@ -193,6 +197,8 @@ function tiles(m) {
   el.querySelector('[data-ts="today"]').textContent = T.today === 1 ? "sample ready or sent today" : "samples ready or sent today";
   el.querySelector('[data-ts="pct"]').textContent = T.sent ? `${T.won} of ${T.sent} sent samples paid` : "no sample sent yet";
   el.querySelector('[data-ts="sent"]').textContent = `${T.sent === 1 ? "sample" : "samples"} sent, all time${T.sent ? ` · ${T.week} this week` : ""}`;
+  /* r6 #18: the tiles always count both sides; say so when the board shows one side */
+  if (WHO) el.querySelectorAll(".sm-ts").forEach(n => { n.textContent += " · both sides"; });
   const mx = Math.max(1, ...T.days), sp = el.querySelector(".sm-spark"); sp.title = `Built per day, last 14 days: ${T.days.join(", ")}`;
   const bars = () => [...sp.children].forEach((b, i) => { b.style.setProperty("--h", (T.days[i] / mx).toFixed(3)); b.classList.toggle("now", i === 13); b.classList.toggle("z", !T.days[i]); });
   if (CU_DONE || !motion()) bars(); else requestAnimationFrame(() => requestAnimationFrame(bars));   // the first paint: the bars grow up
@@ -283,7 +289,8 @@ function tabTo(i, smooth) {
 }
 function setTab(i) {
   if (i === TAB && document.querySelector('.sm-tab[aria-selected="true"]')?.dataset.tab === String(i)) return;
-  TAB = i; document.querySelectorAll(".sm-tab").forEach(t => { const on = +t.dataset.tab === i; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on) { const s = t.parentElement; s.scrollTo({ left: t.offsetLeft - (s.clientWidth - t.offsetWidth) / 2, behavior: motion() ? "smooth" : "auto" }); } });
+  TAB = i; document.querySelectorAll("#sm-board > .sm-col").forEach((c, k) => c.classList.toggle("is-cur", k === i));   /* r6 #9: the phone board is as tall as this column (CSS) */
+  document.querySelectorAll(".sm-tab").forEach(t => { const on = +t.dataset.tab === i; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on) { const s = t.parentElement; s.scrollTo({ left: t.offsetLeft - (s.clientWidth - t.offsetWidth) / 2, behavior: motion() ? "smooth" : "auto" }); } });
 }
 
 /* ---------------- the sample panel ---------------- */
@@ -417,12 +424,18 @@ document.addEventListener("keydown", ev => {
 }, true);
 
 /* ---------------- wiring ---------------- */
+function setWho(k) {
+  WHO = k; const el = root(); if (!el) return;
+  el.querySelectorAll(".sm-who [data-who]").forEach(b => { const on = b.dataset.who === k; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  LIM = {}; paint();
+}
 function wire(api) {
   A = api; const el = root(); if (!el) return;
   closePanel(true); NODES.clear(); OPEN.clear(); LIM = {}; HOLDS_OPEN = false; LAST = null; FIRST = true; CU_DONE = false; TAB = 0;   // a new visit: no glide, no glow, numbers count up once
   paint();
+  if (whoSaved() == null && api && api.me) api.me().then(me => { const k = me && me.who === "Simas" ? "S" : me && me.who === "Benas" ? "B" : ""; if (k && whoSaved() == null && root() === el) setWho(k); }, () => {});
   el.addEventListener("click", ev => {
-    const wb = ev.target.closest("[data-who]"); if (wb) { WHO = wb.dataset.who; wb.parentNode.querySelectorAll("[data-who]").forEach(b => { const on = b === wb; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); LIM = {}; paint(); return; }
+    const wb = ev.target.closest("[data-who]"); if (wb) { setWho(wb.dataset.who); try { localStorage.setItem(WHO_K, WHO); } catch {} return; }
     const card = ev.target.closest(".sm-card"); if (card) { openPanel(card.dataset.k, card); return; }
     const ob = ev.target.closest("[data-older]"); if (ob) { const id = ob.dataset.older, rc = M ? M.by[id].filter(c => !c.old).length : 0;
       if (ob.dataset.do === "more") LIM[id] = (LIM[id] || CAP) + CAP; else if (ob.dataset.do === "older") { OPEN.add(id); LIM[id] = rc + CAP; } else { OPEN.delete(id); LIM[id] = CAP; }

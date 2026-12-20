@@ -148,7 +148,8 @@ const isLate = i => i.status !== "live" && i.status !== "dropped" && i.status !=
 const firstName = n => String(n || "").split(/\s+/).find(w => w && !/\.$/.test(w)) || "the client";   // "Dr. Ann Lee" → "Ann"
 const catName = (cat, c) => cat[1].replace("{n}", firstName(c.name));
 const ownChip = (o, k) => `<span class="fc-own ${OWN[lc(o)] || ""}">${esc(o)}${k != null ? ` <b>${k}</b>` : ""}</span>`;
-const badge = m => `<span class="fc-badge s-${m.state}">${esc(BADGE[m.state])}${m.n ? ` · ${m.n}` : ""}</span>`;
+/* r6 #33: the number names its unit: items past due (Behind) or due within 48 h (At risk) */
+const badge = m => `<span class="fc-badge s-${m.state}">${esc(BADGE[m.state])}${m.n ? ` · ${m.n} ${m.state === "behind" ? "overdue" : "due in 48 h"}` : ""}</span>`;
 const barOf = (live, total, cls = "") => { const pct = total ? Math.round(100 * live / total) : 0; return `<span class="fc-bar${cls}" role="img" aria-label="${live} of ${total} live"><i data-fw="${total ? Math.max(live ? 3 : 0, pct) : 0}"></i></span>`; };
 const bar = m => barOf(m.live, m.total);
 const lk = (u, label) => `<a class="fc-lk" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}">${ic("link")}<span>Open</span></a>`;

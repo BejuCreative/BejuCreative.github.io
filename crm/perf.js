@@ -149,7 +149,7 @@ function model(x) {
     const st = !cur ? "due" : cur.status === "sent" ? "sent" : cur.status === "held" ? "held" : cur.status === "sending" ? "sending" : "draft";
     return { key, email: c.client_email || (rc && rc.email) || key, name: (rc && rc.name) || c.client_name || (cur && cur.data.client && cur.data.client.name) || key,
       kind: c.kind || "", mrr: +c.mrr_usd || 0, plan: planName(c.plan_label), started: c.started_at || null, flag: c.flag || null, oldest: +c.oldest_unposted_days || 0, proof: c.proof_line || "",
-      made, posted, hasPlan, planMade: hasPlan ? (SH ? SH.plan.made : +P.plan_made || 0) : made, planTotal: hasPlan ? (SH ? SH.plan.total : +P.plan_total) : null, basis: P ? P.plan_basis : null,
+      made, board: !!SH, posted, hasPlan, planMade: hasPlan ? (SH ? SH.plan.made : +P.plan_made || 0) : made, planTotal: hasPlan ? (SH ? SH.plan.total : +P.plan_total) : null, basis: P ? P.plan_basis : null,
       posts, waiting, viewsBy, views: fresh.reduce((a, v) => a + (+v.views || 0), 0), spark: series(fresh), cdOf, dViews: x.cd ? sumD(CD.filter(r => !stale(r.platform) && +r.our_views > 0), "our_views") : undefined, asOf: posts.map(p => p.as_of).filter(Boolean).sort().pop() || null,
       acc: PORD.map(p => x.acc.find(a => lc(a.email) === key && a.platform === p)).filter(Boolean), reads: (x.reads || []).filter(r => lc(r.client_email) === key), share: x.share.filter(s => lc(s.client_email) === key),
       checking: new Set(x.sug.filter(s => lc(s.client_email) === key).map(s => s.delivery_id)).size, isRep: !!rc, reason: rc ? rc.reason : "", inbox: rc ? rc.inbox : "", all, cur, st };
@@ -246,14 +246,14 @@ function heroHTML() {
   const sinceH = hrs(O.last), toH = O.next ? (O.next - Date.now()) / 36e5 : null, cyc = isFinite(sinceH) ? Math.min(1, sinceH / SYNC_EVERY_H) : 0;
   const dots = PORD.map(p => { const h = health(p); if (!h) return ""; const bad = stale(p), tip = srcTip(p);
     return `<span class="pf-hs ${bad ? "r" : "g"}" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}">${pIcon(p)}<small>${esc(bad ? (p === "instagram" && !h.ok ? "paused" : "old") : dur(hrs(h.last_ok_at)))}</small></span>`; }).join("");
-  const sync = `<span class="pf-sync" title="${esc(`Numbers update every ${SYNC_EVERY_H} hours. Last update: ${at(O.last)}.${O.checking ? ` ${O.checking} ${O.checking === 1 ? "link" : "links"} being checked.` : ""}`)}">${ring(cyc, "pf-cyc")}<span>${O.last ? `Updated ${esc(dur(sinceH))} ago` : "Not updated yet"}${toH == null ? "" : toH > 0 ? ` · next sync in ${esc(dur(toH))}` : " · next sync due"}</span><span class="pf-pds">${dots}</span></span>`;
+  const sync = `<span class="pf-sync" title="${esc(`Numbers update every ${SYNC_EVERY_H} hours. Last update: ${at(O.last)}.${O.checking ? ` ${O.checking} ${O.checking === 1 ? "link" : "links"} being checked.` : ""}`)}">${ring(cyc, "pf-cyc")}<span>${O.last ? `Channels checked ${esc(dur(sinceH))} ago` : "Channels not checked yet"}${toH == null ? "" : toH > 0 ? ` · next sync in ${esc(dur(toH))}` : " · next sync due"}</span><span class="pf-pds">${dots}</span></span>`;
   const asof = `As of ${at(O.last)}`;
   const tMade = `<div class="pf-t" title="${esc(`${asof}. Finished Shorts we delivered on current plans and orders. ${int(O.made)} delivered in total, all time.`)}">
       <span class="pf-tl">${ic("video")}Shorts made</span><div class="pf-tr"><b class="pf-big">${cnt(O.planMade)}<i>/ ${int(O.planTotal)}</i></b><span class="pf-rw">${ring(pct / 100)}<em>${pct == null ? "–" : pct + "%"}</em></span></div>
-      <small class="pf-ts">of current plans</small></div>`;
-  const tPost = `<div class="pf-t" title="${esc(`${asof}. Delivered Shorts we found on the clients' channels.`)}">
+      <small class="pf-ts"><span class="pf-lg">of current plans${D.clients.every(c => c.board) ? " · client board" : ""}</span><span class="pf-sm">${D.clients.every(c => c.board) ? "client board" : "of current plans"}</span></small></div>`;
+  const tPost = `<div class="pf-t" title="${esc(`${asof}. Delivered Shorts we found on the clients' channels, out of all Shorts delivered, all time. ${int(O.posting)} of ${int(D.clients.length)} paying clients post.`)}">
       <span class="pf-tl">${ic("send")}Posted by clients</span><b class="pf-big">${cnt(O.posted)}<i>/ ${int(O.made)}</i></b>${bar(O.made ? O.posted / O.made : 0)}
-      <small class="pf-ts">of all Shorts delivered, all time · ${int(O.posting)} of ${int(D.clients.length)} clients post</small></div>`;
+      <small class="pf-ts"><span class="pf-lg">on channels, all time</span><span class="pf-sm">on their channels</span></small></div>`;
   const g = gainOf(O.spark);
   const tViews = `<div class="pf-t pf-t-v" title="${esc(`${asof}. Views on the Shorts we made, per platform. A platform with old data is not added in.`)}">
       <span class="pf-tl">${ic("eye")}<span class="pf-lg">Views on our Shorts</span><span class="pf-sm">Our views</span></span><b class="pf-big">${cnt(O.views)}</b>${spark(O.spark, "pf-sp-h")}
@@ -268,7 +268,7 @@ function heroHTML() {
 /* ---------------- 2. client list ---------------- */
 function row(c) {
   const { esc, initials } = A, dot = c.flag === "rescue" && c.waiting.length ? ["r", `${c.waiting.length} not posted yet · oldest ${c.oldest} d`] : c.proof || c.flag === "upsell" || c.flag === "proof" ? ["g", c.proof || "Doing better than their usual Shorts"] : null;
-  return `<a class="pf-item" href="?p=perf&amp;k=${encodeURIComponent(c.key)}" data-pf-c="${esc(c.key)}" title="${esc(`${c.name} · ${c.hasPlan ? `${int(c.planMade)} / ${int(c.planTotal)}` : int(c.made)} made · ${int(c.posted)} posted`)}"${SEL === c.key ? ' aria-current="true"' : ""}>
+  return `<a class="pf-item" href="?p=perf&amp;k=${encodeURIComponent(c.key)}" data-pf-c="${esc(c.key)}" title="${esc(`${c.name} · ${c.hasPlan ? `${int(c.planMade)} / ${int(c.planTotal)}` : int(c.made)} made (${c.board ? "client board, " : ""}${c.basis === "month" ? "this month" : c.basis === "orders" ? "Shorts bought" : "all time"}) · ${int(c.posted)} posted (found on their channels, all time)`)}"${SEL === c.key ? ' aria-current="true"' : ""}>
     <span class="av">${esc(initials(c.name))}</span>
     <span class="grow"><span class="t">${esc(c.name)}</span><span class="s">${c.hasPlan ? `${int(c.planMade)} / ${int(c.planTotal)}` : int(c.made)} made · ${int(c.posted)} posted</span>${bar(c.hasPlan ? c.planMade / c.planTotal : c.made ? 1 : 0, c.hasPlan ? "" : "z")}</span>
     ${dot ? `<i class="pf-pd ${dot[0]}" role="img" aria-label="${esc(dot[1])}" title="${esc(dot[1])}"></i>` : ""}</a>`;
@@ -281,11 +281,11 @@ function detail(c) {
   if (!c) return empty("users", "No clients yet");
   const asof = c.asOf ? `As of ${A.dLabel(c.asOf)}` : "No numbers yet", g = gainOf(c.spark);
   const head = `<header class="pf-ch"><span class="av pf-av">${esc(initials(c.name))}</span><div class="pf-cn"><h2>${esc(c.name)}</h2><div class="pf-chips">${c.plan ? `<span class="chip">${esc(c.plan)}</span>` : ""}${c.mrr ? `<span class="chip g">${esc(A.usd(c.mrr))} / mo</span>` : ""}${c.flag === "rescue" && c.waiting.length ? `<span class="chip r" title="${esc(`${c.waiting.length} delivered Shorts are not on their channels yet`)}">${ic("clock")}Oldest waits ${c.oldest} d</span>` : ""}${c.proof ? `<span class="chip pf-proof" title="${esc(c.proof)}">${ic("star")}Proof</span>` : ""}</div></div></header>`;
-  const sMade = `<div class="pf-t" title="${esc(`${asof}. Finished, delivered Shorts only.${c.basis === "month" ? ` ${int(c.made)} delivered in total, all time.` : ""}`)}"><span class="pf-tl">${ic("video")}Made</span>
+  const sMade = `<div class="pf-t" title="${esc(`${asof}. ${c.board ? "From the client board: f" : "F"}inished, delivered Shorts only. The Clients panel counts its own billing period, so its numbers can differ.${c.basis === "month" ? ` ${int(c.made)} delivered in total, all time.` : ""}`)}"><span class="pf-tl">${ic("video")}Made</span>
       <div class="pf-tr"><b class="pf-big">${cnt(c.planMade)}${c.hasPlan ? `<i>/ ${int(c.planTotal)}</i>` : ""}</b>${c.hasPlan ? `<span class="pf-rw">${ring(c.planMade / c.planTotal)}<em>${Math.round(100 * c.planMade / c.planTotal)}%</em></span>` : ""}</div>
-      <small class="pf-ts">${c.basis === "month" ? `this month · ${int(c.made)} all time` : c.basis === "orders" ? "of Shorts bought" : "all time"}</small></div>`;
+      <small class="pf-ts">${c.basis === "month" ? `this month · ${int(c.made)} all time` : c.basis === "orders" ? "of Shorts bought" : "all time"}${c.board ? `<span class="pf-lg"> · client board</span>` : ""}</small></div>`;
   const sPost = `<div class="pf-t" title="${esc(`${asof}. Delivered Shorts we found on their channels.`)}"><span class="pf-tl">${ic("send")}Posted</span><b class="pf-big">${cnt(c.posted)}<i>/ ${int(c.made)}</i></b>${bar(c.made ? c.posted / c.made : 0)}
-      <small class="pf-ts">${c.waiting.length ? `${int(c.waiting.length)} not posted yet` : c.made ? "all posted" : "nothing delivered"}</small></div>`;
+      <small class="pf-ts"><span class="pf-lg">on their channels · </span>${c.waiting.length ? `${int(c.waiting.length)} not posted yet` : c.made ? "all posted" : "nothing delivered"}</small></div>`;
   const sViews = `<div class="pf-t pf-t-v" title="${esc(`${asof}. Views on the Shorts we made. A platform with old data is not added in.`)}"><span class="pf-tl">${ic("eye")}<span class="pf-lg">Views on our Shorts</span><span class="pf-sm">Our views</span></span><b class="pf-big">${c.posts.length ? cnt(c.views) : "–"}</b>${c.posts.length ? spark(c.spark, "pf-sp-h") : ""}
       <span class="pf-pcs">${c.viewsBy.map(v => `<span class="pf-pc${v.stale ? " st" : ""}"${v.stale ? ` title="${esc(staleTip(v.p))}"` : ""}>${pIcon(v.p)}${esc(int(v.views))}${v.stale ? `<i class="pf-pd r"></i>` : ""}</span>`).join("")}${c.dViews !== undefined ? dx(c.dViews, true) : g ? `<span class="pf-dx up">▲ +${esc(int(g))}<small>in ${D.days.length} d</small></span>` : ""}${c.posts.length ? "" : `<small class="pf-ts">no posted Short yet</small>`}</span></div>`;
   const sFol = `<div class="pf-t"${c.acc.length ? "" : ` title="No channel linked"`}><span class="pf-tl">${ic("users")}Followers</span>
@@ -511,7 +511,7 @@ function view(d, api) {
   const k = api.lc(new URLSearchParams(location.search).get("k") || "");
   SEL = d.clients.length ? (d.clients.find(c => c.key === k) || d.clients.find(c => c.key === SEL) || d.clients[0]).key : null;
   return `<div class="pf" id="pf">${heroHTML()}
-    <div class="pf-wrap${RAIL ? " rail" : ""}" id="pf-wrap"><nav class="card sp-card pf-side" aria-label="Clients"><div class="pf-sh" title="Monthly plan, open pack, or paid in the last 60 days. Ever paid on the Dashboard counts everyone who ever paid."><b>Active clients</b><span>${d.clients.length}</span><button type="button" class="pf-col" data-pf-rail aria-expanded="${!RAIL}" aria-controls="pf-list" aria-label="${RAIL ? "Show the client list" : "Shrink the client list"}" title="${RAIL ? "Show the client list" : "Shrink the client list"}">${api.ic(RAIL ? "chev" : "back")}</button></div><div class="pf-list" id="pf-list">${d.clients.map(row).join("")}</div></nav>
+    <div class="pf-wrap${RAIL ? " rail" : ""}" id="pf-wrap"><nav class="card sp-card pf-side" aria-label="Clients"><div class="pf-sh" title="Monthly plan, open pack, or paid in the last 60 days. Not the same list as Active clients on Clients. Ever paid on the Dashboard counts everyone who ever paid."><b>Paying clients</b><span>${d.clients.length}</span><button type="button" class="pf-col" data-pf-rail aria-expanded="${!RAIL}" aria-controls="pf-list" aria-label="${RAIL ? "Show the client list" : "Shrink the client list"}" title="${RAIL ? "Show the client list" : "Shrink the client list"}">${api.ic(RAIL ? "chev" : "back")}</button></div><div class="pf-list" id="pf-list">${d.clients.map(row).join("")}</div></nav>
       <section class="card sp-card pf-main" id="pf-detail" aria-live="polite">${detail(cur())}</section></div></div>`;
 }
 /* CSS variables from data-v (CSSOM: the CSP allows no inline styles) + count-ups; bars, rings and numbers start from 0 when motion is on */

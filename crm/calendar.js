@@ -118,7 +118,7 @@ function events(D) {
     const done = o.status === "done", missed = o.status === "missed";
     const ev = { id: "obl:" + o.id, kind: k, at, end: at, title: cn(o.client_id), client: cn(o.client_id), what: o.title || "", clientId: o.client_id, owner: o.owner || "", note: o.note || "",
       done, missed, late: !done && (missed || at < now), status: o.status, oblId: o.id };
-    const g = k + "|" + o.client_id + "|" + ymd(at); (OG.get(g) || OG.set(g, []).get(g)).push(ev); });
+    const g = k + "|" + o.client_id + "|" + ymd(at) + (k === "post" ? (ev.late ? "|late" : "|open") : ""); (OG.get(g) || OG.set(g, []).get(g)).push(ev); });   /* r6 #5: late posting slots get their own chip, apart from the ones still due */
   /* many of one kind for one client on one day (Judy: 80 videos of one order share a due date) = ONE chip; the popover lists them */
   OG.forEach((Lg, g) => { if (Lg.length === 1) return out.push(Lg[0]); Lg.sort((a, b) => a.at - b.at); const f = Lg[0], open = Lg.filter(x => !x.done);
     out.push({ ...f, id: "oblg:" + g, group: Lg, oblId: (open[0] || f).oblId, what: "", note: "", owner: [...new Set(Lg.map(x => x.owner).filter(Boolean))].join(", "),
@@ -147,7 +147,7 @@ const byDay = Lx => { const m = new Map(); Lx.forEach(e => { const d = ymd(e.at)
 /* ---------- pieces ---------- */
 const kcls = e => `k-${e.kind}${e.held ? " held" : ""}${e.agreed ? " agreed" : ""}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
 const nG = (e, one, many) => `${e.group.length} ${e.group.length === 1 ? one : many}`;
-const lab = e => e.group ? (e.kind === "video" ? `${e.title}: ${nG(e, "video", "videos")}` : e.kind === "post" ? `${e.title}: ${nG(e, "posting slot", "posting slots")}` : `${e.title}: ${nG(e, "renewal", "renewals")}`)
+const lab = e => e.group ? (e.kind === "video" ? `${e.title}: ${nG(e, "video", "videos")} promised` : e.kind === "post" ? `${e.title}: ${nG(e, "posting slot", "posting slots")}` : `${e.title}: ${nG(e, "renewal", "renewals")}`)
   : e.kind === "post" ? `Posting day · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.kind === "sched" ? `${e.title} · ${e.posts.length} post${e.posts.length === 1 ? "" : "s"}` : e.title;
 const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.agreed ? ". Agreed on a call, not booked yet" : e.cancelled ? ". Cancelled" : e.late ? (e.kind === "sched" ? ". A post failed" : ". Late") : e.done ? ". Done" : ""}`;
 /* an all-day chip (week / day row, month cell, agenda) */
@@ -242,18 +242,20 @@ function month(d, vis) {
   return `<div class="gc-month gc-w${weeks}"><div class="gc-mw">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<small>${x}</small>`).join("")}</div><div class="gc-mb">${cells}</div></div>`;
 }
 function agRow(e) {
-  const when = e.timed ? span(e) : e.kind === "sched" ? `From ${hm(e.at)}` : e.kind === "task" || e.ret ? "All day" : `By ${hm(e.at)}`;
+  const when = e.timed ? span(e) : e.kind === "sched" ? `From ${hm(e.at)}` : e.kind === "task" || e.ret ? "All day" : e.group && e.kind === "video" ? "Period ends" : `By ${hm(e.at)}`;
   const side = e.kind === "sched" ? logos(e.plats, 16) : e.kind === "call" && (e.clientId || e.email) ? avatar(e) : "";
   const sub = e.kind === "call" ? (e.agreed ? "Agreed on a call, not booked" : e.cancelled ? "Cancelled" : e.what) : e.kind === "sched" ? (e.failed ? `${e.failed} failed` : "") : e.late && !e.done ? "Late" : "";
   return `<li><button type="button" class="gc-ar ${kcls(e)}" data-ev="${esc(e.id)}" aria-label="${esc(tip(e))}"><span class="gc-at">${esc(when)}</span><i class="gc-dot" aria-hidden="true"></i>
     <span class="gc-am"><b>${esc(lab(e))}</b>${sub ? `<small>${esc(cut(sub, 80))}</small>` : ""}</span>${side ? `<span class="gc-as">${side}</span>` : ""}</button></li>`;
 }
+/* r6 #5: one time order across calls, slots and posts; "All day" rows (to-dos, renewals) on top */
+const allDay = e => e.kind === "task" || e.ret ? 1 : 0;
 function agenda(d, vis) {
   const t = today(), end = addD(d, 14), m = byDay(vis.filter(e => { const x = ymd(e.at); return x >= d && x < end; }));
   const days = [...m.keys()].sort();
   if (d <= t && t < end && !m.has(t)) days.push(t), days.sort();
   if (!days.length) return `<div class="gc-agenda"><div class="ds-empty"><i class="ds-ico lg" data-tone="neutral">${I("calendar")}</i><b>Nothing in these 14 days</b><p>${esc(fd(d, { day: "numeric", month: "short" }))} to ${esc(fd(addD(end, -1), { day: "numeric", month: "short" }))}.</p></div></div>`;
-  return `<div class="gc-agenda"><ol>${days.map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
+  return `<div class="gc-agenda"><ol>${days.map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => allDay(b) - allDay(a) || a.at - b.at);
     return `<li class="gc-ad${x === t ? " now" : ""}"><button type="button" class="gc-adate" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}"><b>${+x.slice(8)}</b><small>${esc(fd(x, { month: "short", weekday: "short" }))}</small></button>
       ${Lx.length ? `<ul>${Lx.map(agRow).join("")}</ul>` : `<p class="gc-note gc-free">Nothing booked or due today.</p>`}</li>`; }).join("")}</ol></div>`;
 }
@@ -439,7 +441,8 @@ function bad(f, inp, msg) {
 }
 function unbad(f) { const er = f.querySelector(".gc-ferr"); if (er) { er.hidden = true; er.textContent = ""; } f.querySelectorAll("[aria-invalid]").forEach(x => { x.removeAttribute("aria-invalid"); x.removeAttribute("aria-describedby"); }); }
 async function save(f) {
-  if (ST.saving || !ST.api) return;
+  if (!ST.api) return;
+  if (ST.saving) { ST.api.toast("Still saving the last to-do. Try again in a moment."); return; }   /* r6 #26: say why the click did nothing */
   const A = ST.api, title = f.title.value.trim(), due = f.due.value, owner = (f.querySelector("input[name=owner]:checked") || {}).value || "Both", detail = f.detail.value.trim() || null;
   if (!title) return bad(f, f.title, "Write what the to-do is.");
   if (!isD(due)) return bad(f, f.due, "Pick a date.");
@@ -458,7 +461,7 @@ async function save(f) {
     /* the save is slow: if the user opened another popover meanwhile, leave it and the date alone (r3 #38) */
     const mine = f.dataset.form === "rail" || (f.isConnected && ST.pop && ST.pop.type === "add");
     if (f.dataset.form === "rail") { ST.plus = false; f.reset(); } else if (mine) closePop(false);
-    if (t && t.data) { ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; if (mine && onCal() && qs().get("d") + "|" + view() === at0) setUrl({ d: due }); if (onCal()) paint(); }
+    if (t && t.data) { if (!(ST.D.tasks || []).some(x => x.id === t.data.id)) ST.D.tasks = (ST.D.tasks || []).concat(t.data); EV_FOR = null; if (mine && onCal() && qs().get("d") + "|" + view() === at0) setUrl({ d: due }); if (onCal()) paint(); }
     else if (!onCal()) {}   // the user left the calendar meanwhile: don't pull them back (r4 #32)
     else if (window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE("calendar", Object.fromEntries(qs().entries()));   // re-read; the DB copies the card into tasks
     else paint();

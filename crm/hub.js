@@ -267,7 +267,7 @@ function viewSupervisor(d) {
       ${hHl({ icon: "bolt", tone: nWork ? "ok" : "neutral", key: "sup.work", label: "AIs working", text: nf.format(nWork), sub: `of ${A.length}${nDown ? ` · <span class="r4-bad">${nDown} down</span>` : ""}${nBlk + nFail ? ` · <span class="r4-bad">${nf.format(nBlk + nFail)} alert${nBlk + nFail === 1 ? "" : "s"}</span>` : ""}` })}
       ${hHl({ icon: "flag", tone: need.length ? "risk" : "ok", key: "sup.need", label: "Needs you", text: nf.format(need.length), sub: need.length ? "oldest first below" : "nothing waits" })}
       ${hHl({ icon: "board", tone: "money", key: "sup.tasks", label: "AI tasks open", text: nf.format(openH.length) })}
-      ${hHl({ icon: "check", tone: bad > ok ? "risk" : "ok", key: "sup.rate", label: "Jobs worked, 7 d", text: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", sub: `${nf.format(ok)} done · ${nf.format(bad)} failed` })}
+      ${hHl({ icon: "check", tone: bad > ok ? "risk" : "ok", key: "sup.rate", label: "AI jobs worked, 7 d", text: ok + bad ? Math.round(100 * ok / (ok + bad)) + "%" : "—", sub: `${nf.format(ok)} done · ${nf.format(bad)} failed` })}
     </div>
     <div class="r4-two">
       ${hCard(`Needs you <span class="ds-count">${need.length}</span>`, need.length ? `<ul class="hb-oks">${need.sort((a, b) => a.at - b.at).slice(0, 12).map(needRow).join("")}</ul>${need.length > 12 ? `<p class="r4-kc">${need.length - 12} more in Approvals and Tasks</p>` : ""}` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>Nothing waits for you</b></div>`, "", "flag", "risk")}
@@ -377,13 +377,13 @@ function viewAutomations(d) {
   const hidB = bad.some(x => AUTO_CAT === "All" || x.cat === AUTO_CAT) ? "" : " hidden";   // 12-19 wave 2: failing / late on top, healthy ones folded
   return `<div class="ds-page r4-pg hb-wrap">
     <div class="ds-hrow" data-stagger>
-      ${hHl({ icon: "alert", tone: bad.length ? "risk" : "ok", key: "auto.bad", label: "Need a look", text: nf.format(bad.length), sub: bad.length ? [badF ? `${nf.format(badF)} with a failed run` : "", bad.length - badF ? `${nf.format(bad.length - badF)} late` : ""].filter(Boolean).join(" · ") : "all healthy" })}
-      ${hHl({ icon: "x", tone: fail24 ? "risk" : bad.length ? "neutral" : "ok", key: "auto.fail", label: "Failed runs, 24 h", text: nf.format(fail24), p: "integrations" })}
+      ${hHl({ icon: "alert", tone: badF ? "risk" : bad.length ? "watch" : "ok", key: "auto.bad", label: "Need a look", text: nf.format(bad.length), sub: bad.length ? [badF ? `${nf.format(badF)} with a failed run` : "", bad.length - badF ? `${nf.format(bad.length - badF)} late` : ""].filter(Boolean).join(" · ") : "all healthy" })}
+      ${hHl({ icon: "x", tone: fail24 ? "risk" : bad.length ? "neutral" : "ok", key: "auto.fail", label: "Cron runs failed, 24 h", text: nf.format(fail24), p: "integrations" })}
       ${hHl({ icon: "check", tone: bad.length ? "neutral" : "ok", key: "auto.ok", label: "Fired OK, month", text: runs ? (Math.round(1000 * ok / runs) / 10) + "%" : "—", sub: `${nf.format(runs)} runs` })}
       ${hHl({ icon: "bolt", tone: "money", key: "auto.n", label: "Jobs", text: nf.format(L.length), sub: `${L.filter(x => x.src === "Supabase cron").length} Supabase · ${L.filter(x => x.src !== "Supabase cron").length} Mac` })}
     </div>
     <div class="hb-fchips" role="group" aria-label="Filter by category">${chips}</div>
-    ${bad.length ? `<section class="ds-card r4-badsec"${hidB}><header class="ds-card-h"><i class="ds-ico" data-tone="risk">${hI("alert")}</i><h2 class="w2-h">Need a look <span class="ds-count">${bad.length}</span></h2>${hInfo([`Cron "OK" = the job fired; whether the sync worked shows on Integrations.`, `Late = no run for twice its schedule. Read ${esc(ago(d.at))}.`])}</header><ul class="ds-list r4-jobs">${bad.map(jc).join("")}</ul></section>` : `<div class="ds-card ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No job failed or is late</b></div>`}
+    ${bad.length ? `<section class="ds-card r4-badsec"${hidB}><header class="ds-card-h"><i class="ds-ico" data-tone="${badF ? "risk" : "watch"}">${hI("alert")}</i><h2 class="w2-h">Need a look <span class="ds-count">${bad.length}</span></h2>${hInfo([`Cron "OK" = the job fired; whether the sync worked shows on Integrations.`, `Late = no run for twice its schedule. Read ${esc(ago(d.at))}.`])}</header><ul class="ds-list r4-jobs">${bad.map(jc).join("")}</ul></section>` : `<div class="ds-card ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No job failed or is late</b></div>`}
     <section class="ds-card"><details class="r4-fold"><summary><i class="ds-ico" data-tone="ok">${hI("check")}</i>${nf.format(fine.length)} healthy jobs</summary><ul class="ds-list r4-jobs">${fine.map(jc).join("")}</ul></details></section>
   </div>`;
 }
@@ -420,7 +420,7 @@ async function loadActivity(A) {
     A.all("tasks", "id,title,owner,source,created_by,created_at,lead_email", q => q.in("source", ["board", "call"]).gte("created_at", since)).catch(() => []),
   ]);
   const ev = [], N = NAMES(), nm = e => N[String(e || "").toLowerCase()] || e || "a lead";
-  const sideOf = ib => { const l = String(ib || "").split("@")[0].toLowerCase(); return /^(simas|simon)/.test(l) ? "Simas" : /^(ben|benas)/.test(l) ? "Benas" : "Team inbox"; };
+  const inboxOwner = R() && R().ownerOfInbox, sideOf = ib => (inboxOwner && inboxOwner(ib)) || "Team inbox";   /* r11 #7: the same inbox owner rule as Inbox and Contacts (crm.js ownerOfInbox) */
   const subj = s => s ? ` (“${cut(String(s).replace(/^\s*re:\s*/i, ""), 60)}”)` : "";
   const lead = e => e ? { email: e } : null, pg = (p, l, x = "") => ({ p, l, x });
   thr.forEach(t => { if (t.direction === "in") ev.push({ g: "replies", at: t.at, who: firstName(nm(t.lead_email)), txt: `Replied${subj(t.subject)}`, ln: lead(t.lead_email) });
@@ -497,10 +497,12 @@ async function loadObligations(A) {
   return { open, recent, at: new Date().toISOString() };
 }
 function viewObligations(d) {
+  /* r11 #2: ?k=video (Today's Videos due card) shows video obligations only, rows and headline counts alike */
+  const vOnly = new URLSearchParams(location.search).get("k") === "video", open = vOnly ? d.open.filter(o => o.kind === "video") : d.open, recent = vOnly ? d.recent.filter(o => o.kind === "video") : d.recent;
   const now = Date.now(), endT = +vStart(addD(today(), 1)), end7 = now + 7 * DAY;
   const g = { "Late or missed": [], "Due today": [], "Next 7 days": [], "Later": [], "No date": [] };
   const late = o => o.due_at && ms(o.due_at) < now;
-  d.open.forEach(o => { const t = ms(o.due_at); (o.status === "missed" || late(o) ? g["Late or missed"] : !o.due_at ? g["No date"] : t < endT ? g["Due today"] : t < end7 ? g["Next 7 days"] : g["Later"]).push(o); });
+  open.forEach(o => { const t = ms(o.due_at); (o.status === "missed" || late(o) ? g["Late or missed"] : !o.due_at ? g["No date"] : t < endT ? g["Due today"] : t < end7 ? g["Next 7 days"] : g["Later"]).push(o); });
   /* 12-19 round 3: plain words for kind and owner; one row = when, client, what, who */
   const KIND = { posting_day: "Post day", video: "Video due", renewal: "Renewal", report: "Report", promise: "Promise", onboarding: "Onboarding", posting_setup: "Posting setup" };
   const WHO = { simas: "Simas", benas: "Benas", "simas-ai": "Simas's Claude", "benas-ai": "Benas's Claude", video: "Video tab" };
@@ -514,10 +516,11 @@ function viewObligations(d) {
     <div class="ds-hrow" data-stagger>
       ${hHl({ icon: "alert", tone: g["Late or missed"].length ? "risk" : "ok", key: "ob.late", label: "Late or missed", text: nf.format(g["Late or missed"].length) })}
       ${hHl({ icon: "clock", tone: "watch", key: "ob.today", label: "Due today", text: nf.format(g["Due today"].length) })}
-      ${hHl({ icon: "calendar", tone: "info", key: "ob.week", label: "Next 7 days", text: nf.format(g["Next 7 days"].length), sub: `+${nf.format(g["Later"].length + g["No date"].length)} more later or with no date` })}
-      ${hHl({ icon: "check", tone: "ok", key: "ob.done", label: "Done, 7 days", text: nf.format(d.recent.length) })}
+      ${hHl({ icon: "calendar", tone: "info", key: "ob.week", label: "Next 7 days", text: nf.format(g["Next 7 days"].length), sub: `+${nf.format(g["Later"].length + g["No date"].length)} later` })}
+      ${hHl({ icon: "check", tone: "ok", key: "ob.done", label: "Done, 7 days", text: nf.format(recent.length) })}
     </div>
-    ${Object.entries(g).filter(([, v]) => v.length).map(([k, v], i) => hCard(`${esc(k)} <span class="ds-count">${v.length}</span>`, k === "Later" || k === "No date" ? `<details class="r4-fold"><summary>Show ${v.length}</summary><ul class="ds-list">${v.map(row).join("")}</ul></details>` : `<ul class="ds-list">${v.map(row).join("")}</ul>`, i === 0 ? hInfo(["An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.", `From the obligations table. Read-only. Read ${esc(ago(d.at))}.`]) : "", ico[k], tone[k])).join("") || hCard("Open", `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>No open obligations</b></div>`, "", "check", "ok")}
+    ${vOnly ? `<p class="r4-kc hb-vonly">Videos only. <a href="?p=obligations" data-hb-p="obligations" data-hb-x="k=">Show every obligation</a></p>` : ""}
+    ${Object.entries(g).filter(([, v]) => v.length).map(([k, v], i) => hCard(`${esc(k)} <span class="ds-count">${v.length}</span>`, k === "Later" || k === "No date" ? `<details class="r4-fold"><summary>Show ${v.length}</summary><ul class="ds-list">${v.map(row).join("")}</ul></details>` : `<ul class="ds-list">${v.map(row).join("")}</ul>`, i === 0 ? hInfo(["An obligation is a promise to a client with a date: a posting day, a video due, a renewal, a report. It closes when it is done, with proof.", `From the obligations table. Read-only. Read ${esc(ago(d.at))}.`]) : "", ico[k], tone[k])).join("") || hCard("Open", `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${hI("check")}</i><b>${vOnly ? "No open video obligations" : "No open obligations"}</b></div>`, "", "check", "ok")}
   </div>`;
 }
 
@@ -577,10 +580,10 @@ document.addEventListener("click", ev => {
   ev.preventDefault(); const x = {}; new URLSearchParams(a.dataset.hbX || "").forEach((v, k) => { x[k] = v; }); window.BEJU_CRM_PAGE(a.dataset.hbP, x);
 });
 const P = (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {});
-P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "CRM database");
+P.overview = page("overview", "Overview", ["Over<em class=\"sf\">view</em>", "The business today: money, leads, samples, replies, what our Claudes did and what is due."], loadOverview, viewOverview, wireOverview, "Payments, leads, replies, AI jobs");
 P.supervisor = page("supervisor", "Supervisor", ["Super<em class=\"sf\">visor</em>", "What is each AI doing, and what does it need from you?"], loadSupervisor, viewSupervisor, null, "AI reports");
 P.automations = page("automations", "Automations", ["Auto<em class=\"sf\">mations</em>", "Failed or late first."], loadAutomations, viewAutomations, wireAutomations, "job_runs + Supabase cron");
-P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "What happened, and who did it? Newest first."], loadActivity, viewActivity, wireActivity, "CRM database");
+P.activity = page("activity", "Activity log", ["Activity <em class=\"sf\">log</em>", "What happened, and who did it? Newest first."], loadActivity, viewActivity, wireActivity, "Replies, tasks, edit log");
 P.obligations = page("obligations", "Obligations", ["Obli<em class=\"sf\">gations</em>", "Everything we owe a client, with a date. Late first."], loadObligations, viewObligations, null, "obligations");
 P.integrations = page("integrations", "Integrations", ["Inte<em class=\"sf\">grations</em>", "Storage, and whether each sync works."], loadIntegrations, viewIntegrations, null, "sync_status");
 

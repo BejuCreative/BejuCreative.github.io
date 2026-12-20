@@ -184,6 +184,9 @@ html.sn-m .hb-search .sn-lbl{display:none}
 .r4-scroll[role=region]{background:linear-gradient(to right,var(--ds-card) 40%,transparent) left center/28px 100% no-repeat local,linear-gradient(to left,var(--ds-card) 40%,transparent) right center/28px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.16),transparent) left center/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.16),transparent) right center/12px 100% no-repeat scroll}
 .r4-scroll[role=region]:focus-visible{outline:2px solid var(--ds-accent,currentColor);outline-offset:2px;border-radius:6px}
 .r4-kc.hb-alerts{white-space:normal;margin-top:var(--ds-s3,12px)}   /* 12-19 r7 #6: the Supervisor badge sum, in words, under Your AIs */
+.r4-kc.hb-vonly{margin:0}
+.r4-kc.hb-vonly a{color:var(--ds-accent-2,#2f47e0);font-weight:600;text-decoration:none}
+.r4-kc.hb-vonly a:hover{text-decoration:underline}
 /* 12-20 r10 #25: the count in a selected filter chip reads at full strength (no white tint, no fade); was ~2.8:1 */
 html .spage .hb-fchip[aria-pressed="true"] small,html .r4-pg .hb-fchip[aria-pressed="true"] small,html .hb-fchip[aria-pressed="true"] small{background:transparent;color:inherit;opacity:1}
 html .chip[aria-pressed="true"] .ct-cnt{opacity:1}

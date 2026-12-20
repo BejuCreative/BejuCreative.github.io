@@ -121,11 +121,17 @@ function tdJourney(A) {   // crm_client_journey, cached 60 s; null = not read (t
      "nothing_sent" goes when the latest one is in the period. Same read (kind video, status done, last 400 days); if it fails the flags stay. */
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const obd = A.all("obligations", "client_id,done_at", q => q.eq("kind", "video").eq("status", "done").gte("done_at", since)).then(r => r, () => null);
-  const gen = TD_GEN, p = Promise.all([A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null), obd])
-    .then(([d, ob]) => { if (!d) return null; const last = {};
+  /* r11: late or missed posting slots get the same red "N posts late" flag as clients4.js load (r11 #10), so Today and Clients count one set */
+  const opd = A.all("obligations", "client_id,due_at,status", q => q.eq("kind", "posting_day").in("status", ["open", "missed"]).lt("due_at", new Date().toISOString())).then(r => r, () => null);
+  const gen = TD_GEN, p = Promise.all([A.sb().rpc("crm_client_journey").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null), obd, opd])
+    .then(([d, ob, op]) => { if (!d) return null; const last = {}, pl = {}, s30 = Date.now() - 30 * 864e5;
       (ob || []).forEach(o => { if (o.client_id && o.done_at && !(last[o.client_id] >= o.done_at)) last[o.client_id] = o.done_at; });
-      return d.map(c => { const ld = last[c.id], ps = (c.videos || {}).period_start;
-        return ld && ps && +new Date(ld) >= +new Date(ps) ? { ...c, health_flags: (c.health_flags || []).filter(f => f.key !== "nothing_sent") } : c; }); })
+      (op || []).forEach(o => { if (!o.client_id || !o.due_at) return; if (o.status === "open" || (o.status === "missed" && +new Date(o.due_at) >= s30)) pl[o.client_id] = (pl[o.client_id] || 0) + 1; });
+      return d.map(c => { const ld = last[c.id], ps = (c.videos || {}).period_start, pn = pl[c.id];
+        let f = c.health_flags || [];
+        if (ld && ps && +new Date(ld) >= +new Date(ps)) f = f.filter(x => x.key !== "nothing_sent");
+        if (pn && c.stage !== "lost") f = f.concat({ key: "posts_late", text: `${pn} ${pn === 1 ? "post" : "posts"} late`, level: "red" });
+        return f === c.health_flags ? c : { ...c, health_flags: f }; }); })
     .then(d => { if (d && gen === TD_GEN) { TD_J = d; TD_JAT = Date.now(); } return d || TD_J; }).finally(() => { if (TD_JP === p) TD_JP = null; });
   p.gen = gen; TD_JP = p;
   return p;
@@ -157,8 +163,10 @@ function tdRiskCard(J) {
   /* r8: one short line, grouped by reason (flag key), biggest group first; the full list stays in the title */
   const TDW = { no_contact: "no contact", late: "with late videos", nothing_sent: "nothing delivered", size_mismatch: "order size mismatch", sub_ended: "subscription ended", risk: "at-risk mood" };
   const grp = new Map(); R.forEach(c => { const k = c.key || c.why || "flagged"; const g = grp.get(k) || grp.set(k, { n: 0, text: c.why || "flagged" }).get(k); g.n++; });
-  const G = [...grp.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, g]) => g.n > 1 ? `${g.n} ${TDW[k] || g.text}` : g.text);
-  const sub = !R.length ? "No flags, no at-risk mood" : G.slice(0, 3).join(" · ") + (G.length > 3 ? ` · +${G.length - 3} more` : "");
+  const GS = [...grp.entries()].sort((a, b) => b[1].n - a[1].n), TOPN = GS.length ? GS[0][1].n : 0;
+  const G = GS.map(([k, g]) => g.n > 1 ? `${g.n} ${TDW[k] || g.text}` : g.text);
+  /* r11 #14: the foot is one short line (top reason + how many others); every client and reason stays in the title */
+  const sub = !R.length ? "No flags, no at-risk mood" : G[0] + (R.length > TOPN ? ` · +${R.length - TOPN} other${R.length - TOPN === 1 ? "" : "s"}` : "");
   /* r10 #20: the avatars sit in the label row (as the ring does on Cash), so the foot is one line and the 9 shares the other cards' baseline */
   const headAv = head.replace(/<\/span>$/, () => `${tdAvatars(avs, 2)}</span>`);
   return `<section ${sec} data-tone="${!R.length ? "ok" : R.some(c => c.red) ? "risk" : "watch"}">${headAv}<b class="ds-hl-num" data-count="td.risk">${nf.format(R.length)}</b>

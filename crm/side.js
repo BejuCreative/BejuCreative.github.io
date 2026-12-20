@@ -86,7 +86,7 @@ NAV.addEventListener("focusout", hideTip);
 /* phones: the rail is a drawer */
 function drawer(open) {
   NAV.classList.toggle("open", open); MENU.setAttribute("aria-expanded", open ? "true" : "false");
-  [APP, $("#tabs")].forEach(el => { if (el) el.inert = open; });   // r7: the page, top bar and tab bar behind the open drawer take no focus
+  [APP, $("#tabs"), $("#skip")].forEach(el => { if (el) el.inert = open; });   // r7: the page, top bar and tab bar behind the open drawer take no focus. r11: the skip link too, so Tab stays in the drawer
   navInert();
   if (open) { SCRIM.hidden = false; requestAnimationFrame(() => SCRIM.classList.add("on")); setTimeout(() => $('[aria-current="page"]', NAV)?.focus(), RM ? 0 : 200); }
   else { SCRIM.classList.remove("on"); setTimeout(() => { if (!NAV.classList.contains("open")) SCRIM.hidden = true; }, 300); }
@@ -104,7 +104,7 @@ const param = k => new URLSearchParams(location.search).get(k);
 function go(p, extra = {}, replace = false) {
   const u = new URL(location.href);
   u.searchParams.set("p", p);   // Astra M3: the classic home keeps ?p=dashboard (a bare URL opens Today), so reload / Back show the same screen
-  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf") u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f"); if (p !== "inbox" || !("side" in extra)) u.searchParams.delete("side"); if (p !== "contacts" || !("st" in extra)) u.searchParams.delete("st");   // r8: Inbox "Both sides" clears ?side=   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)   // r10: ?st= (Journey "Lead" card) stays on Contacts only
+  if (p !== "clients" && p !== "client") u.searchParams.delete("c"); if (p !== "expenses") u.searchParams.delete("m"); if (p !== "perf" && !(p === "obligations" && "k" in extra)) u.searchParams.delete("k"); if (p !== "slack") u.searchParams.delete("ts"); if ((p !== "approvals" && p !== "job") || (p === "approvals" && /^(lead|order|obl):/.test(u.searchParams.get("id") || ""))) u.searchParams.delete("id"); if (p !== "todos") u.searchParams.delete("t"); if (p !== "calendar") { u.searchParams.delete("d"); u.searchParams.delete("v"); } if (p !== "jobs" || !("stage" in extra)) u.searchParams.delete("stage"); if (!("s" in extra)) u.searchParams.delete("s"); if (!("f" in extra)) u.searchParams.delete("f"); if (p !== "inbox" || !("side" in extra)) u.searchParams.delete("side"); if (p !== "contacts" || !("st" in extra)) u.searchParams.delete("st");   // r8: Inbox "Both sides" clears ?side=   // 12-19 SIMAS: Inbox "All conversations" kept the old filter   // 12-19 round 2: job / client / stage params (ops.js)   // r10: ?st= (Journey "Lead" card) stays on Contacts only
   Object.entries(extra).forEach(([k, v]) => v == null ? u.searchParams.delete(k) : u.searchParams.set(k, v));
   if (u.href !== location.href) history[replace ? "replaceState" : "pushState"]({ p }, "", u);
   show(p);
@@ -172,13 +172,16 @@ function syncApp() {
   ON = !APP.hidden; NAV.hidden = !ON; applyRail();
   const sk = $("#skip"); if (sk) sk.hidden = !ON;   // r8: the skip link only with the signed-in CRM
   if (ON) { show(pageFromUrl()); startRealtime(); todoBadge(); }
-  else { ++SEQ; /* r10: a read still in flight at sign-out never refills CACHE for the next sign-in */ window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
+  else { ++SEQ; ++OUTN; /* r10: a read still in flight at sign-out never refills CACHE for the next sign-in */ window.BEJU_PEEK_CLOSE?.(); stopTimer(); stopRealtime(); slackLive(false); CACHE = {}; LASTD = {}; UPD = {}; PAINTED = null; ME = null; drawer(false); PAGE_EL.hidden = true; }
 }
 
+let OUTN = 0;
 async function me() {
   if (ME) return ME;
+  const out = OUTN;   // r11: a read that started before sign-out never sets ME for the next sign-in (its own counter: SEQ also moves on every page read)
   const { data } = await sb().auth.getSession(); const u = data && data.session && data.session.user; if (!u) return null;
   const p = await must(sb().from("profiles").select("id,name,email").eq("id", u.id).maybeSingle()).catch(() => null);
+  if (out !== OUTN) return null;
   const nm = (p && p.name) || u.email || "";
   ME = { id: u.id, name: nm, who: /simas/i.test(nm + " " + u.email) ? "Simas" : /benas/i.test(nm + " " + u.email) ? "Benas" : "Both" };
   return ME;
@@ -378,6 +381,7 @@ function countUps(root) {
 
 /* expenses: the month board (SIMAS 11-19 18:4x: "click what is already paid, so we see what's the profit ... not just a list") */
 let EXM = null, EX_CH = null;
+const EXPEND = {};   // r11: "month|key" -> { ok: the last row the database confirmed (null = none), okN, last: the newest row on screen, n: writes in flight, i: write count }
 const ymAdd = (y, n) => { const d = new Date(y + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 async function loadExpenses() {
   await me();
@@ -514,20 +518,22 @@ function wireExpenses() {
   ["ex-q", "ex-cat", "ex-mo"].forEach(id => $("#" + id)?.addEventListener("input", filt)); if ($("#ex-q")) filt();
   $$("[data-exs]", PAGE_EL).forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); EXS = b.dataset.exs; rer(); }));
   $$("[data-mo]", PAGE_EL).forEach(b => b.addEventListener("click", () => { const n = +b.dataset.mo, now = dayOf(Date.now()).slice(0, 7); EXM = n ? ymAdd(EXM, n) : now; const u = new URL(location.href); EXM === now ? u.searchParams.delete("m") : u.searchParams.set("m", EXM); history.replaceState({ p: "expenses" }, "", u); rer(); }));
-  const unrow = (row, old) => {   // r9: a failed tick puts back only its own row, and only if no newer change replaced it
-    const L = CACHE.expenses && CACHE.expenses.status; if (!Array.isArray(L) || !L.includes(row)) return;
-    const prev = old.find(r => r.month === row.month && r.key === row.key); CACHE.expenses.status = [...L.filter(r => r !== row), ...(prev ? [prev] : [])]; rer(); };
+  const tickGo = (row, old) => { const k = row.month + "|" + row.key, s = EXPEND[k] || (EXPEND[k] = { ok: old.find(r => r.month === row.month && r.key === row.key) || null, okN: 0, n: 0, i: 0 }); s.n++; s.last = row; return { s, k, i: ++s.i }; };
+  const tickEnd = (row, t, good) => {   // r11: once every write for this tick has landed, a screen row the database never confirmed goes back to the last confirmed one (two failed quick ticks left "Paid")
+    const s = t.s; if (good && t.i > s.okN) { s.ok = row; s.okN = t.i; } if (--s.n) return; delete EXPEND[t.k];
+    const L = CACHE.expenses && CACHE.expenses.status; if (s.last === s.ok || !Array.isArray(L) || !L.includes(s.last)) return;
+    CACHE.expenses.status = [...L.filter(r => r !== s.last), ...(s.ok ? [s.ok] : [])]; rer(); };
   $$("[data-tick]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
     if (!Array.isArray(CACHE.expenses.status)) return;   // ticks could not be read: ticking is off (never write on top of unknown data)
     const key = b.dataset.tick, paid = b.getAttribute("aria-pressed") !== "true", row = { month: EXM, key, paid, paid_at: paid ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
-    const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-tick="${CSS.escape(key)}"]`)?.focus();
-    try { await must(sb().from("expense_status").upsert(row)); } catch (e) { unrow(row, old); toast("Couldn't save that tick. Check your connection."); }
+    const L = CACHE.expenses.status, old = L.slice(), t = tickGo(row, old); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-tick="${CSS.escape(key)}"]`)?.focus();
+    try { await must(sb().from("expense_status").upsert(row)); tickEnd(row, t, true); } catch (e) { tickEnd(row, t, false); toast("Couldn't save that tick. Check your connection."); }
   }));
   $$("[data-stop]", PAGE_EL).forEach(b => b.addEventListener("click", async () => {
     if (!Array.isArray(CACHE.expenses.status)) return;
     const id = b.dataset.stop, on = b.dataset.on === "1", key = "stop:" + id, row = { month: EXM, key, paid: on, paid_at: on ? new Date().toISOString() : null, by: (ME && ME.who !== "Both" ? ME.who : (ME && ME.name)) || null };
-    const L = CACHE.expenses.status, old = L.slice(); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-stop="${CSS.escape(id)}"]`)?.focus();
-    try { await must(sb().from("expense_status").upsert(row)); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { unrow(row, old); toast("Couldn't save that. Check your connection."); }
+    const L = CACHE.expenses.status, old = L.slice(), t = tickGo(row, old); CACHE.expenses.status = [...L.filter(r => !(r.month === EXM && r.key === key)), row]; rer(); $(`[data-stop="${CSS.escape(id)}"]`)?.focus();
+    try { await must(sb().from("expense_status").upsert(row)); tickEnd(row, t, true); toast(on ? "It won't repeat after this month" : "It repeats every month again"); } catch (e) { tickEnd(row, t, false); toast("Couldn't save that. Check your connection."); }
   }));
   $("#ex-add")?.addEventListener("click", () => { EXE = EXE ? null : {}; rer(); $("#ex-form input[name=vendor]")?.focus(); });
   $$("[data-exe]", PAGE_EL).forEach(b => b.addEventListener("click", () => { EXE = (CACHE.expenses.entries || []).find(e => e.id === +b.dataset.exe) || null; rer(); scrollTo(0, 0); }));
@@ -1607,7 +1613,9 @@ async function loadTaskList() {
   return open.concat(done).map(tCard);
 }
 async function loadTodos() { const t = new URL(location.href).searchParams.get("t"); if (PAINTED !== "todos") EDIT = t ? { id: +t } : null;   /* 11-28 deep link: ?p=todos&t=<task id> opens that card. r10: only on the first paint; a quiet re-read (refresh, timer, live) never reopens it, so a closed panel no longer froze the board */
-  await me(); const [list, pn] = await Promise.all([loadTaskList(), promNames()]); PNAME = pn; return list; }
+  await me(); const [list, pn] = await Promise.all([loadTaskList(), promNames()]); PNAME = pn;
+  if (PAINTED !== "todos" && EDIT && EDIT.id !== "new" && !list.some(c => c.id === EDIT.id)) { EDIT = null; dropT(); }   // r11: a link to a missing, deleted or old done card opens the plain board (an empty panel froze its refreshes)
+  return list; }
 const overdue = d => d && d < dayOf(Date.now());
 const cardsIn = (list, col) => list.filter(c => c.col === col).sort(col === "done" ? (a, b) => String(b.done || "").localeCompare(String(a.done || "")) : (a, b) => a.pos - b.pos || a.id - b.id);
 async function todoBadge() {   // the menu badge: open founder to-dos (not Waiting), per founder in the tooltip
@@ -1716,7 +1724,8 @@ async function saveCard(id, patch) {   // true = saved (r9: callers toast succes
   Object.assign(c, patch); c.col = colOf(c.st, c.owner); if ("st" in patch) c.done = patch.st === "done" ? new Date().toISOString() : null;
   const mine = {}; Object.keys(patch).concat("st" in patch ? ["done"] : []).forEach(k => { mine[k] = c[k]; });
   renderTodos(!!EDIT);
-  SAVING++;
+  if (RT_RUN && RT_RUN === SEQ) RT_LATER = true;   // r11: a live read started before this save never paints; read again once the save lands
+  ++SEQ; SAVING++;
   try { await writeTask(before, patch); return true; }
   catch (e) {   // r9: revert only what this call changed, and only where it still holds this call's value (a newer edit that saved stays)
     const cur = CACHE.todos && CACHE.todos.find(x => x.id === id);
@@ -1936,14 +1945,14 @@ function slackLive(on) {
 window.BEJU_CRM_PAGE = (p, extra = {}) => { if (!ON || !PAGES[p]) return; if (p === "slack" && extra.ts) SLF = "all"; delete CACHE[p]; go(p, extra); };
 
 /* live updates from the other founder (board + the menu badge) */
-let RT_T = null;
+let RT_T = null, RT_RUN = 0;
 function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-22: tasks too, so crm-api / Claude adds show live
     todoBadge();
     if (PAGE !== "todos") return;
     if (DRAG || EDIT || SAVING) { RT_LATER = RT_LATER || !!SAVING; return; }   // a write of ours in flight: reload once it lands (a half-written row made cards jump)
     if (PAINTED !== "todos") return;   // r10: a full page read is under way; it reads the newest list itself
-    const sq = ++SEQ;   // r9: only the newest read paints. r10: one counter with renderPage, so neither paints an older list over a newer one
-    try { const L = await loadTaskList(); if (sq !== SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
+    const sq = RT_RUN = ++SEQ;   // r9: only the newest read paints. r10: one counter with renderPage, so neither paints an older list over a newer one
+    try { const L = await loadTaskList().finally(() => { if (RT_RUN === sq) RT_RUN = 0; }); if (sq !== SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;

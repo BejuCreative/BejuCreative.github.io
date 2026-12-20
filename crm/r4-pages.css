@@ -49,7 +49,7 @@ a.r4-kc:hover{text-decoration:underline}
 
 /* side avatar (Simas / Benas) */
 .r4-side{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;color:#fff;background:var(--ds-indigo)}
-.r4-side[data-s="Benas"]{background:var(--ds-orange)}
+.r4-side[data-s="Benas"]{background:#c2410c}   /* r6 #20: white on --ds-orange was 2.8:1; this orange is 5.2:1 */
 .r4-side[data-s="Other"],.r4-side[data-s="unknown"]{background:var(--ds-neutral)}
 
 /* ---------- page headers: one short line at most ---------- */
@@ -205,6 +205,7 @@ html[data-pg="ai"] #spage .aw-wrap>.ds-hrow{margin-bottom:var(--ds-s4)}
 /* r5 #48: phone tables on Outreach: tighter cells, so "Sent per day" fits the card */
 @media (max-width:600px){
   .r4-ot .r4-tbl td,.r4-ot .r4-tbl th{padding-left:6px;padding-right:6px}
+  .r4-ot .r4-tbl td:first-child{white-space:normal}   /* r6 #15: long audience / campaign names wrap, so the audience and campaign tables fit a phone */
 }
 /* r5 #49: phone tap targets at least 44 px tall. Text links grow up and down by a negative margin, so rows keep their height */
 @media (max-width:600px){

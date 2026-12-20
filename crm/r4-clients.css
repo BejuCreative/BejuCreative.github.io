@@ -23,7 +23,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
 .c4-n{font-size:var(--ds-fs-xs);font-weight:600;color:var(--ds-faint);font-variant-numeric:tabular-nums}
 .c4-tabs [aria-selected="true"] .c4-n{color:var(--ds-accent-2)}
 .c4-drops{display:inline-flex;gap:var(--ds-s2);margin-left:auto}
-.c4-drop .ds-drop-pop>[aria-current="true"]{background:var(--ds-accent-soft);color:var(--ds-accent-2);font-weight:600}
+.c4-drop .ds-drop-pop>[aria-checked="true"]{background:var(--ds-accent-soft);color:var(--ds-accent-2);font-weight:600}
 .c4-drop .ds-drop-pop svg{width:15px;height:15px}
 
 /* one grid for the head and every row: avatar · client · stage · mood · videos · renewal · watch out */
@@ -197,6 +197,7 @@ html.paged[data-pg="clients"] .top .stat small{font-family:var(--ds-font);font-v
   .c4-tabs{flex-basis:100%}
   .c4-drops{margin-left:0}
   .c4-drops>.c4-drop:first-child .ds-drop-pop{left:0;right:auto;transform-origin:top left}   /* r10 #7: the left button's menu opens to the right, on screen */
+  .c4-drops{flex-wrap:wrap;max-width:100%}   /* r11 #11: three menus (mood, owner, sort) wrap instead of running off the card */
   .c4-thead{display:none}
   .c4-row{grid-template-columns:36px minmax(0,1fr) auto;min-height:64px}
   .c4-row .c4-col{display:none}
@@ -228,3 +229,4 @@ html[data-motion="calm"] .c4-step.is-cur .c4-dot{animation:none}
 
 /* r4b order-size form: success reads green */
 .c4-mmsg.is-ok{color:var(--ds-ok-ink)}
+@media (max-width:480px){ .c4-drops>.c4-drop:nth-child(3){flex-basis:100%} .c4-drops>.c4-drop:nth-child(3) .ds-drop-pop{left:0;right:auto;transform-origin:top left} }   /* r11 #11: on a phone the sort menu always sits on its own line at the left edge and opens to the right */
