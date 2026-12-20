@@ -111,11 +111,11 @@ set search_path = public
 as $$
 declare n int; v_uid text;
 begin
-  select count(*), min(uid) into n, v_uid from public.calls
+  select count(*), min(uid::text) into n, v_uid from public.calls
   where lower(trim(email)) = lower(trim(p_email))
     and start_at between p_start - interval '10 minutes' and p_start + interval '10 minutes';
   if n <> 1 then return 0; end if;
-  update public.calls set prep_md = p_md, prep_at = now() where uid = v_uid and prep_md is null;
+  update public.calls set prep_md = p_md, prep_at = now() where uid::text = v_uid and prep_md is null;
   get diagnostics n = row_count;
   return n;
 end
