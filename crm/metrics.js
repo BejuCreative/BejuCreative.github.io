@@ -144,7 +144,7 @@ function moneyIn(pays, MO, dayOf, fmIncome, rate) {
 }
 
 /* ---------- 12-19 round 2: MRR. ONE rule for Home (crm.js), Today, Money and the menu's goal meter. ----------
-   12-06 audit (Ben Kump: $900 billed every 2 months = $450/mo): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
+   12-06 audit (e.g. a 2-month price billed every 2 months = half of it a month): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. */
 function monthlyOf(r) {
   const a = +(r && r.amount) || 0; if (!a) return 0;
@@ -169,11 +169,11 @@ function mrr(retainers) {
 
 /* ---------- 12-19 round 4 (SIMAS "videos left is wrong"): videos OWED, one rule for every screen. ----------
    owed = quota of the current paid period (the order) − built in that period; built = the higher of Drive videos in the order folder and
-   done video obligations of the order's payment. A monthly order that a newer monthly order replaced is not current (Judy: order 112 = 60 + the
+   done video obligations of the order's payment. A monthly order that a newer monthly order replaced is not current (e.g. an order of 60 + the
    20 left on order 67, so 67 must not count again). A MONTHLY order whose period ended with no newer one is not current either: its rest goes to
-   `ended` (its own number, never mixed in; Deborah 42). A one-off pack stays current until done. Unknown size = unknown (never a fake 0).
+   `ended` (its own number, never mixed in). A one-off pack stays current until done. Unknown size = unknown (never a fake 0).
    check = open video obligations of the order's payment; it must equal owed when the payment has video obligations (a mismatch = the order's
-   size or the obligations are wrong; Eleanor: size 6 vs 15 obligations). rows = rpc crm_client_owed (one per open / paused started order).
+   size or the obligations are wrong; e.g. size 6 vs 15 obligations). rows = rpc crm_client_owed (one per open / paused started order).
    Returns { [client_id]: { owed, ended, unknown, built, quota, mismatch, orders: [...] } }. No rows = {} (the page shows "—"). */
 function owedRow(r) {
   const q = r.quota == null ? null : +r.quota, built = Math.max(+r.built_drive || 0, +r.built_done || 0), owed = q == null ? null : Math.max(0, q - built);
@@ -239,7 +239,7 @@ function ops(S, now, opt) {
     cards.push({ id: "order:" + r.id, stage, title: c.name || r.client || "Client", clientId: r.client_id || null, kind: r.kind, bought: r.bought, delivered: del, left, paused: r.status === "paused",
       at: t(stage === "delivered" ? r.last_delivery_at || r.period_end : r.last_delivery_at || r.opened_at), due: t(r.period_end), behind: r.expected_by_now != null && del < +r.expected_by_now ? +r.expected_by_now - del : 0 }); });
   /* renewal due. 12-19 r4 audit: the date is the Stripe charge (live retainer current_period_end), within 14 days or late. The renewal
-     obligation is only a reminder ~5 days before it: once a founder marks it done the renewal still comes (Judy $1,500 on 12-23 was missing).
+     obligation is only a reminder ~5 days before it: once a founder marks it done the renewal still comes (a 12-23 renewal was missing).
      An open renewal obligation of a client with no live retainer still counts (by its own date). Each row keeps the obligation shape
      (id = obligation id or null, client_id, due_at, title); card = the job-card id ("obl:<id>" or "ret:<id>"). */
   const obl = S.obligations || [], open = obl.filter(x => x.status === "open");
@@ -286,7 +286,7 @@ function ops(S, now, opt) {
      it never counts as a booked call. 'superseded' (the real booking arrived) is not shown. */
   (S.calls || []).filter(c => c.status === "agreed" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "agreed", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), uid: c.uid }));
   (S.calls || []).filter(c => c.status === "booked" && t(c.start_at) >= o.startToday).forEach(c => cal.push({ kind: "call", at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
-  /* 12-19 r4 audit: 'held' = a Fathom recording with no invite (calls_board.py: Judy's calls set by a bare Meet link). It happened, so it is a call
+  /* 12-19 r4 audit: 'held' = a Fathom recording with no invite (calls_board.py: calls set by a bare Meet link). It happened, so it is a call
      today. Not when a booked call of the same person sits within 2 h (the manual row or the invite already shows it). */
   const booked = (S.calls || []).filter(c => c.status === "booked");
   (S.calls || []).filter(c => c.status === "held" && t(c.start_at) >= o.startToday && !booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(t(b.start_at) - t(c.start_at)) <= 2 * 36e5))

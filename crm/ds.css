@@ -500,3 +500,7 @@ html[data-motion="calm"] [data-tilt].is-tilting{transform:none!important}
 .sc-it { display: flex; justify-content: space-between; gap: .75rem; padding: .15rem 0; border-bottom: 1px solid rgba(127,127,127,.12); }
 .sc-it small { white-space: nowrap; opacity: .75; }
 .sc-it.sc-done span { opacity: .55; text-decoration: line-through; }
+
+/* 12-20 said on a call, not in the CRM (ops.js fxCard): over 24 h = red */
+#td-fx .sc-late .ds-row-end { color: var(--ds-risk, #d4380d); font-weight: 600; }
+#td-fx .sc-late b { color: var(--ds-risk, #d4380d); }

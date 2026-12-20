@@ -194,7 +194,7 @@ function derive() {
   d.moods = MOODS.map(([k, label, c]) => ({ k, label, c, n: counts[k] || 0 })).filter(m => m.n);
   const waitUs = new Set(R.attention.filter(a => a.kind === "reply").map(a => lc(a.lead_email)));
   /* 11-16 (Simas): client priority from client_notes "priority" lines, newest wins: "very hot | valuable | normal | quiet | gone: why".
-     "gone" (Faraz 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
+     "gone" (founder 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
   const prioBy = d.prioBy = {}; (R.cnotes || []).filter(n => n.kind === "priority").sort((x, y) => ((x.noted_at || "") + (x.created_at || "")).localeCompare((y.noted_at || "") + (y.created_at || ""))).forEach(n => { prioBy[lc(n.lead_email)] = n.note; });
   const gone = d.gone = new Set(Object.keys(prioBy).filter(e => /^gone\b/i.test(prioBy[e])));
   const fuBy = Object.fromEntries(R.fu.map(f => [lc(f.email), f]));

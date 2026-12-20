@@ -37,7 +37,7 @@ const PAGES = { dashboard: "Dashboard", expenses: "Expenses", email: "Email camp
 const K_NAV = "beju-crm-nav";
 let PAGE = "dashboard", ME = null, CACHE = {}, TIMER = null, CH = null, DRAG = null, SEQ = 0, EDIT = null, ON = false;
 const sb = () => window.BEJU_CRM_SB;
-const planAmt = r => r && r.interval === "month" ? MRR(r) : +(r && r.amount) || 0;   // "$450 / mo" for a $900 plan billed every 2 months
+const planAmt = r => r && r.interval === "month" ? MRR(r) : +(r && r.amount) || 0;   // the monthly value of a plan billed every 2 months
 const MRR = r => window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +(r && r.amount) || 0;
 const retUsd = r => !(r && r.currency) || /^usd$/i.test(r.currency);   // r10: same rule as metrics.js retUsd (Weekly MRR)   // 12-06 audit: monthly value (a 2-month plan counts half), crm.js
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
@@ -407,7 +407,7 @@ function boardModel(x, E, MO) {
     i.canStop = i.canStop && stOk; i.grp = stOk && i.paid ? "paid" : i.due <= addDays(t, 7) ? "soon" : "later"; i.late = stOk && !i.paid && i.due < t; });
   items.sort((a, b) => a.due.localeCompare(b.due) || b.eur - a.eur);
   // 12-06 audit #7 + 12-12 A1: the finance sheet buckets income by UTC day; the Dashboard uses Vilnius. metrics.js moneyIn moves payments that land in another
-  // month in Vilnius (Ben's $900 at 11-30 23:59 UTC = Dec 1 Vilnius) so "Money in" is the same month and the same $ as the Home hero: sheet EUR + (Vilnius USD - UTC USD) x rate.
+  // month in Vilnius (a payment at 11-30 23:59 UTC = Dec 1 Vilnius) so "Money in" is the same month and the same $ as the Home hero: sheet EUR + (Vilnius USD - UTC USD) x rate.
   const rate = +(E.ST && E.ST.fx_usd_eur) || E.fx || 1, payOk = Array.isArray(x.pays), MI = window.BEJU_METRICS.moneyIn(x.pays || [], MO, dayOf, fm ? fm.income : null, fm ? rate : (E.fx || 1)), usdIn = payOk ? MI.usdVilnius : null;
   const inEur = payOk ? MI.eur : null;
   // 12-12 final review: a failed read of the ticks (paid) or of the not-yet-synced entries (missing bills) means the cost totals are unknown: no data, never a number

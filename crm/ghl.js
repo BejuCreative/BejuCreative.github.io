@@ -1,7 +1,7 @@
 /* BEJÚ founder CRM: GHL page (?p=ghl). SIMAS 12-07: "we started using GHL, need a tab to track clients who reply there".
    Reads public.crm_panels id='ghl', written every 5 min by scripts/ghl_convos_sync.py (read-only GHL API, no LLM).
    One row per GHL conversation: who, which GHL account, last message, who sent last, how long they have waited on us.
-   Only our own sub-account (BEJÚ) alerts after 2 h; a client's account (Ben Kump's) is his own inbox: shown, not ours to answer.
+   Only our own sub-account (BEJÚ) alerts after 2 h; a client's account is the client's own inbox: shown, not ours to answer.
    Registered with side.js through window.BEJU_SIDE_PAGES, so this file loads before side.js. CSP: no inline styles. */
 (() => {
 "use strict";

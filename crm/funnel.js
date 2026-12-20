@@ -53,7 +53,7 @@ const ST_L = Object.fromEntries(ST);
 const SRANK = { in_progress: 0, waiting_founder: 1, waiting_client: 2, not_started: 3, live: 4, dropped: 5 };
 const BADGE = { behind: "Behind", risk: "At risk", on: "On track" };
 const RANK = { behind: 0, risk: 1, on: 2 };
-/* 12-06 audit: a plan billed every 2 months shows its monthly value ("$450 / mo plan, billed $900 every 2 months") */
+/* 12-06 audit: a plan billed every 2 months shows its monthly value ("half the price / mo, billed every 2 months") */
 const planTxt = r => { const m = window.BEJU_CRM_MRR ? window.BEJU_CRM_MRR(r) : +r.amount || 0, k = m ? Math.round((+r.amount || 0) / m) : 1;
   return r.interval === "month" && k > 1 ? `${A.usd(m)} / mo plan, billed ${A.usd(r.amount)} every ${k} months` : `${A.usd(r.amount)} / ${PER(r)} plan`; };
 const PER = r => ({ month: "mo", year: "yr", week: "wk", day: "day" })[lc(r && r.interval) || "month"] || "mo";

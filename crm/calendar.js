@@ -119,7 +119,7 @@ function events(D) {
     const ev = { id: "obl:" + o.id, kind: k, at, end: at, title: cn(o.client_id), client: cn(o.client_id), what: o.title || "", clientId: o.client_id, owner: o.owner || "", note: o.note || "",
       done, missed, late: !done && (missed || at < now), status: o.status, oblId: o.id };
     const g = k + "|" + o.client_id + "|" + ymd(at) + (k === "post" ? (ev.late ? "|late" : "|open") : ""); (OG.get(g) || OG.set(g, []).get(g)).push(ev); });   /* r6 #5: late posting slots get their own chip, apart from the ones still due */
-  /* many of one kind for one client on one day (Judy: 80 videos of one order share a due date) = ONE chip; the popover lists them */
+  /* many of one kind for one client on one day (e.g. 80 videos of one order share a due date) = ONE chip; the popover lists them */
   OG.forEach((Lg, g) => { if (Lg.length === 1) return out.push(Lg[0]); Lg.sort((a, b) => a.at - b.at); const f = Lg[0], open = Lg.filter(x => !x.done);
     out.push({ ...f, id: "oblg:" + g, group: Lg, oblId: (open[0] || f).oblId, what: "", note: "", owner: [...new Set(Lg.map(x => x.owner).filter(Boolean))].join(", "),
       done: !open.length, missed: Lg.some(x => x.missed), late: Lg.some(x => x.late), status: open.length ? "open" : "done" }); });

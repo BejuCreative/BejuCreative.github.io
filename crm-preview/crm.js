@@ -257,7 +257,7 @@ function derive() {
   d.buyers = counts.buyer || 0; d.moodTotal = pipe.length - d.buyers;
   d.moods = MOODS.map(([k, label, c]) => ({ k, label, c, n: counts[k] || 0 })).filter(m => m.n);
   /* 11-16 (Simas): client priority from client_notes "priority" lines, newest wins: "very hot | valuable | normal | quiet | gone: why".
-     "gone" (Faraz 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
+     "gone" (founder 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
   const prioBy = d.prioBy = {}; (R.cnotes || []).filter(n => n.kind === "priority").sort((x, y) => ((x.noted_at || "") + (x.created_at || "")).localeCompare((y.noted_at || "") + (y.created_at || ""))).forEach(n => { prioBy[lc(n.lead_email)] = n.note; });
   const gone = d.gone = new Set(Object.keys(prioBy).filter(e => /^gone\b/i.test(prioBy[e])));
   const flagged = new Set((R.flags || []).filter(x => x.lost_reason || (x.snoozed_until && +new Date(x.snoozed_until) > Date.now())).map(x => lc(x.email)));   // lead_flags: lost, or snoozed for now
@@ -517,8 +517,8 @@ function derive() {
   const PC = buyersL.map(g => ({ key: g.key, name: g.name, emails: new Set(g.emails), total: g.total, n: g.n, last: g.last, pays: pays.filter(p => payKey(p) === g.key), lead: null }));
   R.pipeline.forEach(p => { const e = lc(p.email), txt = lc(`${p.paid || ""} ${p.notes || ""}`), dm = domOf(e);   // a buyer's payer email is often named in paid/notes, or shares the company domain
     let c = PC.find(x => x.emails.has(e)) || (isBuyer(p) ? PC.find(x => !x.lead && [...x.emails].some(m => txt.includes(m) || (dm && domOf(m) === dm))) : null);
-    /* 11-22 (truth pass: Danielle listed twice): a buyer row with no payment of its own is the same person as a payer whose first name
-       matches and whose last name is in the lead's name or show ("Danielle" · "Danielle Oteri's Italy" = Danielle E Oteri, who paid) */
+    /* 11-22 (truth pass: one client listed twice): a buyer row with no payment of its own is the same person as a payer whose first name
+       matches and whose last name is in the lead's name or show ("Ann" · "Ann Smith's Show" = Ann E Smith, who paid) */
     if (!c && isBuyer(p)) { const lw = nmW(`${p.name || ""} ${p.show || ""}`), f0 = nmW(p.name)[0]; c = f0 ? PC.find(x => !x.lead && x.total > 0 && (w => w.length > 1 && w[0] === f0 && w[w.length - 1].length > 2 && lw.includes(w[w.length - 1]))(nmW(x.name))) : null; }
     if (!c && !isBuyer(p)) return;
     if (!c) PC.push(c = { key: "e:" + e, name: p.name || e, emails: new Set(), total: 0, n: 0, last: "", pays: [], lead: null });

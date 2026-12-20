@@ -110,7 +110,7 @@ let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, REV =
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
-/* 12-06 audit (Ben Kump: $900 billed every 2 months = $450/mo): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
+/* 12-06 audit (e.g. a 2-month price billed every 2 months = half of it a month): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
 const monthlyOf = r => window.BEJU_METRICS.monthlyOf(r);   // 12-19 round 2: ONE MRR rule, in metrics.js (Home, Today, Money and the menu meter read it)
 window.BEJU_CRM_MRR = monthlyOf;
@@ -375,7 +375,7 @@ function derive() {
   d.buyers = counts.buyer || 0; d.moodTotal = pipe.length - d.buyers;
   d.moods = MOODS.map(([k, label, c]) => ({ k, label, c, n: counts[k] || 0 })).filter(m => m.n);
   /* 11-16 (Simas): client priority from client_notes "priority" lines, newest wins: "very hot | valuable | normal | quiet | gone: why".
-     "gone" (Faraz 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
+     "gone" (founder 11-16: "he's gone, drop him") leaves every list; their past money stays in the totals. */
   const prioBy = d.prioBy = {}; (R.cnotes || []).filter(n => n.kind === "priority").sort((x, y) => ((x.noted_at || "") + (x.created_at || "")).localeCompare((y.noted_at || "") + (y.created_at || ""))).forEach(n => { prioBy[lc(n.lead_email)] = n.note; });
   const gone = d.gone = new Set(Object.keys(prioBy).filter(e => /^gone\b/i.test(prioBy[e])));
   const flagged = new Set((R.flags || []).filter(x => x.lost_reason || (x.snoozed_until && +new Date(x.snoozed_until) > Date.now())).map(x => lc(x.email)));   // lead_flags: lost, or snoozed for now
@@ -662,8 +662,8 @@ function derive() {
   const PC = buyersL.map(g => ({ key: g.key, name: g.name, emails: new Set(g.emails), total: g.total, n: g.n, last: g.last, pays: pays.filter(p => payKey(p) === g.key), lead: null }));
   R.pipeline.forEach(p => { const e = lc(p.email), txt = lc(`${p.paid || ""} ${p.notes || ""}`), dm = domOf(e);   // a buyer's payer email is often named in paid/notes, or shares the company domain
     let c = PC.find(x => x.emails.has(e)) || (isBuyer(p) ? PC.find(x => !x.lead && [...x.emails].some(m => txt.includes(m) || (dm && domOf(m) === dm))) : null);
-    /* 11-22 (truth pass: Danielle listed twice): a buyer row with no payment of its own is the same person as a payer whose first name
-       matches and whose last name is in the lead's name or show ("Danielle" · "Danielle Oteri's Italy" = Danielle E Oteri, who paid) */
+    /* 11-22 (truth pass: one client listed twice): a buyer row with no payment of its own is the same person as a payer whose first name
+       matches and whose last name is in the lead's name or show ("Ann" · "Ann Smith's Show" = Ann E Smith, who paid) */
     if (!c && isBuyer(p)) { const lw = nmW(`${p.name || ""} ${p.show || ""}`), f0 = nmW(p.name)[0]; c = f0 ? PC.find(x => !x.lead && x.total > 0 && (w => w.length > 1 && w[0] === f0 && w[w.length - 1].length > 2 && lw.includes(w[w.length - 1]))(nmW(x.name))) : null; }
     if (!c && !isBuyer(p)) return;
     if (!c) PC.push(c = { key: "e:" + e, name: p.name || e, emails: new Set(), total: 0, n: 0, last: "", pays: [], lead: null });
@@ -1360,13 +1360,6 @@ function paintOut(days, max, H, pad, i) {
   const tip = $(".tip", box); tip.style.setProperty("--tx", x < 22 ? "-8%" : x > 78 ? "-92%" : "-50%");
   tip.innerHTML = `<span class="tl">${dLong(d.day)}${d.day === today() ? " · so far" : ""}</span><b>${nf0.format(d.sent)} sent</b><div class="tr"><span><i class="dot round c-orange"></i>New leads</span><em>${nf0.format(d.nw)}</em></div><div class="tr"><span><i class="dot round c-blue"></i>Real replies</span><em>${nf0.format(d.rep)}</em></div><div class="tr"><span><i class="dot round c-green"></i>Positive</span><em>${d.opp == null ? "—" : nf0.format(d.opp)}</em></div><span class="tl">${HOVER ? "click" : "tap again"} to open the day</span>`;
 }
-function paintRev(d, ymax, H, pad, i) {
-  const box = $("#rev"); if (!box) return; const day = i + 1, has = day <= d.dom, cum = has ? d.cum[i] : null, pace = GOAL * day / d.dim, proj = !has && d.dim > d.dom ? d.month + (d.projected - d.month) * (day - d.dom) / (d.dim - d.dom) : null;
-  const x = day / d.dim * 100, v = has ? cum : proj ?? 0, y = (H - pad - v / ymax * (H - pad * 2)) / H * 100, dd = `${d.ym}-${String(day).padStart(2, "0")}`, got = has ? sum(d.pays.filter(p => p.day === dd), p => p.amount) : 0;
-  $$(".cur,.cdot,.tip", box).forEach(el => el.style.setProperty("--x", x + "%")); $(".cdot", box).style.setProperty("--y", y + "%");
-  const tip = $(".tip", box); tip.style.setProperty("--tx", x < 22 ? "-8%" : x > 78 ? "-92%" : "-50%");
-  tip.innerHTML = `<span class="tl">${dLong(dd)}</span><b>${has ? usd(cum) + " so far" : usd(proj) + " projected"}</b>${has ? `<div class="tr"><span>Paid that day</span><em>${usd(got)}</em></div>` : ""}<div class="tr"><span>Goal pace</span><em>${usd(pace)}</em></div><div class="tr"><span>${has ? "Behind pace" : "Gap at this pace"}</span><em>${usd(Math.max(0, pace - v))}</em></div>${has ? `<span class="tl">${HOVER ? "click" : "tap again"} to open the payments</span>` : ""}`;
-}
 
 /* ---------------- hero band ---------------- */
 const HERO = {};
@@ -1988,12 +1981,21 @@ async function saveCallNotes(f) {
   if (rec && !safeUrl(rec)) { say("The link must start with https://"); return; }
   if (tasks.some(t => !CN_OWN.includes(t.owner))) { say("Pick an owner for each task."); return; }
   go.disabled = true; err.hidden = true;
-  let t0;
-  try { [t0] = await must(sb.from("touches").insert({ lead_email: email, kind: "call", direction: "out", at: nowIso(), summary, takeaways: takeaways.length ? takeaways : null, recording_url: rec ? safeUrl(rec) : null, call_uid: uid, actor: founderName(), source: "crm" }).select("id")); }
-  catch (e) { say(/duplicate|unique/i.test(e && e.message || "") ? "This call already has notes. Close and reopen the profile to see them." : `Couldn't save: ${cut(e && e.message || e, 140)}`); go.disabled = false; return; }
+  /* Astra 12-20 #23: notes and tasks are two writes. If the tasks fail, the form stays open and Save retries the TASKS only
+     (f.dataset.touch); a retry after a reload finds the saved notes by call_uid and adds the missing tasks. No task is lost. */
+  let t0 = f.dataset.touch ? { id: +f.dataset.touch } : null;
+  if (!t0) try { [t0] = await must(sb.from("touches").insert({ lead_email: email, kind: "call", direction: "out", at: nowIso(), summary, takeaways: takeaways.length ? takeaways : null, recording_url: rec ? safeUrl(rec) : null, call_uid: uid, actor: founderName(), source: "crm" }).select("id")); }
+  catch (e) {
+    const dup = /duplicate|unique/i.test(e && e.message || "");
+    const ex = dup && tasks.length ? await sb.from("touches").select("id").eq("call_uid", uid).limit(1).then(r => (r.data || [])[0], () => null) : null;
+    const has = ex ? await sb.from("call_tasks").select("id").eq("touch_id", ex.id).limit(1).then(r => r.error ? [1] : r.data || [], () => [1]) : [1];
+    if (ex && !has.length) t0 = ex;
+    else { say(dup ? "This call already has notes. Close and reopen the profile to see them." : `Couldn't save: ${cut(e && e.message || e, 140)}`); go.disabled = false; return; }
+  }
   let bad = "";
   if (tasks.length) try { await must(sb.from("call_tasks").insert(tasks.map(t => ({ touch_id: t0.id, lead_email: email, text: t.text, owner: t.owner, due_at: /^\d{4}-\d{2}-\d{2}$/.test(t.day) ? tzAt(t.day, 12) : null })))); } catch (e) { bad = cut(e && e.message || e, 120); }
   toast(bad ? "Notes saved, tasks not saved" : "Call notes saved", bad ? "alert" : "check", bad ? "c-red" : "c-green", bad || nameOf(email));
+  if (bad) { f.dataset.touch = String(t0.id); say(`Notes saved. Tasks NOT saved (${bad}). Press Save again to retry the tasks.`); go.disabled = false; return; }
   const card = f.closest(".ccall"), row = (await loadCalls([email]).catch(() => [])).find(r => r.c.uid === uid);
   if (card && card.isConnected && row) card.outerHTML = callCard(row);
   if ($("#drawer").dataset.email === email) drReload(email).catch(() => {});

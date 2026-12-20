@@ -34,7 +34,7 @@ const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return 
 const safe = u => /^https:\/\//i.test(u || "") ? u : "";
 const must = r => { if (r.error) throw r.error; return r.data; };
 const w5 = p => "hb-w" + Math.max(0, Math.min(100, Math.round((+p || 0) / 5) * 5));
-const initials = s => { const w0 = String(s || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/), t = w0.filter(x => !/^(dr|mr|mrs|ms|miss|mx|prof|sir|dame)$/i.test(x)), w = t.length ? t : w0;   /* r10 #27: "Dr. Judy Rosenberg" = JR, as on Clients */ return ((w[0] || "?")[0] + ((w[1] || w[0] || "")[w[1] ? 0 : 1] || "")).toUpperCase(); };
+const initials = s => { const w0 = String(s || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/), t = w0.filter(x => !/^(dr|mr|mrs|ms|miss|mx|prof|sir|dame)$/i.test(x)), w = t.length ? t : w0;   /* r10 #27: "Dr. Ann Smith" = AS, as on Clients */ return ((w[0] || "?")[0] + ((w[1] || w[0] || "")[w[1] ? 0 : 1] || "")).toUpperCase(); };
 function vStart(ymd) {   // the UTC instant of Vilnius midnight on ymd
   const g = new Date(ymd + "T00:00:00Z"), p = {};
   new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(g).forEach(x => p[x.type] = x.value);
@@ -62,7 +62,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -79,12 +79,15 @@ async function readSnap(A) {
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
     sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
-    A.all("scope_items", "id,client_id,area,title,due_at,status").catch(() => null),   // 12-20: what we promised each client (Hub fills it, read-only here)
+    A.all("scope_items", "id,client_id,area,title,detail,due_at,status").catch(() => null),   // 12-20: what we promised each client (Hub fills it, read-only here)
+    A.all("fathom_calls", "recording_id,title,start_at,end_at,emails,client_id,lead_email,action_items,share_url", q => q.gte("start_at", new Date(now - 14 * DAY).toISOString())).catch(() => null),   // 12-20 Hub: said on a call -> must be in the CRM
+    A.all("promises", "id,lead_email,promise,status", q => q.gte("created_at", new Date(now - 60 * DAY).toISOString())).catch(() => null),
+    A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -198,6 +201,45 @@ const SC_STL = { not_started: "not started", in_progress: "in progress", waiting
 const scopeItemsOf = (L, area) => L.filter(i => i.status !== "dropped" && (i.area || "other") === area)
   .sort((a, b) => (SC_OPEN.has(a.status) ? 0 : 1) - (SC_OPEN.has(b.status) ? 0 : 1) || (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15));
 const scopeItemLi = (i, now) => `<li class="sc-it${SC_OPEN.has(i.status) ? "" : " sc-done"}"><span>${esc(cut(i.title, 90))}</span><small>${esc(SC_STL[i.status] || i.status)}${i.due_at ? ` · ${SC_OPEN.has(i.status) && ms(i.due_at) < now ? "overdue: check" : "due " + dmy(ms(i.due_at))}` : ""}</small></li>`;
+/* 12-20 Hub (meeting -> commitment): every Fathom next step on OUR side must match a scope item, promise, obligation or a later
+   calls row within 24 h of the meeting, or it is red on Today (the exact Judy miss). Word match, 14 days of meetings. pure: Fathom "next steps" on OUR side -> matched to a scope item / promise / obligation / calls row, or not */
+const OURS = /beju|simas|benas/i, CALLISH = /\b(call|calls|meeting|meet|zoom|session|sync|check-in|catch[- ]up)\b/i;
+const STOP = new Set("with from that this then than them they their your yours ours what when will would should could have each also into onto over after before about send make create build draft update fix add review share finalize confirm schedule set setup prepare plan finish complete check follow followup follow-up start ready done next week weekly today tomorrow judy client clients beju simas benas video videos short shorts".split(" "));
+const words = s => [...new Set(String(s || "").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP.has(w)))];
+const hit = (iw, t) => { const tw = new Set(words(t)), n = iw.filter(w => tw.has(w)).length; return n >= 2 || (n >= 1 && iw.length <= 2); };
+function fxCommitments(fx, X, now) {
+  const out = [];
+  for (const m of fx || []) {
+    if (!m.client_id && !m.lead_email) continue;                       // internal meeting: nothing promised to a client
+    const at = Date.parse(m.end_at || m.start_at), ems = new Set((m.emails || []).concat(m.lead_email || []).map(e => String(e).toLowerCase()));
+    const cl = (X.clients || []).find(c => c.id === m.client_id); if (cl) (cl.emails || []).forEach(e => ems.add(String(e).toLowerCase()));
+    const txt = [].concat((X.scope || []).filter(i => m.client_id && i.client_id === m.client_id && i.status !== "dropped").map(i => i.title + " " + (i.detail || "")),
+      (X.obl || []).filter(o => m.client_id && o.client_id === m.client_id).map(o => o.title),
+      (X.promises || []).filter(p => ems.has(String(p.lead_email || "").toLowerCase())).map(p => p.promise));
+    const callAfter = (X.calls || []).some(c => ems.has(String(c.email || "").toLowerCase()) && Date.parse(c.start_at) > at);
+    for (const a of Array.isArray(m.action_items) ? m.action_items : []) {
+      if (!a || a.done || !OURS.test(a.who || "")) continue;
+      const iw = words(a.text), call = CALLISH.test(a.text || "");
+      const ok = (call && callAfter) || (iw.length && txt.some(t => hit(iw, t)));
+      if (!ok) out.push({ rec: m.recording_id, client_id: m.client_id, email: m.lead_email, title: m.title, at, text: a.text, link: a.at || m.share_url, call, late: now - at > 864e5 });
+    }
+  }
+  return out.sort((a, b) => b.late - a.late || a.at - b.at);
+}
+
+function fxCard(S, now) {
+  if (!Array.isArray(S.fxCalls)) return "";
+  const L = fxCommitments(S.fxCalls, { clients: S.clients, scope: S.scopeItems, obl: [...(S.obligations || []), ...(S.oblRecent || [])], promises: S.promises, calls: S.calls15 }, now);
+  if (!L.length) return "";
+  const red = L.filter(x => x.late).length;
+  const li = x => { const id = x.client_id ? encodeURIComponent(x.client_id) : "", href = id ? `?p=clients&c=${id}` : "?p=calendar";
+    return `<li class="ds-row${x.late ? " sc-late" : ""}"><a class="ds-row-a" href="${esc(href)}" data-hb-p="${id ? "clients" : "calendar"}" data-hb-x="${id ? esc("c=" + id) : ""}">
+      <span class="ds-row-main"><b>${esc(cut(x.text, 140))}</b><small>${esc((x.client_id ? cname({ S }, x.client_id) : x.email || "A lead") + " · said on a call " + dmy(x.at) + (x.call ? " · a call, none booked after it" : ""))}</small></span>
+      <span class="ds-row-end">${x.late ? "not in the CRM after 24 h" : "log by " + dmy(x.at + DAY)}</span></a></li>`; };
+  return `<section class="ds-card td-list" id="td-fx"><header class="ds-card-h"><i class="ds-ico" data-tone="${red ? "risk" : "info"}">${tdIcon("phone")}</i><h2>Said on a call, not in the CRM</h2>
+    <span class="ds-card-sub">${nf.format(L.length)} next step${L.length === 1 ? "" : "s"} (${nf.format(red)} over 24 h) · add each as a scope item, promise or call</span></header>
+    <ul class="ds-list">${L.slice(0, 25).map(li).join("")}</ul>${L.length > 25 ? `<p class="td-note">+${nf.format(L.length - 25)} more</p>` : ""}</section>`;
+}
 function scopeCard(S, now) {
   if (!Array.isArray(S.scopeItems)) return `<section class="ds-card td-list"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients</h2></header><p class="td-note">Promised items could not be read.</p></section>`;
   const by = new Map(); S.scopeItems.forEach(i => { if (i.client_id) (by.get(i.client_id) || by.set(i.client_id, []).get(i.client_id)).push(i); });
@@ -288,141 +330,16 @@ function viewToday(D, A) {
     ${!o.repliesKnown ? `<p class="td-note">Replies not read yet, so they are not in this list.</p>` : ""}
     ${!o.goesKnown ? `<p class="td-note">Approvals not read yet, so they are not in this list.</p>` : ""}
     ${rows.length ? `<ul class="ds-list"${anim ? " data-stagger" : ""}>${rows.map(row).join("")}</ul>` : `<div class="ds-empty"><i class="ds-ico lg" data-tone="ok">${tdIcon("check")}</i><b>Nothing left today</b></div>`}</section>`;
-  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}${scopeCard(S, now)}</div>`;
-}
-function goalCard(o) {
-  const m = o.money, pct = m.mrr != null ? 100 * m.mrr / GOAL : 0;
-  return card("Monthly goal", m.mrr == null ? empty("Retainers could not be read.") : `<div class="rl-goal"><span class="rl-kc">Monthly recurring</span>${num("money.mrr", usd(m.mrr))}<small class="rl-kc">of $${Math.round(GOAL / 1000)}k a month · ${Math.round(pct)}%</small>
-    <small class="rl-kc">Paid this month: ${num("money.month", usd(m.month))}${m.monthOther && m.monthOther.length ? ` + ${m.monthOther.length} in other currencies` : ""}</small>
-    <span class="rl-bar big"><i class="${w5(pct)}"></i></span><p class="rl-foot">${usd(Math.max(0, GOAL - m.mrr))} a month still to find. ${m.live.length} live retainer${m.live.length === 1 ? "" : "s"}${m.ending.length ? `, ${m.ending.length} ending` : ""}.</p></div>`, go("money", "Money", "", "rl-link"), "rl-goalc");
+  return `<div class="ds-page td-page"><div class="ds-hrow td-hrow">${c1}${c2}${c3}${c4}</div>${list}${fxCard(S, now)}${scopeCard(S, now)}</div>`;
 }
 /* 12-19: the whole email, not the 60-char preview. The quoted older mail under "On ... wrote:" is cut, since it is already in the list. */
 const mailText = t => { const b = String(t.body || t.snippet || "").replace(/\r/g, ""); const q = b.search(/\n\s*(On .{4,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
   return (q > 0 ? b.slice(0, q) : b).split("\n").filter(l => !/^\s*>/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim() || "(empty)"; };
-/* 12-19 wave 2 (SIMAS rule, docs/CRM-ROUND3-PLAN.md): "Running now" shows only what is proven live.
-   1. Claude tabs (ai_jobs rows not "video:…"): reported = the later of updated_at and seen_at (`ai_jobs_sync.py beat` moves only seen_at).
-      Reported in the last 15 min = shown with its status. Marked running but silent > 15 min = "Quiet", never "Working". Simas and Benas apart.
-   2. Automations: sync_status rows that ran in the last hour (OK or failed) + ops_heartbeats tried in the last hour. Names only, no detail text.
-   3. Video renders ("video:…" rows): written by the video job checker (ai_jobs sync, every 15 min), NOT by the render itself, so their
-      freshness is that sync's sync_status row. No render reports a percent yet: elapsed time only, never a made-up bar.
-   Repaints every 30 s while Today is open, and on live.js "beju:live" events for these tables. */
-const FRESH = 15 * 6e4, HOUR = 36e5;
-const seenAt = j => Math.max(ms(j.updated_at), ms(j.seen_at));
 /* cal.com booking link, prefilled with the lead and the agreed day (cal.com reads name, email and date from the URL) */
 const bookUrl = c => { const u = new URL("https://cal.com/beju-creative/15min-call"); if (c.title) u.searchParams.set("name", c.title); if (c.email) u.searchParams.set("email", c.email); u.searchParams.set("date", new Date(c.at).toLocaleDateString("en-CA", { timeZone: "Europe/Vilnius" })); return u.href; };
 window.BEJU_BOOK_URL = bookUrl;
-/* Astra H8: when the job FINISHED (ai_jobs.finished_at, set by a trigger on the status change); seen_at only says the checker looked again */
-const finAt = j => ms(j.finished_at) || ms(j.updated_at);
-const safeLine = s => s && !/\/Users\/|transcript:|\.jsonl|https?:\/\/|token|secret|key=/i.test(s) ? s : "";
-const autoName = n => String(n || "").replace(/^hb:(simas|benas):/, "").replace(/[_-]+/g, " ").trim();
-const LANE_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tab" };
 const RUN_LANES = { simas: ["hub", "middleman", "autopilot", "video", "scraper", "build"], benas: ["hq", "middleman", "autopilot", "video"] };   // the AI ops page below reads these
 const RUN_NAME = { hub: "HQ", hq: "HQ", middleman: "Middleman", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tabs" };
-let RUN_T = 0, RUN_A = null, RUN_LIVE = 0;
-addEventListener("beju:live", e => { const t = e.detail && e.detail.table; if (RUN_A && /^(ai_jobs|sync_status|ops_heartbeats)$/.test(t) && document.getElementById("rl-run")) { clearTimeout(RUN_LIVE); RUN_LIVE = setTimeout(() => runPaint(RUN_A), 800); } });
-function runCard(A) {
-  clearTimeout(RUN_T); RUN_A = A; setTimeout(() => runPaint(A), 0);
-  return card(`Running now`, `<div class="rl-run" id="rl-run"><p class="rl-empty">Reading what is running…</p></div>`, `<span class="rl-kc" id="rl-run-at"></span>`, "rl-runc");
-}
-/* pure: rows in, the four blocks out (testable with any `now`) */
-function runModel(jobs, syncs, beats, now) {
-  const tabs = jobs.filter(j => !/^video:/.test(j.id || "") && j.lane !== "video"), vids = jobs.filter(j => /^video:/.test(j.id || "") || j.lane === "video");
-  const side = s => { const mine = tabs.filter(j => (j.side || "simas") === s);
-    const live = mine.filter(j => now - seenAt(j) <= FRESH).sort((a, b) => seenAt(b) - seenAt(a));
-    const quiet = mine.filter(j => j.status === "running" && now - seenAt(j) > FRESH && now - seenAt(j) <= DAY).sort((a, b) => seenAt(b) - seenAt(a));
-    const stale = mine.filter(j => j.status === "running" && now - seenAt(j) > DAY).length;
-    return { any: mine.length > 0, live, quiet, stale }; };
-  const ran = syncs.filter(r => r.ran_at && now - ms(r.ran_at) <= HOUR).map(r => ({ name: autoName(r.name), at: ms(r.ran_at), ok: r.ok !== false }))
-    .concat(beats.filter(b => b.tried_at && now - ms(b.tried_at) <= HOUR).map(b => ({ name: autoName(b.name), at: ms(b.tried_at), ok: !(b.err && ms(b.tried_at) > ms(b.ok_at)) })))
-    .sort((a, b) => (a.ok ? 1 : 0) - (b.ok ? 1 : 0) || b.at - a.at);
-  const late = syncs.filter(r => r.max_age_min && r.ran_at && now - ms(r.ran_at) > r.max_age_min * 6e4).map(r => autoName(r.name));
-  const failingOld = syncs.filter(r => r.ok === false && !(r.ran_at && now - ms(r.ran_at) <= HOUR)).map(r => autoName(r.name));
-  const chk = syncs.find(r => r.name === "ai_jobs"), chkAt = chk ? ms(chk.ran_at) : 0, t0 = vStart(vDate(now));
-  const video = { any: vids.some(j => now - seenAt(j) <= DAY), chkAt, chkFresh: chkAt && now - chkAt <= 20 * 6e4,
-    running: vids.filter(j => j.status === "running").sort((a, b) => ms(b.started_at || b.updated_at) - ms(a.started_at || a.updated_at)),
-    queued: vids.filter(j => j.status === "queued"), done: vids.filter(j => j.status === "done" && finAt(j) >= t0).length, failed: vids.filter(j => j.status === "failed" && finAt(j) >= t0).length };
-  return { simas: side("simas"), benas: side("benas"), ran, late, failingOld, video };
-}
-const RUN_ST = { running: ["Working", "g"], queued: ["Queued", ""], done: ["Finished", ""], failed: ["Failed", "r"] };
-function runHtml(m, now) {
-  const tabRow = (j, quiet) => { const st = quiet ? [`Quiet ${hrs((now - seenAt(j)) / 36e5)}`, ""] : RUN_ST[j.status] || [j.status || "?", ""], line = safeLine(j.last_line);
-    return `<li class="rl-row${quiet ? " rl-quiet" : ""}"><span class="rl-rb"><b>${esc(cut(j.title || LANE_NAME[j.lane] || j.lane || "Tab", 60))} <i class="rl-st ${st[1]}">${esc(st[0])}</i></b><small>${esc(LANE_NAME[j.lane] || j.lane || "")}${line ? " · " + esc(cut(line, 120)) : ""}</small></span><span class="rl-when">${esc(ago(seenAt(j)))}</span></li>`; };
-  const tabs = (s, who) => { const x = m[s];
-    const body = !x.any ? empty(`${who}'s Claude tabs do not report yet.`)
-      : `${x.live.length ? `<ul class="rl-rows">${x.live.map(j => tabRow(j)).join("")}</ul>` : empty("No tab reported in the last 15 min.")}
-        ${x.quiet.length ? `<p class="rl-runsub">Quiet: marked running, no report for over 15 min</p><ul class="rl-rows">${x.quiet.slice(0, 4).map(j => tabRow(j, true)).join("")}</ul>` : ""}
-        ${x.stale ? `<p class="rl-foot">${x.stale} more marked running but silent for over a day.</p>` : ""}`;
-    return `<div class="rl-runcol"><h3>${who}'s tabs</h3>${body}</div>`; };
-  const bad = m.ran.filter(r => !r.ok), ok = m.ran.filter(r => r.ok);
-  const auto = `<div class="rl-runcol"><h3>Automations · last hour</h3>
-    ${m.ran.length ? `<p class="rl-runn"><b>${nf.format(ok.length)}</b> ran OK${bad.length ? ` · <b class="rl-bad">${nf.format(bad.length)}</b> failed` : ""}</p>
-      ${bad.length ? `<ul class="rl-rows">${bad.map(r => `<li class="rl-row"><span class="rl-rb"><b>${esc(r.name)} <i class="rl-st r">Failed</i></b></span><span class="rl-when">${esc(hm(r.at))}</span></li>`).join("")}</ul>` : ""}
-      ${ok.length ? `<p class="rl-runchips">${ok.slice(0, 14).map(r => chip(r.name)).join("")}${ok.length > 14 ? chip(`+${ok.length - 14}`) : ""}</p>` : ""}` : empty("No automation ran in the last hour.")}
-    ${m.late.length || m.failingOld.length ? `<p class="rl-foot">${m.late.length ? `Late: ${esc(m.late.join(", "))}. ` : ""}${m.failingOld.length ? `Last run failed earlier: ${esc(m.failingOld.join(", "))}. ` : ""}${go("integrations", "Integrations", "", "rl-link")}</p>` : ""}</div>`;
-  const v = m.video;
-  const vbody = !v.any && !v.running.length && !v.queued.length ? empty("No render reporting.")
-    : `${v.running.length ? `<ul class="rl-rows">${v.running.slice(0, 5).map(j => { const st = v.chkFresh ? ["Running", "g"] : ["Status stale", ""], line = safeLine(j.last_line);
-        return `<li class="rl-row"><span class="rl-rb"><b>${esc(cut(j.title || j.id, 50))} <i class="rl-st ${st[1]}">${st[0]}</i></b><small>${j.started_at ? `started ${esc(ago(j.started_at))}` : "start time not reported"} · no progress % reported${line ? " · " + esc(cut(line, 80)) : ""}</small></span><span class="rl-when">${esc(hm(j.started_at || j.updated_at))}</span></li>`; }).join("")}</ul>` : empty("No render running.")}
-      ${v.queued.length ? `<p class="rl-runn">${nf.format(v.queued.length)} waiting: ${esc(v.queued.slice(0, 4).map(j => j.title || j.id).join(", "))}${v.queued.length > 4 ? "…" : ""}</p>` : ""}
-      <p class="rl-foot">Today: ${nf.format(v.done)} finished · ${nf.format(v.failed)} stopped or failed. ${v.chkAt ? `Job checker ran ${esc(ago(v.chkAt))}${v.chkFresh ? "" : ", so render status may be out of date"}.` : "Job checker has not reported."}</p>`;
-  return tabs("simas", "Simas") + tabs("benas", "Benas") + auto + `<div class="rl-runcol"><h3>Video renders</h3>${vbody}</div>`;
-}
-async function runPaint(A) {
-  const box = document.getElementById("rl-run"); if (!box) return;
-  if (document.hidden) { clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000); return; }
-  const sb = A.sb(), since = new Date(Date.now() - 2 * DAY).toISOString();
-  let rows = null, syncs = [], beats = [];
-  try {
-    const [j, s, h] = await Promise.all([
-      sb.from("ai_jobs").select("id,side,lane,title,status,started_at,updated_at,seen_at,finished_at,last_line").or(`status.in.(queued,running),updated_at.gte.${since},seen_at.gte.${since}`).order("updated_at", { ascending: false }).limit(400),
-      sb.from("sync_status").select("name,ran_at,ok,max_age_min").then(r => r, () => ({ data: [] })),
-      sb.from("ops_heartbeats").select("name,ok_at,tried_at,err").then(r => r, () => ({ data: [] }))]);
-    rows = must(j); syncs = s.error ? [] : s.data || []; beats = h.error ? [] : h.data || [];
-  } catch (e) { const b = document.getElementById("rl-run"); if (b) b.innerHTML = empty("Could not read what is running just now. Trying again in 30 s."); }
-  if (rows) {
-    const now = Date.now(), b2 = document.getElementById("rl-run"); if (!b2) return;
-    b2.innerHTML = runHtml(runModel(rows, syncs, beats, now), now);
-    const at = document.getElementById("rl-run-at"); if (at) at.textContent = "updated " + hm(now) + " · live";
-  }
-  clearTimeout(RUN_T); RUN_T = setTimeout(() => runPaint(A), 30000);
-}
-/* 12-19 wave 2: the leads pushed today (Vilnius day), by audience and by source batch. rpc crm_leads_today_by_source() reads push_ledger with
-   the same filter as push_ledger_daily, so its total matches "New leads today" (both can differ for a moment mid-push: read at different times). */
-function todaySrcCard(A) {
-  setTimeout(() => todaySrcPaint(A), 0);
-  return card("New leads today", `<div id="rl-tsrc"><p class="rl-empty">Reading today's leads…</p></div>`, `<span class="rl-kc">by audience · today</span>`, "rl-tsrcc");
-}
-async function todaySrcPaint(A) {
-  const L = await A.sb().rpc("crm_leads_today_by_source").then(r => r.error ? null : r.data, () => null), box = document.getElementById("rl-tsrc"); if (!box) return;
-  if (!L || !Array.isArray(L.audience)) { box.innerHTML = empty("Today's sources not read yet."); return; }
-  if (!L.total) { box.innerHTML = empty("No leads pushed yet today."); return; }
-  // 12-19 SIMAS: same donut as the all-time card, so the two read the same way.
-  box.innerHTML = donutHtml(L.audience.map(x => { const other = (x.n || 0) - (x.simas || 0) - (x.benas || 0);
-      return { name: x.name, n: x.n || 0, sub: `${nf.format(x.n || 0)} leads · Simas ${x.simas ? nf.format(x.simas) : "—"} · Benas ${x.benas ? nf.format(x.benas) : "—"}${other > 0 ? ` · unknown ${nf.format(other)}` : ""}` }; }),
-    "today", "New leads today by audience")
-    + `<p class="rl-foot">From the push ledger, today (Vilnius). "Unknown" = pushed outside the ledger, side not proven.</p>`;
-}
-/* 12-19 SIMAS: one donut for both lead-source cards (all time, today). rows: {name, n, sub}. Neutral shades, one accent. */
-function donutHtml(rows, word, label) {
-  rows = rows.filter(x => x.n > 0).sort((a, b) => b.n - a.n);
-  const tot = rows.reduce((a, x) => a + x.n, 0) || 1, R = 15.915, C = 100; let off = 0;
-  const arcs = rows.map((x, i) => { const pc = 100 * x.n / tot, d = Math.max(0, pc - (rows.length > 1 ? .6 : 0)),
-    a = `<circle r="${R}" cx="21" cy="21" fill="none" class="rl-s${i % 7}" stroke-width="6" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(25 - off).toFixed(2)}"></circle>`; off += pc; return a; }).join("");
-  return `<div class="rl-src"><svg viewBox="0 0 42 42" class="rl-donut" role="img" aria-label="${esc(label)}">${arcs}<text x="21" y="21" text-anchor="middle" class="rl-dn">${nf.format(tot)}</text><text x="21" y="25.6" text-anchor="middle" class="rl-dl2">${esc(word)}</text></svg>
-    <ul class="rl-srcl">${rows.map((x, i) => `<li><i class="rl-s${i % 7}"></i><b>${esc(x.name)}</b><span>${Math.round(100 * x.n / tot)}%</span><small>${x.sub}</small></li>`).join("")}</ul></div>`;
-}
-/* 12-19 Simas (CloseCRM "Lead sources" donut): every lead we pushed, by audience (the Instantly campaign), with who replied and who paid.
-   crm_lead_sources(): founders only, counts only. Neutral shades: one accent, no category colours. */
-function srcCard(A) {
-  setTimeout(() => srcPaint(A), 0);
-  return card("Lead sources", `<div id="rl-src"><p class="rl-empty">Reading lead sources…</p></div>`, `<span class="rl-kc">by audience · all time</span>`, "rl-srcc");
-}
-async function srcPaint(A) {
-  const L = await A.sb().rpc("crm_lead_sources").then(r => r.error ? null : r.data, () => null), box = document.getElementById("rl-src"); if (!box) return;
-  if (!Array.isArray(L) || !L.length) { box.innerHTML = empty("Lead sources not read yet."); return; }
-  box.innerHTML = donutHtml(L.map(x => ({ name: x.name, n: x.leads, sub: `${nf.format(x.leads)} leads · ${nf.format(x.replied)} replied · ${nf.format(x.paid)} paid` })), "all time", "Lead sources by audience, all time") + `
-    <p class="rl-foot">Every lead came from cold email. Referrals and inbound are not tracked yet.</p>`;
-}
 const cname = (o, id) => { const c = (o.S.clients || []).find(x => x.id === id); return c ? c.name : "Client"; };
 
 /* ================= Jobs ================= */
@@ -737,7 +654,7 @@ function viewMoney(S, A) {
     paid: pgCard("Paid, last 30 days", `${m.recent.length ? `<ul class="rl-rows r4-pays">${m.recent.map(payRow).join("")}</ul>` : empty("No payments in 30 days.")}${payForm(S)}`, edLink("paynew", "Add bank / PayPal"), pgL("stripe", 18), "money"),
     ret: pgCard(`Live retainers <span class="ds-count">${m.live.length}</span>`, m.live.length ? `<ul class="rl-rows">${m.live.sort((a, b) => ms(a.current_period_end) - ms(b.current_period_end)).map(retRow).join("")}</ul>${m.ending.length ? `<p class="r4-kc">Ending, not in MRR: ${m.ending.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}${(m.mrrOther || []).length ? `<p class="r4-kc">Not USD, not in MRR: ${m.mrrOther.map(r => esc(r.name || r.email)).join(", ")}</p>` : ""}` : empty("No live retainers."), "", "renew", "ok"),
     exp: pgCard("Expenses this month", `<div id="rl-exp"><p class="rl-empty">Reading expenses…</p></div>`, go("expenses", "Open", "", "r4-kc"), "money", "orange"),
-    links: pgCard("Stripe links", `<label class="ds-field r4-find">${pgI("search")}<input id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, Dawn…" aria-label="Find a Stripe link"></label><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="r4-kc" id="rl-sl-n"></span>`, pgL("stripe", 18), "money") };
+    links: pgCard("Stripe links", `<label class="ds-field r4-find">${pgI("search")}<input id="rl-sl-q" type="search" placeholder="Find a link: 40 Shorts, monthly, a name…" aria-label="Find a Stripe link"></label><div id="rl-sl"><p class="rl-empty">Reading Stripe links…</p></div>`, `<span class="r4-kc" id="rl-sl-n"></span>`, pgL("stripe", 18), "money") };
   const two = `<div class="rl-two"><div class="rl-col2">${C.unpaid}${C.ren}${C.paid}</div><div class="rl-col2">${C.ret}${C.exp}${C.links}</div></div>`;
   const over = m.overdueUsd + m.pastDueUsd;
   const why = pgInfo(["USD. MRR = live Stripe retainers. Paid this month uses the Vilnius calendar month and leaves refunds out (same rule as Finance).",

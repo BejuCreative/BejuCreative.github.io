@@ -2,7 +2,7 @@
    paid, not calendar month"). Pure math + two small HTML pieces for the Clients page (side.js calls window.BEJU_CYCLE).
    - A subscription (public.retainers): cycle end = current_period_end (Stripe's next renewal); cycle length = interval_count × interval.
      public.retainers has no interval_count, so it comes from the first period: (period end − started) ÷ invoices paid, in whole
-     intervals (the same rule as crm.js monthlyOf). Ben Kump: $900 every 2 months → a 60-day cycle, "$450 / mo".
+     intervals (the same rule as crm.js monthlyOf). E.g. billed every 2 months → a 60-day cycle, half the price a month.
      Cycle start = the Stripe payment of the plan's amount at the start of that period (± 3 days); none found = the computed start.
    - Used = the client's Shorts first delivered inside [start, end): client_items ready / sent / approved (SIMAS 12-20), versions folded (clientboard.js
      collapse + countable, the board's one count), dated by the first version's sent_at (else approved_at, else status_at), by whole UTC day.

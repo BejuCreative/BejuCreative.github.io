@@ -317,7 +317,7 @@ html[data-mode="dark"] .gc [class*="k-"],html[data-mode="dark"] .gc-pop [class*=
   .gc-ar{grid-template-columns:8px minmax(0,1fr) auto;grid-template-areas:"dot main side" ". time side";column-gap:var(--ds-s2);row-gap:0;padding:6px}
   .gc-ar .gc-dot{grid-area:dot}
   .gc-ar .gc-am{grid-area:main}
-  .gc-ar .gc-am b{white-space:normal;overflow-wrap:anywhere}   /* r6 #16: the whole title on a phone, not "Dr. Judy Rosenberg · 5 p…" */
+  .gc-ar .gc-am b{white-space:normal;overflow-wrap:anywhere}   /* r6 #16: the whole title on a phone, not "Dr. Ann Smith · 5 p…" */
   .gc-ar .gc-at{grid-area:time;font-size:var(--ds-fs-xs);color:var(--ds-mute)}
   .gc-ar .gc-as{grid-area:side}
   .gc-fab{position:fixed;z-index:30;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:grid;place-items:center;width:56px;height:56px;border:0;border-radius:18px;

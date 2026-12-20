@@ -159,7 +159,7 @@ function batchFor(items, o) {
   return hit.find(k => o.bought != null && sizeOf(k.replace(/\bReels?\b|\bVideos?\b/gi, "Shorts")) === +o.bought) || hit[0] || null;
 }
 /* SIMAS 12-20: a monthly order without its own folder counts every finished Short made in its PAID window [paid day, period end),
-   whole UTC days, samples out (Judy: one 80-Short cycle spans many batches). An order with a folder counts that folder's batch only. */
+   whole UTC days, samples out (e.g. one 80-Short cycle spans many batches). An order with a folder counts that folder's batch only. */
 function orderDone(items, o) {
   const s = ms(o.opened_at), e = ms(o.period_end);
   if (o.kind === "monthly" && !o.folder && s && e) {
