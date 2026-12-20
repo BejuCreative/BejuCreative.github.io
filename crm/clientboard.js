@@ -146,7 +146,10 @@ function splitDone(items) {
    An order's Shorts = its folder's batch, else the client's one batch dated the order's opening day (UTC or Vilnius), size match first. */
 const RETIRED = i => /^Retired\b/i.test(i.batch_key || "");
 const countable = i => i.kind !== "other" && !RETIRED(i);
-const madeOf = items => collapse(items.filter(countable)).filter(i => SETTLED.has(i.status)).length;
+/* SIMAS 12-20: "made" = every FINISHED Short (ready, sent or approved; scheduled / posted ones are sent), not only what the client has. */
+const MADE = new Set(["ready", "sent", "approved"]);
+const madeOf = items => collapse(items.filter(countable)).filter(i => MADE.has(i.status)).length;
+const madeAt = i => Math.min(...[i, ...(i.hist || [])].map(v => ms(v.sent_at) || ms(v.approved_at) || ms(v.status_at)).filter(Boolean));
 const VDAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius", year: "numeric", month: "2-digit", day: "2-digit" });
 function batchFor(items, o) {
   const keys = [...new Set((items || []).filter(i => String(i.client_id) === String(o.client_id) && i.batch_key && !RETIRED(i)).map(i => i.batch_key))];
@@ -155,7 +158,16 @@ function batchFor(items, o) {
   const days = [new Date(t).toISOString().slice(0, 10), VDAY.format(t)], hit = keys.filter(k => !/sample/i.test(k) && days.some(d => k.includes(d)));
   return hit.find(k => o.bought != null && sizeOf(k.replace(/\bReels?\b|\bVideos?\b/gi, "Shorts")) === +o.bought) || hit[0] || null;
 }
-function orderDone(items, o) { const k = batchFor(items, o); return k == null ? null : madeOf(items.filter(i => String(i.client_id) === String(o.client_id) && i.batch_key === k)); }
+/* SIMAS 12-20: a monthly order without its own folder counts every finished Short made in its PAID window [paid day, period end),
+   whole UTC days, samples out (Judy: one 80-Short cycle spans many batches). An order with a folder counts that folder's batch only. */
+function orderDone(items, o) {
+  const s = ms(o.opened_at), e = ms(o.period_end);
+  if (o.kind === "monthly" && !o.folder && s && e) {
+    const s0 = Math.floor(s / 864e5) * 864e5, e0 = Math.floor(e / 864e5) * 864e5;
+    const mine = (items || []).filter(i => String(i.client_id) === String(o.client_id) && countable(i) && !/sample/i.test(i.batch_key || ""));
+    return collapse(mine).filter(i => { if (!MADE.has(i.status)) return false; const t = madeAt(i); return t >= s0 && t < e0; }).length;
+  }
+  const k = batchFor(items, o); return k == null ? null : madeOf(items.filter(i => String(i.client_id) === String(o.client_id) && i.batch_key === k)); }
 function colOf(items) {
   if (items.some(i => i.status === "changes")) return "changes";
   return COLS.map(c => c[0]).filter(c => c !== "changes").reduce((a, c) => items.some(i => sOf(i.status) === c) && (a == null || ORDER[c] < ORDER[a]) ? c : a, null) || "building";

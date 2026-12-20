@@ -4,7 +4,7 @@
      public.retainers has no interval_count, so it comes from the first period: (period end − started) ÷ invoices paid, in whole
      intervals (the same rule as crm.js monthlyOf). Ben Kump: $900 every 2 months → a 60-day cycle, "$450 / mo".
      Cycle start = the Stripe payment of the plan's amount at the start of that period (± 3 days); none found = the computed start.
-   - Used = the client's Shorts first delivered inside [start, end): client_items sent / approved, versions folded (clientboard.js
+   - Used = the client's Shorts first delivered inside [start, end): client_items ready / sent / approved (SIMAS 12-20), versions folded (clientboard.js
      collapse + countable, the board's one count), dated by the first version's sent_at (else approved_at, else status_at), by whole UTC day.
      "Reel N" versions fold like "Short N".
      Batches of the client's one-off packs and "Samples & extras" do not count against the plan. Owed = the plan size the page shows.
@@ -14,7 +14,7 @@
 "use strict";
 const DAY = 864e5;
 const ms = t => { const v = t ? +new Date(t) : 0; return isFinite(v) ? v : 0; };
-const SETTLED = new Set(["sent", "approved"]);
+const MADE = new Set(["ready", "sent", "approved"]);   // SIMAS 12-20: every finished Short counts (clientboard.js MADE)
 const back = (t, n, unit) => { const d = new Date(t);
   if (unit === "month") d.setUTCMonth(d.getUTCMonth() - n); else d.setUTCDate(d.getUTCDate() - n * (unit === "week" ? 7 : 1)); return +d; };
 /* how many intervals one billing covers (Stripe interval_count) */
@@ -38,7 +38,7 @@ function usedIn(items, clientId, s, e, skip) {
     .map(i => /\bReel\s+\d+\b/i.test(i.title || "") ? { ...i, title: String(i.title).replace(/\bReel(\s+\d+)\b/i, "Short$1") } : i);   // "Reel 3 v2" folds like "Short 3 v2"
   const first = i => Math.min(...[i, ...(i.hist || [])].map(v => ms(v.sent_at) || ms(v.approved_at) || ms(v.status_at)).filter(Boolean));
   const s0 = Math.floor(s / DAY) * DAY, e0 = Math.floor(e / DAY) * DAY;   // whole UTC days: many sent_at are day-only (10:00), the payment day counts in full
-  return CB.collapse(mine).filter(i => { if (!SETTLED.has(i.status)) return false; const t = first(i); return t >= s0 && t < e0; }).length;
+  return CB.collapse(mine).filter(i => { if (!MADE.has(i.status)) return false; const t = first(i); return t >= s0 && t < e0; }).length;
 }
 /* the cycle of one Clients-page client c (c.ret, c.plan, c.cur, c.packs, c.cat); pays = all payment rows, items = client_items */
 function of(c, pays, items, now) {
