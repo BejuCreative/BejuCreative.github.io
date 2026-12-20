@@ -65,11 +65,14 @@ img{display:block;max-width:100%}
   animation:lm-drift-2 52s cubic-bezier(.45,0,.55,1) infinite alternate}
 @keyframes lm-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-5%,-4%,0) scale(1.06)}}
 @keyframes lm-drift-2{from{transform:translate3d(0,0,0)}to{transform:translate3d(9%,-7%,0)}}
-.lm-grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.42;mix-blend-mode:soft-light;
+.lm-grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.56;mix-blend-mode:soft-light;
+  /* the grain itself follows the light: fullest in the warm glow and the top-left olive, near nothing in the calm middle behind text */
+  -webkit-mask-image:radial-gradient(64% 58% at 80% 100%,#000 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,0) 100%),radial-gradient(52% 46% at 14% 4%,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 100%),linear-gradient(rgba(0,0,0,.22),rgba(0,0,0,.22));
+  mask-image:radial-gradient(64% 58% at 80% 100%,#000 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,0) 100%),radial-gradient(52% 46% at 14% 4%,rgba(0,0,0,.6) 0%,rgba(0,0,0,0) 100%),linear-gradient(rgba(0,0,0,.22),rgba(0,0,0,.22));
   /* clean grain: one octave of very fine monochrome noise, soft-light, felt more than seen */
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 /* phones: no blend (cheaper); the same fine tile at a low opacity */
-@media (pointer:coarse){.lm-grain{mix-blend-mode:normal;opacity:.05}}
+@media (pointer:coarse){.lm-grain{mix-blend-mode:normal;opacity:.07}}
 .lm-still .lm-bg::before,.lm-still .lm-bg::after{animation:none}
 .lm-paused .lm-bg::before,.lm-paused .lm-bg::after{animation-play-state:paused}
 
