@@ -173,13 +173,16 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 
 /* the visitor's own uploads, shown as context on a question */
 .ctx{margin-top:24px;display:flex;align-items:center;gap:14px;padding:10px;border:1px solid var(--hair);border-radius:var(--r);background:var(--bg-2);max-width:560px;animation:in .6s var(--ease) both}
-.ctx .fr{flex:none;width:128px;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:#141A16}
-.ctx .fr img{width:100%;height:100%;object-fit:cover}
+/* thumbnail rows: every tile shares one height; width follows the video's own shape (16:9, or 9:16 for Shorts) */
+.tiles{display:flex;gap:6px;height:var(--h,120px);overflow:hidden}
+.tiles>div{position:relative;flex:0 1 calc(var(--h,120px) * var(--r,1.7778));min-width:0;height:100%;border-radius:9px;overflow:hidden;background:#141A16}
+.tiles img{width:100%;height:100%;object-fit:cover}
+.ctx .tiles{--h:72px;flex:none}
 .ctx b{display:block;color:var(--ink);font-weight:500;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ctx .label{display:block;margin-bottom:6px}
-.ctx.three{display:block;padding:12px}
-.ctx.three .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
-.ctx.three .fr{width:auto}
+.ctx.three{display:block;padding:12px;width:fit-content;min-width:min(100%,260px)}
+.ctx.three .tiles{--h:96px;margin-top:10px}
+@media (min-width:760px){.ctx.three .tiles{--h:112px}}
 
 /* link field */
 .field{margin-top:30px;display:grid;gap:10px}
@@ -200,9 +203,8 @@ input[aria-invalid=true]{border-color:#FF9C8A}
 .chan small{color:var(--muted);font-size:14px}
 .chan .ok{margin-left:auto;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--leaf);color:#06130B}
 .chan .ok svg{width:13px;height:13px}
-.chan .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--hair);border-top:1px solid var(--hair)}
-.chan .row3 div{aspect-ratio:16/9;background:#141A16;overflow:hidden}
-.chan .row3 img{width:100%;height:100%;object-fit:cover}
+.chan .tiles{--h:104px;padding:0 18px 16px;height:calc(var(--h) + 16px)}
+@media (min-width:760px){.chan .tiles{--h:150px}}
 
 /* ---------- loading ---------- */
 .load{padding-top:clamp(26px,5vh,56px)}
@@ -210,12 +212,12 @@ input[aria-invalid=true]{border-color:#FF9C8A}
 .who b{color:var(--ink);font-weight:500;font-size:17px}
 .who small{display:block;color:var(--muted);font-size:14px}
 .load h2{font-size:clamp(32px,5.6vw,54px);line-height:1;margin-top:26px;min-height:2.1em}
-.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:22px}
-.thumbs div{aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#141A16;position:relative}
+.thumbs{--h:96px;margin-top:22px}
+@media (min-width:760px){.thumbs{--h:150px}}
 .thumbs img{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s}
 .thumbs img.ld{opacity:.85}
-.thumbs div::after{content:"";position:absolute;top:0;bottom:0;left:-2px;width:2px;background:var(--signal);box-shadow:0 0 0 1px rgba(255,211,92,.15);opacity:.9;animation:scan 2.4s var(--ease) infinite}
-.thumbs div:nth-child(2)::after{animation-delay:.3s}.thumbs div:nth-child(3)::after{animation-delay:.6s}
+.thumbs .tiles>div::after{content:"";position:absolute;top:0;bottom:0;left:-2px;width:2px;background:var(--signal);box-shadow:0 0 0 1px rgba(255,211,92,.15);opacity:.9;animation:scan 2.4s var(--ease) infinite}
+.thumbs .tiles>div:nth-child(2)::after{animation-delay:.3s}.thumbs .tiles>div:nth-child(3)::after{animation-delay:.6s}
 @keyframes scan{to{left:100%}}
 .steps{list-style:none;padding:0;margin:30px 0 0;border-top:1px solid var(--hair)}
 .steps li{display:flex;gap:14px;align-items:center;color:var(--dim);padding:14px 0;border-bottom:1px solid var(--hair);transition:color .3s}
@@ -237,6 +239,8 @@ input[aria-invalid=true]{border-color:#FF9C8A}
 .hero{container-type:inline-size}
 .hero .v{font:300 clamp(46px,17.5cqi,150px)/.92 var(--sans);color:var(--ink);letter-spacing:-.06em;margin-top:14px;font-variant-numeric:tabular-nums lining-nums}
 .hero .v .dash{color:var(--dim);margin:0 .04em;font-weight:200}
+.hero .v .nw{display:block}
+.hero .v .to{font:400 max(15px,.2em)/1 var(--sans);letter-spacing:.02em;color:var(--muted);margin-right:.3em;vertical-align:.55em}
 .hero .v .u{display:block;font:400 15px/1.4 var(--sans);color:var(--muted);letter-spacing:0;margin-top:14px}
 .n{display:inline-grid;white-space:nowrap}
 .nw{white-space:nowrap;display:inline-block}
@@ -295,8 +299,13 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
 .stats div+div{padding-left:14px;border-left:1px solid var(--hair)}
 .stats b{display:block;font:300 clamp(28px,3vw,38px)/1 var(--sans);letter-spacing:-.05em;color:var(--ink);font-variant-numeric:tabular-nums}
 .stats span{display:block;margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.3}
-.side .strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.side .strip div{aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#141A16}
+/* side tile: the uploads fill the space between the name and the stats */
+.side .strip{display:grid;gap:6px;flex:1 1 auto}
+.side .strip div{border-radius:9px;overflow:hidden;background:#141A16;min-height:0}
+.side .strip.tall{grid-template-columns:repeat(var(--n,3),1fr);min-height:200px}
+.side .strip.land{grid-template-columns:1fr 1fr;align-content:start}
+.side .strip.land div{aspect-ratio:16/9}
+.side .strip.land div:first-child{grid-column:1/-1}
 .side .strip img{width:100%;height:100%;object-fit:cover}
 .board #heroNum2 .hd{display:none}
 .board #heroNum2 .k{margin-top:0}
@@ -787,9 +796,19 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   }
   const avatar = (c, cls = "ava") => c && c.avatar ? `<img class="${cls}" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<div class="${cls}"></div>`;
   const OK = `<span class="ok" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>`;
-  const frames = (c, n) => (c && c.latest || []).slice(0, n).map(v => `<div class="fr"><img src="${thumb(v.id)}" alt="" loading="lazy"></div>`).join("");
+  // Shorts have a vertical thumbnail (oardefault, 1080×1920) that long videos lack: load it once, flag v.v, use it in 9:16 tiles
+  const vsrc = v => v.v ? `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oardefault.jpg` : thumb(v.id);
+  function probe(list, done) {
+    const todo = (list || []).filter(v => v && v.id && v.v === undefined); let left = todo.length;
+    todo.forEach(v => { const im = new Image(), fin = ok => { v.v = ok; if (--left === 0) { save(); if (done) done(); } };
+      im.onload = () => fin(im.naturalHeight > im.naturalWidth); im.onerror = () => fin(false);
+      im.src = `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oardefault.jpg`; });
+  }
+  const tiles = (list, cls = "", extra = "") => `<div class="tiles ${cls}">${list.map(v => `<div style="--r:${v.v ? .5625 : 1.7778}"><img src="${vsrc(v)}" alt="" ${extra || 'loading="lazy"'}></div>`).join("")}</div>`;
+  const frames = (c, n) => tiles((c && c.latest || []).slice(0, n));
+  const chanProbe = c => probe(c && c.latest, () => { if (S.channel === c) { $("#chanBox").innerHTML = chanCard(c); ctx(); } });
   function chanCard(c) {
-    const row = c.latest && c.latest.length ? `<div class="row3">${c.latest.slice(0, 3).map(v => `<div><img src="${thumb(v.id)}" alt="" loading="lazy"></div>`).join("")}</div>` : "";
+    const row = c.latest && c.latest.length ? tiles(c.latest.slice(0, 3)) : "";
     return `<div class="chan"><div class="hd">${avatar(c)}
       <div><b>${esc(c.name)}</b><small>${c.subscribers ? short(c.subscribers) + " subscribers · " : ""}${c.videos_read} recent uploads found</small></div>${OK}</div>${row}</div>`;
   }
@@ -801,7 +820,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     const slot = $(`[data-s="${cur}"] .ctx-slot`);
     slot.innerHTML = cur === "destination"
       ? `<div class="ctx">${frames(c, 1)}<div><span class="label">Your last upload</span><b>${esc(c.latest[0].title || "")}</b></div></div>`
-      : `<div class="ctx three"><span class="label">Your latest uploads</span><div class="row3">${frames(c, 3)}</div></div>`;
+      : `<div class="ctx three"><span class="label">Your latest uploads</span>${frames(c, 3)}</div>`;
   }
   async function submitLink() {
     if (busy) return;
@@ -820,7 +839,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     try {
       const d = await call({ action: "channel", link: v }, 20000);
       S.link = v; S.views = ""; S.channel = d.channel; save();
-      $("#chanBox").innerHTML = chanCard(d.channel);
+      $("#chanBox").innerHTML = chanCard(d.channel); chanProbe(d.channel);
       say(`Found ${d.channel.name}.`);
       b.innerHTML = "That's me, continue";
     } catch (e) {
@@ -862,7 +881,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     $("#loadWho").innerHTML = c ? `${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.videos_read} recent uploads found</small></div>` : `<div><b>Your audit</b><small>Audit from your answers</small></div>`;
     const th = $("#loadThumbs");
     th.hidden = !(c && c.latest && c.latest.length);
-    th.innerHTML = c && c.latest ? c.latest.slice(0, 3).map(v => `<div><img src="${thumb(v.id)}" alt="" loading="eager" onload="this.classList.add('ld')"></div>`).join("") : "";
+    th.innerHTML = c && c.latest ? tiles(c.latest.slice(0, 3), "", `loading="eager" onload="this.classList.add('ld')"`) : "";
     const steps = c ? [
       `Reading your last ${c.videos_read} uploads`,
       "Measuring views and posting rhythm",
@@ -963,7 +982,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     const one = !h.text && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
     const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
     const v = h.text ? esc(h.text) : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
-      : `${n(h.lo)}<span class="nw"><span class="dash">–</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
+      : `${n(h.lo)}<span class="nw"><span class="to">to</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
     const label = h.text ? h.text : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
     el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>
       <p class="headline">${esc(r.headline_leak)}</p>`;
@@ -1012,11 +1031,17 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
     $("#bridge").textContent = r.bridge || "";
   }
   // dashboard side tile: their channel at a glance (or the numbers they gave us)
+  function strip(list) {
+    list = (list || []).slice(0, 3); if (!list.length) return "";
+    const tall = list.filter(v => v.v).length * 2 >= list.length; // mostly Shorts: tall columns; mostly long videos: one big frame + two below
+    return `<div class="strip ${tall ? "tall" : "land"}" style="--n:${list.length}">${list.map(v => `<div><img src="${vsrc(v)}" alt="" loading="lazy"></div>`).join("")}</div>`;
+  }
   function renderSide(r) {
+    if (r.channel) probe(r.channel.latest, () => { if (S.report === r) renderSide(r); });
     const c = r.channel, m = r.math, st = (b, s) => `<div><b>${b}</b><span>${s}</span></div>`;
     $("#side").innerHTML = c
       ? `<div class="who2">${avatar(c)}<div><b>${esc(c.name)}</b><small>Last 90 days</small></div></div>
-         ${c.latest && c.latest.length ? `<div class="strip">${c.latest.slice(0, 3).map(v => `<div><img src="${thumb(v.id)}" alt="" loading="lazy"></div>`).join("")}</div>` : ""}
+         ${strip(c.latest)}
          <div class="stats">${st(int(c.long_last_90d || 0), "Long videos")}${st(int(c.shorts_last_90d || 0), "Shorts")}${st(c.subscribers ? short(c.subscribers) : "–", "Subscribers")}</div>`
       : `<div class="who2"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>
          <div class="stats">${st(short(m.views_per_video || 0), "Views per video")}${st(num(m.videos_per_month || 0), "Videos a month")}${st(short(m.monthly_views || 0), "Views a month")}</div>`;
@@ -1116,7 +1141,7 @@ details.math[open] summary::after{transform:translateY(2px) rotate(-135deg)}
   // ---------- restore after refresh ----------
   fname.value = S.first || ""; linkIn.value = S.link || ""; viewsIn.value = S.views || ""; emailIn.value = S.email || "";
   if (S.noYt) setNoYt(true);
-  if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); $("#linkNext").textContent = "That's me, continue"; }
+  if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); $("#linkNext").textContent = "That's me, continue"; chanProbe(S.channel); }
   for (const [k, v] of Object.entries(S.answers)) { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(v)}"]`); if (o) o.setAttribute("aria-checked", "true"); }
   if (/^[0-9a-f-]{36}$/.test(SHARE_ID) && !(S.report && S.report.id === SHARE_ID)) { openShared(); return; }
   let start = S.screen || "intro";
