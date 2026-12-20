@@ -75,7 +75,7 @@ async function readSnap(A) {
     A.all("pipeline", "email,name,show,owner,status,yes_at,delivered_at,stage_changed_at,updated_at,drive_link,fu_stage"),
     A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null),
     A.all("drafts_waiting", "*").catch(() => null),
-    A.all("fathom_followups", "id,lead_name,lead_email,slot_start,slot_text,meeting_title,approval_id,action", q => q.eq("action", "card")).catch(() => null),
+    A.all("fathom_followups", "id,lead_name,lead_email,slot_start,slot_text,meeting_title,approval_id,action", q => q.eq("action", "card_failed")).catch(() => null),   // Astra 12-20 #13: the writer never writes "card"; a FAILED card is the one nobody else shows
     A.all("inbox_daily", "email,new_leads,sent", q => q.eq("day", vDate(now))).catch(() => null),
     sb.rpc("crm_push_counts").then(r => r.error ? null : r.data, () => null),   // 12-19: push_ledger counts, both founders (no emails)
     sb.rpc("crm_client_owed").then(r => r.error ? null : r.data, () => null),   // 12-19 r4: one owed rule (videos owed this paid period)
@@ -204,12 +204,16 @@ function scopeCard(S, now) {
   const rows = [...by.entries()].map(([cid, L]) => { const A = scopeAreas(L), open = A.reduce((a, x) => a + x.open, 0), next = A.filter(x => x.open && x.next).map(x => x.next).sort((a, b) => a - b)[0] || 0;
     return { cid, name: cname({ S }, cid), A, L, open, total: A.reduce((a, x) => a + x.total, 0), next }; }).filter(r => r.total)
     .sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (a.next || 9e15) - (b.next || 9e15));
+  /* Astra 12-20 #1: a PAYING client (open order) with no promised items must show, never vanish from this card */
+  const live = new Set((S.clients || []).map(c => c.id)), have = new Set(rows.map(r => r.cid));
+  const none = [...new Set((S.orders || []).filter(o => o.status === "open" && o.client_id && live.has(o.client_id) && !have.has(o.client_id) && (!o.period_end || ms(o.period_end) >= now - 7 * DAY)).map(o => o.client_id))];
   const li = r => `<li><a class="ds-row" href="?p=clients&amp;c=${esc(encodeURIComponent(r.cid))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(r.cid))}"><i class="ds-ico" data-tone="${r.next && r.next < now ? "watch" : "info"}">${tdIcon("check")}</i>
     <span class="ds-row-main"><span class="ds-row-t">${esc(r.name)} · ${nf.format(r.open)} open of ${nf.format(r.total)}</span><span class="ds-row-s">${esc(r.A.map(x => `${x.name} ${x.open}/${x.total}`).join(" · "))}</span></span>
     <span class="ds-row-end">${esc(scopeDue(r.next, now))}</span></a>
     <details class="sc-det"><summary>Show items</summary>${r.A.map(x => `<div class="sc-grp"><b>${esc(x.name)} · ${nf.format(x.open)} open of ${nf.format(x.total)} · ${esc(x.open ? scopeDue(x.next, now) : "all delivered")}</b><ul>${scopeItemsOf(r.L, x.area).map(i => scopeItemLi(i, now)).join("")}</ul></div>`).join("")}</details></li>`;
   return `<section class="ds-card td-list" id="td-scope"><header class="ds-card-h"><i class="ds-ico" data-tone="info">${tdIcon("check")}</i><h2>Promised to clients <span class="ds-count">${nf.format(rows.length)}</span></h2></header>
-    ${rows.length ? `<ul class="ds-list">${rows.map(li).join("")}</ul>` : `<div class="ds-empty"><b>No promised items logged yet</b></div>`}</section>`;
+    ${rows.length ? `<ul class="ds-list">${rows.map(li).join("")}</ul>` : `<div class="ds-empty"><b>No promised items logged yet</b></div>`}
+    ${none.length ? `<p class="td-note">Paying, but nothing promised is logged: ${none.map(id => `<a href="?p=clients&amp;c=${esc(encodeURIComponent(id))}" data-hb-p="clients" data-hb-x="c=${esc(encodeURIComponent(id))}">${esc(cname({ S }, id))}</a>`).join(", ")}</p>` : ""}</section>`;
 }
 /* the client page: the same groups for one client, with the open items' titles */
 function scopeClientCard(S, cid, now) {
@@ -272,6 +276,8 @@ function viewToday(D, A) {
   o.waiting.slice().sort((a, b) => ms(a.due) - ms(b.due)).slice(0, 8).forEach(r => rows.push({ at: ms(r.due), late: true, logo: "gmail", t: r.name || r.email, s: "Reply waiting on us", end: `${age(ms(r.due))}`,
     href: `?p=job&id=${encodeURIComponent("lead:" + lc(r.email))}`, p: "job", x: leadX(r.email) }));
   if (o.waiting.length > 8) rows.push({ at: now, ico: ["mail", "neutral"], t: `${o.waiting.length - 8} more replies waiting`, s: "", end: "", href: "?p=inbox", p: "inbox", x: "" });
+  (S.fathom || []).forEach(f => rows.push({ at: ms(f.slot_start) || now, late: true, ico: ["phone", "risk"], t: `${f.lead_name || f.lead_email || "A lead"}: agreed call, card FAILED`,
+    s: f.slot_text ? `Agreed in a Fathom call · ${f.slot_text}` : "Agreed in a Fathom call · no exact time", end: "", href: "?p=calendar", p: "calendar", x: "" }));   // Astra 12-20 #13
   if (o.goes.length) rows.push({ at: Math.min(...o.goes.map(g => ms(g.at) || now)), late: true, ico: ["check", "accent"], t: `${o.goes.length} ${o.goes.length === 1 ? "approval" : "approvals"} waiting`, s: "Needs a founder's OK", end: "", href: "?p=approvals", p: "approvals", x: "" });
   rows.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.late ? 1 : 0) - (a.late ? 1 : 0) || a.at - b.at);
   const lead = r => r.logo ? `<i class="ds-ico td-lg">${tdLogo(r.logo, 18)}</i>` : `<i class="ds-ico" data-tone="${r.late && r.ico[0] !== "check" ? "risk" : r.ico[1]}">${tdIcon(r.ico[0])}</i>`;
