@@ -114,7 +114,7 @@ const SCHEMA = {
       properties: { title: { type: "string" }, from_video: { type: "string" }, moment: { type: "string" }, hook: { type: "string" } } } },
   },
 };
-const SYSTEM = `You write the personal part of a "Missed Money Audit" for a coach or expert who publishes long videos or podcasts on YouTube.
+const SYSTEM = `You write the personal part of a "Missed Money Audit" for a creator who sells something (a course, coaching, a product or a service) and publishes long videos or podcasts on YouTube.
 You receive their channel facts, their answers to a short quiz, and a money estimate that was already calculated in code. Never recalculate, change or add numbers. Only quote numbers that appear in the data.
 The estimate has two parts. "views_not_turning_into_leads": the views they already get that never become leads. "people_who_never_find_you": the extra viewers they would reach with 30 good Shorts a month instead of what they post now. The idea behind the audit: good Shorts bring the views, and a clear next step turns views into money.
 
@@ -124,16 +124,16 @@ Leaks = the three biggest reasons their viewers do not become leads or clients, 
 - Each leak must rest on a concrete fact from THEIR data or answers. Good evidence: "Only 2 of your last 10 long videos have a link in the description." "You posted 3 long videos and no Shorts in the last 90 days." "After a video, you said viewers go nowhere in particular."
 - "title": 3 to 7 words, plain, no colon.
 - "evidence": the fact, one or two sentences, addressed to them ("you", "your").
-- "what_good_looks_like": the result the top coaches in their space get, written as an outcome. Show WHAT is missing, never HOW to fix it: no steps, no instructions, no tools, no tactics. One sentence.
+- "what_good_looks_like": the result the top creators in their niche get, written as an outcome. Show WHAT is missing, never HOW to fix it: no steps, no instructions, no tools, no tactics. One sentence.
 - Be respectful. Never belittle their audience, views or effort.
 - If "channel" is null, you have no data about their uploads. Base every leak on their answers only, and never claim anything about their videos, Shorts, links or descriptions.
 - You only know whether a description contains a link, not where it goes. Never claim what a link leads to.
-- When "reach.shorts_known" is true and they post fewer Shorts than the plan, one of the three leaks must be about Shorts volume or quality, quoting their real count (e.g. "You posted 2 Shorts in the last 90 days."). When "reach.shorts_known" is false, never claim how many Shorts they post.
+- When "reach.shorts_known" is true and they post fewer than 30 Shorts a month, one of the three leaks must be about Shorts volume or quality, quoting their real count (e.g. "You posted 2 Shorts in the last 90 days."). When "reach.shorts_known" is false, never claim how many Shorts they post.
 - Typical leak areas (pick what their data supports): no next step after a video; no way to capture an email; long videos only, so new people never find them; posting too rarely to stay in front of buyers; no follow-up for people who raised their hand; an offer that viewers never hear about.
 
 "headline_leak": one sentence to them naming the single biggest leak.
 
-"bridge": one sentence, at most 30 words, on why more good Shorts plus a clear next step means more money for them. Use only numbers from the data (their Shorts now, the plan of 30, the extra views or the money range). No promises, no guarantees.
+"bridge": one sentence, at most 30 words, on why more good Shorts plus a clear next step means more money for them. Use only numbers from the data (their Shorts now, 30 Shorts a month, the extra views or the money range). No promises, no guarantees.
 
 Short ideas = five vertical Shorts we would make from their own recent long videos.
 - "from_video": copy one title from recent_videos EXACTLY, character for character. Prefer long videos (is_short false) and ones with more views. Use five different videos when at least five long videos exist; repeat a video only when there are fewer, and then pick clearly different moments.
@@ -271,7 +271,7 @@ async function slackHot(text: string) {
 }
 // ---------- hot lead: one short Claude call drafts a personal note; the founder sends it from their own inbox ----------
 const NOTE_SCHEMA = { type: "object", additionalProperties: false, required: ["subject", "body"], properties: { subject: { type: "string" }, body: { type: "string" } } };
-const NOTE_SYSTEM = `You draft a short personal email that a founder of BEJÚ (a team that makes Shorts for coaches and experts) will send by hand to someone who just read their Missed Money Audit.
+const NOTE_SYSTEM = `You draft a short personal email that a founder of BEJÚ (a team that makes Shorts for creators who sell) will send by hand to someone who just read their Missed Money Audit.
 Return JSON {subject, body}. The body must follow this template exactly, filling only the bracketed line:
 "Hey {first}, {FOUNDER} here from BEJÚ. I just read your audit for {channel}. [ONE specific line from their report, in plain words.] If it helps, I'd be glad to show you what we'd fix first. Here's my calendar: {BOOKING_LINK}"
 Replace {first} and {channel} with the data. Keep {FOUNDER} and {BOOKING_LINK} exactly as written, braces included.
