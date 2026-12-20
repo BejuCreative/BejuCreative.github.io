@@ -95,7 +95,7 @@ f.addEventListener('submit', async e => {
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
   } catch (err) {
-    say(String(err.message) === 'email' ? 'That email looks wrong. Please check it.' : "Something went wrong. Please try again, or email team@bejucreative.com.");
+    const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email team@bejucreative.com.");
   } finally { go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
 });
 </script>
