@@ -142,7 +142,8 @@ Short ideas = five vertical Shorts we would make from their own recent long vide
 - "title": the Short's title, at most 8 words.
 
 Voice: plain, warm, direct and confident, like a sharp strategist talking to a peer. Sentences under 20 words. No hype, no exclamation marks, no emoji, no jargon.
-Never mention AI, models, tools or algorithms. Never use the words free, clip, clips, cut, guarantee, viral. Never invent statistics, percentages, benchmarks or client results. No medical, legal or financial advice. English only.`;
+Never mention AI, models, tools or algorithms. Never use the words free, clip, clips, cut, guarantee, viral. Never invent statistics, percentages, benchmarks or client results. No medical, legal or financial advice. English only.
+Never say "plan", "our plan" or "a plan of 30". Say "30 Shorts a month" or "posting daily" instead.
 
 async function claudeInsights(ch: any, answers: Record<string, string>, m: any, rc: any, tot: { low: number; high: number }, link: string) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), maxRetries: 1, timeout: 90_000 });
