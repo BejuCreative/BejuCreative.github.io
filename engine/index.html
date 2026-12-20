@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Keyword-to-Call Engine: free guide | Beju Creative</title>
+<meta name="description" content="Free 5-page guide: the engine we build for coaches, from one Short a day to booked calls.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#070805">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/base.css">
+<style>
+main{min-height:100svh;display:grid;align-items:center;padding:120px 0 80px}
+.shell{width:min(720px,calc(100% - 32px));margin-inline:auto;display:grid;gap:22px}
+.panel{border-radius:var(--r-l);padding:clamp(24px,4.4vw,52px);background:var(--glass);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px var(--hair),0 60px 120px -60px rgba(0,0,0,.8);display:grid;gap:22px}
+.panel[hidden]{display:none}
+.kick{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--signal)}
+h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
+.q{display:grid;gap:10px}
+.q>label{font-size:16px;color:var(--ink)}
+.two{display:grid;gap:18px;grid-template-columns:1fr 1fr}
+@media(max-width:640px){.two{grid-template-columns:1fr}}
+.input{height:56px;padding:0 18px;border-radius:16px;border:0;font:400 17px var(--sans);color:var(--ink);background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px var(--hair);outline:0;width:100%;transition:box-shadow .4s var(--ease),background .4s}
+.input::placeholder{color:var(--dim)}
+.input:focus{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px var(--signal),0 0 0 6px rgba(235,221,176,.14)}
+.tick-row{display:flex;gap:12px;align-items:flex-start;min-height:44px;font-size:15px;line-height:1.5;color:var(--body);cursor:pointer}
+.tick-row input{flex:none;width:22px;height:22px;margin-top:1px;accent-color:var(--signal)}
+.tick-row a{color:var(--ink)}
+.list{margin:0;padding-left:1.2em;display:grid;gap:6px;color:var(--body);font-size:17px;line-height:1.5}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.status{font-size:16px;color:#FFD9C9;padding:14px 18px;border-radius:16px;background:rgba(120,30,20,.28);box-shadow:inset 0 0 0 1px rgba(255,170,150,.28)}
+.status a{color:var(--ink)}
+#go[aria-busy=true]{opacity:.6;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+@media(max-width:640px){.row .btn,#go{width:100%;justify-content:center}}
+.done{text-align:center;justify-items:center}
+.tick{width:84px;height:84px;border-radius:50%;background:var(--signal);color:var(--signal-ink);display:grid;place-items:center;animation:pop 1.1s var(--spring)}
+@keyframes pop{from{transform:scale(0)}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas><div class="grain"></div>
+<nav class="nav" aria-label="Main"><a class="brand" href="/"><img id="mark" src="/assets/beju-mark-640.png" alt="Beju Creative" width="40" height="24"></a></nav>
+<main><div class="shell">
+  <form class="panel" id="f" novalidate>
+    <p class="kick">Free guide · 5 pages</p>
+    <h1>The Keyword-to-Call Engine.</h1>
+    <p class="lede">The engine we build for coaches: one Short a day, a comment keyword, and booked calls on the other end.</p>
+    <ul class="list"><li>Where most coaches leak leads</li><li>The five parts of the engine</li><li>Three quick wins you can use today</li></ul>
+    <div class="two">
+      <div class="q"><label for="nm">Your first name</label><input class="input" id="nm" name="name" autocomplete="given-name" enterkeyhint="next" placeholder="Jane" required></div>
+      <div class="q"><label for="em">Your email</label><input class="input" id="em" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="you@yourbrand.com" required></div>
+    </div>
+    <label class="tick-row"><input type="checkbox" id="ok" name="consent" required><span>Send me the guide and a few emails from Beju Creative about growing with short video. Unsubscribe any time. <a href="/privacy.html">Privacy</a></span></label>
+    <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website_url" tabindex="-1" autocomplete="off"></label></div>
+    <p class="status" id="status" role="alert" hidden></p>
+    <div><button type="submit" class="btn primary" id="go" data-magnet>Send me the guide</button></div>
+  </form>
+  <section class="panel done" id="done" hidden aria-live="polite">
+    <div class="tick" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+    <h2 tabindex="-1" id="thanks">It's yours.</h2>
+    <p class="lede">Download the guide below. Want us to build and run the engine for you? Book a free growth plan call.</p>
+    <div class="row">
+      <a class="btn primary" id="pdf" href="/engine/keyword-to-call-engine.pdf" download>Download the guide (PDF)</a>
+      <a class="btn glass" id="book" href="https://cal.com/beju-creative/growth-plan-call?utm_source=optin&amp;utm_medium=web&amp;utm_campaign=V001-ENGINE">Book a growth plan call</a>
+    </div>
+  </section>
+</div></main>
+<script src="/logo-data.js"></script>
+<script src="/base.js"></script>
+<script>
+if (window.BEJU_LOGO) document.getElementById('mark').src = window.BEJU_LOGO;
+// Posts to our engine-optin function, which files the lead with the video (?v=) and platform (?src=) it came from.
+const API = 'https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/engine-optin';
+const qs = new URLSearchParams(location.search), v = (qs.get('v') || '').slice(0, 8), src = (qs.get('src') || '').slice(0, 8);
+const f = document.getElementById('f'), go = document.getElementById('go'), status = document.getElementById('status');
+const say = t => { status.textContent = t; status.hidden = !t; };
+const camp = /^V\d{3}$/i.test(v) ? v.toUpperCase() + '-ENGINE' : 'ENGINE';
+document.getElementById('book').href = `https://cal.com/beju-creative/growth-plan-call?utm_source=${encodeURIComponent(src || 'web')}&utm_medium=optin&utm_campaign=${camp}`;
+f.addEventListener('submit', async e => {
+  e.preventDefault(); say('');
+  const bad = [...f.querySelectorAll('[required]')].find(el => !el.checkValidity());
+  if (bad) { bad.focus(); bad.reportValidity(); return; }
+  go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: f.elements.consent.checked,
+      website_url: f.elements.website_url.value, v, src }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
+  } catch (err) {
+    say(String(err.message) === 'email' ? 'That email looks wrong. Please check it.' : "Something went wrong. Please try again, or email team@bejucreative.com.");
+  } finally { go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
+});
+</script>
+</body>
+</html>
