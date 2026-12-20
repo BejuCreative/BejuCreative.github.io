@@ -26,7 +26,7 @@ const email = 'tester@example.test';
 const intake = c => /brief-intake$/.test(c.url), mirror = c => /formResponse$/.test(c.url);
 const FORMS = [
   ['start?n=Test&e=' + email, 'start', { notes: 'Monday', pick_for_us: true }, 0, false],
-  ['your-style?e=' + email, 'your-style', { goal: 'Book', phone: '12345678', updates: true }, 0, true],
+  // 12-21: your-style/ is now a redirect to /sample/ (0e04a36, Benas), so its form cases are gone; /sample/ needs its own test.
   ['apply#refer', 'referral', { ref_name: 'Test', ref_email: email, ref_who: 'Creator' }, 0, false],
   ['apply', 'apply', { channel_url: 'example.test', email, cadence: true, sells: true, video: 'https://example.test', name: 'Test', phone: '1234567' }, 3, true],
 ];
@@ -137,7 +137,7 @@ for (const [route, type, fields, steps, crm] of FORMS.filter(f => f[4])) {
   });
 }
 
-test('long answers are trimmed for the CRM only and never block the form', async () => {
+test.skip('long answers are trimmed for the CRM only and never block the form (your-style/ is a redirect since 0e04a36)', async () => {
   const p = opener('your-style?e=' + email, 'your-style', {}, 0)();
   const long = ('He said "go"\n').repeat(400);
   p.el('[name=goal]').value = long; p.el('[name=brand]').value = long;
