@@ -317,6 +317,13 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
 .short .from{font-size:13px;color:var(--muted);margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .short h3{font-family:var(--sans);font-size:16px;font-weight:500;letter-spacing:0;color:var(--ink);line-height:1.35}
 .short .moment{margin-top:8px;font-size:14px;color:var(--muted);line-height:1.5}
+/* v6: a real line from their captions (verified word for word on our side), with where it starts */
+.short .qt{margin-top:10px;padding-left:12px;border-left:2px solid var(--emerald);font:400 15px/1.5 var(--serif);color:var(--ink)}
+.short .qt a{display:inline-block;margin-top:4px;font:500 13px/1.4 var(--sans);color:var(--emerald);text-decoration:none;font-variant-numeric:tabular-nums}
+.short .qt a:hover{text-decoration:underline}
+/* v6: the high end stays hidden until the email; this is a stand-in shape, not the number */
+.n.lockd{filter:blur(14px);opacity:.55;user-select:none;-webkit-user-select:none;pointer-events:none}
+.unl{display:block;margin-top:10px;font:500 14px/1.4 var(--sans);color:var(--emerald);letter-spacing:0}
 .cta{margin-top:88px;padding:36px 24px;border-radius:24px;background:var(--tint)}
 .cta h2{font-size:clamp(32px,4.6vw,48px);max-width:14em}
 .cta>p{margin-top:16px;max-width:34em;font-size:17px}
@@ -399,6 +406,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
   .short{break-inside:avoid}
   .short .th{border-radius:8px}
   .short .th .hk{font-size:7.5pt}
+  .short .qt{font-size:9pt}
   .short h3{font-size:9pt}
   .short .moment{font-size:8pt;margin-top:4pt}
   .short .from{font-size:7pt}
@@ -949,12 +957,17 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
   $("#editAns").addEventListener("click", () => { if ($("#editAns").dataset.restart) { location.href = location.pathname; return; } S.hist = ["intro"]; show("link", { push: false }); });
 
   // ---------- report ----------
+  const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const lead = t => S.first ? `${S.first}, ${t}` : t[0].toUpperCase() + t.slice(1);
   const isV2 = r => !!(r && r.version === 2 && r.reach && r.total);
   const pct = x => (Math.round(x * 1000) / 10) + "%";
   const range = (lo, hi, f) => Math.round(lo) === Math.round(hi) ? `about ${f(hi)}` : `${f(lo)} – ${f(hi)}`;
   // The one headline number: total (math + reach) on v2, the math range on v1. No offer yet = leads, not dollars.
   function headline(r) {
+    if (r.locked) { const t = r.top || {};
+      if (t.kind === "usd") return { k: lead("your videos are likely leaving behind"), lo: t.low, hi: null, fmt: usd };
+      if (t.kind === "leads") return { k: lead("you are likely missing"), lo: t.low, hi: null, fmt: int, unit: "leads / month" };
+      return { k: lead("your channel is still early"), text: "Room to grow" }; }
     const m = r.math, v2 = isV2(r), x = v2 ? r.reach : null;
     if (!r.no_price) {
       const lo = v2 ? r.total.low : m.low.money, hi = v2 ? r.total.high : m.high.money;
@@ -982,7 +995,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
     const vps = x.views_per_short || {};
     rows.push(row("Shorts a month now", x.shorts_known === false ? "if you post no Shorts" : `${int(x.shorts_last_90d || 0)} in the last 90 days`, num(x.shorts_per_month_now || 0)));
     rows.push(row("Shorts a month with us", `${int(x.extra_shorts_per_month)} more than now`, int(x.plan_per_month)));
-    rows.push(row("Views per Short", vps.source === "your_shorts" ? "the typical views on your recent Shorts" : "our working assumption, as you post few Shorts now", `${short(vps.low)} – ${short(vps.high)}`));
+    rows.push(row("Views per Short", vps.source === "your_shorts" ? "the typical views on your own Shorts" : "our working assumption, as you post few Shorts now", `${short(vps.low)} – ${short(vps.high)}`));
     rows.push(row("Extra views a month", "extra Shorts × views per Short", `${short(x.extra_monthly_views.low)} – ${short(x.extra_monthly_views.high)}`));
     const a = x.assumptions || {}, has = k => typeof a[k + "_low"] === "number" && typeof a[k + "_high"] === "number";
     const rate = (k, tail) => has(k) ? `${pct(a[k + "_low"])}–${pct(a[k + "_high"])} ${tail}` : "our working assumptions";
@@ -997,11 +1010,14 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
     const r = S.report, h = headline(r), c = r.channel;
     const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in the last 90 days</small></div></div>`
                  : `<div class="hd"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
-    const one = !h.text && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
+    const locked = !h.text && h.hi === null;
+    const one = !h.text && !locked && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
     const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
-    const v = h.text ? esc(h.text) : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
+    // stand-in for the hidden high end: the low end's shape with every digit as a dot, plus one. Not a figure.
+    const ph = locked ? `<span class="n lockd" aria-hidden="true">${h.fmt(h.lo).replace(/\d/g, "●").replace(/●/, "●●")}</span>` : "";
+    const v = h.text ? esc(h.text) : locked ? `${n(h.lo)}<span class="nw"><span class="to">to</span>${ph}</span><span class="u">${h.unit || "every month"}<span class="unl">The full range unlocks with your email</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
       : `${n(h.lo)}<span class="nw"><span class="to">to</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
-    const label = h.text ? h.text : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
+    const label = h.text ? h.text : locked ? `from ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range unlocks with your email` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
     el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>
       <p class="headline">${esc(r.headline_leak)}</p>`;
     el.dataset.fmt = h.fmt === usd ? "usd" : "n";
@@ -1099,8 +1115,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
     const sh = r.shorts || [];
     $("#shortsSec").hidden = !sh.length;
     // the 16:9 frame sits whole inside a 9:16 card, over a blurred fill of itself: no face cropped off
-    $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">“${esc(s.hook)}”</p></div>
-      <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p></div></article>`).join("");
+    $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">${esc(s.hook)}</p></div>
+      <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p>${s.quote && Number.isFinite(s.quote_at) && s.video_id ? `<blockquote class="qt">“${esc(s.quote)}”<br><a href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video_id)}&amp;t=${Math.max(0, Math.floor(s.quote_at))}s" target="_blank" rel="noopener">Starts at ${mmss(s.quote_at)} in your video ↗</a></blockquote>` : ""}</div></article>`).join("");
     $("#ctaH").textContent = lead("we run this exact recovery for creators like you.");
     const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`;
     $("#bookBtn").href = `${BOOK}?${new URLSearchParams({ name: S.first, email: S.email, notes })}`;
@@ -1130,14 +1146,17 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
     busy = true; const b = $("#gateBtn"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Opening your report`;
     S.first = nm.split(" ")[0].replace(/^./, c => c.toUpperCase()).slice(0, 30);
     S.email = email; save();
-    const r = S.report;
+    const r = S.report; let full = null;
     const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
     try {
-      await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
-        answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.math.low.money, high: r.math.high.money, headline_leak: r.headline_leak,
-        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 12000);
-    } catch (_) { /* never block the report on the lead call */ }
-    S.unlocked = true; save();
+      const d = await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
+        answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.top ? r.top.low : r.math.low.money, headline_leak: r.headline_leak,
+        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 15000);
+      full = d && d.report && !d.report.locked ? d.report : null;
+      if (!full) { const d2 = await call({ action: "report", id: r.id }, 12000); full = d2.report && !d2.report.locked ? d2.report : null; }
+    } catch (_) { /* handled below */ }
+    if (!full) { busy = false; b.disabled = false; b.textContent = "Show my full report"; $("#gateErr").textContent = "We couldn't open your report just now. Please try again in a moment."; return; }
+    S.report = full; S.unlocked = true; save();
     T("lead_submit", { email, ...aid() });
     renderReport(); busy = false; b.disabled = false; b.textContent = "Show my full report";
     show("report"); countUp($("#heroNum2")); T("report_view", { ...mine(), ...aid() });
@@ -1162,6 +1181,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
     try {
       const d = await call({ action: "report", id: SHARE_ID }, 15000);
       const r = d.report;
+      if (r.locked) { S.report = r; S.unlocked = false; save(); renderTop($("#heroNum")); renderPeek(); show("preview", { push: false }); countUp($("#heroNum")); return; }
       S.report = r; S.unlocked = true;
       renderReport();
       show("report", { push: false }); countUp($("#heroNum2")); T("report_view", { shared: true, ...aid() });
@@ -1180,6 +1200,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:10px;color:var
   for (const [k, v] of Object.entries(S.answers)) [].concat(v).forEach(x => { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(String(x))}"]`); if (o) o.setAttribute("aria-checked", "true"); });
   syncSells();
   if (/^[0-9a-f-]{36}$/.test(SHARE_ID) && !(S.report && S.report.id === SHARE_ID)) { openShared(); return; }
+  if (S.report && !S.unlocked && !S.report.locked) { S.report = null; if (S.screen === "preview") S.screen = "editor"; save(); }
   let start = S.screen || "intro";
   if (start === "name") start = "link";
   if (start === "loading") start = S.report ? "preview" : "destination";

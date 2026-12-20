@@ -11,6 +11,9 @@
 // Deploy with --no-verify-jwt (public page). Cost controls (Benas 12-19): one Claude call per audit on
 // claude-sonnet-5-5, max_tokens capped, cached system prompt, hard daily cap, per-IP cap, 24 h result cache.
 import Anthropic from "npm:@anthropic-ai/sdk@^1";
+import { diag, fetchTranscripts, forModel, norm, verifyQuote, type Transcript } from "./captions.ts";
+import { preview } from "./gate.ts";
+import { allowedNumbers, lint } from "./lint.ts";
 import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, sellsText, REVENUE_LABEL, EDITOR_LABEL, total, weekly } from "./math.ts";
 
 const MODEL = "claude-sonnet-5-5";
@@ -110,8 +113,8 @@ const SCHEMA = {
     bridge: { type: "string" },
     leaks: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "evidence", "what_good_looks_like"],
       properties: { title: { type: "string" }, evidence: { type: "string" }, what_good_looks_like: { type: "string" } } } },
-    shorts: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "from_video", "moment", "hook"],
-      properties: { title: { type: "string" }, from_video: { type: "string" }, moment: { type: "string" }, hook: { type: "string" } } } },
+    shorts: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "from_video", "moment", "hook", "quote"],
+      properties: { title: { type: "string" }, from_video: { type: "string" }, moment: { type: "string" }, hook: { type: "string" }, quote: { type: "string" } } } },
   },
 };
 const SYSTEM = `You write the personal part of a "Missed Money Audit" for a creator who sells something (a course, coaching, a product or a service) and publishes long videos or podcasts on YouTube.
@@ -131,21 +134,26 @@ Leaks = the three biggest reasons their viewers do not become leads or clients, 
 - When "reach.shorts_known" is true and they post fewer than 30 Shorts a month, one of the three leaks must be about Shorts volume or quality, quoting their real count (e.g. "You posted 2 Shorts in the last 90 days."). When "reach.shorts_known" is false, never claim how many Shorts they post.
 - Typical leak areas (pick what their data supports): no next step after a video; no way to capture an email; long videos only, so new people never find them; posting too rarely to stay in front of buyers; no follow-up for people who raised their hand; an offer that viewers never hear about.
 
-"headline_leak": one sentence to them naming the single biggest leak.
+"headline_leak": one sentence to them naming the single biggest leak. No money amounts in headline_leak, leaks or Short ideas: money appears only in "bridge".
 
 "bridge": one sentence, at most 30 words, on why more good Shorts plus a clear next step means more money for them. Use only numbers from the data (their Shorts now, 30 Shorts a month, the extra views or the money range). No promises, no guarantees.
 
 Short ideas = five vertical Shorts we would make from their own recent long videos.
 - "from_video": copy one title from recent_videos EXACTLY, character for character. Prefer long videos (is_short false) and ones with more views. Use five different videos when at least five long videos exist; repeat a video only when there are fewer, and then pick clearly different moments.
-- "moment": the kind of moment to pull from that video, inferred only from its title and topic. You have not watched it, so never claim what they said. Write it like "The moment you explain why…" or "Your answer to…".
-- "hook": the first line on screen, at most 9 words, specific to that topic, no clickbait.
+- "transcripts" holds the captions of some of their videos, keyed by exact title. Prefer those videos for Short ideas.
+- "quote": for a video in "transcripts", copy one line they actually say, 8 to 25 words, character for character from that transcript, that would open a Short well (a strong claim, a story beat, a clear lesson). Do not fix grammar, do not join lines from different places, do not add words. For a video without a transcript, "quote" is "".
+- "moment": one sentence on the moment to pull. With a quote, describe what they are making a point about there. Without a transcript, infer it only from the title and write it like "The moment you explain why…" or "Your answer to…", never claiming what they said.
+- "hook": the first line on screen, at most 9 words, specific to that topic, no clickbait. Never in quotation marks.
 - "title": the Short's title, at most 8 words.
+- Never write timestamps. Never say you watched, listened to, saw or heard anything.
 
 Voice: plain, warm, direct and confident, like a sharp strategist talking to a peer. Sentences under 20 words. No hype, no exclamation marks, no emoji, no jargon.
+No filler: never "in today's world", "unlock", "game-changer", "leverage", "elevate", "seamless", "journey", "empower", "harness", "robust", "crucial". No dashes of any kind. No lists of three. Each of the three leaks opens differently and is built differently: vary sentence shape and length.
+Every number you write must appear in the data exactly as given.
 Never mention AI, models, tools or algorithms. Never use the words free, clip, clips, cut, guarantee, viral. Never invent statistics, percentages, benchmarks or client results. No medical, legal or financial advice. English only.
 Never say "plan", "our plan" or "a plan of 30". Say "30 Shorts a month" or "posting daily" instead.`;
 
-async function claudeInsights(ch: any, answers: Record<string, string>, m: any, rc: any, tot: { low: number; high: number }, link: string) {
+async function claudeInsights(ch: any, answers: Record<string, string>, m: any, rc: any, tot: { low: number; high: number }, link: string, caps: Map<string, Transcript> = new Map()) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), maxRetries: 1, timeout: 90_000 });
   const data = {
     channel: ch ? { name: ch.name, subscribers: ch.subscribers, about: ch.description, long_videos_last_90_days: ch.long_last_90d, shorts_last_90_days: ch.shorts_last_90d,
@@ -162,28 +170,64 @@ async function claudeInsights(ch: any, answers: Record<string, string>, m: any, 
       : { monthly_views: fmt(m.monthly_views), views_not_turning_into_leads: `$${fmt(m.low.money)} to $${fmt(m.high.money)} a month`,
         people_who_never_find_you: `$${fmt(rc.low.money)} to $${fmt(rc.high.money)} a month`, total_missed_per_month: `$${fmt(tot.low)} to $${fmt(tot.high)}` },
   };
-  const res: any = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 5000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: `Audit data:\n${JSON.stringify(data, null, 1)}` }],
-  } as any);
-  if (res.stop_reason === "refusal") throw new Error("refusal");
-  if (res.stop_reason === "max_tokens") throw new Error("truncated");
-  const out = JSON.parse(res.content.find((b: any) => b.type === "text")?.text ?? "{}");
-  const titles = new Set((ch?.videos ?? []).map((v: any) => v.title));
+  const vids = (ch?.videos ?? []) as any[];
+  const transcripts = Object.fromEntries(vids.filter((v) => caps.has(v.id)).map((v) => [v.title, forModel(caps.get(v.id)!)]));
+  const allowed = allowedNumbers(data);
+  const titles = new Set(vids.map((v) => v.title));
+  const ask = async (extra: string) => {
+    const res: any = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 5000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: `Audit data:\n${JSON.stringify(data, null, 1)}${Object.keys(transcripts).length ? `\n\ntranscripts:\n${JSON.stringify(transcripts, null, 1)}` : ""}${extra}` }],
+    } as any);
+    if (res.stop_reason === "refusal") throw new Error("refusal");
+    if (res.stop_reason === "max_tokens") throw new Error("truncated");
+    return { out: JSON.parse(res.content.find((b: any) => b.type === "text")?.text ?? "{}"), usage: res.usage };
+  };
+  let { out, usage } = await ask("");
+  let problems = lint(out, allowed, titles);
+  const firstProblems = problems.length;
+  if (problems.length) { // one rewrite with the exact problems; then hard-clean whatever is left
+    const r2 = await ask(`\n\nYour last draft broke these rules. Return the whole JSON again with them fixed:\n- ${problems.slice(0, 25).join("\n- ")}`);
+    const p2 = lint(r2.out, allowed, titles);
+    if (p2.length <= problems.length) { out = r2.out; problems = p2; }
+    usage = { input_tokens: (usage.input_tokens ?? 0) + (r2.usage.input_tokens ?? 0), output_tokens: (usage.output_tokens ?? 0) + (r2.usage.output_tokens ?? 0),
+      cache_read_input_tokens: (usage.cache_read_input_tokens ?? 0) + (r2.usage.cache_read_input_tokens ?? 0), cache_creation_input_tokens: (usage.cache_creation_input_tokens ?? 0) + (r2.usage.cache_creation_input_tokens ?? 0) };
+  }
+  const res = { usage };
   const byTitle = new Map((ch?.videos ?? []).map((v: any) => [v.title, v.id]));
   out.shorts = (out.shorts ?? []).filter((s: any) => !ch || titles.has(s.from_video)).slice(0, 5)
-    .map((s: any) => ({ ...s, video_id: byTitle.get(s.from_video) ?? null }));
+    .map((s: any) => shortGate({ ...s, video_id: byTitle.get(s.from_video) ?? null }, caps));
   out.leaks = (out.leaks ?? []).slice(0, 3);
   if (out.leaks.length < 3) throw new Error("bad_output");
   out.bridge = String(out.bridge ?? "").trim().slice(0, 400);
   // Magnet rule (Simas 12-19): show WHAT leaks, never HOW; every fix line ends on "we build this for you".
   for (const l of out.leaks) l.what_good_looks_like = `${String(l.what_good_looks_like ?? "").trim().replace(/\s*we build this for you\.?$/i, "")} ${FIX_END}`.trim();
-  return { ...out, usage: res.usage };
+  out.headline_leak = tidy(out.headline_leak); out.bridge = tidy(out.bridge);
+  for (const l of out.leaks) { l.title = tidy(l.title); l.evidence = tidy(l.evidence); l.what_good_looks_like = tidy(l.what_good_looks_like); }
+  const quotes = out.shorts.filter((s: any) => s.quote).length;
+  return { ...out, usage: res.usage, qa: { lint_first: firstProblems, lint_left: problems.length, left: problems.slice(0, 10), quotes, captions: caps.size } };
+}
+
+// Hard clean after the rewrite: dashes become sentence breaks. Nothing else is guessed.
+const tidy = (t: string) => String(t ?? "").replace(/\s*[—–]\s*/g, ", ").replace(/\s+/g, " ").trim();
+
+// The quote gate (no-watched-claims 12-20): a quote and its timestamp survive only when verbatim in the fetched captions.
+// Any other quoted text or timestamp in the idea is removed; a "moment" that claims a quote it cannot prove falls back to the title.
+function shortGate(s: any, caps: Map<string, Transcript>) {
+  const tr = s.video_id ? caps.get(s.video_id) : undefined;
+  const at = s.quote ? verifyQuote(tr, s.quote) : null;
+  const out: any = { title: tidy(s.title).replace(/["“”]/g, ""), from_video: s.from_video, video_id: s.video_id, hook: tidy(s.hook).replace(/["“”]/g, ""), moment: tidy(s.moment) };
+  if (at !== null) { out.quote = tidy(s.quote).replace(/^["“]|["”]$/g, ""); out.quote_at = at; out.quote_src = tr!.kind; }
+  const quoted = [...out.moment.matchAll(/["“]([^"”]{3,})["”]/g)].map((x) => x[1]);
+  const fullNorm = tr ? norm(tr.segs.map((x) => x.text).join(" ")) : "";
+  if (quoted.some((q) => !tr || !fullNorm.includes(norm(q))) || /\b\d{1,2}:\d{2}\b/.test(out.moment) || /\b(watched|listened|heard)\b/i.test(out.moment))
+    out.moment = `The part of this video that answers its title most directly.`;
+  return out;
 }
 
 // ---------- storage, limits and the 24 h cache ----------
@@ -353,9 +397,9 @@ Deno.serve(async (req) => {
       const cid = link ? await resolveChannelId(link).catch(() => null) : null;
       if (!cid && !answers.typical_views) return json({ error: "need_views" }, 422, h);
 
-      const cacheKey = await sha(JSON.stringify(["v3", cid ?? link.toLowerCase(), answers]));
+      const cacheKey = await sha(JSON.stringify(["v4", cid ?? link.toLowerCase(), answers]));
       const hit = await cached(cacheKey);
-      if (hit) return json({ report: hit, cached: true }, 200, h); // repeat runs cost nothing and skip the limits
+      if (hit) return json({ report: preview(hit), cached: true }, 200, h); // repeat runs cost nothing and skip the limits
 
       const why = await limitReason(ipHash);
       if (why) return json({ error: why }, 429, h);
@@ -364,7 +408,14 @@ Deno.serve(async (req) => {
       const n = numbers(ch, answers);
       if (!n) return json({ error: "need_views" }, 422, h);
       const { perVideo, perMonth, source, m, rc, tot } = n;
-      const ins = await claudeInsights(ch, answers, m, rc, tot, link);
+      // v6: captions for the 5 most-viewed recent long videos (parallel, 8 s cap). No captions = title-based ideas.
+      // 12-20 test: from Supabase's servers YouTube refuses the caption fetch (0 of 7 videos: 403 / timeouts), so this is
+      // OFF unless AUDIT_CAPTIONS=on. Off = title-based ideas, no quotes, no wait. The quote gate stays in place for when it is on.
+      const capIds = ch && Deno.env.get("AUDIT_CAPTIONS") === "on" ? ch.videos.filter((v: any) => v.seconds > 180).sort((a: any, b: any) => b.views - a.views).slice(0, 5).map((v: any) => v.id) : [];
+      const tc = Date.now();
+      const caps = capIds.length ? await fetchTranscripts(capIds, 8000).catch(() => new Map()) : new Map();
+      const capMs = Date.now() - tc;
+      const ins = await claudeInsights(ch, answers, m, rc, tot, link, caps);
       const id = crypto.randomUUID();
       const report = {
         id, created: new Date().toISOString(),
@@ -374,6 +425,7 @@ Deno.serve(async (req) => {
         no_price: answers.price === "none",
         headline_leak: ins.headline_leak, leaks: ins.leaks, shorts: ins.shorts,
         bridge: ins.bridge, reach: rc, total: tot, version: 2,
+        captions: { tried: capIds.length, got: caps.size, ms: capMs, quotes: ins.qa.quotes, why: [...new Set(diag)].slice(0, 6) },
         // v5: which button leads on the report ($10k+/mo revenue → call first). A flag only: revenue itself never goes in the report.
         cta: answers.revenue === "10-50k" || answers.revenue === "50k+" ? "call" : "sample",
       };
@@ -381,10 +433,11 @@ Deno.serve(async (req) => {
       const sc = score({ price: answers.price, monthlyViews: m.monthly_views, shortsPerMonth: rc.shorts_per_month_now, leads: answers.leads, destination: answers.destination, hasChannel: !!ch, revenue: answers.revenue });
       memCache.set(cacheKey, { t: Date.now(), report }); memReports.set(id, report);
       const u = ins.usage ?? {};
+      console.log(JSON.stringify({ audit: id, captions: report.captions, qa: ins.qa, usage: ins.usage }));
       await insert("audit_runs", { id, cache_key: cacheKey, ip_hash: ipHash, link, answers, channel_name: ch?.name ?? null, low: m.low.money, high: m.high.money, report,
         input_tokens: u.input_tokens, output_tokens: u.output_tokens, cache_read_tokens: u.cache_read_input_tokens ?? 0,
         score: sc.score, tier: sc.tier, score_reasons: sc.reasons, reach: rc, total_low: tot.low, total_high: tot.high }, ["score", "tier", "score_reasons", "reach", "total_low", "total_high"]);
-      return json({ report, usage: { in: u.input_tokens, out: u.output_tokens, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 } }, 200, h);
+      return json({ report: preview(report), qa: ins.qa, usage: { in: u.input_tokens, out: u.output_tokens, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 } }, 200, h);
     }
 
     if (body.action === "channel") { // cheap link check for the quiz (3 YouTube units, no Claude)
@@ -468,7 +521,9 @@ Deno.serve(async (req) => {
             revenue: REVENUE_LABEL[runAnswers.revenue ?? ""], editor: EDITOR_LABEL[runAnswers.editor ?? ""], contact }));
         })());
       }
-      return json({ ok: true, report_url: reportUrl }, 200, h);
+      // v6: the full report (with the high end) only now, after the email
+      const full = rep ?? (okId ? memReports.get(auditId) ?? null : null);
+      return json({ ok: true, report_url: reportUrl, report: full }, 200, h);
     }
 
     if (body.action === "report") { // reopen a saved report from its share link (random id, no email in the URL); v1 reports have no reach/total
@@ -480,7 +535,11 @@ Deno.serve(async (req) => {
         const rows = r ? await r.json() : [];
         report = rows[0]?.report ?? null;
       }
-      return report ? json({ report }, 200, h) : json({ error: "not_found" }, 404, h);
+      if (!report) return json({ error: "not_found" }, 404, h);
+      // v6: a share link opens the full report only once someone gave an email on that run; otherwise the gate view
+      const lr = await sb(`audit_leads?select=id&audit_id=eq.${id}&limit=1`);
+      const hasLead = lr ? ((await lr.json().catch(() => [])) as any[]).length > 0 : true; // no database (local dev) = open
+      return json({ report: hasLead ? report : preview(report) }, 200, h);
     }
 
     if (body.action === "rescan") { // weekly re-check for the local cron; YouTube only, no Claude
