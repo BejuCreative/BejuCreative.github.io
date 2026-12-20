@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Missed Money Audit · BEJÚ Creative</title>
+<meta name="description" content="Find out how much money your videos lose you every month. A two-minute audit for creators who sell, built from your own channel.">
+<meta name="theme-color" content="#232A10">
+<meta property="og:title" content="Missed Money Audit · BEJÚ Creative">
+<meta property="og:description" content="Find out how much money your videos lose you every month.">
+<meta property="og:image" content="https://bejucreative.digital/og-image.jpg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://zfnpvcrnujxlycmqukqs.supabase.co" crossorigin>
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="stylesheet" href="/lm/lm.css">
+<script src="/lm/lm.js" defer></script>
+<style>
+/* Missed Money Audit v7 PREVIEW (12-21): v6 logic, data paths, events, gate and copy, restyled with the shared
+   lead-magnet system in /lm/lm.css. Questions sit on one frosted panel over the olive gradient; the preview and the
+   report are a cream sheet (.lm-sheet switches the colour tokens). The page only adds layout here.
+   Talks to the same Supabase Edge Function "missed-money-audit". Print stylesheet at the bottom = "Download PDF". */
+:root{--w:600px;--w-wide:1040px;--pad:20px}
+[tabindex="-1"]:focus{outline:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cap{display:block;font-size:13.5px;line-height:1.4;color:var(--muted)}
+.print-only{display:none}
+[hidden]{display:none!important}
+
+/* ---------- top bar: brand, back, named progress ---------- */
+.top{position:sticky;top:0;z-index:5;transition:background-color var(--t) var(--ease)}
+.top.lined{background:rgba(30,36,14,.74);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
+body.wide .top{position:relative}
+@media (pointer:coarse){.top.lined{background:rgba(30,36,14,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.top-row{max-width:calc(var(--w-wide) + 2 * var(--pad));margin:0 auto;display:flex;align-items:center;gap:8px;min-height:64px;padding:max(8px,env(safe-area-inset-top)) var(--pad) 0}
+.brand{display:flex;align-items:center;gap:8px;margin-right:auto;text-decoration:none;color:var(--ink);font-weight:500;font-size:15px;border-radius:8px;min-height:44px}
+.brand i{width:30px;height:18px;background:var(--ink);-webkit-mask:url(/assets/beju-mark-640.png) center/contain no-repeat;mask:url(/assets/beju-mark-640.png) center/contain no-repeat}
+.back{border:0;background:none;color:var(--muted);font-size:15px;cursor:pointer;padding:8px 12px;border-radius:999px;visibility:hidden;min-height:44px;transition:color var(--t) var(--ease)}
+.back.on{visibility:visible}
+.back:hover{color:var(--ink)}
+.step-n{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.bar{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;padding:8px var(--pad) 0}
+@media (max-width:520px){.brand b{display:none}}
+
+/* ---------- screens + motion ---------- */
+main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
+.screen{display:none;max-width:var(--w);margin:0 auto;padding-top:clamp(24px,6vh,64px)}
+.screen.wide{max-width:var(--w-wide);padding-top:clamp(16px,3vh,32px)}
+.screen.on{display:block;animation:lm-in .32s var(--ease) both}
+.screen.out{display:block;animation:lm-out .18s ease-in both;pointer-events:none}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:lm-spin .8s linear infinite}
+.enter{font-size:14px;color:var(--muted)}
+@media (hover:none){.enter{display:none}}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:24px}
+.err{color:var(--warn);font-size:15px;min-height:22px;margin-top:8px}
+.err:empty{min-height:0;margin-top:0}
+
+/* ---------- intro: one headline, one field ---------- */
+.intro{padding-top:clamp(40px,12vh,120px)}
+.intro h1{font-size:clamp(40px,10.6vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380;max-width:11em}
+.intro .lede{margin-top:24px;font-size:18px;color:var(--body);max-width:30em}
+.intro .paste{display:grid;gap:8px;margin-top:40px}
+.paste .lm-btn{justify-content:space-between}
+@media (min-width:600px){
+  .intro .paste{position:relative;display:block;max-width:560px}
+  .paste .lm-input{height:64px;border-radius:999px;padding:0 210px 0 24px;font-size:17px;background:rgba(247,245,236,.08)}
+  .paste .lm-btn{position:absolute;right:4px;top:4px;min-height:56px}
+}
+.intro .lm-trust{margin-top:16px}
+.intro .alt{display:grid;justify-items:start;gap:0;margin-top:8px}
+.intro .fine{font-size:15px;color:var(--muted);max-width:26em}
+.gets{list-style:none;padding:0;margin:64px 0 0;border-top:1px solid var(--hair);max-width:560px}
+.gets li{padding:16px 0;border-bottom:1px solid var(--hair);font-size:16px;color:var(--body)}
+
+/* ---------- questions: one panel, one layout for every step ---------- */
+.q h2{font-size:clamp(30px,7.6vw,44px);max-width:14em}
+.q .hint{margin-top:16px;color:var(--muted);font-size:17px;max-width:32em}
+.q .row .lm-btn{min-width:160px}
+@media (max-width:520px){.q .row .lm-btn{flex:1 1 100%}}
+
+/* the visitor's own uploads, shown as context on a question */
+.ctx{margin-top:24px;display:flex;align-items:center;gap:16px}
+.tiles{display:flex;gap:8px;height:var(--h,120px);overflow:hidden}
+.tiles>div{position:relative;flex:0 1 calc(var(--h,120px) * var(--r,1.7778));min-width:0;height:100%;border-radius:10px;overflow:hidden;background:var(--tint)}
+.tiles img{width:100%;height:100%;object-fit:cover}
+.ctx .tiles{--h:56px;flex:none}
+.ctx b{display:block;color:var(--ink);font-weight:500;font-size:15px;line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ctx.three{display:block}
+.ctx.three .tiles{--h:72px;margin-top:8px}
+
+/* link step */
+.field{margin-top:32px;display:grid;gap:8px}
+.field label{font-size:15px;color:var(--body);font-weight:500}
+.q .field+.field{margin-top:16px}
+
+/* verified channel tile */
+.chan{margin-top:16px;animation:lm-in .32s var(--ease) both}
+.chan .hd{display:flex;gap:16px;align-items:center;padding:16px}
+.chan .hd img,.ava{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:var(--tint)}
+.chan b{display:block;color:var(--ink);font-weight:500;font-size:17px;line-height:1.3}
+.chan small{display:block;color:var(--muted);font-size:14px}
+.chan .ok{margin-left:auto;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ok);color:#16200C}
+.chan .ok svg{width:12px;height:12px}
+.chan .vf{margin-top:4px}
+.chan .tiles{--h:88px;padding:0 16px 16px;height:calc(var(--h) + 16px)}
+@media (min-width:700px){.chan .tiles{--h:112px}}
+
+/* ---------- analysing ---------- */
+.who{display:flex;align-items:center;gap:16px;min-height:48px}
+.who b{color:var(--ink);font-weight:500;font-size:17px}
+.who small{display:block;color:var(--muted);font-size:14px}
+.load h2{font-size:clamp(26px,6.4vw,36px);margin-top:24px;min-height:2.2em}
+.thumbs{--h:80px;margin-top:16px}
+@media (min-width:700px){.thumbs{--h:104px}}
+.thumbs img{opacity:0;transition:opacity .5s var(--ease)}
+.thumbs img.ld{opacity:1}
+
+/* ---------- the cream sheet: preview + gate, and the report ---------- */
+.screen.lm-sheet{padding:24px 16px 32px;margin-top:8px}
+@media (min-width:700px){.screen.lm-sheet{padding:48px}}
+.tile{position:relative;border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair);padding:24px 20px;min-width:0}
+.hero{container-type:inline-size;overflow:hidden}
+.hero .hd{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--hair)}
+.hero .hd .ava{width:40px;height:40px}
+.hero .hd b{color:var(--ink);font-weight:500;font-size:15.5px;display:block;line-height:1.3}
+.hero .hd small{color:var(--muted);font-size:14px}
+.hero .k{font-size:16px;color:var(--muted);margin-top:24px;max-width:30em}
+.hero .v{font:300 clamp(44px,15cqi,108px)/1 var(--sans);color:var(--ink);letter-spacing:-.04em;margin-top:8px;font-variant-numeric:tabular-nums lining-nums}
+.hero .v .dash{color:var(--muted);margin:0 .04em}
+.hero .v .nw{display:block}
+.hero .v .to{font:400 max(16px,.2em)/1 var(--sans);letter-spacing:0;color:var(--muted);margin-right:.3em;vertical-align:.5em}
+.hero .v .u{display:block;font:400 15px/1.4 var(--sans);color:var(--muted);letter-spacing:0;margin-top:16px}
+.n{display:inline-grid;white-space:nowrap}
+.nw{white-space:nowrap;display:inline-block}
+.n>*{grid-area:1/1}
+.n .gh{visibility:hidden}
+.n .lv{text-align:right}
+.headline{margin-top:24px;padding-top:24px;border-top:1px solid var(--hair);font-family:var(--serif);font-size:clamp(20px,2.2vw,23px);line-height:1.4;color:var(--ink);max-width:34em}
+details.math{margin-top:16px;border-top:1px solid var(--hair)}
+details.math summary{cursor:pointer;color:var(--ink);font-size:15px;font-weight:500;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding-top:8px;border-radius:8px}
+details.math summary::-webkit-details-marker{display:none}
+details.math summary::after,details.method summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform var(--t) var(--ease)}
+details.math[open] summary::after,details.method[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.mrows{margin-top:8px;font-size:15px}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:16px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.mrow:last-child{border-bottom:0}
+.mrow span:first-child{color:var(--ink)}
+.mrow span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.mrow em{font-style:normal;color:var(--muted);font-size:13.5px;display:block;margin-top:2px;line-height:1.45}
+.mrow.tot{border-top:1px solid var(--hair-2);border-bottom:0;margin-top:2px}
+.mrow.tot span{font-weight:600}
+.note{font-size:13.5px;color:var(--muted);margin-top:12px;line-height:1.55}
+.vf{display:inline-flex;align-items:center;gap:8px;margin-top:4px;font-size:13.5px;color:var(--ok)}
+.vf svg{width:14px;height:14px;flex:none}
+.vf svg path[stroke="#fff"]{stroke:#16200C}
+.lm-sheet .vf svg path[stroke="#fff"]{stroke:#fff}
+.stamp{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stamp i{width:8px;height:8px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 3px rgba(28,138,87,.14);flex:none}
+.peek{position:relative;margin-top:16px;padding:20px;border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden;user-select:none;-webkit-user-select:none}
+.peek .pk{filter:blur(6px);opacity:.75;pointer-events:none}
+.peek .pl{display:grid;gap:12px}
+.peek .pl div{border-bottom:1px solid var(--hair);padding-bottom:12px}
+.peek .pl b{display:block;color:var(--ink);font-weight:500;font-size:16px}
+.peek .pl span{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.peek .ps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:16px}
+.peek .ps img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--tint);display:block}
+.peek .lock{position:absolute;inset:auto 0 0 0;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;background:rgba(255,255,255,.94);border-top:1px solid var(--hair);font-size:14.5px;color:var(--ink);font-weight:500}
+.peek .lock svg{width:15px;height:15px}
+@media (max-width:859px){.peek{max-height:176px;padding:16px}.peek .ps{display:none}.peek .pl div:nth-child(n+3){display:none}}
+.priv{display:flex;gap:8px;align-items:flex-start;margin-top:16px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.priv svg{width:14px;height:14px;flex:none;margin-top:3px;color:var(--emerald)}
+.opt-label{font-weight:400;color:var(--muted)}
+details.method{margin-top:24px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+details.method summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;color:var(--ink);font-size:16px;font-weight:500}
+details.method summary::-webkit-details-marker{display:none}
+details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(--body);font-size:15px;line-height:1.55}
+
+/* preview + gate */
+.prev h2{font-size:clamp(30px,4.6vw,46px)}
+.prev-grid{display:grid;gap:16px;margin-top:24px}
+@media (min-width:860px){.prev-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
+/* the gate sits flat on the sheet (no card inside the card): a hairline column beside the number */
+.tile.gate{background:none;box-shadow:none;border-radius:0;padding:24px 0 0;border-top:1px solid var(--hair)}
+@media (min-width:860px){.tile.gate{padding:0 0 0 32px;border-top:0;border-left:1px solid var(--hair)}}
+.gate h3{font-size:clamp(26px,3vw,32px)}
+.gate>p{margin-top:8px;color:var(--muted);font-size:16px}
+.gate .field{margin-top:16px;gap:8px}
+.gate .lm-btn{margin-top:24px}
+.toc{list-style:none;padding:0;margin:16px 0 0;border-top:1px solid var(--hair)}
+.toc li{padding:12px 0;border-bottom:1px solid var(--hair);font-size:15px;color:var(--body)}
+
+/* ---------- the report ---------- */
+.dash-head{display:grid;gap:24px;padding-bottom:24px;border-bottom:1px solid var(--hair)}
+.dash-head h1{font-size:clamp(34px,5.4vw,56px);letter-spacing:-.03em}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.meta div{min-width:0}
+.meta dt{font-size:13.5px;color:var(--muted)}
+.meta dd{margin:2px 0 0;color:var(--ink);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.doc-actions{display:flex;gap:8px;flex-wrap:wrap}
+.lm-btn svg.ic{width:16px;height:16px;flex:none}
+.board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:24px}
+.side{display:flex;flex-direction:column;gap:16px}
+.side .who2{display:flex;align-items:center;gap:16px}
+.side .who2 b{display:block;color:var(--ink);font-weight:500;font-size:17px;line-height:1.3}
+.side .who2 small{color:var(--muted);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--hair);margin-top:auto}
+.stats div{padding:16px 0 0;min-width:0}
+.stats div+div{padding-left:16px;border-left:1px solid var(--hair)}
+.stats b{display:block;font:300 clamp(26px,2.6vw,32px)/1 var(--sans);letter-spacing:-.03em;color:var(--ink);font-variant-numeric:tabular-nums}
+.stats span{display:block;margin-top:8px;font-size:13px;color:var(--muted);line-height:1.3}
+.side .strip{display:grid;gap:8px;flex:1 1 auto}
+.side .strip div{border-radius:10px;overflow:hidden;background:var(--tint);min-height:0}
+.side .strip.tall{grid-template-columns:repeat(var(--n,3),1fr);min-height:200px}
+.side .strip.land{grid-template-columns:1fr 1fr;align-content:start}
+.side .strip.land div{aspect-ratio:16/9}
+.side .strip.land div:first-child{grid-column:1/-1}
+.side .strip img{width:100%;height:100%;object-fit:cover}
+.board #heroNum2 .hd{display:none}
+.board #heroNum2 .k{margin-top:0}
+.sec{margin-top:80px}
+.sec-h{display:grid;gap:8px;margin-bottom:24px}
+.sec-h h2{font-size:clamp(30px,4vw,42px)}
+.sec-h .sub{color:var(--muted);font-size:17px;max-width:34em}
+.levers{display:grid;gap:16px}
+.lever{display:flex;flex-direction:column;container-type:inline-size}
+.lever h3{font-family:var(--sans);font-size:17px;font-weight:500;letter-spacing:0;line-height:1.4;max-width:24em}
+.lever h3 .ln{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-bottom:4px}
+.lever .lv{font:300 clamp(36px,11cqi,64px)/1 var(--sans);color:var(--ink);letter-spacing:-.035em;margin-top:16px;font-variant-numeric:tabular-nums lining-nums}
+.lever .lv .dash{color:var(--muted);margin:0 .04em}
+.lever .lv small{display:block;font:400 14px/1.4 var(--sans);color:var(--muted);letter-spacing:0;margin-top:8px}
+.lever .lsub{margin-top:12px;font-size:15.5px;color:var(--muted);max-width:30em}
+.lever details.math{margin-top:auto}
+.lever .spacer{flex:1;min-height:16px}
+.bridge{margin:24px 0 0;padding:24px;border-radius:20px;background:var(--tint);font-family:var(--serif);font-size:clamp(20px,2.2vw,25px);line-height:1.38;color:var(--ink)}
+.leaks{border-top:1px solid var(--hair)}
+.leak{display:grid;gap:8px;padding:24px 0;border-bottom:1px solid var(--hair)}
+.leak h3{font-family:var(--sans);font-size:18px;font-weight:500;letter-spacing:0;color:var(--ink);line-height:1.4}
+.leak p{font-size:16px;max-width:38em}
+.leak .good{margin-top:8px;color:var(--body);font-size:15.5px}
+.leak .good b{display:block;font-weight:500;font-size:14px;color:#166F46;margin-bottom:2px}
+@media (min-width:860px){
+  .leak{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px 40px;padding:32px 0}
+  .leak .good{grid-column:2;grid-row:1/span 2;margin-top:0}
+}
+.shorts{display:grid;grid-auto-flow:column;grid-auto-columns:min(62vw,240px);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:0 16px 8px;scrollbar-width:none;border-radius:4px}
+.shorts::-webkit-scrollbar{display:none}
+@media (min-width:960px){.shorts{grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible;margin:0;padding:0}}
+.short{scroll-snap-align:start;min-width:0}
+.short .th{position:relative;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--tint);isolation:isolate;box-shadow:inset 0 0 0 1px var(--hair)}
+.short .th .bg{position:absolute;inset:-12%;width:124%;height:124%;max-width:none;object-fit:cover;filter:blur(24px) saturate(.9);opacity:.5;z-index:-1}
+.short .th::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(245,246,240,.35)}
+.short .th .fr{position:absolute;left:0;right:0;top:50%;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transform:translateY(-50%)}
+.short .th .hk{position:absolute;left:12px;right:12px;top:8%;font:500 14.5px/1.3 var(--sans);color:var(--ink);text-align:center;text-wrap:balance}
+.short .tx{padding:16px 2px 0}
+.short .from{font-size:13px;color:var(--muted);margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.short h3{font-family:var(--sans);font-size:16px;font-weight:500;letter-spacing:0;color:var(--ink);line-height:1.35}
+.short .moment{margin-top:8px;font-size:14px;color:var(--muted);line-height:1.5}
+.short .qt{margin-top:12px;padding-left:12px;border-left:2px solid var(--emerald);font:400 15px/1.5 var(--serif);color:var(--ink)}
+.short .qt a{display:inline-block;margin-top:4px;font:500 13px/1.4 var(--sans);color:var(--emerald);text-decoration:none;font-variant-numeric:tabular-nums}
+.short .qt a:hover{text-decoration:underline}
+.n.lockd{filter:blur(14px);opacity:.55;user-select:none;-webkit-user-select:none;pointer-events:none}
+.unl{display:block;margin-top:8px;font:500 14px/1.4 var(--sans);color:var(--emerald);letter-spacing:0}
+.cta{margin-top:80px;padding:32px 24px;border-radius:24px;background:var(--tint)}
+.cta h2{font-size:clamp(30px,4.6vw,48px);max-width:14em}
+.cta>p{margin-top:16px;max-width:34em;font-size:17px}
+.cta .stack{display:grid;gap:8px;margin-top:32px}
+.cta .proof{margin-top:32px;font-size:14.5px;color:var(--muted);padding-top:16px;border-top:1px solid var(--hair-2);max-width:42em}
+.end{display:flex;justify-content:center;gap:8px 24px;flex-wrap:wrap;margin-top:32px}
+.foot{margin-top:16px;font-size:13.5px;color:var(--muted);text-align:center}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media (min-width:700px){
+  :root{--pad:32px}
+  .tile{padding:28px}
+  .meta{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .dash-head{grid-template-columns:1fr auto;align-items:end}
+  .dash-head .meta{grid-column:1/-1}
+  .dash-head .doc-actions{grid-row:1;grid-column:2}
+  .cta{padding:48px}
+  .cta .stack{grid-template-columns:1fr 1fr;max-width:720px}
+}
+@media (min-width:860px){
+  .board{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+  .hero{padding:32px}
+  .levers.two{grid-template-columns:1fr 1fr}
+}
+@media (max-width:380px){:root{--pad:16px}.lm-panel{padding:24px 20px}}
+
+/* ---------- print: "Download PDF" = a clean A4 report ---------- */
+@page{size:A4;margin:18mm 17mm 20mm;
+  @bottom-left{content:"BEJÚ Creative · Missed Money Audit";font:8pt Geist,sans-serif;color:#6b7a71}
+  @bottom-right{content:counter(page);font:8pt Geist,sans-serif;color:#6b7a71}}
+@page:first{@bottom-left{content:none}@bottom-right{content:none}}
+@media print{
+  .lm-sheet{--tint:#F3F5EF}
+  html,body{background:#fff!important;font-size:10.5pt;line-height:1.5}
+  .top,.screen:not([data-s=report]),.doc-actions,.end,.foot,.cta .stack,#live,.side{display:none!important}
+  main{padding:0!important}
+  .screen[data-s=report]{display:block!important;max-width:none;animation:none!important;padding:0!important;margin:0}
+  .print-only{display:block}
+  *{animation:none!important;transition:none!important}
+  a{text-decoration:none}
+  .tile{border-radius:10px;padding:14pt 16pt}
+  .cover{break-after:page;height:240mm;overflow:hidden;display:flex!important;flex-direction:column}
+  .cover .mark{display:block;width:40px;height:24px;background:var(--ink);-webkit-mask:url(/assets/beju-mark-640.png) center/contain no-repeat;mask:url(/assets/beju-mark-640.png) center/contain no-repeat;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .cover .cap{margin-top:44mm;font-size:10pt}
+  .cover h1{font-size:34pt;line-height:1.05;margin-top:8pt}
+  .cover .for{margin-top:10pt;font-size:13pt;color:var(--muted)}
+  .cover .total{margin-top:18mm;padding-top:14pt;border-top:1px solid var(--hair-2)}
+  .cover .total .v{font-family:var(--sans);font-weight:300;font-size:40pt;line-height:1;letter-spacing:-.03em;color:var(--ink);margin-top:8pt;font-variant-numeric:tabular-nums lining-nums}
+  .cover .total .v small{display:block;font:400 10.5pt var(--sans);color:var(--muted);letter-spacing:0;margin-top:6pt}
+  .cover .total p.hl{font-family:var(--serif);font-size:13pt;line-height:1.45;color:var(--ink);margin-top:14pt;max-width:30em}
+  .cover dl{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10pt;padding-top:12pt;border-top:1px solid var(--hair)}
+  .cover dt{font-size:8pt;color:var(--muted)}
+  .cover dd{margin:3pt 0 0;font-size:10pt;color:var(--ink)}
+  .dash-head,.board{display:none!important}
+  .sec{margin-top:0}
+  .sec+.sec,.cta{break-before:page}
+  .sec-h{margin-bottom:12pt}
+  .sec-h h2{font-size:22pt}
+  .sec-h .sub{font-size:10.5pt}
+  .levers.two{grid-template-columns:1fr 1fr;gap:10pt}
+  .lever{break-inside:avoid}
+  .lever .spacer{display:none}
+  .lever details.math{margin-top:12pt}
+  .lever h3{font-size:11pt}
+  .lever .lv{font-size:22pt}
+  .lever .lsub{font-size:9.5pt}
+  details.math summary{min-height:0;padding-top:8pt;font-size:9.5pt}
+  details.math summary::after{display:none}
+  .mrows{font-size:8.5pt}
+  .mrow{padding:5pt 0}
+  .mrow em{font-size:7.5pt}
+  .note{font-size:7.5pt}
+  .bridge{font-size:13pt;margin-top:16pt;break-inside:avoid;padding:12pt 14pt;border-radius:8px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .leak{grid-template-columns:1fr 1fr;gap:4pt 16pt;padding:12pt 0;break-inside:avoid}
+  .leak .good{grid-column:2;grid-row:1/span 2}
+  .leak h3{font-size:12pt}
+  .leak p{font-size:10pt}
+  .leak .good{font-size:9.5pt}
+  .shorts{display:grid!important;grid-auto-flow:row;grid-template-columns:repeat(5,1fr);gap:8pt;overflow:visible;margin:0;padding:0}
+  .short{break-inside:avoid}
+  .short .th{border-radius:8px}
+  .short .th .hk{font-size:7.5pt}
+  .short .qt{font-size:9pt}
+  .short h3{font-size:9pt}
+  .short .moment{font-size:8pt;margin-top:4pt}
+  .short .from{font-size:7pt}
+  .cta{background:#fff;border:1px solid var(--hair-2);padding:20pt}
+  .cta h2{font-size:22pt}
+  .cta .links{margin-top:16pt;display:grid!important;gap:8pt}
+  .cta .links p{font-size:10.5pt;color:var(--ink)}
+  .cta .links b{font-weight:600}
+  .cta .links a{color:var(--muted)}
+  img,.short .th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="lm-bg" aria-hidden="true"></div><div class="lm-grain" aria-hidden="true"></div>
+<header class="top" id="top">
+  <div class="top-row">
+    <a class="brand" href="/"><i aria-hidden="true"></i><b>BEJÚ Creative</b></a>
+    <button class="back" id="back" type="button">← Back</button>
+    <span class="step-n" id="stepn"></span>
+  </div>
+  <div class="bar" id="barRow"><div role="progressbar" aria-label="Audit progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barWrap" class="lm-progress"><i id="bar"></i></div></div>
+</header>
+
+<main id="app">
+  <p class="sr" id="live" aria-live="polite"></p>
+
+  <!-- intro: headline + the channel field (v7) -->
+  <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
+    <div class="lm-rise">
+      <h1 id="h-intro">Find out how much money your videos lose you every month.</h1>
+      <p class="lede">Eight quick questions. About two minutes. You get a personal report built from your own channel.</p>
+      <form class="paste field" id="introForm" novalidate>
+        <label class="sr" for="introLink">Your YouTube channel, or the link to any one of your videos</label>
+        <input class="lm-input" id="introLink" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" enterkeyhint="go">
+        <button class="btn lm-btn lm-btn" type="submit" id="start">Start my audit
+          <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      </form>
+      <p class="lm-trust">No card needed · Your answers stay private</p>
+      <div class="alt"><p class="fine">For creators who sell: a course, coaching, a product or a service.</p><button class="lm-link" type="button" id="introNoYt">I don't publish on YouTube</button></div>
+      <ul class="gets" aria-label="What you get">
+        <li>What you are likely missing each month, as a range, with the math shown.</li>
+        <li>The three leaks costing you the most, from your real uploads.</li>
+        <li>Five Shorts we would make from your own recent videos.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- link -->
+  <section class="screen q" data-s="link" aria-labelledby="h-link">
+    <div class="lm-panel">
+    <h2 id="h-link">Where do you publish your long videos?</h2>
+    <p class="hint" id="linkHint">Paste your YouTube channel, or the link to any one of your videos.</p>
+    <div class="field" id="linkWrap"><label for="link" id="linkLabel">YouTube link</label>
+      <input class="lm-input" id="link" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" enterkeyhint="go"></div>
+    <div class="field" id="viewsWrap" hidden><label for="views">Roughly how many views or plays does a typical episode get?</label>
+      <input class="lm-input" id="views" type="number" inputmode="numeric" min="1" max="50000000" placeholder="e.g. 1500" enterkeyhint="go"></div>
+    <div id="chanBox"></div>
+    <p class="err" id="linkErr" role="alert"></p>
+    <div class="row"><button class="btn lm-btn noarr" type="button" id="linkNext">Continue</button><span class="enter">or press Enter ↵</span></div>
+    <div class="row" style="margin-top:8px"><button class="link lm-link" type="button" id="noYt">I don't publish on YouTube</button></div>
+    </div>
+  </section>
+
+  <!-- sells -->
+  <section class="screen q" data-s="sells" aria-labelledby="h-sells">
+    <div class="lm-panel">
+    <h2 id="h-sells">What do you sell?</h2>
+    <p class="hint">Pick all that apply.</p>
+    <div class="opts lm-rows" role="group" aria-labelledby="h-sells" data-key="sells" data-multi="1">
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="coaching"><span class="t">Coaching</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="course"><span class="t">A course or program</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="consulting"><span class="t">Consulting or done-for-you</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="membership"><span class="t">A membership or community</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="product"><span class="t">A product</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="checkbox" aria-checked="false" data-v="nothing"><span class="t">Nothing yet</span><kbd>6</kbd></button>
+    </div>
+    <div class="row" style="margin-top:22px"><button class="btn lm-btn noarr" type="button" id="sellsNext" disabled>Continue</button><span class="enter">or press Enter ↵</span></div>
+    </div>
+  </section>
+
+  <!-- price -->
+  <section class="screen q" data-s="price" aria-labelledby="h-price">
+    <div class="lm-panel">
+    <h2 id="h-price">What does your main offer cost?</h2>
+    <p class="hint">A rough range is fine.</p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-price" data-key="price">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under500"><span class="t num">Under $500</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="500-2k"><span class="t num">$500 – $2,000</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2k-5k"><span class="t num">$2,000 – $5,000</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5k+"><span class="t num">$5,000 or more</span><kbd>4</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- posting -->
+  <section class="screen q" data-s="posting" aria-labelledby="h-posting">
+    <div class="lm-panel">
+    <h2 id="h-posting">How often do you publish a long video or episode?</h2>
+    <div class="ctx-slot"></div>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-posting" data-key="posting">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="weekly+"><span class="t">Every week, or more</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2-3mo"><span class="t">Two or three times a month</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="monthly"><span class="t">About once a month</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="rarely"><span class="t">Rarely, or I've paused</span><kbd>4</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- leads -->
+  <section class="screen q" data-s="leads" aria-labelledby="h-leads">
+    <div class="lm-panel">
+    <h2 id="h-leads">How many new leads do you get in a typical month?</h2>
+    <p class="hint">People who book a call, join your list or ask about working with you.</p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-leads" data-key="leads">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="0-5"><span class="t num">0 – 5</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5-20"><span class="t num">5 – 20</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="20-50"><span class="t num">20 – 50</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="50+"><span class="t num">More than 50</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="unsure"><span class="t">Not sure</span><kbd>5</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- destination -->
+  <section class="screen q" data-s="destination" aria-labelledby="h-dest">
+    <div class="lm-panel">
+    <h2 id="h-dest">After someone watches a video, where do you send them?</h2>
+    <p class="hint">Think of the last video you posted.</p>
+    <div class="ctx-slot"></div>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-dest" data-key="destination">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="nowhere"><span class="t">Nowhere in particular</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="website"><span class="t">My website</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="dm"><span class="t">My DMs</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="booking"><span class="t">A booking link</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="email"><span class="t">My email list or a freebie</span><kbd>5</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- revenue (v5) -->
+  <section class="screen q" data-s="revenue" aria-labelledby="h-rev">
+    <div class="lm-panel">
+    <h2 id="h-rev">Roughly what does your business make a month?</h2>
+    <p class="hint">Only our team sees this. It never appears in your report.</p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-rev" data-key="revenue">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under2k"><span class="t num">Under $2k</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2-10k"><span class="t num">$2k – $10k</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="10-50k"><span class="t num">$10k – $50k</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="50k+"><span class="t num">$50k or more</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="na"><span class="t">Rather not say</span><kbd>5</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- editor (v5) -->
+  <section class="screen q" data-s="editor" aria-labelledby="h-ed">
+    <div class="lm-panel">
+    <h2 id="h-ed">Who handles your content today?</h2>
+    <p class="hint">Editing, publishing and turning long videos into Shorts.</p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-ed" data-key="editor">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="self"><span class="t">I handle it myself</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="freelancer"><span class="t">A freelancer helps me</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="team"><span class="t">My in-house team</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="agency"><span class="t">An agency</span><kbd>4</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- loading -->
+  <section class="screen load" data-s="loading" aria-labelledby="loadH">
+    <div class="lm-panel">
+    <div class="who" id="loadWho"></div>
+    <h2 id="loadH" aria-live="polite">Reading your channel…</h2>
+    <div class="thumbs" id="loadThumbs" hidden></div>
+    <ul class="steps lm-steps" id="steps"></ul>
+    <p class="err" id="loadErr" role="alert" style="margin-top:22px"></p>
+    <div class="row" id="loadRetry" hidden><button class="btn lm-btn noarr" type="button" id="retry">Try again</button><button class="link lm-link" type="button" id="editAns">Change my answers</button></div>
+    </div>
+  </section>
+
+  <!-- preview + email gate -->
+  <section class="screen prev lm-sheet" data-s="preview" aria-labelledby="h-prev">
+    <h2 id="h-prev" data-focus><span class="pname">Your</span> Missed Money Audit</h2>
+    <div class="prev-grid">
+      <div><div class="tile hero" id="heroNum"></div><div class="peek" id="peek" aria-hidden="true"></div></div>
+      <form class="tile gate" id="gate" novalidate>
+        <h3>See your full report</h3>
+        <p>Your three biggest leaks and five Shorts picked from your own videos. We'll email you a copy too.</p>
+        <ul class="toc" aria-label="Inside the full report">
+          <li>Where the money is missed, with the math</li>
+          <li>Your three biggest leaks</li>
+          <li>The first 5 Shorts we'd post for you</li>
+        </ul>
+        <div class="field"><label for="fname">First name</label>
+          <input class="lm-input" id="fname" type="text" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="40"></div>
+        <div class="field" style="margin-top:12px"><label for="email">Your best email</label>
+          <input class="lm-input" id="email" type="email" autocomplete="email" inputmode="email" required spellcheck="false" autocapitalize="off" enterkeyhint="next"></div>
+        <div class="field" style="margin-top:12px"><label for="contact">Instagram handle or phone <span class="opt-label">(optional)</span></label>
+          <input class="lm-input" id="contact" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="send" maxlength="60" placeholder="@yourhandle"></div>
+        <div class="hp" aria-hidden="true"><label>Website<input id="website" tabindex="-1" autocomplete="off"></label></div>
+        <p class="err" id="gateErr" role="alert"></p>
+        <button class="btn lm-btn full noarr" type="submit" id="gateBtn">Show my full report</button>
+        <p class="note" id="consentNote">One email with your report, then a few short notes on closing these leaks. Leave any time.</p>
+        <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg><span>Private: your answers are never shared or posted.</span></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- full report -->
+  <section class="screen rep lm-sheet" data-s="report" aria-labelledby="h-rep">
+    <div class="cover print-only" id="cover" aria-hidden="true"></div>
+    <header class="dash-head">
+      <h1 id="h-rep" data-focus><span class="pname">Your</span> Missed Money Audit</h1>
+      <div class="doc-actions"><button class="btn lm-btn ghost sm pdf" type="button">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v8m0 0 3.2-3.2M8 10.5 4.8 7.3M3 13.5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Download PDF</button></div>
+      <dl class="meta" id="meta"></dl>
+      <p class="stamp" id="stamp" hidden><i aria-hidden="true"></i><span></span></p>
+    </header>
+    <div class="board" id="board">
+      <div class="tile hero" id="heroNum2"></div>
+      <aside class="tile side" id="side" aria-label="Your channel"></aside>
+    </div>
+
+    <div class="sec" id="leverSec">
+      <div class="sec-h"><h2>Where the money is missed</h2><p class="sub" id="leverSub">Two levers. Each range comes with its math.</p></div>
+      <div class="levers" id="levers"></div>
+      <p class="bridge" id="bridge" hidden></p>
+      <details class="method" id="method">
+        <summary>How we calculated this</summary>
+        <ol>
+          <li>We read your latest uploads live from YouTube: views, how often you post, and your Shorts.</li>
+          <li>We take the views you already get and apply careful rates for how many viewers join a list, book a call and become a client, using the offer price you gave us.</li>
+          <li>For Shorts, we compare what you post now with 30 a month and use your own Shorts' views where we have them.</li>
+          <li>Every range is shown with its math above. The rates are our working assumptions. They are estimates, not promises.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="sec">
+      <div class="sec-h"><h2>Your three biggest leaks</h2><p class="sub">Most costly first, from your uploads and answers.</p></div>
+      <div class="leaks" id="leaks"></div>
+    </div>
+    <div class="sec" id="shortsSec">
+      <div class="sec-h"><h2>The first 5 Shorts we'd post for you</h2><p class="sub">Moments we would pull from what you have already recorded.</p></div>
+      <div class="shorts" id="shorts" tabindex="0" aria-label="Five Short ideas"></div>
+    </div>
+    <div class="cta">
+      <h2 id="ctaH">We run this exact recovery for creators like you.</h2>
+      <p>Shorts from your episodes, posted every day, with a simple system behind them that turns viewers into booked calls. You keep recording. We handle the rest.</p>
+      <div class="stack">
+        <a class="btn lm-btn full" id="bookBtn" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book your 15-minute recovery plan<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+        <a class="btn lm-btn ghost full" id="sampleBtn" href="/sample/">Get your first Short made, on us<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+      </div>
+      <div class="links print-only">
+        <p><b>Book your 15-minute recovery plan</b><br><a href="https://cal.com/beju-creative/growth-plan-call">cal.com/beju-creative/growth-plan-call</a></p>
+        <p><b>Get your first Short made, on us</b><br><a href="https://bejucreative.digital/sample/">bejucreative.digital/sample</a></p>
+      </div>
+      <p class="proof">Our team has worked with Sam Zia's team and BASED. One coach we built this system for now gets around 1,600 new emails a month.</p>
+    </div>
+    <div class="end"><button class="link lm-link pdf" type="button">Download PDF</button><button class="link lm-link" type="button" id="restart">Run an audit for another channel</button></div>
+    <p class="foot">BEJÚ Creative · <a href="/privacy.html">Privacy</a></p>
+  </section>
+</main>
+
+<script>
+/* BEJÚ funnel tracker 12-20 (shared: identical in /audit/ and /sample/). First-party, no cookies, no libraries.
+   Session id + attribution (?cid ?kw ?vid ?src ?utm_*, referrer host) kept in sessionStorage. Sends nothing when
+   Do-Not-Track or GPC is set, or off the live site (or with ?test) unless ?track=1. Never blocks the page, never throws.
+   Email is only ever added by the page, after the visitor typed it into a form. */
+(() => {
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+  const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const LIVE_API = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/missed-money-audit";
+  // Local preview (localhost:8765) talks to the live function (its CORS allows that origin). ?api=local = a function served on :8000.
+  const API = LOCAL && new URLSearchParams(location.search).get("api") === "local" ? "http://localhost:8000" : LIVE_API;
+  const BOOK = "https://cal.com/beju-creative/growth-plan-call";
+  const STORE = "beju_audit_v1";
+  const ORDER = ["intro", "link", "sells", "price", "posting", "leads", "destination", "revenue", "editor", "loading", "preview", "report"];
+  const QUESTIONS = ["link", "sells", "price", "posting", "leads", "destination", "revenue", "editor"];
+  const HOT_REV = ["10-50k", "50k+"];
+  const STEP_NAME = { link: "Your channel", sells: "Your offer", price: "Your price", posting: "Your rhythm", leads: "Your leads", destination: "Your next step", revenue: "Your business", editor: "Your team" }; // v7 named progress
+  const WIDE = ["preview", "report"];
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const usd = n => "$" + Math.round(n).toLocaleString("en-US");
+  const num = n => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString("en-US");
+  const int = n => Math.round(n).toLocaleString("en-US");
+  const short = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(Math.round(n));
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const thumb = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  const say = t => { $("#live").textContent = ""; setTimeout(() => $("#live").textContent = t, 50); };
+
+  // ---------- state (survives a refresh) ----------
+  let S = { screen: "intro", first: "", link: "", noYt: false, views: "", channel: null, answers: {}, report: null, email: "", unlocked: false, hist: [] };
+  try { const saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && saved.v === 1) S = { ...S, ...saved.s }; } catch (_) {}
+  S.hist = (S.hist || []).filter(h => ORDER.includes(h));
+  if (S.answers && typeof S.answers.sells === "string") S.answers.sells = [S.answers.sells]; // v5: multi-select // v1 had a "name" step; first name now lives on the email gate
+  let viewingShared = false; // a report opened from a share link must never overwrite this visitor's own saved quiz
+  const save = () => { if (viewingShared) return; try { localStorage.setItem(STORE, JSON.stringify({ v: 1, s: S })); } catch (_) {} };
+  // Where the lead came from: ?v=<video id>&kw=<keyword> on the link we post (GHL contract). Kept across refreshes.
+  const QS = new URLSearchParams(location.search);
+  if (QS.has("v")) S.video_id = (QS.get("v") || "").replace(/[^\w-]/g, "").slice(0, 40);
+  if (QS.has("kw")) S.keyword = (QS.get("kw") || "").replace(/[^\w-]/g, "").slice(0, 40).toLowerCase();
+  const SHARE_ID = (QS.get("r") || "").toLowerCase();
+  // flat attribution for the lead call + the sample link: cid / kw / vid / utm_* (tracker session first, then ?v= ?kw=)
+  const attrib = () => { const a = window.bejuAttr ? window.bejuAttr() : {}, o = {};
+    ["cid", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (a[k]) o[k] = a[k]; });
+    const kw = a.kw || S.keyword, vid = a.vid || S.video_id; if (kw) o.kw = kw; if (vid) o.vid = vid; return o; };
+
+  let cur = null, busy = false;
+  // funnel events (tracker above). Email only once this visitor typed it into the gate, never on a shared report.
+  const T = (ev, x, once) => { try { window.bejuTrack && window.bejuTrack(ev, x, once); } catch (_) {} };
+  const mine = () => S.unlocked && !viewingShared && S.email ? { email: S.email } : {};
+  const aid = () => S.report && S.report.id ? { audit_id: String(S.report.id) } : {};
+  function show(name, { push = true } = {}) {
+    if (name === cur) return;
+    if (push && QUESTIONS.includes(cur) && ORDER.indexOf(name) > ORDER.indexOf(cur)) { T("quiz_start", null, "quiz_start"); T("quiz_step", { step: cur, i: QUESTIONS.indexOf(cur) + 1, of: QUESTIONS.length }); }
+    if (QUESTIONS.includes(name)) T("quiz_view", { step: name, i: QUESTIONS.indexOf(name) + 1, of: QUESTIONS.length }); // drop-off: last step seen
+    const to = $(`[data-s="${name}"]`), from = cur && $(`[data-s="${cur}"]`);
+    if (push && cur && QUESTIONS.concat("intro").includes(cur)) S.hist.push(cur);
+    const swap = () => {
+      if (from) from.classList.remove("on", "out");
+      to.classList.toggle("wide", WIDE.includes(name));
+      document.body.classList.toggle("wide", WIDE.includes(name));
+      to.classList.add("on");
+      cur = name; S.screen = name; save(); chrome();
+      window.scrollTo(0, 0);
+      const h = $("[data-focus],h1,h2", to); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+      const inp = $(".field:not([hidden]) input", to);
+      if (inp && name !== "preview" && matchMedia("(hover:hover)").matches) setTimeout(() => inp.focus({ preventScroll: true }), 60);
+    };
+    if (from && !REDUCED) { from.classList.add("out"); setTimeout(swap, 180); } else swap();
+  }
+  function chrome() {
+    const qi = QUESTIONS.indexOf(cur);
+    const pct = cur === "intro" ? 0 : qi >= 0 ? Math.round(((qi + 1) / (QUESTIONS.length + 1)) * 100) : 100;
+    $("#bar").style.transform = `scaleX(${pct / 100})`; $("#barWrap").setAttribute("aria-valuenow", pct);
+    $("#barRow").hidden = WIDE.includes(cur) || cur === "loading" || cur === "intro";
+    $("#stepn").textContent = qi >= 0 ? `${STEP_NAME[cur]} · ${qi + 1} of ${QUESTIONS.length}` : "";
+    ctx();
+    $("#back").classList.toggle("on", qi >= 0);
+    $$(".pname").forEach(e => e.textContent = S.first ? `${S.first}'s` : "Your");
+    $("#h-link").textContent = S.first ? `${S.first}, where do you publish your long videos?` : "Where do you publish your long videos?";
+  }
+  addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
+  function next(after) {
+    const sl = [].concat(S.answers.sells || []);
+    if (after === "sells" && sl.length === 1 && sl[0] === "nothing") { S.answers.price = "none"; return "posting"; }
+    return ORDER[ORDER.indexOf(after) + 1];
+  }
+  $("#back").addEventListener("click", () => { const p = S.hist.pop(); if (p) show(p, { push: false }); });
+  $("#introForm").addEventListener("submit", e => { e.preventDefault(); introGo(); }); // v7: the channel field sits on the first screen
+  $("#introNoYt").addEventListener("click", () => { if (!S.noYt) setNoYt(true); show("link"); });
+
+  // ---------- link ----------
+  const linkIn = $("#link"), viewsIn = $("#views");
+  const looksYt = v => /^@[\w.-]{2,}$/.test(v) || /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v) || /^(www\.|m\.)?youtube\.com/i.test(v);
+  function setNoYt(on) {
+    S.noYt = on;
+    $("#viewsWrap").hidden = !on;
+    $("#noYt").textContent = on ? "I do publish on YouTube" : "I don't publish on YouTube";
+    $("#linkLabel").textContent = on ? "Link to your show (optional)" : "YouTube link";
+    $("#linkHint").textContent = on ? "Spotify, Apple Podcasts or your website is fine. Then give us a rough number of plays." : "Paste your YouTube channel, or the link to any one of your videos.";
+    linkIn.placeholder = on ? "your podcast or website" : "youtube.com/@yourname";
+    linkIn.type = on ? "text" : "url";
+    $("#linkErr").textContent = ""; $("#chanBox").innerHTML = ""; S.channel = null; save();
+  }
+  $("#noYt").addEventListener("click", () => { setNoYt(!S.noYt); (S.noYt ? viewsIn : linkIn).focus(); });
+  linkIn.addEventListener("input", () => { if (S.channel) { S.channel = null; $("#chanBox").innerHTML = ""; $("#linkNext").textContent = "Continue"; } linkIn.removeAttribute("aria-invalid"); });
+
+  async function call(body, ms) {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "server");
+      return d;
+    } catch (e) { throw new Error(e.name === "AbortError" ? "timeout" : (e.message === "Failed to fetch" ? "network" : e.message)); }
+    finally { clearTimeout(t); }
+  }
+  const avatar = (c, cls = "ava") => c && c.avatar ? `<img class="${cls}" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<div class="${cls}"></div>`;
+  const VF = `<span class="vf"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 9.7 3l2.2-.2.5 2.2 1.9 1.1-.9 2 .9 2-1.9 1.1-.5 2.2-2.2-.2L8 14.5 6.3 13l-2.2.2-.5-2.2-1.9-1.1.9-2-.9-2L3.6 5l.5-2.2 2.2.2z" fill="currentColor"/><path d="m5.6 8.1 1.6 1.6 3.2-3.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Channel verified · live YouTube data</span>`;
+  const OK = `<span class="ok" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 6.4l2.3 2.3 4.7-5"/></svg></span>`;
+  // Shorts have a vertical thumbnail (oardefault, 1080×1920) that long videos lack: load it once, flag v.v, use it in 9:16 tiles
+  const vsrc = v => v.v ? `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oardefault.jpg` : thumb(v.id);
+  function probe(list, done) {
+    (list || []).forEach(v => { if (v && v.short === false && v.v === undefined) v.v = false; });
+    const todo = (list || []).filter(v => v && v.id && v.v === undefined); let left = todo.length;
+    todo.forEach(v => { const im = new Image(), fin = ok => { v.v = ok; if (--left === 0) { save(); if (done) done(); } };
+      im.onload = () => fin(im.naturalHeight > im.naturalWidth); im.onerror = () => fin(false);
+      im.src = `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/oardefault.jpg`; });
+  }
+  const tiles = (list, cls = "", extra = "") => `<div class="tiles ${cls}">${list.map(v => `<div style="--r:${v.v ? .5625 : 1.7778}"><img src="${vsrc(v)}" alt="" width="${v.v ? 180 : 320}" height="${v.v ? 320 : 180}" ${extra || 'loading="lazy" decoding="async"'}></div>`).join("")}</div>`;
+  const longList = c => !c ? [] : c.latest_long && c.latest_long.length ? c.latest_long.map(v => ({ ...v, v: false })) : (c.latest || []).filter(v => v.v !== true && v.short !== true);
+  const frames = (c, n) => tiles((c && c.latest || []).slice(0, n));
+  const chanProbe = c => probe(c && c.latest, () => { if (S.channel === c) { $("#chanBox").innerHTML = chanCard(c); ctx(); } });
+  function chanCard(c) {
+    const ll = longList(c), row = ll.length ? tiles(ll.slice(0, 3)) : c.latest && c.latest.length ? tiles(c.latest.slice(0, 3)) : "";
+    return `<div class="chan lm-verified"><div class="hd">${avatar(c)}
+      <div><b>${esc(c.name)}</b><small>${c.subscribers ? short(c.subscribers) + " subscribers · " : ""}${c.videos_read} recent uploads found</small>${VF}</div>${OK}</div>${row}</div>`;
+  }
+  // their own uploads as context: the last upload on "where do you send them", the latest three on "how often"
+  function ctx() {
+    const c = S.channel, has = !!(c && ((c.latest && c.latest.length) || (c.latest_long && c.latest_long.length)));
+    $$(".ctx-slot").forEach(s => { s.innerHTML = ""; });
+    if (!has || !["posting", "destination"].includes(cur)) return;
+    const slot = $(`[data-s="${cur}"] .ctx-slot`);
+    // both questions are about long videos: skip Shorts (v.v === true) once the probe knows
+    const longs = longList(c);
+    if (!longs.length) return;
+    slot.innerHTML = cur === "destination"
+      ? `<div class="ctx">${tiles(longs.slice(0, 1))}<div><span class="cap">Your last long video</span><b>${esc(longs[0].title || "")}</b></div></div>`
+      : `<div class="ctx three"><span class="cap">Your latest long videos</span>${tiles(longs.slice(0, 3))}</div>`;
+  }
+  async function submitLink() {
+    if (busy) return;
+    const v = linkIn.value.trim(), views = Math.round(Number(viewsIn.value));
+    const err = m => { $("#linkErr").textContent = m; };
+    if (S.noYt) {
+      if (!(views > 0 && views <= 5e7)) { err("A rough number is fine, for example 1500."); viewsIn.setAttribute("aria-invalid", "true"); viewsIn.focus(); return; }
+      viewsIn.removeAttribute("aria-invalid");
+      S.link = v; S.views = String(views); S.channel = null; save(); err(""); show("sells"); return;
+    }
+    if (!v) { err("Paste your channel or one of your video links."); linkIn.setAttribute("aria-invalid", "true"); return; }
+    if (!looksYt(v)) { err("That doesn't look like a YouTube link. Not on YouTube? Use the option below."); linkIn.setAttribute("aria-invalid", "true"); return; }
+    if (S.channel && S.link === v) { show("sells"); return; }
+    busy = true; const b = $("#linkNext"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Finding your channel`;
+    err("");
+    try {
+      const d = await call({ action: "channel", link: v }, 20000);
+      S.link = v; S.views = ""; S.channel = d.channel; save();
+      $("#chanBox").innerHTML = chanCard(d.channel); chanProbe(d.channel);
+      say(`Found ${d.channel.name}.`);
+      b.innerHTML = "That's me, continue";
+    } catch (e) {
+      const m = e.message;
+      err(m === "not_found" ? "We couldn't find that channel. Check the link, or paste the link to one of your videos." :
+          m === "slow" ? "Too many tries in a short time. Please wait a few minutes." :
+          m === "timeout" || m === "network" ? "We couldn't reach YouTube just now. Check your connection and try again." :
+          "Something went wrong. Please try again.");
+      linkIn.setAttribute("aria-invalid", "true");
+      b.textContent = "Continue";
+    } finally { busy = false; b.disabled = false; }
+  }
+  // v7: a link pasted on the first screen goes straight into the channel step and is looked up there (same call, same step)
+  function introGo() {
+    const v = $("#introLink").value.trim();
+    if (v) { if (S.noYt) setNoYt(false); if (linkIn.value.trim() !== v) { linkIn.value = v; linkIn.dispatchEvent(new Event("input")); } }
+    show("link");
+    if (v && !(S.channel && S.link === v)) setTimeout(submitLink, REDUCED ? 0 : 220);
+  }
+  $("#linkNext").addEventListener("click", submitLink);
+  [linkIn, viewsIn].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitLink(); } }));
+
+  // ---------- options ----------
+  const multiNext = () => { const sl = [].concat(S.answers.sells || []); if (busy || cur !== "sells" || !sl.length) return;
+    T("quiz_answer", { step: "sells", n: sl.length }); show(next("sells")); };
+  $("#sellsNext").addEventListener("click", multiNext);
+  const syncSells = () => { $("#sellsNext").disabled = ![].concat(S.answers.sells || []).length; };
+  $$(".opts").forEach(group => {
+    const key = group.dataset.key, step = group.closest(".screen").dataset.s;
+    if (group.dataset.multi) {
+      $$(".opt", group).forEach(b => b.addEventListener("click", () => {
+        if (busy || cur !== step) return;
+        let sl = [].concat(S.answers[key] || []); const v = b.dataset.v;
+        sl = sl.includes(v) ? sl.filter(x => x !== v) : v === "nothing" ? ["nothing"] : sl.filter(x => x !== "nothing").concat(v);
+        $$(".opt", group).forEach(o => o.setAttribute("aria-checked", String(sl.includes(o.dataset.v))));
+        S.answers[key] = sl; save(); syncSells();
+      }));
+      return;
+    }
+    $$(".opt", group).forEach(b => b.addEventListener("click", () => {
+      if (busy || cur !== step) return;
+      $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
+      b.setAttribute("aria-checked", "true");
+      S.answers[key] = b.dataset.v; save();
+      T("quiz_answer", { step, i: QUESTIONS.indexOf(step) + 1 });
+      busy = true;
+      setTimeout(() => { busy = false; const n = next(step); n === "loading" ? runAudit() : show(n); }, REDUCED ? 0 : 180);
+    }));
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.matches("input,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const opts = $$(`[data-s="${cur}"] .opt`);
+    if (opts.length && /^[1-9]$/.test(e.key) && opts[+e.key - 1]) { e.preventDefault(); opts[+e.key - 1].click(); }
+    const bare = !e.target.matches("button,a,summary,input,textarea,select");
+    if (opts.length && e.key === "Enter" && bare && cur === "sells") { e.preventDefault(); multiNext(); }
+    else if (opts.length && e.key === "Enter" && bare) { const on = opts.find(o => o.getAttribute("aria-checked") === "true"); if (on) { e.preventDefault(); on.click(); } }
+    if (cur === "intro" && e.key === "Enter" && bare) { e.preventDefault(); show("link"); }
+  });
+
+  // ---------- loading + audit ----------
+  let timers = [];
+  function setupLoading() {
+    const c = S.channel;
+    $("#loadWho").innerHTML = c ? `${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.videos_read} recent uploads found</small></div>` : `<div><b>Your audit</b><small>Audit from your answers</small></div>`;
+    const th = $("#loadThumbs");
+    th.hidden = !(c && c.latest && c.latest.length);
+    th.innerHTML = c && c.latest ? tiles(c.latest.slice(0, 3), "", `loading="eager" onload="this.classList.add('ld')"`) : "";
+    const steps = c ? [
+      `Reading your last ${c.videos_read} uploads`,
+      "Measuring views and posting rhythm",
+      "Running your numbers",
+      "Finding your three biggest leaks",
+      "Picking five Shorts from your videos",
+    ] : ["Reading your answers", "Running your numbers", "Finding your three biggest leaks", "Writing your next steps"];
+    $("#steps").innerHTML = steps.map(t => `<li><i aria-hidden="true"></i><span>${esc(t)}</span></li>`).join("");
+    const lis = $$("#steps li"); const waits = c ? [1300, 1500, 1200, 6500] : [900, 1100, 5000];
+    let t = 0;
+    lis[0].className = "doing"; $("#loadH").textContent = steps[0] + "…";
+    waits.forEach((w, i) => { t += w; timers.push(setTimeout(() => { lis[i].className = "done"; if (lis[i + 1]) { lis[i + 1].className = "doing"; $("#loadH").textContent = steps[i + 1] + "…"; } }, t)); });
+    timers.push(setTimeout(() => { if (cur === "loading" && !$("#loadErr").textContent) $("#loadH").textContent = "Almost there. Writing your report…"; }, t + 9000));
+  }
+  async function runAudit() {
+    if (busy) return; busy = true;
+    timers.forEach(clearTimeout); timers = [];
+    show("loading");
+    $("#loadErr").textContent = ""; $("#loadRetry").hidden = true;
+    setupLoading();
+    const t0 = Date.now();
+    try {
+      const d = await call({ action: "audit", link: S.link, answers: { ...S.answers, typical_views: S.views } }, 85000);
+      const minShow = REDUCED ? 0 : 2600 - (Date.now() - t0); // a cached result still gets a calm, readable loading moment
+      if (minShow > 0) await new Promise(r => setTimeout(r, minShow));
+      S.report = d.report; save();
+      timers.forEach(clearTimeout); $$("#steps li").forEach(l => l.className = "done");
+      $("#loadH").textContent = S.first ? `Done, ${S.first}.` : "Done.";
+      setTimeout(() => { renderTop($("#heroNum")); renderPeek(); show("preview"); countUp($("#heroNum")); T("quiz_done", aid()); }, REDUCED ? 0 : 650);
+    } catch (e) {
+      timers.forEach(clearTimeout);
+      $$("#steps li.doing").forEach(l => l.className = "");
+      const m = e.message;
+      $("#loadH").textContent = "We hit a snag.";
+      $("#loadErr").textContent =
+        m === "need_views" ? "We couldn't read that channel. Change your link, or tell us your typical views instead." :
+        m === "slow" ? "You've run a few audits in the last hour. Please try again a little later." :
+        m === "busy" ? "Our audit desk is full for today. Please come back tomorrow, your answers are saved." :
+        m === "timeout" ? "This is taking longer than it should. Your answers are saved, please try again." :
+        m === "network" ? "We lost the connection. Your answers are saved, please try again." :
+        "Something went wrong on our side. Your answers are saved, please try again.";
+      $("#loadRetry").hidden = false;
+      $("#retry").hidden = m === "need_views" || m === "busy";
+    } finally { busy = false; }
+  }
+  $("#retry").addEventListener("click", runAudit);
+  $("#editAns").addEventListener("click", () => { if ($("#editAns").dataset.restart) { location.href = location.pathname; return; } S.hist = ["intro"]; show("link", { push: false }); });
+
+  // ---------- report ----------
+  const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const lead = t => S.first ? `${S.first}, ${t}` : t[0].toUpperCase() + t.slice(1);
+  const isV2 = r => !!(r && r.version === 2 && r.reach && r.total);
+  const pct = x => (Math.round(x * 1000) / 10) + "%";
+  const range = (lo, hi, f) => Math.round(lo) === Math.round(hi) ? `about ${f(hi)}` : `${f(lo)} – ${f(hi)}`;
+  // The one headline number: total (math + reach) on v2, the math range on v1. No offer yet = leads, not dollars.
+  function headline(r) {
+    if (r.locked) { const t = r.top || {};
+      if (t.kind === "usd") return { k: lead("your videos are likely leaving behind"), lo: t.low, hi: null, fmt: usd };
+      if (t.kind === "leads") return { k: lead("you are likely missing"), lo: t.low, hi: null, fmt: int, unit: "leads / month" };
+      return { k: lead("your channel is still early"), text: "Room to grow" }; }
+    const m = r.math, v2 = isV2(r), x = v2 ? r.reach : null;
+    if (!r.no_price) {
+      const lo = v2 ? r.total.low : m.low.money, hi = v2 ? r.total.high : m.high.money;
+      if (hi > 0) return { k: lead("your videos are likely leaving behind"), lo, hi, fmt: usd };
+    }
+    const lo = Math.round(m.low.missed_leads + (x ? x.low.possible_leads : 0)), hi = Math.round(m.high.missed_leads + (x ? x.high.possible_leads : 0));
+    if (hi > 0) return { k: lead("you are likely missing"), lo, hi, fmt: int, unit: "leads / month" };
+    return { k: lead("your channel is still early"), text: "Room to grow" };
+  }
+  const row = (x, y, z, cls = "") => `<div class="mrow ${cls}"><span>${x}<em>${y}</em></span><span>${z}</span></div>`;
+  function mathRows(r) {
+    const m = r.math, a = m.assumptions, rows = [];
+    rows.push(m.source === "answers"
+      ? row("Views a month", "your typical views × how often you publish", num(m.monthly_views))
+      : row("Views a month", `${num(m.views_per_video)} typical views × ${num(m.videos_per_month)} long videos a month`, num(m.monthly_views)));
+    rows.push(row("Could join your list", `${pct(a.captureLow)}–${pct(a.captureHigh)} of viewers, with a clear next step`, `${num(m.low.possible_leads)} – ${num(m.high.possible_leads)}`));
+    rows.push(row("Still missed today", "based on where you send viewers now", `${num(m.low.missed_leads)} – ${num(m.high.missed_leads)}`));
+    rows.push(row("Would book a call", `${pct(a.bookLow)}–${pct(a.bookHigh)} of new leads`, `${num(m.low.calls)} – ${num(m.high.calls)}`));
+    rows.push(row("Would become clients", `${pct(a.closeLow)}–${pct(a.closeHigh)} of calls`, `${num(m.low.clients)} – ${num(m.high.clients)}`));
+    if (!r.no_price) rows.push(row("Missed each month", `× about ${usd(m.price_mid)} per client (${esc(m.price_label)})`, `${usd(m.low.money)} – ${usd(m.high.money)}`, "tot"));
+    return rows.join("");
+  }
+  function reachRows(r) {
+    const x = r.reach, m = r.math, rows = [];
+    const vps = x.views_per_short || {};
+    rows.push(row("Shorts a month now", x.shorts_known === false ? "if you post no Shorts" : `${int(x.shorts_last_90d || 0)} in the last 90 days`, num(x.shorts_per_month_now || 0)));
+    rows.push(row("Shorts a month with us", `${int(x.extra_shorts_per_month)} more than now`, int(x.plan_per_month)));
+    rows.push(row("Views per Short", vps.source === "your_shorts" ? "the typical views on your own Shorts" : "our working assumption, as you post few Shorts now", `${short(vps.low)} – ${short(vps.high)}`));
+    rows.push(row("Extra views a month", "extra Shorts × views per Short", `${short(x.extra_monthly_views.low)} – ${short(x.extra_monthly_views.high)}`));
+    const a = x.assumptions || {}, has = k => typeof a[k + "_low"] === "number" && typeof a[k + "_high"] === "number";
+    const rate = (k, tail) => has(k) ? `${pct(a[k + "_low"])}–${pct(a[k + "_high"])} ${tail}` : "our working assumptions";
+    rows.push(row("Could join your list", rate("shorts_capture", "of new viewers, with a clear next step"), `${num(x.low.possible_leads)} – ${num(x.high.possible_leads)}`));
+    rows.push(row("Would book a call", rate("book", "of new leads"), `${num(x.low.calls)} – ${num(x.high.calls)}`));
+    rows.push(row("Would become clients", rate("close", "of calls"), `${num(x.low.clients)} – ${num(x.high.clients)}`));
+    if (!r.no_price) rows.push(row("Extra each month", `× about ${usd(m.price_mid)} per client`, `${usd(x.low.money)} – ${usd(x.high.money)}`, "tot"));
+    return rows.join("");
+  }
+  const NOTE = "The rates are our working assumptions for creators with a clear offer and a clear next step. They are estimates, not promises. Your real numbers will differ.";
+  function renderTop(el) {
+    const r = S.report, h = headline(r), c = r.channel;
+    const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in the last 90 days</small></div></div>`
+                 : `<div class="hd"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
+    const locked = !h.text && h.hi === null;
+    const one = !h.text && !locked && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
+    const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
+    // stand-in for the hidden high end: the low end's shape with every digit as a dot, plus one. Not a figure.
+    const ph = locked ? `<span class="n lockd" aria-hidden="true">${h.fmt(h.lo).replace(/\d/g, "●").replace(/●/, "●●")}</span>` : "";
+    const v = h.text ? esc(h.text) : locked ? `${n(h.lo)}<span class="nw"><span class="to">to</span>${ph}</span><span class="u">${h.unit || "every month"}<span class="unl">The full range unlocks with your email</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
+      : `${n(h.lo)}<span class="nw"><span class="to">to</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
+    const label = h.text ? h.text : locked ? `from ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range unlocks with your email` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
+    el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>
+      <p class="headline">${esc(r.headline_leak)}</p>`;
+    el.dataset.fmt = h.fmt === usd ? "usd" : "n";
+    return { h, label };
+  }
+  // v5: the locked part of the report, blurred behind the email gate (real leak titles + their Short frames; nothing readable)
+  function renderPeek() {
+    const r = S.report, el = $("#peek"); if (!r || !el) return;
+    const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(l.title)}</b><span>${esc(String(l.evidence || "").slice(0, 90))}</span></div>`).join("");
+    const sh = (r.shorts || []).slice(0, 5).filter(x => x.video_id).map(x => `<img src="${thumb(x.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">`).join("");
+    el.innerHTML = `<div class="pk"><div class="pl">${lk}</div>${sh ? `<div class="ps">${sh}</div>` : ""}</div>
+      <div class="lock"><svg viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Your 3 leaks and 5 Shorts unlock with your email</div>`;
+    el.hidden = !(lk || sh);
+  }
+  function countUp(el) {
+    if (REDUCED) return;
+    const spans = $$("[data-to]", el), f = el.dataset.fmt === "usd" ? usd : int;
+    const t0 = performance.now(), dur = 1300;
+    const tick = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+      spans.forEach(s => s.textContent = f(Number(s.dataset.to) * e)); if (p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+  function lever(n, title, lo, hi, money, sub, rows, note) {
+    const f = money ? usd : num, unit = money ? "a month" : "leads a month";
+    const v = Math.round(lo) === Math.round(hi) ? `<span class="dash">~</span>${f(hi)}` : `${f(lo)}<span class="dash">–</span>${f(hi)}`;
+    return `<article class="tile lever"><h3><span class="ln">Lever ${n}</span>${title}</h3>
+      <div class="lv" role="img" aria-label="${esc(range(lo, hi, f))} ${unit}">${v}<small>${unit}</small></div>
+      <p class="lsub">${sub}</p><div class="spacer"></div>
+      <details class="math"><summary>See the math</summary><div class="mrows">${rows}</div><p class="note">${note}</p></details></article>`;
+  }
+  function renderLevers(r) {
+    const m = r.math, v2 = isV2(r), money = !r.no_price;
+    const l1 = lever(1, "Views you already get but don't turn into leads",
+      money ? m.low.money : m.low.missed_leads, money ? m.high.money : m.high.missed_leads, money,
+      "From the views your long videos get today.", mathRows(r), NOTE);
+    let l2 = "";
+    if (v2) {
+      const x = r.reach, now = x.shorts_per_month_now || 0;
+      const sub = x.shorts_known === false ? `If you post no Shorts now, this is what ${int(x.plan_per_month)} a month could add.`
+                : now >= 1 ? `You post about ${num(now)} Shorts a month now. This is what ${int(x.plan_per_month)} a month could add.`
+                           : `You post few or no Shorts now. This is what ${int(x.plan_per_month)} a month could add.`;
+      const note = (x.views_per_short || {}).source === "your_shorts"
+        ? "Views per Short come from your own recent Shorts. The other rates are our working assumptions. They are estimates, not promises."
+        : "Views per Short is our working assumption for a channel that starts posting Shorts. They are estimates, not promises. Your real numbers will differ.";
+      l2 = lever(2, "People who never find you", money ? x.low.money : x.low.possible_leads, money ? x.high.money : x.high.possible_leads, money, sub, reachRows(r), note);
+    }
+    $("#levers").innerHTML = l1 + l2;
+    // side by side, the two math panels open and close together so the cards stay level
+    const ds = $$("#levers details");
+    ds.forEach(d => d.addEventListener("toggle", () => { if (matchMedia("(min-width:820px)").matches) ds.forEach(o => { if (o !== d && o.open !== d.open) o.open = d.open; }); }));
+    $("#levers").classList.toggle("two", v2);
+    $("#leverSub").textContent = v2 ? "Two levers. Each range comes with its math." : "Each range comes with its math.";
+    $("#bridge").hidden = !(v2 && r.bridge);
+    $("#bridge").textContent = r.bridge || "";
+  }
+  // dashboard side tile: their channel at a glance (or the numbers they gave us)
+  function strip(list) {
+    list = (list || []).slice(0, 3); if (!list.length) return "";
+    const tall = list.filter(v => v.v).length * 2 >= list.length; // mostly Shorts: tall columns; mostly long videos: one big frame + two below
+    return `<div class="strip ${tall ? "tall" : "land"}" style="--n:${list.length}">${list.map(v => `<div><img src="${vsrc(v)}" alt="" width="${v.v ? 180 : 320}" height="${v.v ? 320 : 180}" loading="lazy" decoding="async"></div>`).join("")}</div>`;
+  }
+  function renderSide(r) {
+    if (r.channel) probe(r.channel.latest, () => { if (S.report === r) renderSide(r); });
+    const c = r.channel, m = r.math, st = (b, s) => `<div><b>${b}</b><span>${s}</span></div>`;
+    $("#side").innerHTML = c
+      ? `<div class="who2">${avatar(c)}<div><b>${esc(c.name)}</b><small>Last 90 days</small></div></div>
+         ${strip(longList(c).length ? longList(c) : c.latest)}
+         <div class="stats">${st(int(c.long_last_90d || 0), "Long videos")}${st(int(c.shorts_last_90d || 0), "Shorts")}${st(c.subscribers ? short(c.subscribers) : "–", "Subscribers")}</div>`
+      : `<div class="who2"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>
+         <div class="stats">${st(short(m.views_per_video || 0), "Views per video")}${st(num(m.videos_per_month || 0), "Videos a month")}${st(short(m.monthly_views || 0), "Views a month")}</div>`;
+  }
+  function renderReport() {
+    const r = S.report, c = r.channel;
+    const { h, label } = renderTop($("#heroNum2"));
+    const when = new Date(r.created || Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const rid = String(r.id || "").slice(0, 8).toUpperCase();
+    const who = c ? c.name : (S.first || "Your answers");
+    $("#meta").innerHTML = [["Prepared for", S.first || who], ["Channel", c ? c.name : "From your answers"], ["Date", when], ["Report ID", rid]]
+      .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+    $("#cover").innerHTML = `<i class="mark"></i>
+      <p class="cap">BEJÚ Creative · Report</p><h1>${esc(S.first ? S.first + "'s" : "Your")} Missed Money Audit</h1>
+      <p class="for">${esc(c ? c.name : "Based on the numbers you gave us")}</p>
+      <div class="total"><p class="cap">${esc(h.k)}</p><div class="v">${esc(h.text || label.replace(/ (per month|leads \/ month)$/, ""))}<small>${esc(h.unit || "every month")}</small></div><p class="hl">${esc(r.headline_leak)}</p></div>
+      <dl><div><dt>Date</dt><dd>${esc(when)}</dd></div><div><dt>Report ID</dt><dd>${esc(rid)}</dd></div><div><dt>Prepared by</dt><dd>BEJÚ Creative</dd></div></dl>`;
+    renderSide(r);
+    renderLevers(r);
+    if (c) { const t = new Date(r.created || Date.now()); $("#stamp").hidden = false;
+      $("#stamp span").textContent = `Pulled live from YouTube · ${t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`; }
+    else $("#stamp").hidden = true;
+    // v5: $10k+/month earners get the call first; everyone else gets the Short first
+    const hot = r.cta ? r.cta === "call" : HOT_REV.includes(S.answers.revenue), st = $(".cta .stack"), bk = $("#bookBtn"), sp = $("#sampleBtn");
+    bk.classList.toggle("ghost", !hot); sp.classList.toggle("ghost", hot);
+    if (hot) st.prepend(bk); else st.prepend(sp);
+    $("#leaks").innerHTML = r.leaks.map((l, i) => `<article class="leak"><h3><span class="sr">Leak ${i + 1}: </span>${esc(l.title)}</h3><p>${esc(l.evidence)}</p><p class="good"><b>What good looks like</b>${esc(l.what_good_looks_like)}</p></article>`).join("");
+    const sh = r.shorts || [];
+    $("#shortsSec").hidden = !sh.length;
+    // the 16:9 frame sits whole inside a 9:16 card, over a blurred fill of itself: no face cropped off
+    $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">${esc(s.hook)}</p></div>
+      <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p>${s.quote && Number.isFinite(s.quote_at) && s.video_id ? `<blockquote class="qt">“${esc(s.quote)}”<br><a href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video_id)}&amp;t=${Math.max(0, Math.floor(s.quote_at))}s" target="_blank" rel="noopener">Starts at ${mmss(s.quote_at)} in your video ↗</a></blockquote>` : ""}</div></article>`).join("");
+    $("#ctaH").textContent = lead("we run this exact recovery for creators like you.");
+    const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`;
+    $("#bookBtn").href = `${BOOK}?${new URLSearchParams({ name: S.first, email: S.email, notes })}`;
+    const at = attrib(), carry = {}; ["cid", "kw", "vid"].forEach(k => { if (at[k]) carry[k] = at[k]; });
+    $("#sampleBtn").href = `/sample/?${new URLSearchParams({ n: S.first, e: S.email, src: "audit", link: S.link, aid: r.id || "", ...carry })}`;
+  }
+  // Download PDF = the browser's print dialog with the A4 print stylesheet; every "How we got this" opens for the page.
+  let wasOpen = [];
+  addEventListener("beforeprint", () => { wasOpen = $$("details.math").map(d => d.open); $$("details.math").forEach(d => d.open = true); });
+  addEventListener("afterprint", () => { $$("details.math").forEach((d, i) => d.open = !!wasOpen[i]); });
+  $$(".pdf").forEach(b => b.addEventListener("click", () => { T("pdf_click", { ...mine(), ...aid() }); window.print(); }));
+  $("#bookBtn").addEventListener("click", () => T("book_click", { ...mine(), ...aid() }));
+  $("#sampleBtn").addEventListener("click", () => T("sample_click", { ...mine(), ...aid() }));
+  // gate_view: the email gate actually seen (half on screen), once per page load
+  if ("IntersectionObserver" in window) { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting) && cur === "preview") { io.disconnect(); T("gate_view", aid()); } }, { threshold: .5 }); io.observe($("#gate")); }
+
+  // ---------- email gate (first name + email) ----------
+  const fname = $("#fname"), emailIn = $("#email");
+  $("#gate").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (busy) return;
+    const nm = fname.value.trim().replace(/\s+/g, " "), email = emailIn.value.trim();
+    [fname, emailIn].forEach(i => i.removeAttribute("aria-invalid"));
+    if (!nm) { $("#gateErr").textContent = "Add your first name, so we can personalise your report."; fname.setAttribute("aria-invalid", "true"); fname.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $("#gateErr").textContent = "That email doesn't look right."; emailIn.setAttribute("aria-invalid", "true"); emailIn.focus(); return; }
+    $("#gateErr").textContent = "";
+    busy = true; const b = $("#gateBtn"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Opening your report`;
+    S.first = nm.split(" ")[0].replace(/^./, c => c.toUpperCase()).slice(0, 30);
+    S.email = email; save();
+    const r = S.report; let full = null;
+    const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
+    try {
+      const d = await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
+        answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.top ? r.top.low : r.math.low.money, headline_leak: r.headline_leak,
+        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 15000);
+      full = d && d.report && !d.report.locked ? d.report : null;
+      if (!full) { const d2 = await call({ action: "report", id: r.id }, 12000); full = d2.report && !d2.report.locked ? d2.report : null; }
+    } catch (_) { /* handled below */ }
+    if (!full) { busy = false; b.disabled = false; b.textContent = "Show my full report"; $("#gateErr").textContent = "We couldn't open your report just now. Please try again in a moment."; return; }
+    S.report = full; S.unlocked = true; save();
+    T("lead_submit", { email, ...aid() });
+    renderReport(); busy = false; b.disabled = false; b.textContent = "Show my full report";
+    show("report"); countUp($("#heroNum2")); T("report_view", { ...mine(), ...aid() });
+  });
+  fname.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); emailIn.focus(); } });
+  emailIn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#contact").focus(); } });
+  $("#restart").addEventListener("click", () => {
+    if (viewingShared) { location.href = location.pathname; return; }
+    const first = S.first, email = S.email;
+    S = { screen: "link", first, link: "", noYt: false, views: "", channel: null, answers: {}, report: null, email, unlocked: false, hist: ["intro"], video_id: S.video_id, keyword: S.keyword };
+    $$(".opt").forEach(o => o.setAttribute("aria-checked", "false")); linkIn.value = ""; viewsIn.value = ""; $("#chanBox").innerHTML = ""; $("#linkNext").textContent = "Continue"; setNoYt(false);
+    save(); show("link", { push: false });
+  });
+
+  // ---------- share link: /audit/?r=<id> reopens a saved report (from the email) ----------
+  async function openShared() {
+    viewingShared = true;
+    $(`[data-s="intro"]`).classList.remove("on");
+    cur = null; show("loading", { push: false });
+    $("#loadWho").innerHTML = ""; $("#loadThumbs").hidden = true; $("#steps").innerHTML = "";
+    $("#loadH").textContent = "Opening your report…";
+    try {
+      const d = await call({ action: "report", id: SHARE_ID }, 15000);
+      const r = d.report;
+      if (r.locked) { S.report = r; S.unlocked = false; save(); renderTop($("#heroNum")); renderPeek(); show("preview", { push: false }); countUp($("#heroNum")); return; }
+      S.report = r; S.unlocked = true;
+      renderReport();
+      show("report", { push: false }); countUp($("#heroNum2")); T("report_view", { shared: true, ...aid() });
+    } catch (e) {
+      $("#loadH").textContent = "We couldn't open that report.";
+      $("#loadErr").textContent = e.message === "not_found" ? "The link may be old. You can run a new audit in about two minutes." : "Please check your connection and try again.";
+      $("#loadRetry").hidden = false; $("#retry").hidden = true; $("#editAns").textContent = "Start a new audit";
+      $("#editAns").dataset.restart = "1";
+    }
+  }
+
+  // ---------- restore after refresh ----------
+  fname.value = S.first || ""; linkIn.value = S.link || ""; $("#introLink").value = S.noYt ? "" : (S.link || ""); viewsIn.value = S.views || ""; emailIn.value = S.email || "";
+  if (S.noYt) setNoYt(true);
+  if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); $("#linkNext").textContent = "That's me, continue"; chanProbe(S.channel); }
+  for (const [k, v] of Object.entries(S.answers)) [].concat(v).forEach(x => { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(String(x))}"]`); if (o) o.setAttribute("aria-checked", "true"); });
+  syncSells();
+  if (/^[0-9a-f-]{36}$/.test(SHARE_ID) && !(S.report && S.report.id === SHARE_ID)) { openShared(); return; }
+  if (S.report && !S.unlocked && !S.report.locked) { S.report = null; if (S.screen === "preview") S.screen = "editor"; save(); }
+  let start = S.screen || "intro";
+  if (start === "name") start = "link";
+  if (start === "loading") start = S.report ? "preview" : "destination";
+  if (start === "report" && !(S.report && S.unlocked)) start = S.report ? "preview" : "intro";
+  if (start === "preview" && !S.report) start = "intro";
+  if (!ORDER.includes(start)) start = "intro";
+  $(`[data-s="intro"]`).classList.remove("on");
+  if (start === "preview") { renderTop($("#heroNum")); renderPeek(); }
+  if (start === "report") renderReport();
+  cur = null; show(start, { push: false });
+  if (start === "report") T("report_view", { reopen: true, ...mine(), ...aid() });
+})();
+</script>
+
+</body>
+</html>

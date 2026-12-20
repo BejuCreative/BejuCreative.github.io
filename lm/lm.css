@@ -1,0 +1,171 @@
+/* BEJÚ lead-magnet design system v1 (2026-12-21). One look for the audit, the sample form and the guide.
+   The main site's olive palette as a quiet grainy gradient, one frosted panel, rows like the site's lists,
+   a cream report sheet. Phone first. Motion is transform + opacity only, about 250 ms, one easing.
+   Spacing is on an 8 px grid. Fonts: Newsreader (headings) + Geist (interface), served from /fonts.
+   Pair with /lm/lm.js (pauses the drift when it is hidden or the device is slow). */
+
+@font-face{font-family:'Geist';font-style:normal;font-weight:300 600;font-display:swap;src:url(/fonts/geist-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Geist';font-style:normal;font-weight:300 600;font-display:swap;src:url(/fonts/geist-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Newsreader';font-style:normal;font-weight:300 500;font-display:swap;src:url(/fonts/newsreader-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Newsreader';font-style:normal;font-weight:300 500;font-display:swap;src:url(/fonts/newsreader-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+
+/* ---------- tokens: "on the gradient" by default; .lm-sheet switches them to the cream document ---------- */
+:root{
+  color-scheme:dark;
+  --lm-base:#232A10;                                  /* page colour under the gradient (and theme-color) */
+  --ink:#F7F5EC; --body:rgba(247,245,236,.86); --muted:rgba(247,245,236,.72);
+  --hair:rgba(247,245,236,.12); --hair-2:rgba(247,245,236,.22); --hair-3:rgba(247,245,236,.38);
+  --surface:rgba(247,245,236,.06); --tint:rgba(247,245,236,.09);
+  --emerald:#1C8A57; --ok:#8FDDA9; --warn:#FFB8A1; --gold:#D9B45A;
+  --btn-bg:#F7F5EC; --btn-fg:#16200C; --btn-hover:#FFFFFF;
+  --serif:"Newsreader","Times New Roman",serif;
+  --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1); --t:250ms;
+  --r-s:12px; --r:16px; --r-l:28px;
+  --shadow:0 1px 2px rgba(10,14,4,.18),0 24px 64px -24px rgba(10,14,4,.55);
+}
+.lm-sheet{
+  color-scheme:light;
+  --ink:#123A2A; --body:#34473E; --muted:#55665D;
+  --hair:rgba(18,58,42,.12); --hair-2:rgba(18,58,42,.2); --hair-3:rgba(18,58,42,.32);
+  --surface:#FFFFFF; --tint:#ECEFE6;
+  --ok:#1C8A57; --warn:#A63D2A;
+  --btn-bg:#123A2A; --btn-fg:#F7F5EC; --btn-hover:#0E3122;
+  background:#F5F6F0; color:var(--body); border-radius:var(--r-l); box-shadow:var(--shadow);
+}
+
+/* ---------- base ---------- */
+*{box-sizing:border-box;margin:0}
+html{background:var(--lm-base);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+body{font-family:var(--sans);color:var(--body);font-size:17px;line-height:1.55;min-height:100svh;overflow-x:hidden}
+::selection{background:rgba(217,180,90,.45);color:#123A2A}
+h1,h2,h3{font-family:var(--serif);font-weight:400;color:var(--ink);letter-spacing:-.025em;text-wrap:balance;line-height:1.06}
+p,li,dd{text-wrap:pretty}
+button{font:inherit;color:inherit}
+a{color:inherit}
+img{display:block;max-width:100%}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+/* ---------- the gradient: the site's olive with a warm glow low on the right. One GPU layer, drifting slowly ---------- */
+.lm-bg{position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none;background:var(--lm-base)}
+.lm-bg::before,.lm-bg::after{content:"";position:absolute;inset:-20%;will-change:transform}
+.lm-bg::before{
+  background:
+    radial-gradient(38% 34% at 80% 88%,rgba(226,132,70,.58),rgba(226,132,70,0) 72%),
+    radial-gradient(30% 26% at 64% 98%,rgba(217,180,90,.40),rgba(217,180,90,0) 72%),
+    radial-gradient(58% 48% at 16% 6%,rgba(118,136,52,.50),rgba(118,136,52,0) 72%),
+    linear-gradient(172deg,#2D3515 0%,#232A10 44%,#2A3112 70%,#3E441C 100%);
+  animation:lm-drift 64s cubic-bezier(.45,0,.55,1) infinite alternate}
+.lm-bg::after{
+  background:radial-gradient(34% 30% at 30% 62%,rgba(126,154,54,.20),rgba(126,154,54,0) 70%);
+  animation:lm-drift-2 52s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes lm-drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-5%,-4%,0) scale(1.06)}}
+@keyframes lm-drift-2{from{transform:translate3d(0,0,0)}to{transform:translate3d(9%,-7%,0)}}
+.lm-grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.30;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@media (pointer:coarse){.lm-grain{mix-blend-mode:normal;opacity:.06}}
+.lm-still .lm-bg::before,.lm-still .lm-bg::after{animation:none}
+.lm-paused .lm-bg::before,.lm-paused .lm-bg::after{animation-play-state:paused}
+
+/* ---------- the one surface: a frosted panel (a solid tint on phones: no live blur over a moving layer) ---------- */
+.lm-panel{position:relative;border-radius:var(--r-l);padding:32px 24px;
+  background:linear-gradient(180deg,rgba(247,245,236,.10),rgba(247,245,236,.05));
+  box-shadow:inset 0 0 0 1px rgba(247,245,236,.12),inset 0 1px 0 rgba(247,245,236,.10),var(--shadow);
+  -webkit-backdrop-filter:blur(28px) saturate(140%);backdrop-filter:blur(28px) saturate(140%)}
+@media (pointer:coarse){.lm-panel{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(36,43,18,.78)}}
+@media (min-width:700px){.lm-panel{padding:48px}}
+
+/* ---------- buttons: the site's pill with an arrow disc ---------- */
+.lm-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:56px;padding:0 8px 0 24px;border-radius:999px;border:0;cursor:pointer;
+  font:500 16px/1.2 var(--sans);background:var(--btn-bg);color:var(--btn-fg);text-decoration:none;text-align:left;
+  transition:transform var(--t) var(--ease),background-color var(--t) var(--ease),opacity var(--t) var(--ease);-webkit-tap-highlight-color:transparent}
+.lm-btn:hover{background:var(--btn-hover)}
+.lm-btn:active{transform:scale(.98)}
+.lm-btn[disabled]{opacity:.45;cursor:default}
+.lm-btn .arr{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--btn-fg) 10%,transparent)}
+.lm-btn .arr svg{width:16px;height:16px;transition:transform var(--t) var(--ease)}
+.lm-btn:hover .arr svg{transform:translateX(2px)}
+.lm-btn.noarr{padding:0 28px}
+.lm-btn.full{width:100%;justify-content:space-between}
+.lm-btn.full.noarr{justify-content:center}
+.lm-btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--hair-2)}
+.lm-btn.ghost:hover{box-shadow:inset 0 0 0 1px var(--hair-3);background:var(--surface)}
+.lm-btn.ghost .arr{background:var(--tint)}
+.lm-btn.sm{min-height:44px;padding:0 16px;font-size:15px;gap:8px}
+.lm-btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.lm-link{background:none;border:0;padding:8px 0;color:var(--muted);text-decoration:underline;text-decoration-color:var(--hair-3);text-underline-offset:4px;cursor:pointer;font-size:15px;min-height:44px}
+.lm-link:hover{color:var(--ink);text-decoration-color:currentColor}
+
+/* ---------- fields ---------- */
+.lm-input{width:100%;height:56px;padding:0 16px;border-radius:var(--r);border:0;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair-2);
+  color:var(--ink);font:400 17px var(--sans);-webkit-appearance:none;appearance:none;transition:box-shadow var(--t) var(--ease),background-color var(--t) var(--ease)}
+.lm-input::placeholder{color:var(--muted);opacity:1}
+.lm-input:hover{box-shadow:inset 0 0 0 1px var(--hair-3)}
+.lm-input:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--ink),0 0 0 4px color-mix(in srgb,var(--ink) 14%,transparent)}
+.lm-input[aria-invalid=true]{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.lm-sheet .lm-input{background:#fff}
+
+/* ---------- answer rows: like the site's "What we run for you" list. Hairlines, one round disc on the right ---------- */
+.lm-rows{display:grid;margin-top:32px;border-top:1px solid var(--hair)}
+.lm-row{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:64px;padding:8px 8px 8px 16px;margin:0 -8px 0 -16px;width:calc(100% + 24px);
+  text-align:left;border:0;border-radius:var(--r);background:transparent;cursor:pointer;color:var(--ink);
+  transition:background-color var(--t) var(--ease),transform var(--t) var(--ease);-webkit-tap-highlight-color:transparent}
+.lm-row::after{content:"";position:absolute;left:16px;right:8px;bottom:0;height:1px;background:var(--hair)}
+.lm-row:hover{background:var(--tint)}
+.lm-row:active{transform:scale(.99)}
+.lm-row .t{font:450 17px/1.3 var(--sans);color:var(--ink)}
+.lm-row .t.num{font-variant-numeric:tabular-nums}
+.lm-row kbd{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--hair-2);
+  font:500 13px/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums;transition:background-color var(--t) var(--ease),color var(--t) var(--ease),box-shadow var(--t) var(--ease)}
+.lm-row kbd::after{content:"";position:absolute;left:12px;top:8px;width:6px;height:12px;border:solid var(--btn-fg);border-width:0 2px 2px 0;transform:rotate(45deg) scale(.4);opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease)}
+.lm-row[aria-checked=true]{background:var(--tint)}
+.lm-row[aria-checked=true] kbd{background:var(--ink);box-shadow:none;color:transparent}
+.lm-row[aria-checked=true] kbd::after{opacity:1;transform:rotate(45deg) scale(1)}
+.lm-row:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+/* touch: no number keys, so the disc carries an arrow (one tap moves on) or stays empty (pick several) */
+@media (hover:none){
+  .lm-row kbd{color:transparent}
+  .lm-row[role=radio] kbd::before{content:"";position:absolute;inset:0;margin:auto;width:12px;height:12px;background:var(--muted);
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+  .lm-row[role=radio][aria-checked=true] kbd::before{opacity:0}
+}
+
+/* ---------- named progress ---------- */
+.lm-progress{height:2px;border-radius:2px;background:var(--hair);overflow:hidden}
+.lm-progress i{display:block;height:100%;width:100%;border-radius:2px;background:var(--ink);transform-origin:0 50%;transform:scaleX(0);transition:transform .6s var(--ease)}
+
+/* ---------- verified channel tile ---------- */
+.lm-verified{border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden}
+.lm-badge{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ok)}
+.lm-badge svg{width:14px;height:14px;flex:none}
+
+/* ---------- one quiet line of reassurance ---------- */
+.lm-trust{font-size:14px;color:var(--muted);letter-spacing:.005em}
+
+/* ---------- live step list (analysing) ---------- */
+.lm-steps{list-style:none;padding:0;margin:32px 0 0;border-top:1px solid var(--hair)}
+.lm-steps li{display:flex;gap:16px;align-items:center;color:var(--muted);padding:16px 0;border-bottom:1px solid var(--hair);font-size:16px;transition:color var(--t) var(--ease)}
+.lm-steps li i{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--hair-2);position:relative}
+.lm-steps li.doing{color:var(--ink)}
+.lm-steps li.doing i{box-shadow:none;border:1.5px solid var(--ink);border-right-color:transparent;animation:lm-spin .8s linear infinite}
+.lm-steps li.done{color:var(--body)}
+.lm-steps li.done i{box-shadow:none;background:var(--ok)}
+.lm-steps li.done i::after{content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;border:solid #16200C;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+@keyframes lm-spin{to{transform:rotate(360deg)}}
+
+/* ---------- entrances ---------- */
+@keyframes lm-in{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+@keyframes lm-out{to{opacity:0;transform:translate3d(0,-8px,0)}}
+.lm-rise>*{animation:lm-in .5s var(--ease) both}
+.lm-rise>*:nth-child(2){animation-delay:.05s}.lm-rise>*:nth-child(3){animation-delay:.1s}.lm-rise>*:nth-child(4){animation-delay:.15s}.lm-rise>*:nth-child(5){animation-delay:.2s}
+
+@media (prefers-reduced-motion:reduce){
+  .lm-bg::before,.lm-bg::after{animation:none}
+  *,*::before,*::after{animation-duration:.001s!important;animation-delay:0s!important;transition-duration:.001s!important}
+}
+@media print{
+  .lm-bg,.lm-grain{display:none!important}
+  html{background:#fff}
+  .lm-sheet{background:#fff;box-shadow:none;border-radius:0;padding:0!important}
+}
