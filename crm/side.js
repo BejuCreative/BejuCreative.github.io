@@ -120,7 +120,7 @@ document.addEventListener("click", ev => { if (!ON || !ev.target.closest('[data-
 function show(p) {
   if (p === "clientlist" && param("c") && EXT.clients) { go("clients", { c: param("c") }, true); return; }   // r4 QA: DS.md's ?p=clientlist&c=<id> opens the client panel
   window.BEJU_PEEK_CLOSE?.();
-  const was = PAGE, ae = document.activeElement; NAVF = PAGE_EL.contains(ae) && (was !== p || (ae.closest(".ssub") ? "sub" : false)); PAGE = p;   // r10: a same-page sub-menu link (Renewals, Unpaid) gets its focus back after the repaint EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;
+  const was = PAGE, ae = document.activeElement; NAVF = PAGE_EL.contains(ae) && (was !== p || (ae.closest(".ssub") ? "sub" : false)); PAGE = p; EDIT = null; if (p !== "expenses") EXM = null; if (p !== "email") EPAN = null; EPOFF = false;   // r10: a same-page sub-menu link (Renewals, Unpaid) gets its focus back after the repaint (r11: the resets were swallowed by this comment)
   const lit = SUB_PARENT[p] || p;   // 12-19: a page in a second sidebar lights its group in the main one
   $$("a[data-nav]", NAV).forEach(a => a.dataset.nav === lit && !a.classList.contains("sn-brand") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   HTML.classList.toggle("paged", p !== "dashboard"); if (p === "dashboard") delete HTML.dataset.pg; else HTML.dataset.pg = p;   // 12-13 speed: CSS keys on this, not on html:has(#snav a[aria-current]) (that selector re-styled the whole page on every DOM change)
