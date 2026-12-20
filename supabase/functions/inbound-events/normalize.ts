@@ -238,6 +238,7 @@ export function slackText(first_name: string, starts_at: string, md: string) {
 export const TRACK_EVENTS = [
   "page_view", "quiz_start", "quiz_view", "quiz_answer", "quiz_step", "quiz_done", "gate_view", "lead_submit", "report_view", "pdf_click",
   "book_click", "sample_click", "sample_start", "sample_step", "sample_submit", "sample_abandon",
+  "playbook_view", "playbook_unlock", "playbook_chapter", "playbook_score", "playbook_cta", "playbook_pdf",
 ] as const;
 const short = (v: unknown, n: number) => val(v).slice(0, n) || null;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;

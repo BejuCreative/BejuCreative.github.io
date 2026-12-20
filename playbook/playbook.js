@@ -1,0 +1,173 @@
+/* The 2027 Coach Playbook: page tracking, the email gate, chapter progress, the self-score.
+   Tracking: one text/plain beacon per event to inbound-events (our origin only, no personal data, off under
+   Do-Not-Track / GPC and off the live site unless ?track=1). The gate posts to playbook-optin; the email never
+   goes into a URL, a beacon or storage. The unlock (first name only) persists in localStorage. */
+(() => {
+  "use strict";
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const OPTIN = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/playbook-optin";
+  const KEY = "beju_playbook_v1";
+  const root = document.documentElement;
+  const q = new URLSearchParams(location.search);
+  const PRINT = root.classList.contains("pb-print");
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = PRINT || navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const ls = { get() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
+  const cl = (v, n) => String(v || "").replace(/[^\w .:\/+-]/g, "").trim().slice(0, n);
+
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  ss.set("beju_attr", attr);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page: "playbook", sid, ...(live ? {} : { test: true }) });
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  track("page_view"); track("playbook_view", { step: root.classList.contains("pb-open") ? "open" : "locked" });
+
+  /* ---------- unlock ---------- */
+  const rest = document.getElementById("rest"), tpl = document.getElementById("restTpl");
+  let opened = false;
+  function reveal() {
+    if (opened || !tpl) return;
+    opened = true;
+    rest.replaceWith(tpl.content.cloneNode(true));
+    root.classList.add("pb-open");
+    wireAfterReveal();
+  }
+  const saved = ls.get();
+  if (saved && saved.unlocked) {
+    const n = cl(saved.first, 40);
+    const line = document.getElementById("welcomeLine");
+    if (n && line) line.textContent = `Welcome back, ${n}. The full playbook is open.`;
+  }
+
+  const t0 = performance.now();
+  const EMAIL = /^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]{2,}$/;
+  document.querySelectorAll("form.gate").forEach(form => {
+    let seen = false;
+    form.addEventListener("focusin", () => { if (!seen) { seen = true; track("gate_view", { step: form.id }, "gate_view"); } });
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (form.classList.contains("busy")) return;
+      const err = form.querySelector(".err");
+      const f = form.elements;
+      const first = f.first_name.value.trim(), email = f.email.value.trim();
+      f.first_name.removeAttribute("aria-invalid"); f.email.removeAttribute("aria-invalid");
+      if (!first) { f.first_name.setAttribute("aria-invalid", "true"); err.textContent = "Add your first name."; f.first_name.focus(); return; }
+      if (!EMAIL.test(email) || email.length > 200) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
+      err.textContent = "";
+      form.classList.add("busy");
+      const btn = form.querySelector("button[type=submit]");
+      btn.setAttribute("aria-busy", "true");
+      let ok = true;
+      try {
+        const r = await fetch(OPTIN, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
+          body: JSON.stringify({ first_name: first, email, website: f.website.value, fill_ms: Math.round(performance.now() - t0),
+            consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, ...(live ? {} : { test: true }) }) });
+        if (r.status === 400) ok = false;
+      } catch (_) { /* network trouble: still open the playbook; nothing is lost for the reader */ }
+      form.classList.remove("busy"); btn.removeAttribute("aria-busy");
+      if (!ok) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
+      ls.set({ unlocked: true, first: first.slice(0, 40), at: new Date().toISOString() });
+      track("lead_submit", { step: form.id }); track("playbook_unlock", { step: form.id });
+      const fromCover = form.id === "gate1";
+      reveal();
+      const line = document.getElementById("welcomeLine");
+      if (line) line.textContent = `Thanks, ${cl(first, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
+      const target = document.getElementById(fromCover ? "start" : "c3");
+      if (target) { target.scrollIntoView({ block: "start" }); const h = target.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    });
+  });
+
+  /* ---------- PDF + CTA clicks ---------- */
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    if (a.hasAttribute("data-pdf")) track("playbook_pdf");
+    const c = a.getAttribute("data-cta");
+    if (c) { track("playbook_cta", { step: c }); track(c === "call" ? "book_click" : "sample_click", { step: "playbook" }); }
+  });
+
+  /* ---------- progress + where you are ---------- */
+  const bar = document.getElementById("prog"), where = document.getElementById("where");
+  let marks = [], ticking = false, current = "";
+  function collect() { marks = [...document.querySelectorAll("[data-ch]")]; }
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (bar) bar.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0})`;
+      if (!where) return;
+      const line = innerHeight * 0.4;
+      let hit = null;
+      for (const m of marks) { if (m.getBoundingClientRect().top < line) hit = m; else break; }
+      const label = hit ? hit.getAttribute("data-ch") : "";
+      if (label === current) return;
+      current = label;
+      where.textContent = label; where.classList.toggle("on", !!label);
+      if (hit) track("playbook_chapter", { step: cl(label, 40) }, "ch_" + hit.id);
+    });
+  }
+  addEventListener("scroll", onScroll, { passive: true }); addEventListener("resize", onScroll, { passive: true });
+  collect(); onScroll();
+
+  /* ---------- self-score: one line per screen ---------- */
+  function wireAfterReveal() {
+    collect(); onScroll();
+    const quiz = document.getElementById("quiz"), result = document.getElementById("result");
+    if (!quiz || !result) return;
+    const LINES = [...document.querySelectorAll(".print-list li")].map(li => li.textContent);
+    const text = document.getElementById("qText"), step = document.getElementById("qStep"), qbar = document.getElementById("qBar");
+    const back = document.getElementById("qBack"), again = document.getElementById("qAgain");
+    const opts = [...quiz.querySelectorAll(".lm-row")];
+    const tiers = [...result.querySelectorAll(".tier")];
+    let i = 0, answers = [], lock = false;
+    function show() {
+      text.textContent = LINES[i];
+      step.textContent = `${i + 1} of ${LINES.length}`;
+      qbar.style.transform = `scaleX(${i / LINES.length})`;
+      opts.forEach(o => o.setAttribute("aria-checked", answers[i] === Number(o.dataset.v) ? "true" : "false"));
+      back.hidden = i === 0;
+      text.classList.remove("in"); void text.offsetWidth; text.classList.add("in");
+    }
+    function finish() {
+      const s = answers.reduce((a, b) => a + b, 0);
+      document.getElementById("scoreN").textContent = s;
+      const t = tiers.find(x => s >= Number(x.dataset.min));
+      tiers.forEach(x => x.classList.toggle("on", x === t));
+      quiz.hidden = true; result.hidden = false;
+      track("playbook_score", { step: String(s) });
+      const r = result.getBoundingClientRect();
+      if (r.top < 64 || r.top > innerHeight * 0.6) result.scrollIntoView({ block: "center" });
+    }
+    function pick(v) {
+      if (lock) return;
+      answers[i] = v;
+      opts.forEach(o => o.setAttribute("aria-checked", Number(o.dataset.v) === v ? "true" : "false"));
+      if (i === 0) track("quiz_start", { step: "playbook" }, "pb_quiz_start");
+      lock = true;
+      setTimeout(() => { lock = false; if (i < LINES.length - 1) { i++; show(); } else finish(); }, 220);
+    }
+    opts.forEach(o => o.addEventListener("click", () => pick(Number(o.dataset.v))));
+    quiz.addEventListener("keydown", e => { const k = e.key.toLowerCase(); if (k === "y") pick(1); else if (k === "n") pick(0); });
+    back.addEventListener("click", () => { if (i > 0) { i--; show(); } });
+    again.addEventListener("click", () => { i = 0; answers = []; result.hidden = true; quiz.hidden = false; show(); opts[0].focus(); });
+    show();
+  }
+  if (PRINT || (saved && saved.unlocked)) reveal();
+  // the PDF is rendered from ?print=1: every site link must point at the live site, whatever host rendered it
+  if (PRINT) document.querySelectorAll('a[href^="/"]').forEach(a => { a.href = "https://bejucreative.digital" + a.getAttribute("href"); });
+})();
