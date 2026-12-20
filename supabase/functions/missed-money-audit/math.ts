@@ -159,3 +159,49 @@ export function safeEqual(a: string, b: string) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return d === 0 && x.length > 0;
 }
+
+// ---------- hot-lead draft note (founder sends it from their own inbox; never auto-sent) ----------
+// Words the note must never use (Benas/Simas copy bans) + AI/tool talk. Checked in code on every draft.
+export const NOTE_BANNED = /\b(free|clips?|guarantee[sd]?|guaranteeing|viral|deals?|offers?|offering|promise[sd]?|promising|algorithms?|chatgpt|claude|artificial intelligence)\b|\bAI\b|!/i;
+export const NOTE_MAX_WORDS = 70;
+export const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+// Returns the problems with a draft; empty list = OK. Every number in the note must appear in `allowed` (the data we gave the model).
+export function lintNote(d: { subject?: unknown; body?: unknown }, allowed = "") {
+  const subject = String(d?.subject ?? "").trim(), body = String(d?.body ?? "").trim(), bad: string[] = [];
+  if (!subject || !body) bad.push("empty");
+  if (NOTE_BANNED.test(subject) || NOTE_BANNED.test(body)) bad.push("banned_word");
+  if (words(body) > NOTE_MAX_WORDS) bad.push("too_long");
+  if (!body.includes("{FOUNDER}") || !body.includes("{BOOKING_LINK}")) bad.push("placeholders");
+  const have = new Set((allowed.match(/\d[\d,.]*/g) ?? []).map((n) => n.replace(/[,.]/g, "")));
+  for (const n of `${subject} ${body}`.match(/\d[\d,.]*/g) ?? []) if (!have.has(n.replace(/[,.]+$/, "").replace(/[,.]/g, ""))) { bad.push("number"); break; }
+  return bad;
+}
+export function firstSentence(s: unknown) {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  return (t.match(/^.*?[.?](?=\s|$)/)?.[0] ?? t).trim();
+}
+// Static note, used when Claude fails or its draft fails the lint. The report line is used only if it is short and clean.
+export function fallbackNote(first: string, channel: string, headline: unknown) {
+  let line = firstSentence(headline);
+  if (line && !/[.?]$/.test(line)) line += ".";
+  if (!line || words(line) > 28 || NOTE_BANNED.test(line)) line = "One part of it stood out to me.";
+  const ch = channel || "your channel";
+  return {
+    subject: `Your audit for ${ch}`,
+    body: `Hey ${first}, {FOUNDER} here from BEJÚ. I just read your audit for ${ch}. ${line} If it helps, I'd be glad to show you what we'd fix first. Here's my calendar: {BOOKING_LINK}`,
+  };
+}
+const slackEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Hot-lead Slack alert. Email as code text so Slack never turns it into a link.
+export function hotSlackText(i: { first: string; channel: string; price: string; range: string; reportUrl: string; email: string; note: { subject: string; body: string } }) {
+  const quote = (s: string) => slackEsc(s).split("\n").map((l) => `> ${l}`).join("\n");
+  return [
+    `[AUDIT] HOT lead: ${slackEsc(i.first)} · ${slackEsc(i.channel || "channel")} · ${slackEsc(i.price || "?")} · ${i.range}/mo`,
+    i.reportUrl || "(no report link)",
+    `Email: \`${i.email.replace(/`/g, "")}\``,
+    "Draft note (founder sends from own inbox):",
+    quote(`Subject: ${i.note.subject}`),
+    ">",
+    quote(i.note.body),
+  ].join("\n");
+}

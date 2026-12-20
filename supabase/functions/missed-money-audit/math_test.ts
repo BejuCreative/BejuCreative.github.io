@@ -1,6 +1,6 @@
 // deno test supabase/functions/missed-money-audit/math_test.ts  (pure math: no Claude, no YouTube, no network)
 import { deepStrictEqual as eq, strictEqual as is, throws } from "node:assert";
-import { clean, cleanLoose, money, reach, round, safeEqual, score, total, weekly } from "./math.ts";
+import { clean, cleanLoose, fallbackNote, firstSentence, hotSlackText, lintNote, money, reach, round, safeEqual, score, total, weekly } from "./math.ts";
 
 const base = { sells: "coaching", price: "2k-5k", posting: "weekly+", leads: "0-5", destination: "website", typical_views: "" };
 
@@ -96,4 +96,47 @@ Deno.test("safeEqual", () => {
   is(safeEqual("abc123", "abc124"), false);
   is(safeEqual("abc", "abc123"), false);
   is(safeEqual("", ""), false);
+});
+
+const goodNote = { subject: "Your channel and what stood out", body: "Hey Sam, {FOUNDER} here from BEJÚ. I just read your audit for Sam Talks. You posted 2 Shorts in the last 90 days. If it helps, I'd be glad to show you what we'd fix first. Here's my calendar: {BOOKING_LINK}" };
+const data = JSON.stringify({ evidence: "You posted 2 Shorts in the last 90 days.", range: "$27,000–$147,500" });
+
+Deno.test("lintNote: clean draft passes", () => { eq(lintNote(goodNote, data), []); });
+
+Deno.test("lintNote: banned words, !, AI, placeholders, length, numbers", () => {
+  for (const w of ["free", "clips", "a clip", "guarantee", "viral", "a deal", "our offer", "I promise", "the algorithm", "our AI"]) {
+    is(lintNote({ ...goodNote, body: goodNote.body.replace("You posted", `${w} you posted`) }, data).includes("banned_word"), true, w);
+  }
+  is(lintNote({ ...goodNote, subject: "Loved it!" }, data).includes("banned_word"), true);
+  is(lintNote({ ...goodNote, body: "Offering help. {FOUNDER} {BOOKING_LINK}" }, data).includes("banned_word"), true);
+  eq(lintNote({ ...goodNote, body: goodNote.body.replace("{BOOKING_LINK}", "cal.com/x") }, data), ["placeholders"]);
+  eq(lintNote({ ...goodNote, body: goodNote.body + " word".repeat(40) }, data), ["too_long"]);
+  eq(lintNote({ ...goodNote, body: goodNote.body.replace("2 Shorts", "12 Shorts") }, data), ["number"]);
+  eq(lintNote({ ...goodNote, body: goodNote.body.replace("90 days.", "90 days, about $27,000 a month.") }, data), []);
+  eq(lintNote({ subject: "", body: "" }, data).includes("empty"), true);
+  is(lintNote({ ...goodNote, body: goodNote.body.replace("audit", "audit, which is free") }, data).includes("banned_word"), true);
+  is(lintNote({ ...goodNote, body: goodNote.body.replace("audit", "dealership") }, data).length, 0); // whole words only
+});
+
+Deno.test("fallbackNote: uses the first sentence of headline_leak, passes its own lint", () => {
+  is(firstSentence("You have no next step. Viewers leave."), "You have no next step.");
+  const n = fallbackNote("Sam", "Sam Talks", "Your viewers have nowhere to go after a video. That costs leads.");
+  is(n.body, "Hey Sam, {FOUNDER} here from BEJÚ. I just read your audit for Sam Talks. Your viewers have nowhere to go after a video. If it helps, I'd be glad to show you what we'd fix first. Here's my calendar: {BOOKING_LINK}");
+  eq(lintNote(n), []);
+  // banned word, too long or missing headline → neutral line
+  const neutral = "One part of it stood out to me.";
+  is(fallbackNote("Sam", "Sam Talks", "Your offer never reaches viewers.").body.includes(neutral), true);
+  is(fallbackNote("Sam", "Sam Talks", "word ".repeat(40)).body.includes(neutral), true);
+  is(fallbackNote("Sam", "", null).body.includes("your audit for your channel. " + neutral), true);
+  eq(lintNote(fallbackNote("Sam", "", null)), []);
+});
+
+Deno.test("hotSlackText: format, email not linked, Slack escaping", () => {
+  const t = hotSlackText({ first: "Sam", channel: "Q&A <Live>", price: "$2,000–$5,000", range: "$27,000–$147,500", reportUrl: "https://x/audit/?r=1", email: "sam@x.com", note: { subject: "Hi", body: "Line one\nLine two" } });
+  const l = t.split("\n");
+  is(l[0], "[AUDIT] HOT lead: Sam · Q&amp;A &lt;Live&gt; · $2,000–$5,000 · $27,000–$147,500/mo");
+  is(l[1], "https://x/audit/?r=1"); is(l[2], "Email: `sam@x.com`");
+  is(l[3], "Draft note (founder sends from own inbox):");
+  eq(l.slice(4), ["> Subject: Hi", ">", "> Line one", "> Line two"]);
+  is(/mailto|<[^>]*@/.test(t), false);
 });

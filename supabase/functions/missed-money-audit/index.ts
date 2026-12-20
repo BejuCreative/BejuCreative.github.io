@@ -11,7 +11,7 @@
 // Deploy with --no-verify-jwt (public page). Cost controls (Benas 12-19): one Claude call per audit on
 // claude-sonnet-5-5, max_tokens capped, cached system prompt, hard daily cap, per-IP cap, 24 h result cache.
 import Anthropic from "npm:@anthropic-ai/sdk@^1";
-import { clean, cleanLoose, FREQ_FALLBACK, fmt, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, total, weekly } from "./math.ts";
+import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, total, weekly } from "./math.ts";
 
 const MODEL = "claude-sonnet-5-5";
 const DAILY_CAP = Number(Deno.env.get("AUDIT_DAILY_CAP") ?? "100"); // NEW audits per UTC day, all visitors
@@ -258,11 +258,6 @@ async function runById(id: string) {
   const rows2 = r2 ? await r2.json().catch(() => []) : [];
   return rows2[0] ?? (memReports.get(id) ? { id, report: memReports.get(id) } : null);
 }
-function channelLink(c: any, fallback: string) {
-  if (c?.handle) return `https://www.youtube.com/${String(c.handle).startsWith("@") ? c.handle : "@" + c.handle}`;
-  if (c?.id) return `https://www.youtube.com/channel/${c.id}`;
-  return fallback;
-}
 async function slackHot(text: string) {
   const token = Deno.env.get("SLACK_TOKEN");
   if (!token) return;
@@ -274,6 +269,52 @@ async function slackHot(text: string) {
     });
   } catch { /* never block the lead */ }
 }
+// ---------- hot lead: one short Claude call drafts a personal note; the founder sends it from their own inbox ----------
+const NOTE_SCHEMA = { type: "object", additionalProperties: false, required: ["subject", "body"], properties: { subject: { type: "string" }, body: { type: "string" } } };
+const NOTE_SYSTEM = `You draft a short personal email that a founder of BEJÚ (a team that makes Shorts for coaches and experts) will send by hand to someone who just read their Missed Money Audit.
+Return JSON {subject, body}. The body must follow this template exactly, filling only the bracketed line:
+"Hey {first}, {FOUNDER} here from BEJÚ. I just read your audit for {channel}. [ONE specific line from their report, in plain words.] If it helps, I'd be glad to show you what we'd fix first. Here's my calendar: {BOOKING_LINK}"
+Replace {first} and {channel} with the data. Keep {FOUNDER} and {BOOKING_LINK} exactly as written, braces included.
+The bracketed line: one sentence naming the single most important thing from their report, addressed to them ("you", "your"). Plain words, no jargon.
+Subject: 3 to 7 words, lower-key, no colon.
+Rules: body under 70 words. No numbers other than ones in the data. Never mention AI, audit tools, models or algorithms. Never use the words free, clip, clips, guarantee, viral, deal, offer, promise. No exclamation marks, no emoji. Warm, plain, peer tone. English only.`;
+
+async function draftNote(first: string, channel: string, rep: any, range: string) {
+  const top = rep?.leaks?.[0];
+  const data = { first, channel: channel || "your channel", headline_leak: String(rep?.headline_leak ?? "").slice(0, 400),
+    top_leak: top ? { title: String(top.title ?? ""), evidence: String(top.evidence ?? "") } : null, total_missed_per_month: range };
+  const fallback = fallbackNote(first, channel, rep?.headline_leak);
+  if (!Deno.env.get("ANTHROPIC_API_KEY") || !rep) return { ...fallback, source: "fallback" };
+  try {
+    const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), maxRetries: 0, timeout: 10_000 });
+    const res: any = await client.messages.create({
+      model: MODEL, max_tokens: 300,
+      output_config: { effort: "low", format: { type: "json_schema", schema: NOTE_SCHEMA } },
+      system: NOTE_SYSTEM,
+      messages: [{ role: "user", content: `Report data:\n${JSON.stringify(data, null, 1)}` }],
+    } as any);
+    if (res.stop_reason !== "end_turn") throw new Error(String(res.stop_reason));
+    const out = JSON.parse(res.content.find((b: any) => b.type === "text")?.text ?? "{}");
+    const note = { subject: String(out.subject ?? "").trim(), body: String(out.body ?? "").trim() };
+    const bad = lintNote(note, JSON.stringify(data));
+    if (bad.length) { console.error("note lint", bad.join(",")); return { ...fallback, source: "fallback" }; }
+    return { ...note, source: "claude" };
+  } catch (e) {
+    console.error("note error", String((e as Error)?.message ?? e));
+    return { ...fallback, source: "fallback" };
+  }
+}
+// Runs after the lead is saved and GHL is posted. Never blocks the response: EdgeRuntime.waitUntil when the runtime has it,
+// else awaited with a 12 s cap.
+async function afterResponse(task: Promise<unknown>) {
+  const safe = task.catch((e) => console.error("hot alert", String((e as Error)?.message ?? e)));
+  const er = (globalThis as any).EdgeRuntime;
+  if (typeof er?.waitUntil === "function") { er.waitUntil(safe); return; }
+  let t: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([safe, new Promise((r) => { t = setTimeout(r, 12_000); })]);
+  clearTimeout(t);
+}
+
 // Build every number for one channel + answers (used by audit and rescan).
 function numbers(ch: any, answers: Record<string, string>) {
   let perVideo = ch?.median_long_views || 0, perMonth = ch ? ch.long_last_90d / 3 : 0, source = "channel";
@@ -408,10 +449,12 @@ Deno.serve(async (req) => {
 
       if (alertHot) {
         slackSent.add(okId ? auditId : email);
-        const chLink = channelLink(rep?.channel, channelUrl);
-        const range = totHigh ? `$${fmt(totLow)}–$${fmt(totHigh)}/mo` : "n/a";
-        // email as code text so Slack does not turn it into a link
-        await slackHot(`[AUDIT] HOT lead: ${first} · \`${email}\` · ${channelName || "channel"} ${chLink ? `<${chLink}|link>` : ""} · price ${PRICE[runAnswers.price ?? ""]?.label ?? "?"} · ${fmt(monthlyViews)} monthly views · missed ${range} · score ${sc.score}${reportUrl ? ` · ${reportUrl}` : ""}`);
+        const range = totHigh ? `$${fmt(totLow)}–$${fmt(totHigh)}` : "n/a";
+        const price = PRICE[runAnswers.price ?? ""]?.label ?? "?";
+        await afterResponse((async () => {
+          const note = await draftNote(first, channelName, rep, range);
+          await slackHot(hotSlackText({ first, channel: channelName, price, range, reportUrl, email, note }));
+        })());
       }
       return json({ ok: true, report_url: reportUrl }, 200, h);
     }
