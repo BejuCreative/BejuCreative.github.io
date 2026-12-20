@@ -256,7 +256,7 @@ footer{width:min(var(--col),100%);margin:0 auto;padding:14px 0 max(20px,env(safe
     <p class="lede" id="lede">A few questions, about two minutes. Every answer goes to the editor making your Short, so it looks and sounds like you.</p>
     <div class="known" id="known" hidden></div>
     <ul class="facts">
-      <li><b>24 hours</b><span>From your answers to your inbox</span></li>
+      <li><b>A few hours</b><span>From your answers to your inbox</span></li>
       <li><b>Your video</b><span>Made from your own content</span></li>
       <li><b>On us</b><span>No card, no call needed</span></li>
     </ul>
@@ -488,7 +488,7 @@ footer{width:min(var(--col),100%);margin:0 auto;padding:14px 0 max(20px,env(safe
     <div class="seal" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.4l3.2 3.1L14 5.6"/></svg></div>
     <p class="kicker">Order confirmed</p>
     <h1 id="thanks" tabindex="-1">Your Short is <em>being made.</em></h1>
-    <p class="lede">It reaches <b id="sentto" style="color:var(--ink);font-weight:500"></b> within 24 hours.</p>
+    <p class="lede">It reaches <b id="sentto" style="color:var(--ink);font-weight:500"></b> in a few hours.</p>
     <ol class="next-steps">
       <li><span class="n">01</span><div><b>Our team picks the moment</b><p>From your video, shaped by your answers.</p></div></li>
       <li><span class="n">02</span><div><b>We edit it in your style</b><p>Your captions, your level of detail, and an ending that points where you asked.</p></div></li>
@@ -713,7 +713,7 @@ function buildSummary() {
       (canEdit ? '<button type="button" class="link-btn" data-go="' + step + '" aria-label="Change ' + label.toLowerCase() + '">Change</button>' : '<span></span>') + '</div>';
   }).join('');
   $('summary').innerHTML = '<div class="head"><b>First Short</b><span>On us</span></div>' + rows +
-    '<div class="foot"><span>Delivery</span><b>Within 24 hours</b></div>';
+    '<div class="foot"><span>Delivery</span><b>In a few hours</b></div>';
 }
 $('summary').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { editing = true; go(idx(b.dataset.go), -1); } });
 let editing = false;   // after "Change", Continue jumps straight back to the review
