@@ -24,7 +24,7 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
 .q{display:grid;gap:10px}
 .q>label{font-size:16px;color:var(--ink)}
 .two{display:grid;gap:18px;grid-template-columns:1fr 1fr}
-@media(max-width:640px){.two{grid-template-columns:1fr}main{padding:84px 0 40px;align-items:start}h1,h2{font-size:34px}.panel{gap:16px}.list{display:none}}
+@media(max-width:640px){.two{grid-template-columns:1fr;gap:12px}main{padding:72px 0 32px;align-items:start}h1,h2{font-size:30px}.panel{gap:12px;padding:20px}.lede{font-size:16px;line-height:1.45}.q{gap:6px}.input{height:50px}.tick-row{font-size:13px;line-height:1.4;min-height:0}.kick{font-size:12px}.q>label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 .input{height:56px;padding:0 18px;border-radius:16px;border:0;font:400 17px var(--sans);color:var(--ink);background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px var(--hair);outline:0;width:100%;transition:box-shadow .4s var(--ease),background .4s}
 .input::placeholder{color:var(--dim)}
 .input:focus{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px var(--signal),0 0 0 6px rgba(235,221,176,.14)}
@@ -53,8 +53,8 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
     <p class="lede">The engine we build for coaches: one Short a day, a comment keyword, and booked calls on the other end.</p>
     <ul class="list"><li>Where most coaches leak leads</li><li>The five parts of the engine</li><li>Three quick wins you can use today</li></ul>
     <div class="two">
-      <div class="q"><label for="nm">Your first name</label><input class="input" id="nm" name="name" autocomplete="given-name" enterkeyhint="next" placeholder="Jane" required></div>
-      <div class="q"><label for="em">Your email</label><input class="input" id="em" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="you@yourbrand.com" required></div>
+      <div class="q"><label for="nm">Your first name</label><input class="input" id="nm" name="name" autocomplete="given-name" enterkeyhint="next" placeholder="Your first name" required></div>
+      <div class="q"><label for="em">Your email</label><input class="input" id="em" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="Your email" required></div>
     </div>
     <label class="tick-row"><input type="checkbox" id="ok" name="consent" required><span>Send me the guide and a few emails from Beju Creative about growing with short video. Unsubscribe any time. <a href="/privacy.html">Privacy</a></span></label>
     <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website_url" tabindex="-1" autocomplete="off"></label></div>
@@ -95,7 +95,7 @@ f.addEventListener('submit', async e => {
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
   } catch (err) {
-    const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email team@bejucreative.com.");
+    const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email hello@bejucreative.digital.");
   } finally { go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
 });
 </script>
