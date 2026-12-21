@@ -381,6 +381,37 @@
   .close h2{font-size:clamp(48px,14vw,72px)}
 }
 @media(pointer:coarse){.rv{filter:none}.shot{filter:none}}
+/* lead magnets on the homepage (12-21): audit + playbook sections, each with its own glow; minimal text */
+.mag{overflow-x:clip}
+.mag .wrap{display:grid;gap:clamp(40px,5vw,80px);align-items:center}
+@media(min-width:980px){.mag .wrap{grid-template-columns:1fr 1fr}.mag.flip .txt{order:2}}
+.mag .txt{display:grid;gap:22px;justify-items:start}
+.mag h2{font-size:clamp(42px,5.4vw,80px);max-width:9.5em}
+.mag .lede{max-width:24em}
+.mag .note{font-size:14px;color:var(--muted);margin-top:-6px}
+.mag .art{position:relative;isolation:isolate;justify-self:center;width:min(100%,520px)}
+.mag .art::before{content:"";position:absolute;inset:-14% -10%;z-index:-1;filter:blur(40px);opacity:.75;pointer-events:none}
+#audit .art::before{background:radial-gradient(48% 46% at 78% 82%,rgba(189,66,79,.55),transparent 70%),radial-gradient(40% 40% at 62% 92%,rgba(217,140,70,.4),transparent 70%)}
+#playbook .art::before{background:radial-gradient(46% 44% at 82% 12%,rgba(201,128,62,.5),transparent 70%),radial-gradient(40% 40% at 14% 88%,rgba(189,66,79,.32),transparent 70%)}
+/* audit preview: the real first-screen pattern (named progress, one question, list rows) */
+.q{border-radius:var(--r-l);padding:clamp(24px,3vw,34px);background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02) 60%),rgba(14,20,18,.6);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:var(--glass-edge),0 50px 100px -50px rgba(0,0,0,.85)}
+.q .prog{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.q .bar{height:2px;margin:12px 0 24px;border-radius:2px;background:var(--hair)}
+.q .bar i{display:block;width:75%;height:100%;border-radius:2px;background:var(--ink)}
+.q h3{font-size:clamp(24px,2.4vw,32px);line-height:1.12;margin-bottom:16px}
+.q ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+.q li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:15px 14px;border-bottom:1px solid var(--hair);font-size:16px;color:var(--body)}
+.q li::after{content:"";flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--hair-2)}
+.q li.on{background:rgba(255,255,255,.07);border-radius:12px;border-bottom-color:transparent;color:var(--ink)}
+.q li.on::after{background:var(--ink);box-shadow:inset 0 0 0 5px #1a211c}
+/* playbook cover */
+.cover{text-decoration:none;display:flex;flex-direction:column;justify-content:space-between;aspect-ratio:600/777;width:min(100%,380px);margin-inline:auto;padding:clamp(24px,3vw,34px);border-radius:18px;background:#1F250F url(/assets/playbook-cover.webp) center/cover;box-shadow:inset 0 0 0 1px var(--hair-2),inset 0 1px 0 rgba(255,255,255,.18),0 60px 110px -50px rgba(0,0,0,.9);transform:rotate(-2deg);transition:transform 1s var(--spring)}
+.cover:hover{transform:rotate(0)}
+.cover small{font:500 12px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--body)}
+.cover b{display:block;font:340 clamp(34px,3.6vw,46px)/1 var(--serif);letter-spacing:-.03em;color:var(--ink)}
+.cover span{display:block;margin-top:12px;font-size:15px;color:var(--body)}
+@media(max-width:979px){.cover{width:min(78%,300px)}.mag .q{max-width:460px;margin-inline:auto}}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}}
 </style>
 </head>
 <body>
@@ -390,8 +421,8 @@
 
 <nav class="nav" aria-label="Main">
   <a class="brand" href="#top"><img id="mark" src="/assets/beju-mark-640.png" alt="Beju Creative" width="40" height="24"></a>
-  <a class="l" href="#work">Work</a><a class="l" href="#results">Results</a><a class="l" href="#services">Services</a><a class="l" href="#faq">FAQ</a>
-  <a class="btn primary sm" href="/apply/" data-magnet>Free sample</a>
+  <a class="l" href="#work">Work</a><a class="l" href="#results">Results</a><a class="l" href="#audit">Audit</a><a class="l" href="#services">Services</a><a class="l" href="#playbook">Playbook</a><a class="l" href="#faq">FAQ</a>
+  <a class="btn primary sm" href="/sample/?src=home" data-magnet>Get a sample</a>
 </nav>
 
 <main>
@@ -400,7 +431,7 @@
     <h1 class="split"><span class="w kick">Video editing for creators and brands</span> Your content, run like a <em>studio.</em></h1>
     <p class="lede rv" style="--i:4">Short-form edits, launch films and content systems for creators, coaches and podcasters. You record. We send back finished videos.</p>
     <div class="row rv" style="--i:5">
-      <a class="btn primary" href="/apply/" data-magnet>Apply for a free sample</a>
+      <a class="btn primary" href="/sample/?src=home" data-magnet>Get your first Short, on us</a>
       <a class="btn glass" href="https://cal.com/beju-creative/15min-call" data-magnet>Book a call</a>
     </div>
   </div>
@@ -465,6 +496,20 @@
   </div>
 </div></section>
 
+<section id="audit" class="act mag"><div class="wrap">
+  <div class="txt">
+    <h2 class="split">Find the money your videos <em>miss.</em></h2>
+    <p class="lede rv">Eight quick questions. A clear report on what your content could bring in each month.</p>
+    <a class="btn primary rv" href="/audit/?src=home" data-magnet>Run my audit</a>
+    <p class="note rv">Two minutes. Your report shows on screen.</p>
+  </div>
+  <div class="art rv" style="--i:1" aria-hidden="true"><div class="q">
+    <div class="prog"><span>Your next step</span><span>6 of 8</span></div><div class="bar"><i></i></div>
+    <h3>Where do viewers go after a video?</h3>
+    <ul><li>Nowhere, really</li><li>My website</li><li class="on">A booking link</li><li>Email list or freebie</li></ul>
+  </div></div>
+</div></section>
+
 <section id="services" class="act"><div class="wrap">
   <div class="head"><h2 class="split">What we run for you.</h2></div>
   <div class="list">
@@ -492,6 +537,15 @@
     <div class="seal rv" aria-hidden="true"><svg viewBox="0 0 200 200"><defs><path id="ring-path" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs><text><textPath href="#ring-path" textLength="484">UNLIMITED REVISIONS  ·  FREE SAMPLE FIRST  ·  REPLIES WITHIN ONE HOUR  ·</textPath></text></svg><img id="mark3" src="/assets/beju-mark-640.png" alt="" width="58" height="35"></div></div>
 </div></section>
 
+<section id="playbook" class="act mag flip"><div class="wrap">
+  <div class="txt">
+    <h2 class="split">From Reel to <em>booked call.</em></h2>
+    <p class="lede rv">The path the fastest-growing coaches use. Read it on the web or as a PDF.</p>
+    <a class="btn glass rv" href="/playbook/?src=home" data-magnet>Read the playbook</a>
+  </div>
+  <div class="art rv" style="--i:1"><a class="cover" href="/playbook/?src=home" aria-label="Open The 2027 Coach Playbook"><small>BEJÚ Creative</small><div><b>The 2027 Coach Playbook</b><span>From Reel to booked call</span></div></a></div>
+</div></section>
+
 <section id="faq"><div class="wrap cols">
   <div class="head" style="margin:0"><h2 class="split">Questions.</h2></div>
   <div class="faq rv">
@@ -514,7 +568,7 @@
 
 <section class="close"><div class="wrap">
   <h2 class="split">See it on <em>your own video.</em></h2>
-  <div class="row rv"><a class="btn primary" href="/apply/" data-magnet>Apply for a free sample</a><a class="link" href="https://cal.com/beju-creative/15min-call">or book a 15-minute call</a></div>
+  <div class="row rv"><a class="btn primary" href="/sample/?src=home" data-magnet>Get your first Short, on us</a><a class="link" href="https://cal.com/beju-creative/15min-call">or book a 15-minute call</a></div>
 </div></section>
 
 </main>
@@ -527,7 +581,7 @@
   <div class="foot"><img id="mark2" src="/assets/beju-mark-640.png" alt="Beju Creative" width="37" height="22"><span class="row" style="gap:6px 26px"><a href="/faq/">FAQ</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="mailto:hello@bejucreative.digital">hello@bejucreative.digital</a></span></div>
 </div></footer>
 
-<div id="pill"><a class="btn" href="/apply/">Apply for a free sample</a></div>
+<div id="pill"><a class="btn" href="/sample/?src=home">Get your first Short, on us</a></div>
 <dialog id="lb" aria-label="Video player"><video playsinline controls preload="none"></video><button type="button" id="lbx" aria-label="Close the video"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l10 10M13 3 3 13"/></svg></button></dialog>
 
 <script src="/logo-data.js"></script>
