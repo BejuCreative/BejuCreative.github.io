@@ -375,6 +375,30 @@ function numbers(ch: any, answers: Record<string, string>) {
   return { perVideo, perMonth, source, m, rc, tot: total(m, rc) };
 }
 
+// GHL straight through the API (12-21, same pattern as sample-order): upsert the contact, ADD tags (never removes any), set the
+// audit custom fields that exist in the location, and leave an internal note. Sends nothing to the lead.
+async function ghlAuditApi(o: { email: string; first: string; tier: string; reportUrl: string; totLow: number; totHigh: number; channelName: string;
+  channelUrl: string; auditId: string; note: string }): Promise<string> {
+  const tok = Deno.env.get("GHL_BEJU_TOKEN") ?? "", loc = Deno.env.get("GHL_BEJU_LOCATION") ?? "";
+  if (!tok || !loc) return "skipped";
+  const h = { Authorization: `Bearer ${tok}`, Version: "2021-07-28", "Content-Type": "application/json", Accept: "application/json", "User-Agent": "beju-audit/1.0" };
+  const call = (path: string, body: unknown) => fetch("https://services.leadconnectorhq.com" + path, { method: "POST", headers: h, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+  const cf = ([["report_url", o.reportUrl], ["total_low", o.totLow ? String(o.totLow) : ""], ["total_high", o.totHigh ? String(o.totHigh) : ""],
+    ["channel_name", o.channelName], ["channel_url", o.channelUrl], ["tier", o.tier], ["audit_id", o.auditId]] as [string, string][])
+    .filter(([, v]) => v).map(([key, field_value]) => ({ key, field_value }));
+  try {
+    const up = await call("/contacts/upsert", { locationId: loc, email: o.email, firstName: o.first || undefined, source: "Missed Money Audit", customFields: cf });
+    if (!up.ok) return `upsert_${up.status}`;
+    const id = (await up.json().catch(() => ({})))?.contact?.id as string | undefined;
+    if (!id) return "no_id";
+    const steps = await Promise.all([
+      call(`/contacts/${id}/tags`, { tags: ["audit", "magnet:audit", `tier:${o.tier}`] }),
+      call(`/contacts/${id}/notes`, { body: o.note }),
+    ].map(p => p.then(r => r.ok, () => false)));
+    return steps.every(Boolean) ? "ok" : "partial_" + steps.map(x => x ? 1 : 0).join("");
+  } catch { return "failed"; }
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const h = cors(origin);
@@ -496,10 +520,16 @@ Deno.serve(async (req) => {
         consent, consent_text: consentText, consent_at: consentAt };
       const hook = Deno.env.get("GHL_AUDIT_WEBHOOK");
       let ghl = "skipped";
-      if (hook) {
-        const r = await fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ghlPayload), signal: AbortSignal.timeout(10000) }).catch(() => null);
-        ghl = r?.ok ? "ok" : "failed";
-      }
+      const [hookRes, api] = await Promise.all([
+        hook ? fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ghlPayload), signal: AbortSignal.timeout(10000) }).catch(() => null) : Promise.resolve(undefined),
+        // 12-21: the webhook only reaches GHL when BJ 07 is published; the API path puts the lead in GHL either way (adds only)
+        ghlAuditApi({ email, first, tier: sc.tier, reportUrl, totLow, totHigh, channelName, channelUrl, auditId: okId ? auditId : "",
+          note: [`Missed Money Audit · tier ${sc.tier} · ${channelName || channelUrl || "no channel"}`,
+            `Range: $${fmt(totLow)}–$${fmt(totHigh)} a month · report ${reportUrl}`,
+            `Revenue: ${REVENUE_LABEL[runAnswers.revenue ?? ""] ?? "?"} · content: ${EDITOR_LABEL[runAnswers.editor ?? ""] ?? "?"} · sells: ${sellsText(runAnswers) || "?"}${contact ? " · reach " + contact : ""}`].join("\n") }),
+      ]);
+      if (hook) ghl = hookRes?.ok ? "ok" : "failed";
+      if (api !== "ok") { ghl = `${ghl}+api_${api}`; console.error("audit ghl api", api); }
       // Hot alert dedupe across instances: an earlier hot row for this email in the last 24 h means skip.
       // Checked before this lead is stored; POST body so the email never lands in a URL.
       let alertHot = sc.tier === "hot" && !slackSent.has(okId ? auditId : email);
