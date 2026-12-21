@@ -1,0 +1,101 @@
+// BENAS 12-21: Deals page (crm/deals.js). Registers, renders every section from rows, flags the right problems,
+// writes only planned touches (source 'deals'), and is wired into the menu + second sidebar. Run with node --test (jsdom).
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {JSDOM} = require('jsdom');
+const {readFileSync} = require('node:fs');
+const SRC = readFileSync('crm/deals.js', 'utf8');
+
+const now = Date.now(), d = n => new Date(now - n * 864e5).toISOString();
+const ROWS = [
+  {email: 'a@x.com', name: 'Ann', stage: 'replied', ord: 1, is_open: true, probability: 0.05, owner: 'Benas', owner_src: 'set', next_step: 'FU1', next_at: d(-1), late: false, no_next: false, gone_quiet: false, days_quiet: 1, max_quiet_days: 2, value_usd: 150, value_src: 'est', segment: 'Coaches', source_channel: 'cold_email', entered_at: d(3), reached_engaged: false, reached_proposal: false, paid_usd: 0},
+  {email: 'b@x.com', name: 'Bob <script>', stage: 'proposal', ord: 3, is_open: true, probability: 0.25, owner: 'Simas', owner_src: 'inbox', next_step: null, next_at: null, late: false, no_next: true, gone_quiet: true, days_quiet: 9, max_quiet_days: 7, value_usd: 1000, value_src: 'quoted', monthly: true, segment: 'Pro sellers', source_channel: 'cold_email', entered_at: d(20), reached_engaged: true, reached_proposal: true, paid_usd: 0},
+  {email: 'c@x.com', name: 'Cy', stage: 'engaged', ord: 2, is_open: true, probability: 0.15, owner: null, owner_src: null, next_step: 'Call', next_at: d(2), late: true, no_next: false, gone_quiet: false, days_quiet: 0, max_quiet_days: 3, value_usd: 150, value_src: 'est', segment: 'Inbound', source_channel: 'inbound', entered_at: d(5), reached_engaged: true, reached_proposal: false, paid_usd: 0, next_touch_id: 7},
+  {email: 'w@x.com', name: 'Win', stage: 'won', ord: 5, is_open: false, probability: 1, owner: 'Benas', owner_src: 'set', segment: 'Coaches', source_channel: 'cold_email', entered_at: d(40), first_paid_at: d(10), reached_engaged: true, reached_proposal: true, paid_usd: 450, value_usd: 150, value_src: 'est'},
+  {email: 'l@x.com', name: 'Lo', stage: 'lost', ord: 7, is_open: false, probability: 0, owner: 'Simas', owner_src: 'set', segment: 'Podcasters', source_channel: 'cold_email', entered_at: d(30), lost_reason: null, reached_engaged: true, reached_proposal: false, paid_usd: 0, value_usd: 150, value_src: 'est'},
+  {email: 'z@x.com', name: 'Zed', stage: 'engaged', ord: 2, is_open: true, probability: 0.15, owner: 'Benas', owner_src: 'set', next_step: 'x', next_at: d(-3), segment: 'Coaches', source_channel: 'cold_email', entered_at: d(4), snoozed_until: d(-5), value_usd: 150, value_src: 'est', paid_usd: 0},
+];
+function load(url) {
+  const w = new JSDOM('<!doctype html><div id="app"></div>', {runScripts: 'outside-only', url}).window;
+  w.eval(SRC);
+  const A = {esc: s => String(s ?? '').replace(/[&<>"'`]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;'}[c])),
+    usd: n => '$' + Math.round(n), toast() {}, me: async () => ({who: 'Benas'})};
+  return {w, P: w.BEJU_SIDE_PAGES.deals, A};
+}
+
+test('registers as a side page with load / view / wire', () => {
+  const {w, P} = load('https://local.test/crm/?p=deals');
+  try { assert.ok(P && P.title === 'Deals' && P.head && typeof P.load === 'function' && typeof P.view === 'function' && typeof P.wire === 'function'); }
+  finally { w.close(); }
+});
+
+test('board: 4 open columns, snoozed hidden, problems flagged, names escaped', () => {
+  const {w, P, A} = load('https://local.test/crm/?p=deals');
+  try {
+    const html = P.view({rows: ROWS, me: 'Benas'}, A);
+    const doc = new JSDOM(html).window.document;
+    assert.equal(doc.querySelectorAll('.dl-col').length, 4);
+    const leads = [...doc.querySelectorAll('.dl-card [data-dl-lead]')].map(b => b.dataset.dlLead).sort();
+    assert.deepEqual(leads, ['a@x.com', 'b@x.com', 'c@x.com'], 'open, not snoozed, not closed');
+    assert.ok(!html.includes('<script>'), 'names are escaped');
+    assert.match(doc.querySelector('[data-stage="proposal"] .dl-next').textContent, /No next step/);
+    assert.match(doc.querySelector('[data-stage="engaged"] .dl-chip').textContent, /No owner/);
+    assert.match(doc.querySelector('[data-stage="proposal"] .dl-chip').textContent, /Simas · auto/);
+    assert.match(html, /1 snoozed deal hidden/);
+    const h = Object.fromEntries([...doc.querySelectorAll('.dl-h')].map(a => [a.textContent.replace(/^\d+/, ''), +a.querySelector('b').textContent]));
+    assert.equal(h['No owner'], 1); assert.equal(h['No next step'], 1); assert.equal(h['Next step late'], 1); assert.equal(h['Gone quiet'], 1); assert.equal(h['Lost, no reason'], 1);
+  } finally { w.close(); }
+});
+
+test('owner filter, fix list and reports render', () => {
+  let {w, P, A} = load('https://local.test/crm/?p=deals&o=Simas');
+  try { const doc = new JSDOM(P.view({rows: ROWS}, A)).window.document;
+    assert.deepEqual([...doc.querySelectorAll('.dl-card [data-dl-lead]')].map(b => b.dataset.dlLead), ['b@x.com']); } finally { w.close(); }
+  ({w, P, A} = load('https://local.test/crm/?p=deals&s=fix&f=late'));
+  try { const doc = new JSDOM(P.view({rows: ROWS}, A)).window.document;
+    assert.deepEqual([...doc.querySelectorAll('.dl-rows [data-dl-lead]')].map(b => b.dataset.dlLead), ['c@x.com']); } finally { w.close(); }
+  ({w, P, A} = load('https://local.test/crm/?p=deals&s=reports&w=all'));
+  try { const html = P.view({rows: ROWS}, A), doc = new JSDOM(html).window.document;
+    assert.equal(doc.querySelectorAll('.dl-t').length, 4);
+    const cold = [...doc.querySelectorAll('.dl-t')[0].querySelectorAll('tr')].find(tr => /Cold email/.test(tr.textContent));
+    const td = [...cold.querySelectorAll('td')].map(x => x.textContent);
+    assert.equal(td[1], '5'); assert.equal(td[4], '1'); assert.equal(td[5], '50%'); assert.equal(td[6], '$450');   // won 1 of closed 2 (won + lost)
+    assert.match(html, /no reason given/);
+  } finally { w.close(); }
+});
+
+test('issues + Vilnius dates', () => {
+  const {w, P} = load('https://local.test/crm/?p=deals');
+  try {
+    const {issues, vAt, vKey} = P._t;
+    assert.deepEqual([...issues({is_open: true, owner: null, no_next: true, late: false, gone_quiet: true, value_src: 'est'})], ['no_owner', 'no_next', 'quiet', 'est']);
+    assert.deepEqual([...issues({stage: 'lost', is_open: false, lost_reason: null})], ['lost_why']);
+    assert.equal(vKey(vAt('2026-12-22', 9)), '2026-12-22 09:00');   // winter UTC+2
+    assert.equal(vKey(vAt('2026-07-01', 9)), '2026-07-01 09:00');   // summer UTC+3
+  } finally { w.close(); }
+});
+
+test('writes only planned touches from this page; never sends or touches campaigns', () => {
+  const writes = [...SRC.matchAll(/from\("([a-z_]+)"\)\.(insert|update|upsert|delete)\(/g)].map(m => m[1] + '.' + m[2]);
+  assert.deepEqual([...new Set(writes)].sort(), ['touches.insert', 'touches.update']);
+  assert.doesNotMatch(SRC, /\.delete\(\)|\.rpc\(|instantly|send_reply|functions\.invoke/i);
+  assert.match(SRC, /source: "deals"/);
+  // founders may update only these touches columns (crm_touch2.sql + crm_callnotes1.sql)
+  const OK = ['status', 'scheduled_at', 'summary', 'next_step', 'next_at', 'takeaways', 'recording_url'];
+  for (const m of SRC.matchAll(/from\("touches"\)\.update\(\{([^}]*)\}/g)) for (const k of m[1].split(',').map(x => x.split(':')[0].trim())) assert.ok(OK.includes(k), 'ungranted column ' + k);
+  // the new step is inserted before older ones are canceled
+  assert.ok(SRC.indexOf('.insert({ lead_email') < SRC.indexOf('update({ status: "canceled" })'));
+});
+
+test('menu entry, in-page sections and script order', () => {
+  const html = readFileSync('crm/index.html', 'utf8'), doc = new JSDOM(html).window.document;
+  assert.ok(doc.querySelector('#snav a[data-nav="deals"]'), 'menu entry');
+  const s = [...doc.querySelectorAll('script[src]')].map(x => x.getAttribute('src').split('?')[0]);
+  assert.ok(s.indexOf('deals.js') > -1 && s.indexOf('deals.js') < s.indexOf('side.js'), 'deals.js before side.js');
+  assert.ok(doc.querySelector('link[href^="deals.css"]'));
+  const {w, P, A} = load('https://local.test/crm/?p=deals&s=fix&f=late&o=Benas');
+  try { const d2 = new JSDOM(P.view({rows: ROWS}, A)).window.document, segs = [...d2.querySelectorAll('.dl-bar .dl-segs')[0].querySelectorAll('a')];
+    assert.deepEqual(segs.map(a => a.textContent), ['Board', 'Fix list', 'Reports']);
+    assert.equal(segs[0].dataset.hbX, 'o=Benas', 'Board keeps the owner, drops the fix filter');
+    assert.equal(segs[2].dataset.hbX, 's=reports&o=Benas'); } finally { w.close(); }
+});
