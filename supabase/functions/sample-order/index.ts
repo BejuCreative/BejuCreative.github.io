@@ -115,9 +115,11 @@ Deno.serve(async (req) => {
 
   // 1) once a day per email: the dedupe row decides whether steps 2-4 run
   const day = now.toISOString().slice(0, 10);
+  const dkey = `sample_ordered|${ord.email}|${day}`;
+  const feData: Record<string, unknown> = { tags: tg, owner: own, subscribers: ord.subscribers, audit_id: String(a.audit_id ?? "").slice(0, 80) || null, ip_h: ipH };
   const fe = await sb("funnel_events?on_conflict=dedupe_key", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({ email: ord.email, event: "sample_ordered", stage: g.review ? "review" : "ordered", source: ord.mode, tier: g.tier,
-      data: { tags: tg, owner: own, subscribers: ord.subscribers, audit_id: String(a.audit_id ?? "").slice(0, 80) || null, ip_h: ipH }, dedupe_key: `sample_ordered|${ord.email}|${day}` }) }).catch(() => null);
+      data: feData, dedupe_key: dkey }) }).catch(() => null);
   const fresh = fe && fe.ok ? ((await fe.json().catch(() => [])) as unknown[]).length > 0 : true;   // table error: still hand off
   if (!fresh) return out({ ok: true, dup: true });
 
@@ -131,7 +133,7 @@ Deno.serve(async (req) => {
       const ins = await sb("pipeline", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ email: ord.email, name: row.Name,
         show: row["Show / channel"], owner: own, inbox: row.Inbox, status: row.Status, yes_at: now.toISOString(),
         due_at: new Date(now.getTime() + 864e5).toISOString(), next_action: row["Next action"], notes: row.Notes, source: "sample-quiz" }) });
-      done.samples = ins.ok ? "crm" : "crm_failed";
+      done.samples = ins.ok ? "crm" : "crm_failed:" + ins.status;
       try {
         const tok = await googleToken();
         const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env("TEAM_SHEET_ID")}/values/${encodeURIComponent("'Samples'!A:Q")}:append?valueInputOption=RAW`,
@@ -140,7 +142,7 @@ Deno.serve(async (req) => {
         done.samples += r.ok ? "+sheet" : "+sheet_failed";
       } catch { done.samples += "+sheet_failed"; }
     }
-  } catch { done.samples = "failed"; }
+  } catch (e) { done.samples = "failed:" + String(e).slice(0, 80); }
   // 3) GHL
   const hook = env("GHL_SAMPLE_WEBHOOK");
   if (hook) {
@@ -157,6 +159,9 @@ Deno.serve(async (req) => {
   }
   // 4) Slack: hot orders and founder reviews
   done.slack = g.tier === "hot" || g.review ? await slack(slackText(ord, g, own)) : "none";
+  // 12-21: each step's outcome is kept on the order's funnel row, so a missing Samples row can be traced without function logs
+  await sb(`funnel_events?dedupe_key=eq.${encodeURIComponent(dkey)}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ data: { ...feData, done } }) }).catch(() => null);
   if (Object.values(done).some(v => /failed/.test(v))) console.error("sample-order", ord.email.replace(/^(.).*@/, "$1***@"), JSON.stringify(done));
   return out({ ok: true, tier: g.tier, review: g.review });
 });
