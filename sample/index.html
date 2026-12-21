@@ -6,7 +6,7 @@
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://bejucreative.digital/sample/">
 <title>Your first Short · BEJÚ Creative</title>
-<meta name="description" content="Order your first Short, made from one of your own videos, in the style you pick.">
+<meta name="description" content="Your first Short, on us: made from one of your own videos, in the style you pick. No payment, no card.">
 <meta name="theme-color" content="#232A10">
 <meta property="og:title" content="Your first Short · BEJÚ Creative">
 <meta property="og:description" content="Made from one of your own videos, in the style you pick.">
@@ -221,7 +221,7 @@ footer a{color:inherit}
     <button class="back" id="back" type="button">← Back</button>
     <span class="step-n" id="stepn"></span>
   </div>
-  <div class="bar" id="barRow" hidden><div role="progressbar" aria-label="Order progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barWrap" class="lm-progress"><i id="bar"></i></div></div>
+  <div class="bar" id="barRow" hidden><div role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barWrap" class="lm-progress"><i id="bar"></i></div></div>
 </header>
 
 <main id="app">
@@ -230,17 +230,17 @@ footer a{color:inherit}
   <!-- intro: copy set per mode in JS. Inbound starts by pasting the channel here; cold and audit get one button -->
   <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
     <div class="lm-rise">
-      <h1 id="h-intro">Your first Short, made from your own video.</h1>
-      <p class="lede" id="lede">Made by our editors. In your inbox within 24 hours, on us.</p>
+      <h1 id="h-intro">Your first Short, on us.</h1>
+      <p class="lede" id="lede">Made from your own video by our editors. No payment, no card. Takes 2 minutes, and it lands in your inbox within 24 hours.</p>
       <div id="knownBox"></div>
       <form class="go paste field" id="introForm" novalidate hidden>
         <label class="sr" for="introLink">Your YouTube channel, or the link to any one of your videos</label>
         <input class="lm-input" id="introLink" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" enterkeyhint="go">
-        <button class="lm-btn" type="submit" id="introGo">Start my order
+        <button class="lm-btn" type="submit" id="introGo">Make my Short
           <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
       </form>
       <div class="go" id="startWrap">
-        <button class="lm-btn" type="button" id="start"><span id="startT">Start my order</span>
+        <button class="lm-btn" type="button" id="start"><span id="startT">Make my Short</span>
           <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
       </div>
       <p class="err" id="introErr" role="alert"></p>
@@ -442,7 +442,7 @@ footer a{color:inherit}
   <section class="screen done lm-sheet" data-s="done" aria-labelledby="h-done">
     <div class="lm-rise">
       <div class="seal" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.4l3.2 3.1L14 5.6"/></svg></div>
-      <h1 id="h-done">Your Short is being made.</h1>
+      <h1 id="h-done">You're in. We're making your Short now.</h1>
       <p class="lede" id="doneLede"></p>
       <ol class="next" id="doneNext">
         <li><span>01</span><div><b>We pick the moment</b></div></li>
@@ -645,7 +645,7 @@ footer a{color:inherit}
     // the last screen places the order
     $$(".screen [data-next]").forEach(b => {
       const n = b.closest(".screen").dataset.s;
-      b.textContent = isLast(n) ? (MODE === "cold" ? "Send to my editor" : "Place my order") : "Continue";
+      b.textContent = isLast(n) ? (MODE === "cold" ? "Send to my editor" : "Get my Short") : "Continue";
     });
   }
   addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
@@ -705,8 +705,8 @@ footer a{color:inherit}
       $("#gets").hidden = true;
     } else if (MODE === "audit") {
       $("#h-intro").textContent = f ? `${f}, let's make your first Short.` : "Let's make your first Short.";
-      $("#lede").textContent = "Your channel is already in. In your inbox within 24 hours, on us.";
-      $("#startT").textContent = "Start my order";
+      $("#lede").textContent = "Your channel is already in. No payment, no card. In your inbox within 24 hours, on us.";
+      $("#startT").textContent = "Make my Short";
       $("#fine").textContent = "No card · No call · 1 minute";
     } else if (!resumeAt) {
       // inbound: typing the channel on the first screen is the start (same as the audit)
@@ -959,7 +959,7 @@ footer a{color:inherit}
   }
   function doneScreen(a) {
     const f = cap1((a.name || "").split(/\s+/)[0] || "");
-    $("#h-done").textContent = f ? `Thank you, ${f}. Your Short is being made.` : "Your Short is being made.";
+    $("#h-done").textContent = f ? `You're in, ${f}. We're making your Short now.` : "You're in. We're making your Short now.";
     $("#doneLede").innerHTML = MODE === "cold"
       ? "Your editor has your notes now. Your Short reaches <b>" + esc(a.email) + "</b> as soon as it's ready."
       : a.review ? "Our team reviews every request and replies to <b>" + esc(a.email) + "</b> within 24 hours."
