@@ -120,7 +120,7 @@ void main(){
     const li = items.findIndex(([, h]) => h.startsWith('/portal/'));
     if (li >= 0) items.splice(li + 1, 0, ['Sign up', '/portal/#/signup']);
     sheet.innerHTML = '<nav aria-label="Menu">' + items.map(([t, h], k) => `<a href="${h}" style="--k:${k}">${t}</a>`).join('') + '</nav>' +
-      '<div class="row"><a class="btn primary" href="/apply/">Apply for a free sample</a><a class="btn glass" href="https://cal.com/beju-creative/15min-call">Book a call</a></div>';
+      '<div class="row"><a class="btn primary" href="/sample/?src=home">Get your first Short, on us</a><a class="btn glass" href="https://cal.com/beju-creative/15min-call">Book a call</a></div>';
     document.body.append(sheet);
     const root = document.documentElement;
     const set = open => { root.classList.toggle('menu-open', open); btn.setAttribute('aria-expanded', String(open)); btn.setAttribute('aria-label', open ? 'Close the menu' : 'Open the menu'); };
