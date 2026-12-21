@@ -145,10 +145,20 @@ function splitDone(items) {
    sent or approved, and only real video work: kind 'other' (booklet, thumbnails) and retired items (batch_key "Retired …") never count.
    An order's Shorts = its folder's batch, else the client's one batch dated the order's opening day (UTC or Vilnius), size match first. */
 const RETIRED = i => /^Retired\b/i.test(i.batch_key || "");
-const countable = i => i.kind !== "other" && !RETIRED(i);
+const countable = i => i.kind !== "other" && !RETIRED(i) && !/\bnot counted\b/i.test(i.title || "");   // 12-22: "(redo, not counted in pack)" titles are out
 /* SIMAS 12-20: "made" = every FINISHED Short (ready, sent or approved; scheduled / posted ones are sent), not only what the client has. */
 const MADE = new Set(["ready", "sent", "approved"]);
-const madeOf = items => collapse(items.filter(countable)).filter(i => MADE.has(i.status)).length;
+/* 12-22 (Hub night job): the count read only "Short N" titles, so named videos counted once per version and Reels never folded. Now one key per
+   video, the same rule as public.order_file_slot() and cycle_count.py: its number (Short / Reel / Clip / Video N, "3 Title", "Name - 3 - Title"),
+   else its name without version / format words. The newest version decides the status. The board's cards still fold with collapse(). */
+const VWORD = /\((v\d[^)]*|new( (look|edit|cut|version)[^)]*)?|revis(ed|ion)[^)]*|previous version[^)]*|fixed|[^)]*(freeze|frozen)[^)]*|4k|web|vertical|square|horizontal|\d+x\d+|youtube( \d+x\d+)?|(face-first )?split|face-first|candidate|redo[^)]*|clean( (edit|captions?|version)[^)]*)?|final)\)|\bv\d+(\.\d+)?\b|\bnew\b(?=\s*(v\d|$))/g;   // "(Berlin)" stays: it names another video
+const vidKey = i => { const t = String(i.title || "").replace(/\.(mp4|mov|m4v)$/i, ""), m = /\b(?:short|reel)\s*#?\s*(\d{1,4})\b/i.exec(t) || /^\s*(\d{1,2})\s+\D/.exec(t) || /\b(?:clip|video)\s*#?\s*(\d{1,4})\b/i.exec(t) || /\s-\s0*(\d{1,3})\s-\s/.exec(t);
+  return !i.batch_key ? "i" + i.id : `${i.client_id || "n:" + lc(i.client_name)}|${i.batch_key}|${m ? +m[1] : lc(t).replace(VWORD, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`; };
+function videosOf(items) {
+  const g = new Map(); items.filter(countable).forEach(i => { const k = vidKey(i); (g.get(k) || g.set(k, []).get(k)).push(i); });
+  return [...g.values()].map(vs => { vs.sort((a, b) => verOf(b) - verOf(a) || b.id - a.id); return { ...vs[0], hist: vs.slice(1) }; });
+}
+const madeOf = items => videosOf(items).filter(i => MADE.has(i.status)).length;
 const madeAt = i => Math.min(...[i, ...(i.hist || [])].map(v => ms(v.sent_at) || ms(v.approved_at) || ms(v.status_at)).filter(Boolean));
 const VDAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius", year: "numeric", month: "2-digit", day: "2-digit" });
 function batchFor(items, o) {
@@ -160,14 +170,16 @@ function batchFor(items, o) {
 }
 /* SIMAS 12-20: a monthly order without its own folder counts every finished Short made in its PAID window [paid day, period end),
    whole UTC days, samples out (e.g. one 80-Short cycle spans many batches). An order with a folder counts that folder's batch only. */
+/* 12-22: never lower than order_progress.delivered (the proof ledger or the folder's files, whichever is higher): an order whose videos sit in
+   several folders is only complete there. Samples and "(clean)" files are never an order's Shorts. */
 function orderDone(items, o) {
-  const s = ms(o.opened_at), e = ms(o.period_end);
+  const s = ms(o.opened_at), e = ms(o.period_end), led = +o.delivered || 0;
+  const mine = (items || []).filter(i => String(i.client_id) === String(o.client_id) && !/\bsample\b|\(clean\)/i.test(i.title || ""));
   if (o.kind === "monthly" && !o.folder && s && e) {
     const s0 = Math.floor(s / 864e5) * 864e5, e0 = Math.floor(e / 864e5) * 864e5;
-    const mine = (items || []).filter(i => String(i.client_id) === String(o.client_id) && countable(i) && !/sample/i.test(i.batch_key || ""));
-    return collapse(mine).filter(i => { if (!MADE.has(i.status)) return false; const t = madeAt(i); return t >= s0 && t < e0; }).length;
+    return Math.max(led, videosOf(mine.filter(i => !/sample/i.test(i.batch_key || ""))).filter(i => { if (!MADE.has(i.status)) return false; const t = madeAt(i); return t >= s0 && t < e0; }).length);
   }
-  const k = batchFor(items, o); return k == null ? null : madeOf(items.filter(i => String(i.client_id) === String(o.client_id) && i.batch_key === k)); }
+  const k = batchFor(items, o); return k == null ? (led || null) : Math.max(led, madeOf(mine.filter(i => i.batch_key === k))); }
 function colOf(items) {
   if (items.some(i => i.status === "changes")) return "changes";
   return COLS.map(c => c[0]).filter(c => c !== "changes").reduce((a, c) => items.some(i => sOf(i.status) === c) && (a == null || ORDER[c] < ORDER[a]) ? c : a, null) || "building";
@@ -680,5 +692,5 @@ document.addEventListener("click", ev => {
 
 (window.BEJU_CLIENT_BOARD = window.BEJU_CLIENT_BOARD || {}).load = load;
 window.BEJU_CLIENT_BOARD.bar = bar;
-Object.assign(window.BEJU_CLIENT_BOARD, { collapse, countable, madeOf, batchFor, orderDone, statsOf, items: () => ITEMS });   // 12-06: the shared count (side.js, perf.js, funnel.js)
+Object.assign(window.BEJU_CLIENT_BOARD, { collapse, countable, madeOf, videosOf, batchFor, orderDone, statsOf, items: () => ITEMS });   // 12-06: the shared count (side.js, perf.js, funnel.js)
 })();

@@ -139,7 +139,7 @@ const held = () => { const a = document.activeElement; return !!($(".cl-oe, .cnf
 function startTimer() { stopTimer(); TIMER = setInterval(() => { if (!document.hidden && PAGE !== "dashboard" && !DRAG && !SAVING && !EDIT && !held()) renderPage(true, true); }, 5 * 60000); }   // an open Fix / call-notes form is never wiped
 function stopTimer() { if (TIMER) clearInterval(TIMER); TIMER = null; }
 /* 12-19 live tracking: repaint the open page when live.js reports a change in a table it shows (throttled). */
-const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes: ["ai_jobs", "ai_handoffs", "sync_status"], ai: ["ai_jobs", "ai_handoffs"], automations: ["job_runs", "launchd_state", "sync_status"], integrations: ["sync_status", "ops_heartbeats", "ops_alerts"], overview: ["ai_jobs"] };
+const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes: ["ai_jobs", "ai_handoffs", "sync_status"], ai: ["ai_jobs", "ai_handoffs", "ops_alerts", "launchd_state"], automations: ["job_runs", "launchd_state", "sync_status"], integrations: ["sync_status", "ops_heartbeats", "ops_alerts"], overview: ["ai_jobs"] };
 /* r4 fix: the business pages also repaint within about a minute of a change in a table they show (live.js polls these once a minute) */
 [["overview", ["payments", "obligations", "calls", "orders", "pipeline", "retainers", "client_mood", "ghl_scheduled_posts"]], ["jobs", ["pipeline", "orders", "obligations", "payments", "scopes"]], ["job", ["pipeline", "orders", "obligations", "payments", "scopes", "calls"]],
   ["clientlist", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries"]], ["clients", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]], ["client", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]],
@@ -898,7 +898,7 @@ async function loadClients() {
     const waitRow = pipe.find(q => mine(q) && /wait|their ok|on ok\b|approv|footage|awaiting|\bsends\b|next episode|check-?in sent|only if .{0,20}write|until (he|she|they)/i.test(q.next_action || "")), waiting = waitRow ? String(waitRow.next_action).slice(0, 120) : "";
     /* 11-19 late (Simas): a past client's open pack is not "in progress"; a next action that says "parked" is Parked, not waiting. */
     const parked = pipe.some(q => mine(q) && /\bparked\b/i.test(q.next_action || ""));
-    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), revised: +o.revised || 0, inrev: +o.in_revision || 0,
+    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), led: +o.delivered || 0, revised: +o.revised || 0, inrev: +o.in_revision || 0,
       exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, folder: o.folder || "" }));
     all0.forEach(o => { o.st = o.status === "complete" ? "finished" : o.status !== "open" ? o.status : cat === "past" ? "past" : o.kind === "custom" ? "custom" : o.bought == null ? "unknown" : parked ? "parked" : waiting ? "waiting" : o.done === 0 ? "notstarted" : "progress"; });
     const packs = all0.filter(o => o.status !== "legacy"), legacy = all0.filter(o => o.status === "legacy" && (o.folder || o.bought != null || o.done));

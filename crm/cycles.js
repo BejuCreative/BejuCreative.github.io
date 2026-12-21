@@ -6,7 +6,7 @@
      Cycle start = the Stripe payment of the plan's amount at the start of that period (± 3 days); none found = the computed start.
    - Used = the client's Shorts first delivered inside [start, end): client_items ready / sent / approved (SIMAS 12-20), versions folded (clientboard.js
      collapse + countable, the board's one count), dated by the first version's sent_at (else approved_at, else status_at), by whole UTC day.
-     "Reel N" versions fold like "Short N".
+     Versions fold by clientboard.js videosOf (numbers and names).
      Batches of the client's one-off packs and "Samples & extras" do not count against the plan. Owed = the plan size the page shows.
    - Renewal colour: ≤ 7 days left = amber (o), ≤ 3 = red (r). A one-off pack has no timer: "pack: X / Y delivered".
    scripts/retention_touch.py mirrors this math for the daily board card (keep the two in step). */
@@ -33,12 +33,11 @@ function subCycle(r, pays, now) {
 }
 /* the client's Shorts first delivered in [s, e); skip = batch keys that belong to the client's one-off packs */
 function usedIn(items, clientId, s, e, skip) {
-  const CB = window.BEJU_CLIENT_BOARD; if (!items || !CB || !CB.collapse) return null;
-  const mine = items.filter(i => String(i.client_id) === String(clientId) && CB.countable(i) && !/sample/i.test(i.batch_key || "") && !(skip && skip.has(i.batch_key)))
-    .map(i => /\bReel\s+\d+\b/i.test(i.title || "") ? { ...i, title: String(i.title).replace(/\bReel(\s+\d+)\b/i, "Short$1") } : i);   // "Reel 3 v2" folds like "Short 3 v2"
+  const CB = window.BEJU_CLIENT_BOARD; if (!items || !CB || !CB.videosOf) return null;
+  const mine = items.filter(i => String(i.client_id) === String(clientId) && CB.countable(i) && !/sample/i.test(i.batch_key || "") && !(skip && skip.has(i.batch_key)));   // 12-22: videosOf folds Reels, named videos and versions
   const first = i => Math.min(...[i, ...(i.hist || [])].map(v => ms(v.sent_at) || ms(v.approved_at) || ms(v.status_at)).filter(Boolean));
   const s0 = Math.floor(s / DAY) * DAY, e0 = Math.floor(e / DAY) * DAY;   // whole UTC days: many sent_at are day-only (10:00), the payment day counts in full
-  return CB.collapse(mine).filter(i => { if (!MADE.has(i.status)) return false; const t = first(i); return t >= s0 && t < e0; }).length;
+  return CB.videosOf(mine).filter(i => { if (!MADE.has(i.status)) return false; const t = first(i); return t >= s0 && t < e0; }).length;
 }
 /* the cycle of one Clients-page client c (c.ret, c.plan, c.cur, c.packs, c.cat); pays = all payment rows, items = client_items */
 function of(c, pays, items, now) {
@@ -46,7 +45,9 @@ function of(c, pays, items, now) {
   if (c.ret) { const cy = subCycle(c.ret, pays.filter(p => p.client_id === c.id || (c.emails || []).some(e => String(e).toLowerCase() === String(p.email || "").toLowerCase())), now);
     if (!cy) return null;
     const skip = new Set((c.packs || []).filter(o => o.kind !== "monthly" && o.folder).map(o => o.folder));
-    cy.used = usedIn(items, c.id, cy.start, cy.end, skip); cy.owed = c.plan && c.plan.shorts != null ? +c.plan.shorts : null; return cy; }
+    cy.used = usedIn(items, c.id, cy.start, cy.end, skip);
+    if (c.plan && c.plan.order && Math.abs(ms(c.plan.order.opened) - cy.start) <= 3 * DAY) cy.used = Math.max(cy.used || 0, +c.plan.order.led || 0);   // same paid cycle: never below the order's proven count (not the board's, which can hold one-off packs)
+    cy.owed = c.plan && c.plan.shorts != null ? +c.plan.shorts : null; return cy; }
   if (c.cat !== "past" && c.cur && c.cur.open) return { pack: true, done: c.cur.done, bought: c.cur.bought };
   return null;
 }

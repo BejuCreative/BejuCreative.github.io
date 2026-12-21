@@ -9,6 +9,9 @@
                               paid within 14 d of exposure, conversion, immature until 14 d have passed
      public.obligations       12-19 Astra #4: dated obligations from payments (scripts/obligations_from_payments.py): overdue,
                               missed (14 d) and due in the next 7 days
+     Control Room (12-22, Simas "upgrade the CRM"): five blocks on top = alarms, needs you, tabs, plan usage, deadlines. They also read
+     public.ops_alerts, public.launchd_state, sync_status (watcher heartbeats) and public.agent_status (open tabs + plan usage of the Mac,
+     scripts/control_room_sync.py every 5 min). Every block shows its data's age and turns red when that data is old, so a dead Mac never looks healthy.
    READ-ONLY: nothing here writes or sends. Registered with side.js through window.BEJU_SIDE_PAGES (loads before side.js).
    CSP: no inline styles; look in aiwork.css. */
 (() => {
@@ -19,6 +22,64 @@ const ago = iso => { if (!iso) return "—"; const h = (Date.now() - new Date(is
 const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Vilnius", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 const SIDE = { simas: "Simas", benas: "Benas" };
 const safe = u => /^https:\/\//i.test(u || "") ? u : "";
+const MIN = 6e4, ms = t => t ? +new Date(t) || 0 : 0;
+/* The five blocks, pure (tests/control-room.test.cjs). x.waiting = the "waits on a founder" rows (null = could not read).
+   Each: { key, title, red, at (ms, 0 = no data), lim (minutes until old), rows: [{ t, s, lv: "r"|"o"|"", a }], ok (line when empty) } */
+const WATCH = ["watch_replies", "watch_claude_sync", "forms_responses"];   // the three selfcheck.py FRESH also expects
+function room(x, now) {
+  const hb = (x.hb || []).filter(r => /^hb:/.test(r.name)), ld = x.launchd || [], ag = x.agents || [], ago1 = t => ago2(now - ms(t));
+  const lead = Math.max(0, ...ld.map(r => ms(r.seen_at))), al = [];
+  if (!x.alerts) al.push({ t: "Could not read the cloud alarms", s: "", lv: "r" });
+  if (!x.launchd) al.push({ t: "Could not read the Mac's jobs", s: "", lv: "r" });
+  if (!x.hb) al.push({ t: "Could not read the watchers", s: "", lv: "r" });
+  (x.alerts || []).filter(r => !r.closed_at).forEach(r => al.push({ t: cut2(r.text || r.key, 160), s: `open for ${ago1(r.opened_at)}`, lv: "r" }));
+  if (x.launchd && now - lead > 40 * MIN) al.push({ t: lead ? "The Mac has stopped reporting its jobs" : "The Mac never reported its jobs", s: lead ? `last report ${ago1(lead)} ago: asleep, offline or shutting down` : "", lv: "r" });
+  if (x.hb) WATCH.filter(n => !hb.some(r => r.name === "hb:simas:" + n)).forEach(n => al.push({ t: `Watcher never reported: ${n.replace(/_/g, " ")}`, s: "", lv: "r" }));
+  hb.filter(r => r.ok === false && now - ms(r.ran_at) <= 20 * MIN).forEach(r => al.push({ t: `Watcher reports an error: ${r.name.split(":").pop().replace(/_/g, " ")}`, s: "", lv: "r" }));
+  hb.filter(r => now - ms(r.ran_at) > 20 * MIN).forEach(r => al.push({ t: `Watcher silent: ${r.name.split(":").pop().replace(/_/g, " ")}`, s: `last sign ${ago1(r.ran_at)} ago`, lv: "r" }));
+  /* running now = the old exit code no longer matters; a row the last reports left out = the job was unloaded (shown for a day; one-off jobs are not) */
+  ld.filter(r => r.last_exit && !r.running && lead - ms(r.seen_at) < 40 * MIN).forEach(r => al.push({ t: `Job failed: ${r.label.replace(/^com\.(beju\.)?/, "")}`, s: `last exit code ${r.last_exit}`, lv: "r" }));
+  ld.filter(r => { const d = lead - ms(r.seen_at); return d >= 40 * MIN && d < DAY && !/once/i.test(r.label); }).forEach(r => al.push({ t: `Job no longer loaded: ${r.label.replace(/^com\.(beju\.)?/, "")}`, s: `last seen ${ago1(r.seen_at)} ago`, lv: "o" }));
+  const need = (x.waiting || []).map(w => ({ t: w.t, s: w.s, a: w.a, lv: now - ms(w.at) > DAY ? "r" : "o" }));
+  if (!x.waiting) need.push({ t: "Could not read Needs your OK", s: "", lv: "r" });
+  if ((x.miss || []).some(n => n !== "scorecard" && n !== "obligations")) need.unshift({ t: "This list is not complete", s: `could not read: ${x.miss.join(", ")}`, lv: "r" });
+  const us = ag.filter(r => /:usage:/.test(r.id)), tb = ag.filter(r => /:ctab:/.test(r.id)), feed = ag.find(r => /:room$/.test(r.id)), agAt = feed ? ms(feed.updated_at) : 0;
+  const by = {}; tb.forEach(r => { const l = r.detail && r.detail.lane; if (l) (by[l] = by[l] || []).push(r); });
+  const tabs = Object.entries(by).filter(([, v]) => v.length > 1).map(([l, v]) => ({ t: `${v.length} tabs do the same work: ${l}`, s: v.map(r => r.title).join(" + ") + ". Close one.", lv: "r" }))
+    .concat(tb.filter(r => r.state === "working").concat(tb.filter(r => r.state !== "working")).map(r => ({ t: r.title, s: `${r.state === "working" ? "working" : "idle"} · ${ago1(r.since)}`, lv: "", on: r.state === "working" })));
+  if (!x.agents) tabs.unshift({ t: "Could not read the tabs", s: "", lv: "r" });
+  else if (feed && feed.state === "error") tabs.unshift({ t: "The Mac could not read all tabs", s: feed.step || "", lv: "r" });
+  const usage = us.map(r => { const at = ms(r.detail && r.detail.read_at) || ms(r.since), old = now - at > 12 * 60 * MIN;
+    return { t: `${r.title}: ${r.progress}% of the week`, s: `read ${ago2(now - at)} ago${r.detail && r.detail.resets ? ` · resets ${r.detail.resets}` : ""}${old ? " · old reading" : ""}`, lv: r.progress >= 80 || old ? "r" : r.progress >= 60 ? "o" : "" }; });
+  if (!usage.length) usage.push({ t: "No usage reading", s: "a Claude tab records it", lv: "r" });
+  const grp = new Map(); (x.oblig || []).filter(o => o.status === "open" && o.due_at && ms(o.due_at) < now + DAY).forEach(o => { const late = ms(o.due_at) < now, k = `${late}|${(o.clients && o.clients.name) || "?"}|${o.kind}`; (grp.get(k) || grp.set(k, []).get(k)).push(o); });
+  const dl = [...grp.values()].map(v => { const o = v[0], late = ms(o.due_at) < now, c = (o.clients && o.clients.name) || "?";
+    return { t: v.length > 1 ? `${c}: ${v.length} ${KIND[o.kind] || o.kind}${late ? " late" : " due"}` : `${c}: ${o.title}`, s: late ? `late by ${ago1(o.due_at)}` : `due in ${ago2(ms(o.due_at) - now)}`, lv: late ? "r" : "", at: ms(o.due_at) }; }).sort((a, b) => a.at - b.at);
+  (x.jobs || []).filter(j => j.status === "failed").forEach(j => dl.push({ t: `Job failed: ${j.title || j.id}`, s: `${ago1(j.updated_at)} ago`, lv: "r" }));
+  if (!x.oblig) dl.unshift({ t: "Could not read the deadlines", s: "", lv: "r" });
+  if (!x.jobs) dl.unshift({ t: "Could not read the AI jobs", s: "", lv: "r" });
+  if (x.jobsOk === false) dl.unshift({ t: "The last AI job sync failed", s: "the jobs below can be out of date", lv: "r" });
+  const run = (x.jobs || []).filter(j => j.status === "running"); if (run.length) dl.push({ t: `${run.length} AI job${run.length > 1 ? "s" : ""} running`, s: cut2(run.map(j => j.title || j.id).join(" · "), 140), lv: "" });
+  const B = [["alarms", "Alarms", al, lead, 40, "No alarm is on."], ["needs", "Needs you", need, ms(x.at), 15, "Nothing waits for a founder."],
+    ["tabs", "Claude tabs on the Mac", tabs, agAt, 15, "No tab is open."], ["usage", "Plan usage", usage, agAt, 15, ""], ["dead", "Next 24 hours", dl, ms(x.jobsAt), 40, "Nothing due."]];
+  return B.map(([key, title, rows, at, lim, ok]) => ({ key, title, rows, at, lim, ok, red: rows.some(r => r.lv === "r") || now - at > lim * MIN }));
+}
+const KIND = { video: "videos", posting_day: "posts", promise: "promises", report: "reports", renewal: "renewals", onboarding: "onboardings", posting_setup: "posting setups" };
+const ago2 = d => hrs(Math.max(0, d) / 36e5);
+const asOf = (at, lim, now) => !at ? "no data yet" : now - at < 90e3 ? "as of now" : `as of ${ago2(now - at)} ago${now - at > lim * MIN ? " · OLD DATA" : ""}`;
+function roomHtml(blocks, now, esc) {
+  const li = r => `<li class="${r.lv ? "cr-" + r.lv : ""}${r.on ? " cr-on" : ""}"><span><b>${esc(r.t)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ""}</span>${r.a || ""}</li>`;
+  return `<section class="cr" aria-label="Control Room">${blocks.map(b => { const bad = b.rows.filter(r => r.lv === "r").length, top = b.rows.slice(0, 5), more = b.rows.slice(5);
+    return `<div class="card sp-card cr-b${b.red ? " cr-red" : ""}" data-key="${b.key}" data-at="${b.at}" data-lim="${b.lim}" data-bad="${bad}"><header><h2 class="aw-h">${esc(b.title)}</h2><span class="cr-at">${esc(asOf(b.at, b.lim, now))}</span></header>
+      ${b.rows.length ? `<ul class="aw-list cr-ls">${top.map(li).join("")}</ul>${more.length ? `<details class="w2-fold cr-more"><summary>${more.length} more</summary><ul class="aw-list cr-ls">${more.map(li).join("")}</ul></details>` : ""}` : `<p class="mut aw-none">${esc(b.ok)}</p>`}</div>`; }).join("")}</section>`;
+}
+/* an open page keeps telling the truth: the ages move every 30 s, a block goes red when its data gets old, and the page reads again every 5 min */
+let TICK = Date.now();
+if (typeof setInterval === "function" && typeof document !== "undefined") setInterval(() => {
+  const el = document.querySelectorAll(".cr-b[data-at]"), now = Date.now(); if (!el.length) { TICK = now; return; }
+  el.forEach(e => { const at = +e.dataset.at, lim = +e.dataset.lim; e.querySelector(".cr-at").textContent = asOf(at, lim, now); e.classList.toggle("cr-red", +e.dataset.bad > 0 || now - at > lim * MIN); });
+  if (!document.hidden && now - TICK > 5 * MIN) { TICK = now; dispatchEvent(new CustomEvent("beju:live", { detail: { table: "ai_jobs" } })); }
+}, 30000);
 const cut2 = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
 async function load(A) {
@@ -35,12 +96,21 @@ async function load(A) {
     A.sb().from("obligations").select("id,kind,title,due_at,owner,status,proof,note,handoff_id,clients(name)")
       .or(`and(status.eq.missed,due_at.gte.${back}),and(status.eq.open,due_at.lte.${soon})`).order("due_at", { ascending: true }).limit(200),
   ]);
-  for (const r of [h, j, sc, ob]) if (r.error) throw r.error;
+  /* 12-22: one failed read never takes the whole page down: its block says so in red */
+  const miss = [[h, "hand-offs"], [j, "AI jobs"], [sc, "scorecard"], [ob, "obligations"]].filter(([r]) => r.error).map(x => x[1]);
+  if (miss.length === 4) throw h.error;
   const ex = await A.sb().from("experiment_summary").select("experiment,arm,n,exposed,paid_14d,rate_pct,immature,mature,paid_14d_mature,first_exposed,arm_mismatch")
     .order("experiment").order("arm").limit(50);   // optional: the page still loads if the view is missing
   /* 12-19 wave 2: "Waiting on a founder" uses the same queue as Needs your OK (approvals + reply drafts), so the counts match */
   const [ap, dr] = await Promise.all([A.all("approvals", "*", q => q.in("status", ["pending", "held"])).catch(() => null), A.all("drafts_waiting", "*").catch(() => null)]);
-  return { handoffs: h.data || [], jobs: j.data || [], score: sc.data || [], oblig: ob.data || [], exp: ex.error ? null : (ex.data || []),
+  /* 12-22 Control Room: a read that fails gives null = a red line on its block, never an empty "all good" */
+  const rd = q => Promise.resolve(q).then(r => r.error ? null : r.data || [], () => null);
+  const [alerts, launchd, hb, agents] = await Promise.all([
+    rd(A.sb().from("ops_alerts").select("key,text,opened_at,closed_at").is("closed_at", null).limit(50)),
+    rd(A.sb().from("launchd_state").select("label,running,last_exit,seen_at").limit(300)),
+    rd(A.sb().from("sync_status").select("name,ran_at,ok").or("name.like.hb:%,name.eq.ai_jobs").limit(50)),
+    rd(A.sb().from("agent_status").select("id,title,state,progress,since,detail,updated_at").eq("machine", "simas").eq("kind", "tab").limit(80))]);
+  return { alerts, launchd, hb, agents, miss, handoffs: h.data || [], jobs: j.data || [], score: sc.data || [], oblig: ob.data || [], exp: ex.error ? null : (ex.data || []),
     ap, dr, at: new Date().toISOString() };
 }
 
@@ -139,7 +209,7 @@ function view(d, A) {
     return `<div class="aw-side"><h3>${esc(SIDE[side])}'s Claude</h3>
       <div class="aw-nums"><span><b>${dn}</b>done</span><span class="${fl ? "dn" : ""}"><b>${fl}</b>failed</span><span><b>${wk}</b>working now</span><span><b>${hd}</b>hand-offs done</span></div>
       ${T.length ? fold(`See ${T.length} job${T.length > 1 ? "s" : ""}`, `<ul class="aw-list">${T.slice(0, 40).map(j => `<li><span>${esc(j.title || j.id)}</span>${jStatus(j)}<small>${esc(ago(j.updated_at))}</small></li>`).join("")}</ul>`) : `<p class="mut aw-none">Nothing reported today.</p>`}</div>`; };
-  const AQ = window.BEJU_APPROVALS && d.ap ? window.BEJU_APPROVALS.queue({ approvals: d.ap, drafts: d.dr, pipeline: (window.BEJU_CRM_REPLIES && window.BEJU_CRM_REPLIES.raw && window.BEJU_CRM_REPLIES.raw.pipeline) || [] }).items : null;
+  const AQ = window.BEJU_APPROVALS && d.ap && d.dr ? window.BEJU_APPROVALS.queue({ approvals: d.ap, drafts: d.dr, pipeline: (window.BEJU_CRM_REPLIES && window.BEJU_CRM_REPLIES.raw && window.BEJU_CRM_REPLIES.raw.pipeline) || [] }).items : null;
   const blocked = open.filter(h => h.status === "blocked");
   /* same rule as Supervisor's "Needs you": a tab (side + lane) whose job failed in 24 h and that has not run since */
   const LANE = { hub: "HQ", hq: "HQ", autopilot: "Autopilot", video: "Video editor", scraper: "Scraper", build: "Build tab", middleman: "Middleman" };
@@ -150,21 +220,20 @@ function view(d, A) {
     .concat(stuck.map(x => ({ t: `${SIDE[x.sd] || x.sd}'s ${LANE[x.ln] || x.ln} could not finish: ${x.f[0].title || x.f[0].id}`, s: `${x.f.length} failed in 24 h · last ${ago(x.f[0].updated_at)}`, a: `<a class="act" href="?p=claudes&amp;s=${esc(x.sd)}" data-hb-p="claudes" data-hb-x="s=${esc(x.sd)}">See</a>`, at: x.f[0].updated_at })))
     .concat(blocked.map(h => ({ t: `${SIDE[h.to_side] || h.to_side}'s Claude is stuck: ${h.title}`, s: `${h.result ? "Why: " + cut2(h.result, 140) + " · " : ""}since ${ago(h.updated_at || h.created_at)}`, a: "", at: h.updated_at })))
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
-  const waitSec = `<section class="card sp-card"><h2 class="aw-h">Waiting on a founder${wait.length ? ` · ${wait.length}` : ""}</h2>
-    ${wait.length ? `<ul class="aw-list aw-wait">${wait.slice(0, 15).map(x => `<li><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span>${x.a}</li>`).join("")}</ul>${wait.length > 15 ? `<p class="sp-note">${wait.length - 15} more in Needs your OK.</p>` : ""}`
-      : `<p class="mut aw-none">${AQ ? "Nothing waits for a founder." : "Could not read Needs your OK."}</p>`}
-    <p class="sp-note">Approvals, stuck hand-offs and tabs that could not finish. Big to-dos are on <a href="?p=supervisor" data-hb-p="supervisor">Supervisor</a>.</p></section>`;
+  const js = (d.hb || []).find(r => r.name === "ai_jobs") || {}, bad = n => (d.miss || []).includes(n);
+  const blocks = room({ alerts: d.alerts, launchd: d.launchd, hb: d.hb, agents: d.agents, waiting: AQ ? wait : null, oblig: bad("obligations") ? null : d.oblig, jobs: bad("AI jobs") ? null : d.jobs, jobsAt: js.ran_at, jobsOk: js.ok, miss: d.miss, at: d.at }, now);
   /* 12-19 round 4 (r4-pages): headline row from the numbers below (DS.md) */
   const I = n => window.BEJU_ICON ? window.BEJU_ICON(n) : "";
   const hl = (icon, tone, label, n, sub) => `<div class="ds-card ds-headline" data-tone="${tone}" data-tilt="3"><span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(icon)}</i><span>${esc(label)}</span></span><b class="ds-hl-num" data-count="aw.${icon}">${n}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span></div>`;
-  return `<div class="aw-wrap ds-page r4-pg"><div class="ds-hrow" data-stagger>
+  return `<div class="aw-wrap ds-page r4-pg">${roomHtml(blocks, now, esc)}
+  ${(d.miss || []).length ? `<p class="cr-miss">Could not read: ${esc(d.miss.join(", "))}. Those lists below are not complete.</p>` : ""}
+  ${fold("What each AI did today", `<div class="ds-hrow" data-stagger>
     ${hl("flag", wait.length ? "watch" : "ok", "Waiting on you", AQ ? wait.length : "—", AQ ? "big to-dos not counted: see Supervisor" : "could not read")}
     ${hl("bolt", "info", "AI jobs running now", run.length, runQ.length ? `${runQ.length} quiet ${QUIET_H} h+ not counted` : "")}
     ${hl("alert", failed.length ? "risk" : "ok", "AI jobs failed, 24 h", failed.length, "not cron runs: those are on Automations")}
     ${hl("arrow", over.length ? "watch" : "neutral", "Hand-offs open", open.length, over.length ? `<span class="r4-bad">${over.length} overdue</span>` : "")}
   </div>
-  <section class="card sp-card"><h2 class="aw-h">What each AI did today</h2><div class="aw-sides">${sideCol("simas")}${sideCol("benas")}</div></section>
-  ${waitSec}
+  <section class="card sp-card"><div class="aw-sides">${sideCol("simas")}${sideCol("benas")}</div></section>`)}
   ${fold(`Hand-offs between the Claudes · ${open.length} open${over.length ? `, ${over.length} overdue` : ""}`, `<div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${open.concat(done).map(hRow).join("") || `<tr><td colspan="5" class="mut">No open hand-offs.</td></tr>`}</tbody></table></div>
     <p class="sp-note">Table ai_handoffs. Done ones stay 24 h.</p>`)}
   ${fold(`All agent jobs, last 24 h · ${run.length} running${runQ.length ? `, ${runQ.length} quiet` : ""}, ${failed.length} failed`, `<div class="sp-scroll"><table class="sp-tbl aw-tbl">${head}<tbody>${jobs.map(jRow).join("") || `<tr><td colspan="5" class="mut">No job ran in the last 24 h.</td></tr>`}</tbody></table></div>
@@ -174,7 +243,7 @@ function view(d, A) {
 }
 
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).ai = {
-  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "What each AI did today, and what waits on you."],
-  src: () => ["ai_handoffs, ai_jobs, scorecard_weekly, experiment_summary, obligations", null], load, view
+  title: "AI work", head: ["AI <em class=\"sf\">work</em>", "Is anything broken, and what needs you."],
+  src: () => ["ops_alerts, launchd_state, agent_status, ai_jobs, obligations + 4 more", null], load, view, room
 };
 })();

@@ -27,8 +27,7 @@ const intake = c => /brief-intake$/.test(c.url), mirror = c => /formResponse$/.t
 const FORMS = [
   ['start?n=Test&e=' + email, 'start', { notes: 'Monday', pick_for_us: true }, 0, false],
   // 12-21: your-style/ is now a redirect to /sample/ (0e04a36, Benas), so its form cases are gone; /sample/ needs its own test.
-  ['apply#refer', 'referral', { ref_name: 'Test', ref_email: email, ref_who: 'Creator' }, 0, false],
-  ['apply', 'apply', { channel_url: 'example.test', email, cadence: true, sells: true, video: 'https://example.test', name: 'Test', phone: '1234567' }, 3, true],
+  // 12-21: apply/ (and apply/#refer) redirect to /sample/ too (366e45e, Benas), so those cases are gone as well.
 ];
 function opener(route, type, fields, steps) {
   return draft => {
