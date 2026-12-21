@@ -22,7 +22,9 @@ function since(w) {   // start of this week (Monday) / month in Vilnius, as a Da
   if (w === "all") return null;
   const k = vKey(new Date()), [y, mo, d] = k.slice(0, 10).split("-").map(Number), day = new Date(Date.UTC(y, mo - 1, d));
   if (w === "month") day.setUTCDate(1); else day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
-  return new Date(day.getTime() - 3 * 36e5);   // Vilnius is UTC+2/+3; 3 h early keeps the whole first day in
+  /* Astra 12-21: real Vilnius midnight (UTC+2 in winter, +3 in summer), not a fixed 3 h */
+  const at2 = new Date(day.getTime() - 2 * 36e5);
+  return vKey(at2).slice(11, 16) === "00:00" ? at2 : new Date(day.getTime() - 3 * 36e5);
 }
 
 async function load(A) {
@@ -56,12 +58,15 @@ function view(d, A) {
     <p class="ibd-mut">${mrr != null ? `Goal: MRR ${A.usd(mrr)} of ${A.usd(GOAL)}, ${A.usd(Math.max(0, GOAL - mrr))} to go. ` : ""}${anyEst ? "Some dates are estimates: GHL keeps no tag date, so a tag seen on the first sync counts from the day the contact was added." : ""}</p></section>`;
   /* 2. per video */
   const vids = [...new Set(rows.flatMap(r => (r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t))))].sort();
-  const vrow = v => { const R = rows.filter(r => (r.tags_ever || r.tags).includes(v)), kw = {};
+  /* Astra 12-21: a contact counts once, under the first video it came from (earliest bj-v-* date), so later videos never take its results */
+  const firstVid = r => (r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t)).sort((a, b) => String((r.ever_at || r.tag_at || {})[a] || "").localeCompare(String((r.ever_at || r.tag_at || {})[b] || "")) || a.localeCompare(b))[0];
+  const vrow = v => { const R = rows.filter(r => firstVid(r) === v), kw = {};
     R.forEach(r => (r.tags_ever || r.tags).filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
     const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
-    const c = s => R.filter(r => inP(stepAt(r, s))).length;
+    const vAt = r => { const x = String((r.ever_at || r.tag_at || {})[v] || "").split("|")[0]; return x ? new Date(x) : null; };
+    const c = s => R.filter(r => { const x = stepAt(r, s), va = vAt(r); return inP(x) && (!va || isNaN(va) || x.at >= va); }).length;   // Astra: nothing from before the video
     return `<tr><td><b>${esc(v.slice(5).toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c("bj-optin")}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
-  const videos = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Per video</h2><small class="ibd-mut">${W === "all" ? "all time" : W === "month" ? "this month" : "this week"}</small></div>
+  const videos = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Per video</h2><small class="ibd-mut">${W === "all" ? "all time" : W === "month" ? "this month" : "this week"} · each contact under the first video it came from</small></div>
     ${vids.length ? `<div class="ibd-tw"><table class="ibd-t"><thead><tr><th>Video</th><th>Keyword</th><th>Emails</th><th>Calls booked</th><th>Paid</th></tr></thead><tbody>${vids.map(vrow).join("")}</tbody></table></div>` : `<p class="ibd-mut">No video tags (bj-v-…) yet.</p>`}</section>`;
   /* lists */
   const nowK = vKey(new Date()), dayAgoK = vKey(new Date(Date.now() - 864e5)), bk = r => bookKey(r.cf && r.cf.booking_start_local);
@@ -76,12 +81,12 @@ function view(d, A) {
   const hand = (d.data.handoff_tags || []), handR = rows.filter(r => hand.some(t => has(r, t)));
   const bad = rows.filter(r => has(r, "bj-bad-email")), re = rows.filter(r => has(r, "bj-reengage"));
   const last = r => `<span class="ibd-c">Last message ${esc(when(r.last_msg_at))}</span>`;
-  const human = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Needs a human <span class="ibd-n">${noshow.length + unpaid.length + handR.length + bad.length}</span></h2></div>
+  const human = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Needs a human <span class="ibd-n">${new Set([...noshow, ...unpaid, ...handR, ...bad].map(r => r.id)).size}</span></h2></div>
     ${[["No-show, not rebooked", noshow, last], ["Call done 24 h+ ago, no payment", unpaid, r => `<span class="ibd-c">Call ${esc(r.cf.booking_start_local)}</span>`],
-       ["AI DM hand-offs and \"stop\" replies", handR, r => `<span class="ibd-c">${r.tags.includes("bj-dm-stop") ? "said stop · " : ""}Last message ${esc(when(r.last_msg_at))}</span>`, hand.length ? "None yet. The AI bot is not live." : "The hand-off tag is not set yet."], ["Bad email stuck in the DM", bad, last]].map(([l, R, c, why]) =>
+       ["AI DM hand-offs and \"stop\" replies", handR, r => `<span class="ibd-c">${r.tags.includes("bj-dm-stop") ? "said stop · " : ""}Last message ${esc(when(r.last_msg_at))}</span>`, hand.length ? "None yet." : "The hand-off tag is not set yet."], ["Bad email stuck in the DM", bad, last]].map(([l, R, c, why]) =>
       `<h3>${esc(l)} <span class="ibd-n">${R.length}</span></h3>${R.length ? `<ul class="ibd-l">${R.map(r => `<li><div class="ibd-who">${who(r)}</div>${c(r)}</li>`).join("")}</ul>` : `<p class="ibd-mut">${esc(why || "None.")}</p>`}`).join("")}</section>`;
   return `<div class="ibd">${funnel}${videos}
-    <div class="ibd-2">${list("Hot leads to act on today · score ≥ 15", hot, last, "No hot leads without a booked call.")}
+    <div class="ibd-2">${list("Hot leads to act on today · tag bj-hot", hot, last, "No hot leads without a booked call.")}
     ${list("Upcoming calls", calls, r => `<span class="ibd-c"><b>${esc(r.cf.booking_start_local)}</b>${r.cf.booking_status ? ` · ${esc(r.cf.booking_status)}` : ""}</span>`, "No calls booked.")}</div>
     ${human}${list("Re-engage pool", re, last, "Nobody in the re-engage pool.")}
     <p class="ibd-mut ibd-foot">GHL sub-account BJ, read-only, synced every 30 min. ${rows.length} funnel contacts shown${showTest ? " (test contacts included)" : ""}; test contacts and existing clients are hidden.</p></div>`;
