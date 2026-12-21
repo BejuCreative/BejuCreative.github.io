@@ -234,3 +234,15 @@ export function hotSlackText(i: { first: string; channel: string; price: string;
     quote(i.note.body),
   ].join("\n");
 }
+
+// 12-21 HQ: short money for email copy (GHL total_low_fmt/total_high_fmt). Under $10k: "$4,200"; under $1M: "$42.5k"
+// (one decimal only under $100k, trailing .0 dropped) or "$420k"; $1M and up: "$2.3M". Raw totals stay as they are.
+export function moneyShort(n: number): string {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  const trim = (x: number, d: number) => String(Number(x.toFixed(d)));
+  if (v < 10000) return "$" + v.toLocaleString("en-US");
+  const k = v / 1000;
+  if (k < 100 && Number(k.toFixed(1)) < 100) return "$" + trim(k, 1) + "k";
+  if (Math.round(k) < 1000) return "$" + Math.round(k) + "k";
+  return "$" + trim(v / 1e6, 1) + "M";
+}

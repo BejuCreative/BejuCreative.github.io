@@ -14,7 +14,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@^1";
 import { diag, fetchTranscripts, forModel, norm, verifyQuote, type Transcript } from "./captions.ts";
 import { preview } from "./gate.ts";
 import { allowedNumbers, lint } from "./lint.ts";
-import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, sellsText, REVENUE_LABEL, EDITOR_LABEL, total, weekly } from "./math.ts";
+import { clean, cleanLoose, fallbackNote, FREQ_FALLBACK, fmt, moneyShort, hotSlackText, lintNote, isoDurSec, LEADS_LABEL, LEAK, median, pct, money, POSTING_LABEL, PRICE, reach, safeEqual, score, SELLS_LABEL, sellsText, REVENUE_LABEL, EDITOR_LABEL, total, weekly } from "./math.ts";
 
 const MODEL = "claude-sonnet-5-5";
 const DAILY_CAP = Number(Deno.env.get("AUDIT_DAILY_CAP") ?? "100"); // NEW audits per UTC day, all visitors
@@ -383,7 +383,7 @@ async function ghlAuditApi(o: { email: string; first: string; tier: string; repo
   if (!tok || !loc) return "skipped";
   const h = { Authorization: `Bearer ${tok}`, Version: "2021-07-28", "Content-Type": "application/json", Accept: "application/json", "User-Agent": "beju-audit/1.0" };
   const call = (path: string, body: unknown) => fetch("https://services.leadconnectorhq.com" + path, { method: "POST", headers: h, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
-  const cf = ([["report_url", o.reportUrl], ["total_low", o.totLow ? String(o.totLow) : ""], ["total_high", o.totHigh ? String(o.totHigh) : ""],
+  const cf = ([["report_url", o.reportUrl], ["total_low", o.totLow ? String(o.totLow) : ""], ["total_high", o.totHigh ? String(o.totHigh) : ""], ["total_low_fmt", o.totLow ? moneyShort(o.totLow) : ""], ["total_high_fmt", o.totHigh ? moneyShort(o.totHigh) : ""],
     ["channel_name", o.channelName], ["channel_url", o.channelUrl], ["tier", o.tier], ["audit_id", o.auditId]] as [string, string][])
     .filter(([, v]) => v).map(([key, field_value]) => ({ key, field_value }));
   try {
@@ -514,7 +514,7 @@ Deno.serve(async (req) => {
       // GHL handover contract (agreed with Simas's side 12-19): the seven v1 fields stay exactly as they were
       // (12-20: lead_keyword, not keyword). v2 adds tier ("hot"/"warm"/"cold"), total_low, total_high, channel_name, src ("audit"). Flat payload.
       const ghlPayload = { first_name: first, email, channel_url: channelUrl, answers, report_url: reportUrl, video_id: videoId, lead_keyword: keyword,
-        tier: sc.tier, total_low: totLow, total_high: totHigh, channel_name: channelName, src: "audit",
+        tier: sc.tier, total_low: totLow, total_high: totHigh, total_low_fmt: moneyShort(totLow), total_high_fmt: moneyShort(totHigh), channel_name: channelName, src: "audit",
         // v5 (12-20): qualifying answers + optional IG/phone, flat for GHL custom fields
         revenue: REVENUE_LABEL[runAnswers.revenue ?? ""] ?? "", editor: EDITOR_LABEL[runAnswers.editor ?? ""] ?? "", sells_all: sellsText(runAnswers), ig_or_phone: contact,
         consent, consent_text: consentText, consent_at: consentAt };

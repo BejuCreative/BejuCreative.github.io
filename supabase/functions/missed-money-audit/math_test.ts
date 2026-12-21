@@ -153,3 +153,13 @@ Deno.test("v5: multi-select sells, optional revenue/editor, revenue tier", () =>
   is(score({ ...s, revenue: "na" }).tier, "cold");
   is(score(s).tier, "cold");
 });
+
+Deno.test("moneyShort: email-friendly totals", async () => {
+  const { moneyShort } = await import("./math.ts");
+  is(moneyShort(4200), "$4,200");
+  is(moneyShort(42500), "$42.5k");
+  is(moneyShort(42000), "$42k");
+  is(moneyShort(420000), "$420k");
+  is(moneyShort(2298500), "$2.3M");
+  is(moneyShort(999999), "$1M");
+});
