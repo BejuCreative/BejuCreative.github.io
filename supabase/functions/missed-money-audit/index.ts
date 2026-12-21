@@ -539,9 +539,12 @@ Deno.serve(async (req) => {
       }
       if (!report) return json({ error: "not_found" }, 404, h);
       // v6: a share link opens the full report only once someone gave an email on that run; otherwise the gate view
-      const lr = await sb(`audit_leads?select=id&audit_id=eq.${id}&limit=1`);
-      const hasLead = lr ? ((await lr.json().catch(() => [])) as any[]).length > 0 : true; // no database (local dev) = open
-      return json({ report: hasLead ? report : preview(report) }, 200, h);
+      const lr = await sb(`audit_leads?select=id,first_name&audit_id=eq.${id}&order=created_at.asc&limit=1`);
+      const leads = lr ? ((await lr.json().catch(() => [])) as any[]) : null;
+      const hasLead = leads ? leads.length > 0 : true; // no database (local dev) = open
+      // 12-21: the report owner's first name only (never the email), so a shared report is titled for its owner, not the visitor
+      const owner_first = hasLead && leads?.[0]?.first_name ? String(leads[0].first_name).slice(0, 60) : "";
+      return json({ report: hasLead ? report : preview(report), owner_first }, 200, h);
     }
 
     if (body.action === "rescan") { // weekly re-check for the local cron; YouTube only, no Claude

@@ -10,7 +10,13 @@
 <meta name="theme-color" content="#252C11">
 <meta property="og:title" content="Missed Money Audit · BEJÚ Creative">
 <meta property="og:description" content="Find out how much money your videos lose you every month.">
-<meta property="og:image" content="https://bejucreative.digital/og-image.jpg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://bejucreative.digital/audit/">
+<meta property="og:image" content="https://bejucreative.digital/audit/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://bejucreative.digital/audit/og.jpg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -683,7 +689,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   try { const saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && saved.v === 1) S = { ...S, ...saved.s }; } catch (_) {}
   S.hist = (S.hist || []).filter(h => ORDER.includes(h));
   if (S.answers && typeof S.answers.sells === "string") S.answers.sells = [S.answers.sells]; // v5: multi-select // v1 had a "name" step; first name now lives on the email gate
-  let viewingShared = false; // a report opened from a share link must never overwrite this visitor's own saved quiz
+  let viewingShared = false, OWNER = ""; const who1 = () => viewingShared ? OWNER : S.first; // shared report: titled for its owner (12-21), never the visitor. A report opened from a share link must never overwrite this visitor's own saved quiz
   const save = () => { if (viewingShared) return; try { localStorage.setItem(STORE, JSON.stringify({ v: 1, s: S })); } catch (_) {} };
   // Where the lead came from: ?v=<video id>&kw=<keyword> on the link we post (GHL contract). Kept across refreshes.
   const QS = new URLSearchParams(location.search);
@@ -727,7 +733,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     $("#stepn").textContent = qi >= 0 ? `${STEP_NAME[cur]} · ${qi + 1} of ${QUESTIONS.length}` : "";
     ctx();
     $("#back").classList.toggle("on", qi >= 0);
-    $$(".pname").forEach(e => e.textContent = S.first ? `${S.first}'s` : "Your");
+    $$(".pname").forEach(e => e.textContent = who1() ? `${who1()}'s` : "Your");
     $("#h-link").textContent = S.first ? `${S.first}, where do you publish your long videos?` : "Where do you publish your long videos?";
   }
   addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
@@ -912,7 +918,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       if (minShow > 0) await new Promise(r => setTimeout(r, minShow));
       S.report = d.report; save();
       timers.forEach(clearTimeout); $$("#steps li").forEach(l => l.className = "done");
-      $("#loadH").textContent = S.first ? `Done, ${S.first}.` : "Done.";
+      $("#loadH").textContent = who1() ? `Done, ${who1()}.` : "Done.";
       setTimeout(() => { renderTop($("#heroNum")); renderPeek(); show("preview"); countUp($("#heroNum")); T("quiz_done", aid()); }, REDUCED ? 0 : 650);
     } catch (e) {
       timers.forEach(clearTimeout);
@@ -935,7 +941,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
 
   // ---------- report ----------
   const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-  const lead = t => S.first ? `${S.first}, ${t}` : t[0].toUpperCase() + t.slice(1);
+  const lead = t => who1() ? `${who1()}, ${t}` : t[0].toUpperCase() + t.slice(1);
   const isV2 = r => !!(r && r.version === 2 && r.reach && r.total);
   const pct = x => (Math.round(x * 1000) / 10) + "%";
   const range = (lo, hi, f) => Math.round(lo) === Math.round(hi) ? `about ${f(hi)}` : `${f(lo)} – ${f(hi)}`;
@@ -986,7 +992,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   function renderTop(el) {
     const r = S.report, h = headline(r), c = r.channel;
     const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in the last 90 days</small></div></div>`
-                 : `<div class="hd"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
+                 : `<div class="hd"><div><b>${esc(who1() || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
     const locked = !h.text && h.hi === null;
     const one = !h.text && !locked && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
     const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
@@ -1062,7 +1068,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       ? `<div class="who2">${avatar(c)}<div><b>${esc(c.name)}</b><small>Last 90 days</small></div></div>
          ${strip(longList(c).length ? longList(c) : c.latest)}
          <div class="stats">${st(int(c.long_last_90d || 0), "Long videos")}${st(int(c.shorts_last_90d || 0), "Shorts")}${st(c.subscribers ? short(c.subscribers) : "–", "Subscribers")}</div>`
-      : `<div class="who2"><div><b>${esc(S.first || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>
+      : `<div class="who2"><div><b>${esc(who1() || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>
          <div class="stats">${st(short(m.views_per_video || 0), "Views per video")}${st(num(m.videos_per_month || 0), "Videos a month")}${st(short(m.monthly_views || 0), "Views a month")}</div>`;
   }
   function renderReport() {
@@ -1070,11 +1076,11 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const { h, label } = renderTop($("#heroNum2"));
     const when = new Date(r.created || Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
     const rid = String(r.id || "").slice(0, 8).toUpperCase();
-    const who = c ? c.name : (S.first || "Your answers");
-    $("#meta").innerHTML = [["Prepared for", S.first || who], ["Channel", c ? c.name : "From your answers"], ["Date", when], ["Report ID", rid]]
+    const who = c ? c.name : (who1() || "Your answers");
+    $("#meta").innerHTML = [["Prepared for", who1() || who], ["Channel", c ? c.name : "From your answers"], ["Date", when], ["Report ID", rid]]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
     $("#cover").innerHTML = `<i class="mark"></i>
-      <p class="cap">BEJÚ Creative · Report</p><h1>${esc(S.first ? S.first + "'s" : "Your")} Missed Money Audit</h1>
+      <p class="cap">BEJÚ Creative · Report</p><h1>${esc(who1() ? who1() + "'s" : "Your")} Missed Money Audit</h1>
       <p class="for">${esc(c ? c.name : "Based on the numbers you gave us")}</p>
       <div class="total"><p class="cap">${esc(h.k)}</p><div class="v">${esc(h.text || label.replace(/ (per month|leads \/ month)$/, ""))}<small>${esc(h.unit || "every month")}</small></div><p class="hl">${esc(r.headline_leak)}</p></div>
       <dl><div><dt>Date</dt><dd>${esc(when)}</dd></div><div><dt>Report ID</dt><dd>${esc(rid)}</dd></div><div><dt>Prepared by</dt><dd>BEJÚ Creative</dd></div></dl>`;
@@ -1160,7 +1166,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     $("#loadH").textContent = "Opening your report…";
     try {
       const d = await call({ action: "report", id: SHARE_ID }, 15000);
-      const r = d.report;
+      const r = d.report; OWNER = String(d.owner_first || "").slice(0, 30);
       const ch = r.channel || {}; S.link = ch.handle ? "youtube.com/" + ch.handle : ch.id ? "youtube.com/channel/" + ch.id : ""; // v7 fix: the owner's channel, not this visitor's
       if (r.locked) { S.report = r; S.unlocked = false; save(); renderTop($("#heroNum")); renderPeek(); show("preview", { push: false }); countUp($("#heroNum")); return; }
       S.report = r; S.unlocked = true;
