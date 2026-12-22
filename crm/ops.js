@@ -90,7 +90,7 @@ async function readSnap(A) {
     A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
     A.all("sync_status", "name,ran_at,ok,detail", q => q.in("name", ["new_lead_target", "instantly"])).catch(() => null),
     sb.rpc("crm_ready_leads").then(r => r.error || !r.data || Array.isArray(r.data) || !("all" in r.data) ? null : r.data, () => null),   // 12-20 Simas: leads ready to push today
-    window.BEJU_FRESH ? Promise.race([sb.rpc("crm_fresh_shorts").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null), new Promise(res => setTimeout(res, 6000, null))]) : null,   // 12-22 Hub: got a Short in the last 24 hours (fresh.js)
+    window.BEJU_FRESH ? Promise.race([sb.rpc("crm_fresh_shorts").then(r => r.error || !Array.isArray(r.data) ? null : r.data, () => null), new Promise(res => setTimeout(res, 15000, null))]) : null,   // 12-22 Hub: got a Short in the last 24 hours (fresh.js)
     window.BEJU_CALLS_OPEN ? window.BEJU_CALLS_OPEN(A) : null,   // 12-22 Simas: people who had a call and have no written result (calls.js)
   ]);
   await waitReplies();

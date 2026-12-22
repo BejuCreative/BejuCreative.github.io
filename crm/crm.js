@@ -109,6 +109,28 @@ function applyVars(root) {   // data-v="w:45%;k:2" -> CSS custom properties, one
 let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, REV = 0, OPENER = null, CH = null, RT = "off", RT_T = null, NAV = [], SEQ = 0;
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
+/* 12-22 (SIMAS "the crm ain loading"): one full load fired ~45 reads at once. The small database runs 10 at a time for everybody, so two tabs
+   loading filled it, every read waited behind the others and all of them timed out. Now a tab has at most 5 reads open; the rest wait here in
+   order. What a founder just clicked goes to the front and has a sixth place of its own. Saves never wait here at all.
+   A read the database was too busy to start (503) is asked again by itself; a slow one is not. A load that failed drops its waiting reads. */
+const DB_MAX = 5, DB_AGAIN = [1500, 4000], DB_LIMIT = 30000, DB_Q = [[], []]; let DB_ON = 0, DB_CLICK = 0;   // DB_Q: [just clicked, everything else]
+const DB_READS = /\/rest\/v1\/rpc\/(crm_push_counts|crm_client_journey|admin_cron_stats|reports_unproven|line_ok|crm_threads_light|crm_sync_health|crm_ready_leads|crm_push_daily|crm_lead_sources|crm_journey_counts|crm_guide_optins|crm_fresh_shorts|crm_client_owed|call_maybes)(\?|$)/;   // all of them STABLE in the database: they can't write
+["click", "submit", "keydown"].forEach(n => addEventListener(n, () => { DB_CLICK = Date.now(); }, true));
+const dbNext = () => { for (;;) { const q = DB_Q[0].length && DB_ON <= DB_MAX ? DB_Q[0] : DB_Q[1].length && DB_ON < DB_MAX ? DB_Q[1] : null; if (!q) return; DB_ON++; q.shift().ok(); } };
+const dbDrop = () => DB_Q[1].splice(0).forEach(x => x.no(new Error("The database is busy")));
+async function dbFetch(input, init = {}) {
+  const url = String((input && input.url) || input), m = String(init.method || "GET").toUpperCase();
+  if (!url.includes("/rest/v1/") || !(m === "GET" || m === "HEAD" || DB_READS.test(url))) return fetch(input, init);
+  const line = Date.now() - DB_CLICK < 1500 && RAW ? 0 : 1;
+  for (let i = 0; ; i++) {
+    await new Promise((ok, no) => { DB_Q[line].push({ ok, no }); dbNext(); });
+    let r;
+    try { r = await fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(DB_LIMIT) }); }   // a read that hangs gives its place back
+    finally { DB_ON--; dbNext(); }
+    if (r.status !== 503 || i >= DB_AGAIN.length || (init.signal && init.signal.aborted)) return r;
+    await new Promise(ok => setTimeout(ok, DB_AGAIN[i] * (1 + Math.random() / 2)));
+  }
+}
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 /* 12-06 audit (e.g. a 2-month price billed every 2 months = half of it a month): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
@@ -2301,7 +2323,8 @@ function palRun(i) { const x = PAL && PAL.items[i]; if (!x) return; const prev =
 /* ---------------- export ---------------- */
 
 /* ---------------- refresh loop + realtime ---------------- */
-function offline(on) { let el = $("#offline"); if (on && !el) { el = document.createElement("div"); el.id = "offline"; el.className = "offline"; el.setAttribute("role", "status"); el.textContent = "Offline, retrying…"; document.body.appendChild(el); } else if (!on && el) el.remove(); }
+function offline(on) { let el = $("#offline"); if (on && !el) { el = document.createElement("div"); el.id = "offline"; el.className = "offline"; el.setAttribute("role", "status"); document.body.appendChild(el); } else if (!on && el) el.remove();
+  if (on) el.textContent = navigator.onLine === false ? "Offline, retrying…" : "The database is busy, trying again…"; }
 /* 11-17 (Simas: "we had a payment but the confetti didn't come"): realtime alone missed it (page closed, or the channel
    fell back to polling). Now every payment we haven't celebrated yet gets a toast + confetti: on a refresh, and on the
    first load after a visit (last seen payment time kept in this browser). */
@@ -2335,8 +2358,9 @@ function refresh(manual) {
 async function refreshOnce(manual) {
   const btns = $$('[data-act="refresh"]'); if (manual) btns.forEach(b => b.classList.add("spinning"));
   const first = !RAW || SNAP_UP, prevPay = RAW && !SNAP_UP ? new Set(RAW.payments.map(x => x.id)) : null;   // saved rows on screen = still the first load
-  try { RAW = await fetchAll(); LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
-  catch (e) { if (!RAW) throw e; offline(true); }
+  DB_CLICK = 0;   // a full load is never "what was just clicked", also after the Refresh button
+  try { const rows = await fetchAll(); if (!ME) return; RAW = rows; LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
+  catch (e) { if (!RAW || SNAP_UP) dbDrop(); if (!RAW) throw e; offline(true); }
   finally { setTimeout(() => btns.forEach(b => b.classList.remove("spinning")), 500); }
 }
 /* 11-27 (SIMAS): a lead-reply push links to ?lead=<email> and opens that lead's card with the conversation, not the to-do list.
@@ -2755,11 +2779,11 @@ $("#gate-form").addEventListener("submit", async ev => {
       const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { name } } });
       if (error) throw error;
       if (!data.session) { setMode("in"); return msg("Login created. Check your email to confirm it, then log in.", true); }
-      JUST_UP = true; await enter(data.session.user);
+      JUST_UP = true; await enterTry(data.session.user);
     } else {
       const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw error;
-      await enter(data.user);
+      await enterTry(data.user);
     }
     $("#g-pass").value = "";
   } catch (e) {
@@ -2786,32 +2810,64 @@ async function enter(user) {
     $("#wait-email").textContent = user.email || ""; show("wait"); return; }
   ME = { ...p, email: user.email || p.email };
   try { if (!(await mfaGate())) return; }   // 2-step login before any founder data loads
-  catch (e) { ME = null; scrub(); show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
+  catch (e) { if (!authErr(e)) throw e; ME = null; scrub(); show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
   $("#nav-site").href = $("#nav-web").href = SITE; $("#nav-portal").href = PORTAL; $("#nav-portal").hidden = !PORTAL_ON;
-  const up = SNAP_UP;   // Home is already on screen from the saved rows: do not rebuild it or play the opening again
+  const up = !!RAW;   // Home is already on screen from the saved rows: do not rebuild it or play the opening again
   if (!up) { show("boot"); build(); mountHero(); }
-  try { await refresh(); show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
+  try { await refresh(); if (!ME) return; show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
     if (FIRST_LOOK && !store.get("beju-crm-look")) { store.set("beju-crm-look", lookOf()[0]); openDrill("look", "first"); } }
-  catch (e) { scrub(); show("gate"); msg("Couldn't load the CRM data. Check your connection and log in again."); }
+  catch (e) { if (!authErr(e)) throw e; offline(false); scrub(); show("gate"); msg("Couldn't load the CRM data. Log in again."); return; }
+  if (SNAP_UP) snapAgain(0);
 }
-async function signOut() { stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
+/* 12-22: a busy database is not a wrong login. The saved Home stays on screen (or the loading picture) and the load is tried again;
+   only a login the database refuses goes back to the login page. */
+const authErr = e => !!e && (/^PGRST30\d$/.test(e.code || "") || e.code === "42501" || e.status === 401 || e.status === 403 || /jwt|refresh token/i.test(e.message || ""));
+/* The saved Home is up and the live load failed: wait 1, 2, then 5 minutes. One small read asks first whether the database answers; only then
+   the full load runs. A hidden tab asks nothing. */
+function snapAgain(n) {
+  setTimeout(async () => {
+    if (!SNAP_UP || !RAW || !ME) return;
+    if (document.hidden) return snapAgain(0);
+    try { await must(sb.from("profiles").select("id").eq("id", ME.id).maybeSingle()); await refresh(false); } catch {}
+    if (SNAP_UP) snapAgain(n + 1);
+  }, [60000, 120000][n] || 300000);
+}
+async function enterTry(user) {
+  for (let i = 0; ; i++) {
+    try { return await enter(user); }
+    catch (e) {
+      if (authErr(e)) { offline(false); throw e; }
+      if (i >= 3 && !RAW) { offline(false); show("gate"); return msg("The database is busy. Wait a minute, then reload this page. You don't have to log in again."); }
+      offline(true); await new Promise(ok => setTimeout(ok, [3000, 8000, 20000][i] || 30000));
+      while (document.hidden) await new Promise(ok => setTimeout(ok, 5000));   // a hidden tab asks nothing
+      for (;;) {
+        const { data, error } = await sb.auth.getSession(); if (data.session) break;
+        const busy = error && !authErr(error);
+        if (busy && RAW) { await new Promise(ok => setTimeout(ok, 30000)); continue; }   // the login server is busy too: keep what is on screen
+        offline(false); scrub(); show("gate"); return busy ? msg("The login server is busy. Wait a minute, then reload this page.") : undefined;   // signed out while waiting
+      }
+    }
+  }
+}
+async function signOut() { offline(false); stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
 $("#wait-out").addEventListener("click", signOut); $("#wait-portal").href = PORTAL_HOME; $("#wait-portal").hidden = !PORTAL_ON;
-$("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enter(data.session.user).catch(() => {}); else show("gate"); });
+$("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enterTry(data.session.user).catch(() => {}); else show("gate"); });
 
 /* ---------------- boot ---------------- */
 (async () => {
   if (!window.supabase || !CFG.supabaseUrl || !CFG.supabaseAnonKey) { show("gate"); return msg("Couldn't load the page. Check your connection and refresh."); }
-  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }, global: { fetch: dbFetch } });
   window.BEJU_CRM_SB = sb;   // 11-19: the sidebar (side.js) shares this one client, so there is one session and one token refresh
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && ME) setTimeout(signOut, 0); });   // no Supabase calls inside this callback
   const snapP = snapGet();   // read the saved rows while the session is read
   try {
-    const { data } = await sb.auth.getSession();
+    const { data, error } = await sb.auth.getSession();
     if (data.session) {
       const snap = await snapP;
       if (snapUsable(snap, data.session)) { try { await enterFast(snap, data.session.user); } catch (e) { scrub(); } }
-      await enter(data.session.user);
-    } else { snapDel(); show("gate"); }
+      await enterTry(data.session.user);
+    } else if (error && !authErr(error)) { show("gate"); msg("The login server is busy. Wait a minute, then reload this page."); }   // keep the saved rows: they only open with a valid login
+    else { snapDel(); show("gate"); }
   }
   catch (e) { scrub(); show("gate"); }
 })();
