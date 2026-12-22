@@ -776,6 +776,7 @@ footer a{color:inherit}
   }
   $("#noYt").addEventListener("click", () => { setNoYt(!S.noYt); $("#link").focus(); });
   $("#link").addEventListener("input", () => { if (S.channel) { S.channel = null; $("#chanBox").innerHTML = ""; $("#linkNext").textContent = "Continue"; } $("#link").removeAttribute("aria-invalid"); });
+  let unread = "";                                            // a link we could not check because our side was down: the order goes on without the card
   async function submitLink() {
     if (busy) return;
     const v = $("#link").value.trim(), err = m => { $("#linkErr").textContent = m; if (m) $("#link").setAttribute("aria-invalid", "true"); };
@@ -786,7 +787,7 @@ footer a{color:inherit}
       save(); err(""); return advance("link");
     }
     if (!looksYt(v)) return err("That doesn't look like a YouTube link. Not on YouTube? Use the option below.");
-    if (S.channel && S.link === v) return advance("link");
+    if ((S.channel && S.link === v) || unread === v) return advance("link");
     busy = true; const b = $("#linkNext"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Finding your channel`; err("");
     try {
       const d = await call({ action: "channel", link: v }, 20000);
@@ -797,10 +798,9 @@ footer a{color:inherit}
       b.textContent = "That's me, continue";
     } catch (e) {
       const m = e.message;
+      if (m !== "not_found") { S.link = unread = v; S.channel = null; save(); }
       err(m === "not_found" ? "We couldn't find that channel. Check the link, or paste the link to one of your videos." :
-          m === "slow" ? "Too many tries in a short time. Please wait a few minutes." :
-          m === "timeout" || m === "network" ? "We couldn't reach YouTube just now. Check your connection and try again." :
-          "Something went wrong. Please try again.");
+          "We couldn't check your channel just now. Tap Continue and our team will look at it.");
       b.textContent = "Continue";
     } finally { busy = false; b.disabled = false; }
   }
