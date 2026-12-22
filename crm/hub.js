@@ -635,14 +635,14 @@ async function palFetch(q, seq) {
   const sb = sbc(); if (!sb) return;
   const p = like(q);
   const [cl, tk, ts, te] = await Promise.all([
-    sb.from("clients").select("id,name,show").ilike("name", p).limit(5),
+    sb.from("clients").select("id,name,show,emails").order("name").limit(1000),   // 12-22: found by name or by any of their emails (a list column, so matched here)
     sb.from("tasks").select("id,title,owner,status").ilike("title", p).in("source", FSRC).or(`status.in.(todo,doing,waiting,fixing),and(status.eq.done,done_at.gte.${new Date(Date.now() - 30 * DAY).toISOString()})`).order("created_at", { ascending: false }).limit(6),
     sb.from("threads").select("lead_email,subject,at").ilike("subject", p).order("at", { ascending: false }).limit(5),
     sb.from("threads").select("lead_email,subject,at").ilike("lead_email", p).order("at", { ascending: false }).limit(5),
   ]);
   if (seq !== PAL.seq) return;
   const items = [];
-  (cl.data || []).forEach(c => items.push({ g: "Clients", label: c.name, hint: c.show || "client board", icon: "film", run: () => window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("clients", { c: c.id }) }));
+  (cl.data || []).filter(c => [c.name, ...(c.emails || [])].some(v => String(v || "").toLowerCase().includes(q))).slice(0, 5).forEach(c => items.push({ g: "Clients", label: c.name, hint: c.show || "client board", icon: "film", run: () => window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("clients", { c: c.id }) }));
   (tk.data || []).forEach(t => items.push({ g: "Tasks", label: cut(t.title, 80), hint: `${t.owner || ""} · ${t.status}`, icon: "board", run: () => window.BEJU_CRM_PAGE && window.BEJU_CRM_PAGE("todos", { t: t.id }) }));
   const seen = new Set();
   [...(ts.data || []), ...(te.data || [])].filter(t => { const k = t.lead_email + "|" + t.subject; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6)

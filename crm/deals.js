@@ -43,8 +43,32 @@ const issues = r => {
 };
 
 async function load(A) {
-  const [rows, me] = await Promise.all([A.all("deal_board", "*"), A.me().catch(() => null)]);
-  return { rows: rows || [], me: me && me.who, at: new Date().toISOString() };
+  const [rows, me, clients, pays] = await Promise.all([A.all("deal_board", "*"), A.me().catch(() => null), A.all("clients", "id,name,emails").catch(() => null),
+    A.all("payments", "id,client_id,amount,currency,refunded,voided_at").catch(() => null)]);
+  return { rows: onePer(rows || [], clients, pays), split: !clients, guess: !!clients && !(pays && pays.length), me: me && me.who, at: new Date().toISOString() };
+}
+/* 12-22 (Hub): deal_board has one row per email, so a client who writes from two addresses was won twice and paid twice. Here a client's WON rows
+   count as one, with every address, and paid = that client's payments, each once. Display only: no row changes, and an open deal of a won client
+   (upgrade, renewal) stays its own card. Clients not read = the rows as they are; payments
+   not read = the highest total of the client's rows. The page says both. */
+function onePer(rows, clients, pays) {
+  if (!clients) return rows;
+  const lc = x => String(x || "").toLowerCase(), byE = new Map(), G = new Map(), paid = {};
+  clients.forEach(c => (c.emails || []).forEach(e => byE.set(lc(e), c)));
+  (pays || []).forEach(p => { if (p.client_id && (p.currency || "usd").toLowerCase() === "usd" && !p.refunded && !p.voided_at) paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); });
+  rows.forEach(r => { const c = r.stage === "won" && byE.get(lc(r.email)); if (c) G.set(c.id, [...(G.get(c.id) || []), r]); });
+  const min = a => a.filter(Boolean).sort((x, y) => new Date(x) - new Date(y))[0] || null, seen = new Set();
+  return rows.flatMap(r => {
+    const c = r.stage === "won" && byE.get(lc(r.email)); if (!c) return [r];
+    if (seen.has(c.id)) return []; seen.add(c.id);
+    const S = [...G.get(c.id)].sort((a, b) => !!b.next_step - !!a.next_step || !!b.owner - !!a.owner || !!b.name - !!a.name), m = S[0], quo = S.find(x => x.value_src !== "est"), own = S.find(x => x.owner && x.owner_src === "set") || S.find(x => x.owner);
+    const src = S.filter(x => x.source_channel && x.source_channel !== "unknown").sort((a, b) => new Date(a.entered_at || 9e15) - new Date(b.entered_at || 9e15))[0];   // the first known source, never the email with the next step by chance
+    const quiet = S.map(x => x.days_quiet).filter(x => x != null);
+    return [{ ...m, ...(quo ? { value_usd: quo.value_usd, value_src: quo.value_src, monthly: quo.monthly, value_known: quo.value_known } : {}), ...(own ? { owner: own.owner, owner_src: own.owner_src } : {}), ...(src ? { source_channel: src.source_channel, segment: src.segment } : {}),
+      name: m.name || c.name, paid_usd: pays && pays.length ? paid[c.id] || 0 : Math.max(...S.map(x => +x.paid_usd || 0)),
+      emails: [...new Set([m.email, ...(c.emails || [])].map(lc))], entered_at: min(S.map(x => x.entered_at)), first_paid_at: min(S.map(x => x.first_paid_at)), days_quiet: quiet.length ? Math.min(...quiet) : null,
+      reached_engaged: S.some(x => x.reached_engaged), reached_proposal: S.some(x => x.reached_proposal) }];
+  });
 }
 
 /* ---------- pieces ---------- */
@@ -153,12 +177,17 @@ function reports(A, all, Q) {
   const lost = R.filter(r => r.stage === "lost"), lr = {}; lost.forEach(r => { const k = r.lost_reason || "no reason given"; lr[k] = (lr[k] || 0) + 1; });
   const lostRows = Object.entries(lr).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k.replace(/_/g, " "))}</td><td>${n}</td><td>${pct(n, lost.length)}</td></tr>`).join("");
   const est = open.filter(r => r.value_src === "est").length;
+  const wonR = R.filter(r => r.stage === "won").sort((a, b) => (+b.paid_usd || 0) - (+a.paid_usd || 0));
+  const wonRows = wonR.map(r => `<li><button type="button" class="dl-open dl-row" data-dl-lead="${esc(r.email)}"><span class="dl-who"><b>${esc(r.name || r.email)}</b><small class="dl-em">${esc((r.emails || [r.email]).join(" · "))}</small></span>
+      <span class="dl-c"><b>${A.usd(r.paid_usd || 0)} paid</b><small>${r.next_step ? esc(r.next_step.slice(0, 70)) + (r.next_at ? ` · ${esc(dayLbl(r.next_at))}` : "") : "no next step"}</small></span></button></li>`).join("");
   return `<div class="dl-rep">
     <section class="ds-card dl-sec"><div class="dl-hd"><h2>Conversion by source and segment</h2>${seg(A, [["30", "30 days"], ["90", "90 days"], ["all", "All time"]], W, "w", keep)}</div>
       <div class="dl-tw"><table class="dl-t">${head}<tbody>${bySrc || `<tr><td colspan="8">No deals in this period.</td></tr>`}</tbody></table></div>
       <p class="dl-mut">Deals that started (first reply) in the period. Engaged = sample yes or delivered, a call, or an offer. Proposal = a price, plan or scope in writing. Win rate = won ÷ closed (won, parked, lost). Stage history is rebuilt from evidence, so a lost deal counts the furthest step we can prove.</p></section>
     <section class="ds-card dl-sec"><div class="dl-hd"><h2>Weekly cohorts</h2><small class="dl-mut">by the week the deal started</small></div>
       <div class="dl-tw"><table class="dl-t">${head.replace("Group", "Week of")}<tbody>${byWeek}</tbody></table></div></section>
+    <section class="ds-card dl-sec"><div class="dl-hd"><h2>Won clients <span class="dl-n">${wonR.length}</span></h2><small class="dl-mut">one line per client, with every email they use</small></div>
+      ${wonRows ? `<ul class="dl-rows">${wonRows}</ul>` : `<p class="dl-mut">None in this period.</p>`}</section>
     <div class="dl-2">
     <section class="ds-card dl-sec"><div class="dl-hd"><h2>Forecast by owner</h2></div>
       <div class="dl-tw"><table class="dl-t dl-t2"><thead><tr><th>Owner</th><th>Open</th><th>Quoted</th><th>Not quoted</th><th>Weighted, quoted</th><th>Weighted, not quoted</th><th>Late</th><th>Quiet</th><th>No step</th></tr></thead><tbody>${fo}</tbody></table></div>
@@ -179,7 +208,7 @@ function view(d, A) {
   const secs = seg(A, [["", "Board"], ["fix", "Fix list"], ["reports", "Reports"]], S === "board" ? "" : S, "s", (() => { const k = new URLSearchParams(keep); k.delete("f"); k.delete("c"); return k; })());
   const body = S === "fix" ? fixList(A, rows, Q) : S === "reports" ? reports(A, rows, Q) : board(A, rows, Q);
   return `<div class="dl" data-s="${S}"><div class="dl-bar">${secs}${owners}</div>${kpis(A, all.filter(r => !O || r.owner === O), rows)}${health(A, rows)}${body}
-    <p class="dl-mut dl-foot">One row per lead who replied, paid or booked. Stage comes from evidence (payments, offers, samples, calls). "auto" owner = the side whose inbox they wrote to. Tap a deal to open its profile.</p></div>
+    <p class="dl-mut dl-foot">${d.split ? "Clients could not be read: a client with two emails may count twice. " : d.guess ? "Payments could not be read: paid totals come from the deal rows. " : ""}One row per lead who replied, paid or booked; a won client with several emails is one. Stage comes from evidence (payments, offers, samples, calls). "auto" owner = the side whose inbox they wrote to. Tap a deal to open its profile.</p></div>
     <dialog class="dl-dlg" id="dl-dlg" aria-labelledby="dl-dlg-h"><form method="dialog" class="dl-form"><h3 id="dl-dlg-h">Next step</h3><p class="dl-mut" id="dl-dlg-who"></p>
       <label>What happens next<input name="step" maxlength="200" autocomplete="off" required placeholder="e.g. Send FU2 with a fresh detail"></label>
       <label>When<input name="day" type="date" required></label>
@@ -249,6 +278,6 @@ function wire(A) {
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).deals = {
   title: "Deals", head: ["Deals <em class=\"sf\">pipeline</em>", "Every open deal with one owner and one dated next step. Board, fix list and reports."],
   src: d => d ? ["Live CRM data", null] : null, load, view, wire,
-  _t: { issues, vAt, vKey }   // for tests
+  _t: { issues, vAt, vKey, onePer }   // for tests
 };
 })();

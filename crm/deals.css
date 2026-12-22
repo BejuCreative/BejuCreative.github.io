@@ -114,3 +114,4 @@ html[data-pg="deals"] #spage,html[data-pg="deals"] #spage *,.dl-dlg,.dl-dlg *{fo
 /* 12-22: a real quote is solid; an estimate is grey and light, so the two never read as the same thing */
 .dl-quo{color:var(--ds-ink);font-weight:600}
 .dl-est{color:var(--ds-mute);font-weight:400}
+.dl-row small.dl-em{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}   /* 12-22: every email of a won client stays readable */

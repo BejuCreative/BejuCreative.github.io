@@ -77,6 +77,24 @@ test('12-22: quotes and estimates never add up to one number', () => {
   } finally { w.close(); }
 });
 
+test('12-22: a won client with several emails is one, each payment counts once, an open deal stays', () => {
+  const {w, P} = load('https://local.test/crm/?p=deals');
+  const row = (email, stage, o = {}) => ({email, stage, is_open: stage !== 'won' && stage !== 'lost', paid_usd: 300, value_usd: 150, value_src: 'est', entered_at: d(9), first_paid_at: d(8), ...o});
+  try {
+    const R = [row('pay@x.com', 'won', {value_usd: 300, value_src: 'quoted'}), row('Lead@x.com', 'won', {next_step: 'Report', owner: 'Benas', entered_at: d(20)}), row('third@x.com', 'engaged', {name: 'Upgrade'}), row('solo@y.com', 'won', {paid_usd: 0}), row('lost@z.com', 'lost')];
+    const C = [{id: 'c1', name: 'Ann', emails: ['pay@x.com', 'lead@x.com', 'third@x.com']}], M = [{client_id: 'c1', amount: 100}, {client_id: 'c1', amount: 50}, {client_id: 'c1', amount: 70, refunded: true}, {client_id: 'c1', amount: 70, voided_at: d(0)}];
+    const O = P._t.onePer(R, C, M), won = O.filter(r => r.stage === 'won'), a = won.find(r => r.emails);
+    assert.equal(O.length, 4); assert.equal(won.length, 2); assert.equal(a.paid_usd, 150); assert.equal(a.email, 'Lead@x.com'); assert.equal(a.next_step, 'Report'); assert.equal(a.name, 'Ann'); assert.equal(a.value_usd, 300);
+    assert.equal(a.entered_at, R[1].entered_at); assert.deepEqual([...a.emails].sort(), ['lead@x.com', 'pay@x.com', 'third@x.com']);
+    assert.equal(O.filter(r => r.is_open).length, 1); assert.equal(P._t.onePer(R, null, M).length, 5);
+    const X = [row('pay@x.com', 'won', {next_step: 'Go', source_channel: 'unknown', segment: 'Unknown', paid_usd: 150}), row('lead@x.com', 'won', {owner: 'Simas', owner_src: 'set', source_channel: 'cold_email', segment: 'Coaches', paid_usd: 170})];
+    const b = P._t.onePer(X, C, null)[0]; assert.equal(P._t.onePer(X, C, null).length, 1); assert.equal(b.paid_usd, 170); assert.equal(b.next_step, 'Go'); assert.equal(b.owner, 'Simas'); assert.equal(b.source_channel, 'cold_email'); assert.equal(b.segment, 'Coaches');
+    assert.equal(P._t.onePer(X, C, [{client_id: 'c1', amount: 90, currency: 'eur'}, {client_id: 'c1', amount: 20, currency: 'usd'}])[0].paid_usd, 20);
+    assert.equal(P._t.onePer(X, C, [{client_id: 'c1', amount: 90, currency: 'eur'}])[0].paid_usd, 0);   // read, but nothing counts
+    assert.equal(P._t.onePer([{...X[0], owner: 'Benas', owner_src: 'inbox'}, X[1]], C, null)[0].owner, 'Simas');   // a set owner beats an auto one
+  } finally { w.close(); }
+});
+
 test('issues + Vilnius dates', () => {
   const {w, P} = load('https://local.test/crm/?p=deals');
   try {
