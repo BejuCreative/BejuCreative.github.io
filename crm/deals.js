@@ -44,7 +44,7 @@ const issues = r => {
 
 async function load(A) {
   const [rows, me, clients, pays] = await Promise.all([A.all("deal_board", "*"), A.me().catch(() => null), A.all("clients", "id,name,emails").catch(() => null),
-    A.all("payments", "id,client_id,amount,currency,refunded,voided_at").catch(() => null)]);
+    A.all("payments", "id,client_id,email,amount,currency,refunded,voided_at,paid_at").catch(() => null)]);
   return { rows: onePer(rows || [], clients, pays), split: !clients, guess: !!clients && !(pays && pays.length), me: me && me.who, at: new Date().toISOString() };
 }
 /* 12-22 (Hub): deal_board has one row per email, so a client who writes from two addresses was won twice and paid twice. Here a client's WON rows
@@ -55,11 +55,19 @@ function onePer(rows, clients, pays) {
   if (!clients) return rows;
   const lc = x => String(x || "").toLowerCase(), byE = new Map(), G = new Map(), paid = {};
   clients.forEach(c => (c.emails || []).forEach(e => byE.set(lc(e), c)));
-  (pays || []).forEach(p => { if (p.client_id && (p.currency || "usd").toLowerCase() === "usd" && !p.refunded && !p.voided_at) paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); });
+  const own = new Set(rows.filter(r => r.stage === "won" && !byE.has(lc(r.email))).map(r => lc(r.email)));   // a won row of no client already holds its payer's money
+  const PAY = (pays || []).filter(p => p.client_id && (p.currency || "usd").toLowerCase() === "usd" && !p.refunded && !p.voided_at && !own.has(lc(p.email)));
+  PAY.forEach(p => { paid[p.client_id] = (paid[p.client_id] || 0) + (+p.amount || 0); });
   rows.forEach(r => { const c = r.stage === "won" && byE.get(lc(r.email)); if (c) G.set(c.id, [...(G.get(c.id) || []), r]); });
   const min = a => a.filter(Boolean).sort((x, y) => new Date(x) - new Date(y))[0] || null, seen = new Set();
-  return rows.flatMap(r => {
-    const c = r.stage === "won" && byE.get(lc(r.email)); if (!c) return [r];
+  /* 12-22 (Hub): a client who paid but has no won row (someone else paid for them, from an email that is another client's) gets a won line from
+     the payments themselves, so the paid total matches Money. Tapping it opens the payer. */
+  const extra = clients.filter(c => paid[c.id] > 0 && !G.has(c.id)).flatMap(c => {
+    const P = PAY.filter(p => p.client_id === c.id), usd = paid[c.id], at = min(P.map(p => p.paid_at)), em = lc((c.emails || [])[0] || (P.find(p => p.email) || {}).email);
+    return [{ email: em, name: c.name, stage: "won", is_open: false, probability: 1, value_usd: usd, value_src: "est", paid_usd: usd, emails: [...new Set([em, ...(c.emails || []).map(lc)])].filter(Boolean), owner: null, source_channel: "unknown", segment: "Unknown",
+      entered_at: null, first_paid_at: at, days_quiet: null, reached_engaged: false, reached_proposal: false }]; });   // no first reply on record: never a made-up start date or a 0-day sale
+  return rows.concat(extra).flatMap(r => {
+    const c = r.stage === "won" && !extra.includes(r) && byE.get(lc(r.email)); if (!c) return [r];
     if (seen.has(c.id)) return []; seen.add(c.id);
     const S = [...G.get(c.id)].sort((a, b) => !!b.next_step - !!a.next_step || !!b.owner - !!a.owner || !!b.name - !!a.name), m = S[0], quo = S.find(x => x.value_src !== "est"), own = S.find(x => x.owner && x.owner_src === "set") || S.find(x => x.owner);
     const src = S.filter(x => x.source_channel && x.source_channel !== "unknown").sort((a, b) => new Date(a.entered_at || 9e15) - new Date(b.entered_at || 9e15))[0];   // the first known source, never the email with the next step by chance

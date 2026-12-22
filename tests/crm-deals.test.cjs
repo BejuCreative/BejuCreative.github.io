@@ -92,6 +92,13 @@ test('12-22: a won client with several emails is one, each payment counts once, 
     assert.equal(P._t.onePer(X, C, [{client_id: 'c1', amount: 90, currency: 'eur'}, {client_id: 'c1', amount: 20, currency: 'usd'}])[0].paid_usd, 20);
     assert.equal(P._t.onePer(X, C, [{client_id: 'c1', amount: 90, currency: 'eur'}])[0].paid_usd, 0);   // read, but nothing counts
     assert.equal(P._t.onePer([{...X[0], owner: 'Benas', owner_src: 'inbox'}, X[1]], C, null)[0].owner, 'Simas');   // a set owner beats an auto one
+    const E = P._t.onePer(X, [...C, {id: 'c2', name: 'Bo', emails: []}, {id: 'c3', name: 'Free', emails: []}], [{client_id: 'c1', amount: 90}, {client_id: 'c2', amount: 50, email: 'Pay@x.com', paid_at: d(5)}]);   // Ann paid for Bo
+    assert.equal(E.length, 2); assert.deepEqual([E[1].name, E[1].paid_usd, E[1].email, E[0].paid_usd], ['Bo', 50, 'pay@x.com', 90]);
+    assert.equal(P._t.onePer([row('new@q.com', 'won')], [{id: 'c2', name: 'Bo', emails: []}], [{client_id: 'c2', amount: 50, email: 'new@q.com'}]).length, 1);   // the payer's row already counts it
+    const T = P._t.onePer([row('pay@x.com', 'won'), row('new@q.com', 'won', {paid_usd: 50})], [...C, {id: 'c2', name: 'Bo', emails: []}], [{client_id: 'c1', amount: 90}, {client_id: 'c2', amount: 30, email: 'pay@x.com'}, {client_id: 'c2', amount: 50, email: 'new@q.com'}]);
+    assert.equal(T.reduce((n, r) => n + r.paid_usd, 0), 170);
+    const B2 = P._t.onePer([row('pay@x.com', 'won'), row('bo@b.com', 'won'), row('new@q.com', 'won', {paid_usd: 50})], [...C, {id: 'c2', name: 'Bo', emails: ['bo@b.com']}], [{client_id: 'c1', amount: 90}, {client_id: 'c2', amount: 30, email: 'bo@b.com'}, {client_id: 'c2', amount: 50, email: 'new@q.com'}]);
+    assert.equal(B2.reduce((n, r) => n + r.paid_usd, 0), 170);
   } finally { w.close(); }
 });
 
