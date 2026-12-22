@@ -54,7 +54,7 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
     <ul class="list"><li>Where most coaches leak leads</li><li>The five parts of the engine</li><li>Three quick wins you can use today</li></ul>
     <div class="two">
       <div class="q"><label for="nm">Your first name</label><input class="input" id="nm" name="name" autocomplete="given-name" enterkeyhint="next" placeholder="Your first name" required></div>
-      <div class="q"><label for="em">Your email</label><input class="input" id="em" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="Your email" required></div>
+      <div class="q"><label for="em">Your email</label><input class="input" id="em" name="email" type="email" autocomplete="email" enterkeyhint="send" placeholder="Your email" pattern="[^@\s]+@[^@\s]+\.[^@\s]{2,}" title="Your full email address" required></div>
     </div>
     <label class="tick-row"><input type="checkbox" id="ok" name="consent" required><span>Send me the guide and a few emails from BEJÚ Creative about growing with short video. Unsubscribe any time. <a href="/privacy.html">Privacy</a></span></label>
     <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="website_url" tabindex="-1" autocomplete="off"></label></div>
@@ -123,12 +123,13 @@ document.getElementById('pdf').addEventListener('click', () => T('pdf_click', { 
 document.getElementById('book').addEventListener('click', () => T('book_click', { step: 'guide' }));
 f.addEventListener('submit', async e => {
   e.preventDefault(); say('');
+  f.elements.name.value = f.elements.name.value.trim();   // only spaces is not a name
   const bad = [...f.querySelectorAll('[required]')].find(el => !el.checkValidity());
   if (bad) { bad.focus(); bad.reportValidity(); return; }
   if (go.disabled) return;   // in-flight guard: no double submit (Astra 12-20)
   go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: JSON.stringify({
       name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: f.elements.consent.checked,
       website_url: f.elements.website_url.value, v, src }) });
     const j = await r.json().catch(() => ({}));
