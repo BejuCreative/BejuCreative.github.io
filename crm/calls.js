@@ -111,7 +111,7 @@ function wire(A) {
 /* 12-22 (Hub, asked by Benas's side): ONE card per founder on the To-dos board with every open call (view call_cards). Each call is one line;
    one line is open at a time and shows the answers. The card is never stored: a call is on it from the minute it ends, an answer takes it off,
    and with no calls left there is no card. A call that no founder owns is on both cards. */
-const C = { rows: [], sel: {}, f: null, uid: null, res: null, note: "", next: "", busy: false, x: null };
+const C = { rows: [], sel: {}, f: null, uid: null, res: null, note: "", next: "", busy: false, x: null, at: 0 };
 const day = s => new Date(s).toLocaleDateString("en-GB", { timeZone: TZ, day: "numeric", month: "short" });
 const mineOf = f => (C.rows || []).filter(r => r.founder === f || r.founder === "Both").sort((a, b) => t(a.start_at) - t(b.start_at));
 function cardForm(r) {
@@ -133,15 +133,17 @@ function cardPaint(focus) {
   document.querySelectorAll("[data-ck]").forEach(el => { const h = cardHtml(el.dataset.ck); if (!h) return el.remove(); const b = document.createElement("div"); b.innerHTML = h; el.replaceWith(b.firstElementChild); });
   const q = focus && document.querySelector(focus); if (q) q.focus();
 }
-const cardLoad = sb => Promise.resolve(sb.from("call_cards").select("call_uid,lead_email,name,start_at,what,founder").limit(200)).then(r => { if (r.error) throw r.error; return r.data || []; }).catch(() => null).then(r => (C.rows = r));
+const cardLoad = sb => Promise.resolve(sb.from("call_cards").select("call_uid,lead_email,name,start_at,what,founder").limit(200)).then(r => { if (r.error) throw r.error; return r.data || []; }).catch(() => null).then(r => { C.at = Date.now(); return (C.rows = r); });
 const cardShut = () => { C.f = C.uid = C.res = null; C.note = C.next = ""; };
 /* x = {sb, toast, done}: done() lets the board catch up on what it skipped while an answer was open */
 function cardWire(el, x) {
-  C.x = x; if (el.dataset.ckOn) return; el.dataset.ckOn = "1";
+  C.x = x; if (Date.now() - C.at > 5e3 && !C.res && !C.busy) x.done();   // the board came from memory: read the calls again
+  if (el.dataset.ckOn) return; el.dataset.ckOn = "1";
   el.addEventListener("click", ev => {
     const b = ev.target.closest("[data-ck-open],[data-ck-res],[data-ck-close]"); if (!b || C.busy) return;
     const f = b.closest("[data-ck]").dataset.ck, at = q => `[data-ck="${f}"] ${q}`;
-    if (b.dataset.ckOpen) { C.sel[f] = b.dataset.ckOpen; cardShut(); cardPaint(at(`[data-ck-open=${JSON.stringify(b.dataset.ckOpen)}]`)); C.x.done(); }
+    if (b.dataset.ckOpen) { if (b.getAttribute("aria-expanded") === "true") return;   // already open: a typed note stays
+      C.sel[f] = b.dataset.ckOpen; cardShut(); cardPaint(at(`[data-ck-open=${JSON.stringify(b.dataset.ckOpen)}]`)); C.x.done(); }
     else if (b.dataset.ckRes) { if (C.f !== f || C.uid !== b.dataset.uid) cardShut(); C.f = f; C.uid = C.sel[f] = b.dataset.uid; C.res = b.dataset.ckRes; C.next = ""; cardPaint(at("[data-ck-save] input")); }
     else { const u = C.uid; cardShut(); cardPaint(at(`[data-ck-open=${JSON.stringify(u || "")}]`)); C.x.done(); }
   });
@@ -151,10 +153,12 @@ function cardWire(el, x) {
     const f = ev.target; if (!f.matches("[data-ck-save]")) return; ev.preventDefault(); if (C.busy) return; C.busy = true;
     const v = Object.fromEntries(new FormData(f)), btn = f.querySelector("[type=submit]"), who = C.f; btn.disabled = true;
     try {
-      const { error } = await C.x.sb().rpc("call_result_set", { p_uid: f.dataset.ckSave, p_result: C.res, p_note: v.note || null, p_next: v.next ? vil(v.next, "16:00").toISOString() : null }); if (error) throw error;
+      const { error } = await C.x.sb().rpc("call_card_answer", { p_uid: f.dataset.ckSave, p_result: C.res, p_note: v.note || null, p_next: v.next ? vil(v.next, "16:00").toISOString() : null }); if (error) throw error;
       C.rows = (C.rows || []).filter(r => r.call_uid !== f.dataset.ckSave); cardShut(); await cardLoad(C.x.sb());
       C.x.toast(C.rows && !mineOf(who).length ? "Saved. Every call has an answer." : "Saved. To change it, open the Calls page."); cardPaint(`[data-ck="${who}"] [aria-expanded=true]`); C.x.done();
-    } catch (e) { const m = String((e && e.message) || ""); C.x.toast(`Not saved. ${/^(22023|23503)$/.test((e && e.code) || "") ? m[0].toUpperCase() + m.slice(1) + "." : "Check your connection and try again."}`); btn.disabled = false; }
+    } catch (e) { const m = String((e && e.message) || "");
+      if (e && e.code === "P0409") { cardShut(); await cardLoad(C.x.sb()); C.x.toast("Not saved: this call already has an answer. To change it, open the Calls page."); cardPaint(`[data-ck="${who}"] [aria-expanded=true]`); C.x.done(); return; }
+      C.x.toast(`Not saved. ${/^(22023|23503)$/.test((e && e.code) || "") ? m[0].toUpperCase() + m.slice(1) + "." : "Check your connection and try again."}`); btn.disabled = false; }
     finally { C.busy = false; }
   });
 }

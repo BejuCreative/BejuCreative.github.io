@@ -1956,7 +1956,7 @@ function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-2
     if (DRAG || EDIT || SAVING) { RT_LATER = RT_LATER || !!SAVING; return; }   // a write of ours in flight: reload once it lands (a half-written row made cards jump)
     if (PAINTED !== "todos") return;   // r10: a full page read is under way; it reads the newest list itself
     const sq = RT_RUN = ++SEQ;   // r9: only the newest read paints. r10: one counter with renderPage, so neither paints an older list over a newer one
-    try { const L = await loadTaskList().finally(() => { if (RT_RUN === sq) RT_RUN = 0; }); if (sq !== SEQ || window.BEJU_CALL_CARD?.typing()) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
+    try { const [L] = await Promise.all([loadTaskList(), window.BEJU_CALL_CARD?.load(sb())]).finally(() => { if (RT_RUN === sq) RT_RUN = 0; }); if (sq !== SEQ || window.BEJU_CALL_CARD?.typing()) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;

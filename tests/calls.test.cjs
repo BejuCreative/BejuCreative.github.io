@@ -66,7 +66,13 @@ test('calls card: an answer is saved once, a failed save keeps the note, and the
   const wait = () => new Promise(r => setTimeout(r, 20)), go = () => x.el.querySelector('[data-ck-save]').dispatchEvent(new x.w.Event('submit', {bubbles: true, cancelable: true}));
   x.one('Benas').querySelector('[data-ck-res=new_time]').click(); assert.equal(x.el.querySelectorAll('[data-ck-save]').length, 1); assert.equal(x.K.typing(), true);
   const note = x.el.querySelector('[name=note]'); note.value = 'after "New Year"'; note.dispatchEvent(new x.w.Event('input', {bubbles: true})); x.draw(); assert.equal(x.el.querySelector('[name=note]').value, 'after "New Year"');
+  x.one('Benas').querySelector('[data-ck-open=u2]').click(); assert.equal(x.el.querySelector('[name=note]').value, 'after "New Year"');
   x.el.querySelector('[name=next]').value = '2026-12-30'; go(); go(); await wait(); assert.equal(calls.length, 1); assert.match(x.said[0], /Not saved/); assert.ok(x.el.querySelector('[data-ck-save]'));
-  fail = false; go(); await wait(); assert.deepEqual(calls[1], ['call_result_set', {p_uid: 'u2', p_result: 'new_time', p_note: 'after "New Year"', p_next: '2026-12-30T14:00:00.000Z'}]);
+  fail = false; go(); await wait(); assert.deepEqual(calls[1], ['call_card_answer', {p_uid: 'u2', p_result: 'new_time', p_note: 'after "New Year"', p_next: '2026-12-30T14:00:00.000Z'}]);
   assert.equal(x.el.innerHTML, ''); assert.match(x.said.at(-1), /Every call has an answer/); assert.equal(x.K.typing(), false); assert.ok(x.done() > 0);
+});
+test('calls card: an answer the other founder already gave is not overwritten, and the card is read again', async () => {
+  let x; x = await board([CARDS()[1]], async () => { x.db.rows = []; return {error: {code: 'P0409', message: 'already answered'}}; });
+  x.one('Simas').querySelector('[data-ck-res=missed]').click(); x.el.querySelector('[data-ck-save]').dispatchEvent(new x.w.Event('submit', {bubbles: true, cancelable: true})); await new Promise(r => setTimeout(r, 20));
+  assert.match(x.said[0], /already has an answer/); assert.equal(x.el.innerHTML, ''); assert.equal(x.K.typing(), false);
 });
