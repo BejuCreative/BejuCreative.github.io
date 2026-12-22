@@ -87,7 +87,7 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
   const attr = ss.get("beju_attr") || {};
   ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
     const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
-  if (!q.get("vid") && cl(q.get("v"), 100)) attr.vid = cl(q.get("v"), 100);   // guide links carry the video as ?v=V001
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
   try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
   ss.set("beju_attr", attr);
   const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
@@ -132,7 +132,7 @@ f.addEventListener('submit', async e => {
       website_url: f.elements.website_url.value, v, src }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-    T('lead_submit', { step: 'guide', email: f.elements.email.value.trim() });
+    if (!f.elements.website_url.value) T('lead_submit', { step: 'guide', email: f.elements.email.value.trim() });
     f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
   } catch (err) {
     const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email hello@bejucreative.digital.");
