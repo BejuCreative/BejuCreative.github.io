@@ -39,14 +39,14 @@ test('Home keeps all messages in order, limits concurrency and coalesces refresh
     const threads = Array.from({length:6200}, (_,i) => ({
       lead_email:'lead@example.test', at:new Date(1700000000000 + i*60000).toISOString(), direction:i%2?'out':'in'
     }));
-    let active = 0, peak = 0, loads = 0, renders = 0;
+    let light = false, pages = 0, active = 0, peak = 0, loads = 0, renders = 0;
     function from(table) {
       let cols, start, end, single, exact;
       const run = async () => {
         if (table === 'profiles') return {data:single ? profile : [profile]};
         if (table === 'pipeline') loads++;
         if (table !== 'threads' || cols.includes('snippet')) return {data:[]};
-        peak = Math.max(++active, peak);
+        pages++; peak = Math.max(++active, peak);
         await new Promise(resolve => setTimeout(resolve, start===1000 ? 20 : 1));
         active--;
         return {data:threads.slice(start,end+1),count:exact ? threads.length : null};
@@ -63,7 +63,8 @@ test('Home keeps all messages in order, limits concurrency and coalesces refresh
       return q;
     }
     const observer = class { observe(){} disconnect(){} };
-    const sb = {from, channel:()=>({on(){return this},subscribe(){}}),
+    const rpc = async f => f === 'crm_threads_light' && light ? {data:threads} : {data:null,error:{message:'missing'}};
+    const sb = {from, rpc, channel:()=>({on(){return this},subscribe(){}}),
       auth:{onAuthStateChange(){},getSession:async()=>({data:{session:{user:profile}}}),
         mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal2'}})}}};
     Object.assign(w,{BEJU_CRM:{supabaseUrl:'https://local.test',supabaseAnonKey:'fake'},
@@ -80,10 +81,13 @@ test('Home keeps all messages in order, limits concurrency and coalesces refresh
     assert.ok(data.raw.tlite.every((r,i) => r.at===threads[i].at));
     assert.equal(data.d.speed.n,3100);
     assert.equal(peak,3);
+    light = true; const before = pages;   // the one-read RPC works now: same rows, no pages
     const second = next();
     const btn = w.document.querySelector('[data-act=refresh]');
     btn.click(); btn.click();
     await second;
+    assert.equal(pages,before);
+    assert.ok(w.BEJU_CRM_REPLIES.raw.tlite.length===6200 && w.BEJU_CRM_REPLIES.raw.tlite.every((r,i) => r.at===threads[i].at));
     assert.equal(loads,2);
     assert.equal(renders,2);
   } finally { w.close(); }

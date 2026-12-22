@@ -121,6 +121,9 @@ async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per ca
 // Keep lifetime conversation metrics complete. Use the first page's count to
 // overlap up to three later pages; preserve chronological order regardless of latency.
 async function threadHistory() {
+  /* 12-22 speed: one read (crm_threads_light, same rows and order) instead of 7 pages; the pages stay as the fallback */
+  const one = await sb.rpc("crm_threads_light").then(r => r.error ? null : r.data, () => null);
+  if (Array.isArray(one) && one.length) return one;
   const page = (i, options) => sb.from("threads").select("lead_email,at,direction", options)
     .order("at").order("msg_id").range(i, i + 999);
   const { data, error, count } = await page(0, { count: "exact" });
