@@ -105,7 +105,7 @@ async function load1(api) {
   const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean).concat(gIds))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [stats, titles] = await Promise.all([get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000)),
     get("client_posts", "platform,post_id,title,views,likes,comments,shares,posted_at,removed,updated_at,source", "post_id", ours)]);   // 12-19: the Short's real title on its channel (short_label stays the fallback)
-  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, titles, pd, cd, reads: reads || [], items, ords: ords || [], cls: cls || [], ghl: G });
+  return model({ cl, plan, vids: vids || [], health: hl || [], acc: acc || [], share: share || [], sug: sug || [], rc, cr, stats, titles, pd, cd, reads: reads || [], items, ords: ords || [], ordsOk: !!(ords && cls), cls: cls || [], ghl: G });
 }
 /* 12-06 audit: "made" = the Clients page's count (clientboard.js orderDone / madeOf: Shorts sent or approved, versions folded, booklets and
    retired items out). Plan = the newest open monthly order (its size, its Shorts), else the open packs with a size. null = not readable. */
@@ -120,7 +120,7 @@ function shared(x, email) {
 }
 
 const weekEnd = r => (r.data && r.data.week_end) || r.week;
-const CHIP = { due: ["Due", "r"], draft: ["Draft ready", "b"], held: ["Held", "o"], sending: ["Sending", "b"], sent: ["Sent this week", "g"] };
+const CHIP = { none: ["No open order", ""], due: ["Due", "r"], draft: ["Draft ready", "b"], held: ["Held", "o"], sending: ["Sending", "b"], sent: ["Sent this week", "g"] };
 const chip = s => `<span class="chip ${CHIP[s][1]}">${CHIP[s][0]}</span>`;
 
 /* change numbers: the week when the view has it, else the day; null = unknown = show nothing. Sums skip nulls and stay null when all are. */
@@ -166,14 +166,17 @@ function model(x) {
     const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = [...byDel.values()].filter(d => d.posts.length).length;
     const hasPlan = SH ? !!(SH.plan && SH.plan.total > 0) : !!(P && +P.plan_total > 0), fresh = posts.filter(p => !stale(p.platform));
     const viewsBy = PORD.map(p => ({ p, n: posts.filter(v => v.platform === p).length, views: posts.filter(v => v.platform === p).reduce((a, v) => a + (+v.views || 0), 0), stale: stale(p) })).filter(r => r.n);
-    const all = reps.filter(r => r.key === key), cur = all.find(r => R() && R().isV1(r.data) && daysAgo(weekEnd(r)) <= 8) || null;
-    const st = !cur ? "due" : cur.status === "sent" ? "sent" : cur.status === "held" ? "held" : cur.status === "sending" ? "sending" : "draft";
+    /* 12-22 (manager): a client without an open order gets no weekly report, so its unsent drafts are not shown. They stay in the
+       database and come back with the next open order. An order list that couldn't be read hides nothing. */
+    const cid = (x.cls.find(k => (k.emails || []).some(e => lc(e) === key)) || {}).id, noOrder = !!(x.ordsOk && cid && !x.ords.some(o => String(o.client_id) === String(cid)));
+    const mine = reps.filter(r => r.key === key), all = noOrder ? mine.filter(r => r.status !== "draft") : mine, hid = mine.length - all.length, cur = all.find(r => R() && R().isV1(r.data) && daysAgo(weekEnd(r)) <= 8) || null;
+    const st = !cur ? (noOrder ? "none" : "due") : cur.status === "sent" ? "sent" : cur.status === "held" ? "held" : cur.status === "sending" ? "sending" : "draft";
     return { key, email: c.client_email || (rc && rc.email) || key, name: (rc && rc.name) || c.client_name || (cur && cur.data.client && cur.data.client.name) || key,
       kind: c.kind || "", mrr: +c.mrr_usd || 0, plan: planName(c.plan_label), started: c.started_at || null, flag: c.flag || null, oldest: +c.oldest_unposted_days || 0, proof: c.proof_line || "",
       made, board: !!SH, posted, hasPlan, planMade: hasPlan ? (SH ? SH.plan.made : +P.plan_made || 0) : made, planTotal: hasPlan ? (SH ? SH.plan.total : +P.plan_total) : null, basis: SH && SH.plan ? (SH.plan.cycle ? "cycle" : "orders") : P ? P.plan_basis : null,
       posts, waiting, unsure, viewsBy, views: fresh.reduce((a, v) => a + (+v.views || 0), 0), spark: series(fresh), cdOf, dViews: x.cd ? sumD(CD.filter(r => !stale(r.platform) && +r.our_views > 0), "our_views") : undefined, asOf: posts.map(p => p.as_of).filter(Boolean).sort().pop() || null,
       acc: PORD.map(p => x.acc.find(a => lc(a.email) === key && a.platform === p)).filter(Boolean), reads: (x.reads || []).filter(r => lc(r.client_email) === key), share: x.share.filter(s => lc(s.client_email) === key),
-      checking: new Set(x.sug.filter(s => lc(s.client_email) === key).map(s => s.delivery_id)).size, isRep: !!rc, reason: rc ? rc.reason : "", inbox: rc ? rc.inbox : "", all, cur, st };
+      checking: new Set(x.sug.filter(s => lc(s.client_email) === key).map(s => s.delivery_id)).size, isRep: !!rc, reason: rc ? rc.reason : "", inbox: rc ? rc.inbox : "", all, hid, cur, st };
   }).sort((a, b) => b.mrr - a.mrr || b.posted - a.posted || b.made - a.made || String(a.name).localeCompare(String(b.name)));
   const withPlan = clients.filter(c => c.hasPlan), allPosts = clients.flatMap(c => c.posts.map(p => ({ ...p, client: c }))), fresh = allPosts.filter(p => !stale(p.platform));
   const ok = x.health.filter(h => h.ok && h.last_ok_at).map(h => h.last_ok_at).sort().pop() || null;
@@ -408,6 +411,7 @@ function reportPane(c) {
   const { esc, ic } = A;
   if (!c.isRep && !c.all.length) return empty("mail", "No weekly report for this client");
   if (!D.cr) return empty("clock", "Reports can't be read yet");
+  if (c.st === "none" && !c.all.length) return empty("mail", `No open order, so no weekly report is due${c.hid ? `. ${c.hid} old draft${c.hid === 1 ? " is" : "s are"} kept, not shown` : ""}`);
   const r = curOf(c), past = !!VIEW && r && r !== c.cur, wk = r && R() && R().isV1(r.data) ? R().weekLabel(r.data.week_start, r.data.week_end) : r ? A.dLabel(r.week) : "";
   const canEdit = r && !past && (r.status === "draft" || r.status === "held") && !r.draft_id, canSend = r && !past && R() && R().isV1(r.data) && (r.status === "draft" && !UNP[r.id] || (r.status === "sending" && r.draft_id != null));
   const olds = c.all.filter(x => x !== c.cur);
