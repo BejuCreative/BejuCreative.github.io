@@ -51,7 +51,7 @@
     <p class="dek">How the fastest-growing coaches turn attention into booked calls.</p>
     </div>
     <div class="cover-act">
-    <form class="gate" id="gate1" novalidate>
+    <form class="gate" id="gate1" novalidate onsubmit="return false">
       <div class="gate-fields">
         <label class="sr" for="g1-first">First name</label>
         <input class="lm-input" id="g1-first" name="first_name" autocomplete="given-name" placeholder="First name" required maxlength="60">
@@ -132,7 +132,7 @@
   <div class="plate-in">
     <h2 id="t-more">Six chapters to go.</h2>
     <p class="dek">Leave your email to keep reading.</p>
-    <form class="gate" id="gate2" novalidate>
+    <form class="gate" id="gate2" novalidate onsubmit="return false">
       <div class="gate-fields">
         <label class="sr" for="g2-first">First name</label>
         <input class="lm-input" id="g2-first" name="first_name" autocomplete="given-name" placeholder="First name" required maxlength="60">
@@ -317,6 +317,6 @@
 <footer class="pb-foot"><p>BEJÚ Creative · <a href="/">bejucreative.digital</a></p></footer>
 </main>
 
-<script src="/playbook/playbook.js" defer></script>
+<script src="/playbook/playbook.js" defer onerror="document.querySelectorAll('.gate .err').forEach(function(e){e.textContent='The form couldn\'t load. Please refresh the page.'})"></script>
 </body>
 </html>
