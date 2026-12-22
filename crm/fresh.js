@@ -27,10 +27,11 @@ const waits = r => !!r.waiting && !r.hold && !r.said_no;
 const about = r => { if (r.sells) return cut(r.sells, 60); let t = String(r.show || "").trim(); const n = String(r.name || "").trim(); if (n && t.toLowerCase().startsWith(n.toLowerCase())) t = t.slice(n.length).replace(/^[\s:·,-]+/, ""); const m = /^\(([^()]*)\)$/.exec(t); return cut(m ? m[1] : t, 60); };
 /* The WhatsApp button is OFF (Hub 12-22: the list goes live without it). To switch it on: a founder yes, WA = true, and the function crm_short_wa_sent live. */
 let WA = false;
+const OTHER = "Form came from another email: check it's them first";
 /* why there is no WhatsApp button, or "" when there is one */
 function why(r, me) {
   return r.client ? "Client" : r.hold ? "On hold" : r.said_no ? "Said no" : r.call_at ? `Call booked ${hm(r.call_at)}` : r.answered_at ? "Answered by email" : r.any_in ? "They wrote back: read it first"
-    : !r.phone ? "" : r.own_form === false ? "Form came from another email: check it's them first" : !WA ? "" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
+    : !r.phone ? "" : r.own_form === false ? OTHER : !WA ? "" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
 }
 function row(r, me, ask) {
   const no = why(r, me), wa = WA && r.phone && !no, id = encodeURIComponent("lead:" + r.email), tel = dial(r.phone), wt = waits(r);
@@ -38,9 +39,10 @@ function row(r, me, ask) {
   const act = r.wa_sent ? `<small>WhatsApp sent ${esc(hm(r.wa_sent.at))}${r.wa_sent.by ? ` by ${esc(r.wa_sent.by)}` : ""}</small>`
     : wa && ask[r.email] ? `<span class="fsh-ask" role="group" aria-label="Did you send it?"><b>Sent?</b><button type="button" class="ds-btn sm is-primary" data-fr-yes="${esc(r.email)}">Yes</button><button type="button" class="ds-btn sm" data-fr-no="${esc(r.email)}">No</button></span>`
     : wa ? `<a class="ds-btn sm" href="https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(text(r.form_name, me))}" target="_blank" rel="noopener noreferrer" data-fr-wa="${esc(r.email)}">WhatsApp</a><small>Said yes to WhatsApp</small>` : no && (r.phone || r.client || r.hold || r.said_no || r.call_at) ? `<small>${esc(no)}</small>` : "";   // "Answered by email" says nothing new without a number
+  const warn = r.phone && r.own_form === false && no !== OTHER ? `<small>${esc(OTHER)}</small>` : "";   // the number may be a friend's: say it on every row, also next to "Answered"
   return `<li class="fsh-r${wt ? " is-wait" : ""}"><a class="fsh-m" href="?p=job&amp;id=${id}" data-hb-p="job" data-hb-x="id=${id}"><b>${esc(cut(r.name, 40))}</b><span>${esc(facts)}</span></a>
     <span class="fsh-e"><b class="fsh-a${wt ? " is-wait" : r.answered_at ? " is-yes" : ""}">${wt ? "Answered, reply now" : r.answered_at ? "Answered" : r.any_in ? "Maybe an auto-reply" : "No answer yet"}</b><small>${esc(ago(r.delivered_at))} ago · ${esc(r.owner || "no owner")}</small></span>
-    ${r.phone || act ? `<span class="fsh-p">${r.phone ? `<a href="tel:${esc(tel)}">${esc(r.phone)}</a>` : ""}${act}</span>` : ""}</li>`;
+    ${r.phone || act ? `<span class="fsh-p">${r.phone ? `<a href="tel:${esc(tel)}">${esc(r.phone)}</a>` : ""}${act}${warn}</span>` : ""}</li>`;
 }
 function tile(rows, me) {
   if (!Array.isArray(rows)) return `<section class="ds-card fsh"><h2>Got a Short in the last 24 hours</h2><p class="fsh-n">This list could not be read. Refresh the page.</p></section>`;

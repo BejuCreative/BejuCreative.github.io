@@ -54,7 +54,8 @@ test('WhatsApp is off by default: no button, no WhatsApp words, the number is a 
   m.innerHTML = w.BEJU_FRESH.draw([R({hold: true})], 'Simas'); assert.match(m.textContent, /On hold/);
 });
 test('a form from another email is always a warning, also without WhatsApp', () => {
-  const w = load(false), m = w.document.getElementById('m'); m.innerHTML = w.BEJU_FRESH.draw([R({own_form: false})], 'Simas'); assert.match(m.textContent, /check it's them first/);
+  const w = load(false), m = w.document.getElementById('m'); for (const o of [{}, {answered_at: ago(1), any_in: ago(1), waiting: true}, {any_in: ago(1)}, {client: true}, {call_at: ago(-3)}]) { m.innerHTML = w.BEJU_FRESH.draw([R({own_form: false, ...o})], 'Simas'); assert.equal(m.textContent.split("check it's them first").length, 2, JSON.stringify(o)); }
+  m.innerHTML = w.BEJU_FRESH.draw([R({own_form: false, phone: null, answered_at: ago(1)})], 'Simas'); assert.doesNotMatch(m.textContent, /another email/);
 });
 test('on hold or said no never counts as waiting; the dialed number has no extension and no (0)', () => {
   const w = load(false), m = w.document.getElementById('m');
