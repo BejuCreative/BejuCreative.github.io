@@ -117,7 +117,7 @@ async function loadExtra(api) {
       soft("claudeDone", claudeQ().eq("status", "done").order("done_at", { ascending: false }).limit(5)),
       soft("checks", checkQ().in("status", ["todo", "fixing"]).order("created_at", { ascending: false }).limit(CAP)),
       soft("checksDone", checkQ().eq("status", "done").order("done_at", { ascending: false }).limit(5)),
-      soft("items", sb.from("client_items").select("id,client_name,title,status,status_at").in("status", ["building", "changes"]).order("status_at", { ascending: false }).limit(CAP)),
+      soft("items", sb.from("client_items").select("id,client_name,title,status,status_at").in("status", ["building", "changes"]).or("batch_key.is.null,batch_key.not.ilike.Retired*").order("status_at", { ascending: false }).limit(CAP)),
       soft("health", sb.from("client_health").select("client_id,name,status,data,checked_at")),
     ]);
     X = { claude: co, checks: ko, done: cd == null && kd == null ? null : [...(cd || []), ...(kd || [])], items: it, health: ch }; XAT = Date.now();
