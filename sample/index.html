@@ -511,7 +511,7 @@ footer a{color:inherit}
     phone: "entry.1810977715", channel_url: "entry.571129894", sells: "entry.354942050", cadence: "entry.684852766", need: "entry.330572004", source: "entry.312196233" };
   const STORE = "beju_sample_v2";
   const FLOWS = {
-    cold:    ["intro", "video", "you", "style", "graphics", "captions", "cta", "extras", "reach"],
+    cold:    ["intro", "you", "style", "graphics", "captions", "cta", "extras"],   // 12-22: short and optional; "you" only without an email in the link, the reach field sits on extras
     audit:   ["intro", "video", "you", "style", "graphics", "captions", "cta", "extras", "sells", "price", "revenue", "editor", "reach"],
     inbound: ["intro", "link", "video", "you", "style", "graphics", "captions", "cta", "extras", "sells", "price", "revenue", "editor", "reach"],
   };
@@ -595,7 +595,7 @@ footer a{color:inherit}
 
   // ---------- screens in play ----------
   // fixed at boot: answering a screen must never make it "skipped" (that would break next/back)
-  const YOU_KNOWN = (emailFromLink || MODE === "audit") && EMAIL.test(S.email) && !!S.first;
+  const YOU_KNOWN = MODE === "cold" ? EMAIL.test(known.email) : (emailFromLink || MODE === "audit") && EMAIL.test(S.email) && !!S.first;
   function skipped(name) {
     if (name === "link") return MODE !== "inbound";
     if (name === "you") return YOU_KNOWN;
@@ -674,6 +674,26 @@ footer a{color:inherit}
   $("#introLink").addEventListener("input", () => { $("#introLink").removeAttribute("aria-invalid"); $("#introErr").textContent = ""; });
   $("#introNoYt").addEventListener("click", () => { T("sample_start", { ...aid() }, "sample_start"); S.link = ""; S.channel = null; setNoYt(true, true); save(); show("link"); });
 
+  // the WhatsApp box shows only while the field holds a phone number; without one it is hidden and unticked
+  function syncWa() {
+    const on = /(^|[\s(+:,])\d([\s().-]*\d){6,}/.test($("#igph").value);
+    $("#waOk").closest(".check").hidden = !on; if (!on) $("#waOk").checked = false;
+  }
+  // ---------- cold only: every question can be skipped, and the last screen also takes the Instagram or phone field ----------
+  if (MODE === "cold") {
+    ["style", "graphics", "captions", "cta"].forEach(n => {
+      const row = document.createElement("div"); row.className = "row";
+      row.innerHTML = `<button class="lm-link" type="button">Skip</button>`;
+      row.firstChild.addEventListener("click", () => { if (busy || cur !== n) return; S.a[n] = ""; save(); advance(n); });
+      $(`[data-s="${n}"] .opts`).after(row);
+    });
+    const wa = document.createElement("label"); wa.className = "check"; wa.hidden = true;
+    wa.innerHTML = `<input type="checkbox" id="waOk"> Yes, message me on WhatsApp about my Short`;
+    $("#extrasErr").before($("#igph").closest(".field"), wa);
+    $("#igph").addEventListener("input", syncWa);
+    $(`[data-s="extras"] .enter`).hidden = true;               // Enter goes field to field here, so it can't send the form early
+  }
+
   // ---------- per-screen setup ----------
   function enter(name) {
     $$(".opts", $(`[data-s="${name}"]`)).forEach(g => {
@@ -690,7 +710,7 @@ footer a{color:inherit}
       $("#ctaDetail").placeholder = c === "Comment a keyword" ? "e.g. GUIDE" : c === "Buy my program or product" ? "e.g. The 90-Day Program" : "e.g. yoursite.com/call";
     }
     if (name === "sells") $("#sellsNext").disabled = ![].concat(S.a.sells || []).length;
-    if (name === "reach") { $("#igph").value = S.a.reach || ""; $("#updates").checked = !!S.a.updates; }
+    if (name === "reach" || (name === "extras" && MODE === "cold")) { $("#igph").value = S.a.reach || ""; $("#updates").checked = !!S.a.updates; if (MODE === "cold") { $("#waOk").checked = !!S.a.whatsapp; syncWa(); } }
     if (name === "link") { $("#link").value = S.link || ""; setNoYt(S.noYt, true); if (S.channel) $("#chanBox").innerHTML = chanCard(S.channel); }
   }
 
@@ -701,7 +721,7 @@ footer a{color:inherit}
       $("#h-intro").textContent = f ? `${f}, your Short is already in the works.` : "Your Short is already in the works.";
       $("#lede").textContent = "We're making it either way. A few taps make it look like you.";
       $("#startT").textContent = "Set my style";
-      $("#fine").textContent = "Optional · About one minute";
+      $("#fine").textContent = `Optional · ${questions().length} quick questions · About one minute`;
       $("#gets").hidden = true;
     } else if (MODE === "audit") {
       $("#h-intro").textContent = f ? `${f}, let's make your first Short.` : "Let's make your first Short.";
@@ -843,6 +863,11 @@ footer a{color:inherit}
   function next() {
     if (busy || sending) return;
     const err = (id, f, m) => { $(id).textContent = m; if (f) { f.setAttribute("aria-invalid", "true"); f.focus(); } };
+    const readReach = errId => {
+      const r = $("#igph").value.trim(), digits = (r.match(/\d/g) || []).length;
+      if (r && /^[+\d(]/.test(r) && digits < 7) { err(errId, $("#igph"), "Add the full number with the country code, or leave it empty."); return false; }
+      S.a.reach = r.slice(0, 80); S.a.updates = $("#updates").checked; if (MODE === "cold") S.a.whatsapp = $("#waOk").checked; $(errId).textContent = ""; return true;
+    };
     if (cur === "video") return videoNext();
     if (cur === "you") {
       const f = $("#first").value.trim(), e = $("#email").value.trim();
@@ -853,15 +878,12 @@ footer a{color:inherit}
     if (cur === "extras") {
       const ref = $("#reference").value.trim();
       if (ref && !LINK.test(ref)) return err("#extrasErr", $("#reference"), "Please check the Short link, or leave it empty.");
+      if (MODE === "cold" && !readReach("#extrasErr")) return;
       S.a.moment = clean($("#moment").value, 120); S.a.cta_detail = clean($("#ctaDetail").value, 200); S.a.brand = clean($("#brand").value, 200); S.a.reference = ref.slice(0, 500);
       $("#extrasErr").textContent = ""; save(); return advance("extras");
     }
     if (cur === "sells") { if (![].concat(S.a.sells || []).length) return; if (skipped("price")) S.a.price = "none"; return advance("sells"); }
-    if (cur === "reach") {
-      const r = $("#igph").value.trim(), digits = (r.match(/\d/g) || []).length;
-      if (r && /^[+\d(]/.test(r) && digits < 7) return err("#reachErr", $("#igph"), "Add the full number with the country code, or leave it empty.");
-      S.a.reach = r.slice(0, 80); S.a.updates = $("#updates").checked; $("#reachErr").textContent = ""; save(); return advance("reach");
-    }
+    if (cur === "reach") { if (!readReach("#reachErr")) return; save(); return advance("reach"); }
   }
   $$("[data-next]").forEach(b => b.addEventListener("click", next));
   $$("input").forEach(i => i.addEventListener("input", () => { i.removeAttribute("aria-invalid"); }));
@@ -870,6 +892,7 @@ footer a{color:inherit}
     if (e.target.matches("input") && e.key === "Enter" && e.target.id !== "link" && e.target.id !== "introLink") {
       e.preventDefault();
       if (e.target.id === "first") return $("#email").focus();
+      if (cur === "extras" && MODE === "cold") { const f = $$('[data-s="extras"] input').filter(i => !i.closest("[hidden]")), n = f[f.indexOf(e.target) + 1]; if (n) return n.focus(); }
       return next();
     }
     if (e.target.matches("input,textarea")) return;
@@ -893,9 +916,9 @@ footer a{color:inherit}
   }
   const T0 = Date.now() - (resumeAt ? 60000 : 0);            // a resumed order already took its time
   function payload() {
-    const c = S.channel, pick = S.a.video_pick || "";
+    const c = S.channel, pick = S.a.video_pick || (MODE === "cold" ? known.video_id : "");   // cold never asks: it is the video from our email
     const chanUrl = (c && c.handle ? "https://www.youtube.com/" + c.handle : "") || S.link || known.channel;
-    const video = pick === "link" ? S.vlink : pick === "team" || !pick ? "" : "https://www.youtube.com/watch?v=" + pick;
+    const video = pick === "link" ? S.vlink : pick === "team" ? "" : pick ? "https://www.youtube.com/watch?v=" + pick : MODE === "cold" ? known.video : "";
     const vidTitle = (longs(c).find(v => v.id === pick) || {}).title || "";
     const t = tier();
     const sellsL = [].concat(S.a.sells || []).map(v => SELLS[v]).filter(Boolean).join(", ");
@@ -914,6 +937,7 @@ footer a{color:inherit}
       shorts_now: c && c.shorts_last_90d != null ? `${c.shorts_last_90d} Shorts in the last 90 days` : "", editor: EDITOR[S.a.editor] || "", timeline: "",
       form: "sample-quiz-v2", ms: Date.now() - T0, website: $("#website_url").value,   // bot checks in sample-order (fill time + honeypot)
       // new in v2 (flat; brief-intake ignores keys it does not know)
+      ...(MODE === "cold" ? { whatsapp_ok: S.a.whatsapp ? "Yes" : "" } : {}),
       mode: MODE, revenue: REVENUE[S.a.revenue] || "", ig_or_phone: S.a.reach || "", tier: t.tier, review: t.review ? "founder" : "",
       channel_name: c ? c.name : "", subscribers: c && c.subscribers || "", video_title: vidTitle,
       sells_keys: [].concat(S.a.sells || []).join(","), revenue_key: S.a.revenue || "",
@@ -922,7 +946,7 @@ footer a{color:inherit}
     };
     // the Google Form has no columns for the newer answers: they ride in its "goal" field so the editors still see them
     const extra = [["Style", a.style], ["Price", a.price], ["Revenue", a.revenue],
-      ["Content", a.editor], ["Tier", a.tier], ["Review", a.review], ["Video", vidTitle], ["Shorts now", a.shorts_now], ["Mode", MODE], ["Audit", a.audit_id]]
+      ["Content", a.editor], ["Tier", a.tier], ["Review", a.review], ["Video", vidTitle], ["Shorts now", a.shorts_now], ["Mode", MODE], ["Audit", a.audit_id], ["WhatsApp", a.whatsapp_ok]]
       .filter(x => x[1]).map(x => x[0] + ": " + x[1]).join(" · ");
     const body = new URLSearchParams();
     Object.keys(ENTRY).forEach(k => { const v = k === "goal" ? [a.goal, extra].filter(Boolean).join(" · ") : a[k]; if (v) body.append(ENTRY[k], v); });
@@ -980,9 +1004,9 @@ footer a{color:inherit}
   if (MODE === "audit" && !S.channel && /^[0-9a-f-]{36}$/.test(known.audit_id)) {
     call({ action: "report", id: known.audit_id }, 15000).then(d => { if (d.report && d.report.channel && !S.channel) { S.channel = d.report.channel; save(); knownCard(); } }).catch(() => {});
   }
-  // a cold link with a channel: show their real uploads on the video screen
+  // a cold link with a channel: show their channel card and send its details with the order
   if (MODE === "cold" && !S.channel && known.channel && looksYt(known.channel)) {
-    call({ action: "channel", link: known.channel }, 20000).then(d => { if (d.channel && !S.channel) { S.channel = d.channel; save(); knownCard(); if (cur === "video") renderVideo(); } }).catch(() => {});
+    call({ action: "channel", link: known.channel }, 20000).then(d => { if (d.channel && !S.channel) { S.channel = d.channel; save(); knownCard(); } }).catch(() => {});
   }
   S.hist = []; cur = "intro"; chrome();
   if (resumeAt) $("#startT").textContent = "Pick up where you left off";
