@@ -1,0 +1,38 @@
+/* moneyfrom.css: "Where the money comes from" (.mfm) and the path block on clients and payments (.mfp). Light and dark via the ds tokens. */
+.mfm{display:grid;gap:var(--ds-s4)}
+.mfm>*{min-width:0}
+.mfm-3{display:grid;gap:var(--ds-s4)} .mfm-3>*{min-width:0}
+.mfm-ks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--ds-s4)}
+.mfm .mfm-k{display:grid;gap:2px;padding:var(--ds-s4)}
+.mfm-k span{font-size:var(--ds-fs-sm);font-weight:500;color:var(--ds-mute)}
+.mfm-k b{font-size:var(--ds-fs-num);font-weight:600;letter-spacing:var(--ds-track-num);line-height:1.1;font-variant-numeric:tabular-nums}
+.mfm-k small{font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.mfm-tw{overflow-x:auto}
+.mfm-t{width:100%;border-collapse:collapse;font-size:var(--ds-fs-sm)}
+.mfm-t th{text-align:left;font-weight:500;color:var(--ds-mute);padding:8px 10px;border-bottom:1px solid var(--ds-line);white-space:nowrap}
+.mfm-t td{padding:10px;border-bottom:1px solid var(--ds-line)} .mfm-t tr:last-child td{border-bottom:0}
+.mfm-t td:first-child{min-width:150px}
+.mfm-t td:nth-child(n+2),.mfm-t th:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
+.mfm-t .un td{color:var(--ds-mute)}
+.mfm-n,.mfp-n{margin:var(--ds-s2) 0 0;font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.mfm-l{list-style:none;margin:0;padding:0}
+.mfm-l>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px var(--ds-s3);padding:12px 0;border-bottom:1px solid var(--ds-line)} .mfm-l>li:last-child{border-bottom:0}
+.mfm-l .mfp{grid-column:1/-1}
+.mfm-w,.mfm-a{display:grid;min-width:0} .mfm-a{text-align:right;font-variant-numeric:tabular-nums}
+.mfm-w a{color:var(--ds-ink);text-decoration:none} .mfm-w a:hover b{color:var(--ds-accent)}
+.mfm-w small,.mfm-a small{font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.mfp{min-width:0;max-width:100%;font-size:var(--ds-fs-sm);color:var(--ds-ink)}
+.mfp>summary{display:inline-flex;align-items:center;min-height:28px;cursor:pointer;font-size:var(--ds-fs-xs);font-weight:500;color:var(--ds-accent-2)}
+.mfp-line{list-style:none;margin:var(--ds-s2) 0 0;padding:0 0 var(--ds-s2);display:flex;flex-wrap:wrap;gap:8px 18px}
+.mfp-s{position:relative;display:grid;max-width:210px;padding:6px 10px;border-radius:var(--ds-r-sm);background:var(--ds-ok-soft)}
+.mfp-s+.mfp-s::before{content:"→";position:absolute;left:-16px;top:50%;transform:translateY(-50%);color:var(--ds-mute)}
+.mfp-s small{font-size:var(--ds-fs-xs);color:var(--ds-mute);white-space:nowrap}
+.mfp-s b{font-size:var(--ds-fs-sm);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mfp-s.is-likely{background:var(--ds-watch-soft)} .mfp-s.is-unknown{background:var(--ds-card-2)} .mfp-s.is-unknown b{color:var(--ds-mute)}
+.mfp-pf{list-style:none;margin:var(--ds-s2) 0 0;padding:0}
+.mfp-pf li{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:var(--ds-s3);padding:8px 0;border-top:1px solid var(--ds-line)}
+.mfp-t{color:var(--ds-mute)} .mfp-pf b{display:block;font-weight:500;overflow-wrap:anywhere} .mfp-pf small{display:block;font-size:var(--ds-fs-xs);color:var(--ds-mute);overflow-wrap:anywhere}
+.mfp-e{text-align:right;white-space:nowrap}
+.mfp-st{display:inline-block;padding:1px 8px;border-radius:var(--ds-r-pill);font-style:normal;font-size:var(--ds-fs-xs);font-weight:500;background:var(--ds-ok-soft);color:var(--ds-ok-ink)}
+.mfp-st.is-likely{background:var(--ds-watch-soft);color:var(--ds-watch-ink)} .mfp-st.is-unknown{background:var(--ds-neutral-soft);color:var(--ds-neutral-ink)}
+@media (max-width:760px){.mfm-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.mfp-pf li{grid-template-columns:minmax(0,1fr) auto}.mfp-t{grid-column:1/-1}}

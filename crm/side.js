@@ -231,7 +231,7 @@ function header(p, d) {
 /* 12-19 SIMAS (CloseCRM "second sidebar"): a section menu for grouped tabs, centred on the screen, with live counts and quick filters.
    Item: [label, page, extra query, count key (filled from the same model as Today), indent]. Old ?p= URLs are unchanged. */
 const SUBNAV = [
-  ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Expenses", "expenses", ""]]],
+  ["Money", [["Overview", "money", ""], ["Unpaid", "money", "s=unpaid", "m.unpaid"], ["Live retainers", "money", "s=retainers", "m.live"], ["Paid, last 30 days", "money", "s=paid", "m.paid"], ["Stripe links", "money", "s=links"], ["Where it comes from", "moneyfrom", ""], ["Expenses", "expenses", ""]]],
   /* 12-19 round 4 SIMAS: Jobs left the main menu and lives here (clients4.js = All clients / Journey board / Renewals). To-dos and Approvals came with it. */
   ["Clients", [["All clients", "clients", ""], ["Journey board", "clients", "s=board"], ["Jobs", "jobs", ""], ["Renewals", "clients", "s=renewals"], ["Free samples", "samples", "", "#sn-samp-n"], ["Obligations", "obligations", "", "#sn-obl-n"],
     ["To-dos", "todos", "", "#sn-todo-n"], ["Approvals", "approvals", "", "#sn-approvals-n"], ["Client table", "clientlist", ""], ["Performance", "perf", ""], ["Funnel clients", "funnel", ""]]],
@@ -248,7 +248,7 @@ function subnav(p) {
     const on = q === p && (x ? hit(q, x) : plain || !g[1].some(([, q2, x2]) => q2 === p && x2 && hit(q2, x2)));
     return `<li${sub ? ' class="sub"' : ""}><a href="?p=${q}${x ? "&amp;" + x : ""}" data-hb-p="${q}"${x ? ` data-hb-x="${x}"` : ""}${on ? ' aria-current="page"' : ""}><span>${esc(l)}</span>${n ? `<i class="ssub-n" data-sn="${n}"></i>` : ""}</a></li>`; }).join("")}</ul></div></nav>`;
 }
-const SUB_PARENT = { email: "outreach", sources: "outreach", weekly: "outreach", funnel: "clients", ghl: "contacts", slack: "supervisor", clientlist: "clients", perf: "clients", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "clients", approvals: "clients", samples: "clients", obligations: "clients", jobs: "clients", job: "clients", client: "clients", replies: "contacts", active: "overview", expenses: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
+const SUB_PARENT = { email: "outreach", sources: "outreach", weekly: "outreach", funnel: "clients", ghl: "contacts", slack: "supervisor", clientlist: "clients", perf: "clients", inbox: "contacts", forms: "contacts", claudes: "supervisor", todos: "clients", approvals: "clients", samples: "clients", obligations: "clients", jobs: "clients", job: "clients", client: "clients", replies: "contacts", active: "overview", expenses: "money", moneyfrom: "money", automations: "supervisor", ai: "supervisor", integrations: "supervisor" };
 function subCounts() {   // fills the counts from the shared snapshot (the same numbers as Today); "#id" keys copy a main-menu badge
   $$(".ssub-n[data-sn^='#']", PAGE_EL).forEach(el => { const b = $(el.dataset.sn); el.textContent = b && !b.hidden ? b.textContent : ""; });
   const fr = CACHE.forms && CACHE.forms.rows; if (fr) $$(".ssub-n[data-sn^='f.']", PAGE_EL).forEach(el => { const k = el.dataset.sn.slice(2); el.textContent = String(k === "all" ? fr.length : fr.filter(r => r.stage === k).length); });

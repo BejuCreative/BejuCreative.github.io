@@ -389,7 +389,7 @@ function moneyHtml(c) {
     : `<p class="c4-note">${c.stage === "delivered" ? "No subscription. The pack is done: offer the next one." : isLost(c) ? "No live subscription." : "No subscription on record."}</p>`;
   return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="money">${I("money")}</i><h3>Money</h3></header>
     <div class="c4-mgrid"><span><b>${esc(money(m.price, m.currency))}</b><small class="c4-plan">${esc(m.plan || "No plan")}</small></span><span><b>${esc(money(m.paid_total, m.currency))}</b><small>Paid in total</small></span><span><b${m.payments == null ? ' class="ds-missing"' : ""}>${m.payments == null ? "—" : nf.format(m.payments)}</b><small>${m.payments === 1 ? "payment" : "payments"}${m.last_payment_at ? ", last " + esc(dd(m.last_payment_at)) : ""}</small></span></div>
-    ${cd}</section>`;
+    ${cd}${m.payments && window.BEJU_PATH ? window.BEJU_PATH.block(c.id, null, true) : ""}</section>`;
 }
 function panelBody(c) {
   const v = c.videos || {}, em = (c.emails || [])[0], ord = (v.order_ids || []).slice(-1)[0];
