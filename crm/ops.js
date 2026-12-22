@@ -66,7 +66,7 @@ const repliesReady = () => { const r = window.BEJU_CRM_REPLIES; return r && r.d 
 const waitReplies = () => repliesReady() ? Promise.resolve() : new Promise(res => { const f = () => { if (repliesReady()) { removeEventListener("beju-crm:data", f); res(); } }; addEventListener("beju-crm:data", f); setTimeout(() => { removeEventListener("beju-crm:data", f); res(); }, 9000); });
 async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
-  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, syncOut, readyLeads] = await Promise.all([
+  const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, syncOut, readyLeads, noResult] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,made_not_sent,opened_at,period_end,last_delivery_at,expected_by_now,folder,build_state,build_state_on,build_state_src", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
@@ -90,11 +90,12 @@ async function readSnap(A) {
     A.all("calls", "uid,email,start_at,status", q => q.gte("start_at", new Date(now - 15 * DAY).toISOString())).catch(() => null),
     A.all("sync_status", "name,ran_at,ok,detail", q => q.in("name", ["new_lead_target", "instantly"])).catch(() => null),
     sb.rpc("crm_ready_leads").then(r => r.error || !r.data || Array.isArray(r.data) || !("all" in r.data) ? null : r.data, () => null),   // 12-20 Simas: leads ready to push today
+    window.BEJU_CALLS_OPEN ? window.BEJU_CALLS_OPEN(A) : null,   // 12-22 Simas: people who had a call and have no written result (calls.js)
   ]);
   await waitReplies();
   const R = repliesReady(), AP = window.BEJU_APPROVALS;
   const goes = approvals && AP ? AP.queue({ approvals, drafts, pipeline: (R && R.raw && R.raw.pipeline) || [] }).items.filter(x => x.status !== "held") : null;
-  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads, syncOut, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
+  return { clients: clients.filter(c => !c.archived_at), archived: clients.filter(c => c.archived_at), orders, payments, retainers, scopes, scopeItems, fxCalls, promises, calls15, callTasks, readyLeads, noResult, syncOut, oblRecent, inboxDay, push, owed, fathom, obligations: oblOpen.concat(oblRecent), calls, leadStage, pipeline, goes,
     replies: R ? R.d.replyWaitAll.map(x => ({ email: x.email, name: x.name, due: x.due, detail: x.detail, owner: x.owner })) : null, at: now };
 }
 function snap(A, fresh) {
@@ -294,7 +295,7 @@ function viewToday(D, A) {
   const c2 = `<section class="ds-card ds-headline is-link td-calls" data-tone="info">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="info">${tdIcon("phone")}</i><a class="td-cover" href="?p=calendar&amp;v=agenda" data-hb-p="calendar" data-hb-x="v=agenda">Calls today</a></span>
     <b class="ds-hl-num" data-count="td.calls" data-m="calls.today">${nf.format(calls.length)}</b>
-    <span class="ds-hl-foot">${tdAvatars(callAv)}${agreed.length ? `<a class="ds-pill td-agreed" href="?p=calendar" data-hb-p="calendar" title="Agreed on a call, no invite yet. Not counted."><span data-m="calls.agreed.today">${nf.format(agreed.length)}</span> to book</a>` : ""}<span class="ds-hl-sub">${calls.length ? (nextC ? `Next ${esc(hm(nextC.at))} ${esc(cut(nextC.title, 18))}` : "All done") : "No calls booked"}</span></span></section>`;
+    <span class="ds-hl-foot">${tdAvatars(callAv)}${agreed.length ? `<a class="ds-pill td-agreed" href="?p=calendar" data-hb-p="calendar" title="Agreed on a call, no invite yet. Not counted."><span data-m="calls.agreed.today">${nf.format(agreed.length)}</span> to book</a>` : ""}${o.S && o.S.noResult ? `<a class="ds-pill td-agreed" href="?p=calls" data-hb-p="calls" title="They had a call in the last 40 days and nobody wrote how it went">${nf.format(o.S.noResult)} need${o.S.noResult === 1 ? "s" : ""} a result</a>` : ""}<span class="ds-hl-sub">${calls.length ? (nextC ? `Next ${esc(hm(nextC.at))} ${esc(cut(nextC.title, 18))}` : "All done") : "No calls booked"}</span></span></section>`;
   /* 3. videos due today */
   /* r7: the card counts videos and posts across clients, so it opens Obligations (every open one, late first), never one client's panel */
   const vids = o.videosDue, vLate = vids.filter(x => ms(x.due_at) < now).length, plats = tdPlat(D.posts);

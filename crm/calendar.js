@@ -199,7 +199,8 @@ function upNext() {
   const soon = e && e.at - now < 15 * MIN;
   return `<div class="gc-next${soon ? " soon" : ""}">${e ? `<button type="button" class="gc-nx" data-jump="${esc(e.id)}" aria-label="${esc(`Next call: ${tip(e)}`)}"><small>${e.at <= now ? "Call running" : "Next call"}<b>${esc(inWords(e.at))}</b></small>
       <strong>${esc(e.title)}</strong><span>${esc(hm(e.at))} Vilnius · ${esc(hmNY(e.at))} New York</span></button>${e.url ? ext(e.url, `${I("video")}Join`, `ds-btn sm${soon ? " is-primary" : ""}`) : ""}` : `<p class="gc-note">${ST.D.callsErr ? "Calls could not be read. Refresh the page." : "No calls booked ahead."}</p>`}
-    <p class="gc-left">${left ? `<em>Left today</em>${left}` : ST.D.callsErr ? "" : "No calls, to-dos or posts left today"}</p></div>`;
+    <p class="gc-left">${left ? `<em>Left today</em>${left}` : ST.D.callsErr ? "" : "No calls, to-dos or posts left today"}</p>
+    ${go("calls", ST.D.S.noResult ? `${ST.D.S.noResult} ${ST.D.S.noResult === 1 ? "call needs" : "calls need"} a result` : "Call results", "", "gc-a")}</div>`;
 }
 function rail(v, d, cnt) {
   const on = shown(), s = qs().get("s");
@@ -328,6 +329,7 @@ function evPop(e) {
     }
     if (!e.held && !e.cancelled && !e.agreed) rows.push(prow(I("spark"), e.prep ? `<span class="gc-prep">${esc(e.prep)}</span>` : `<span class="gc-mute">No prep yet. It is written for calls in the next 7 days.</span>`));
     if (e.url && !e.cancelled && !e.done) acts.unshift(ext(e.url, `${I("video")}Join call`, "ds-btn is-primary sm"));
+    if (!e.cancelled && e.at <= Date.now() && e.email) acts.push(go("calls", `${I("edit")}How did it go?`));
     if (e.email) acts.push(go("job", `${I("arrow")}Open the lead`, "id=" + encodeURIComponent("lead:" + e.email)));
   } else if (e.kind === "sched") {
     rows.push(prow(L("ghl", 18, false), `<ul class="gc-posts">${e.posts.map(g => `<li class="${g.status === "failed" ? "bad" : ""}"><span class="gc-pt">${esc(hm(ms(g.scheduled_at)))}</span>${logos(pord(g.platforms), 14)}<span class="gc-pk">${esc(g.kind || "post")}</span><span class="gc-ptt">${g.status === "failed" ? "<b>Failed.</b> " : ""}${esc(cut(g.title, 90))}</span></li>`).join("")}</ul>`));
