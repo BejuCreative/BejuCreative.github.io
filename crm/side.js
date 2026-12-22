@@ -1711,7 +1711,7 @@ async function writeTask(c, patch) {   // c = the card before the change. tasks 
   const t = { updated_at: new Date().toISOString() };
   if ("st" in patch && patch.st !== c.st) { t.status = patch.st; t.done_at = patch.st === "done" ? t.updated_at : null; }
   if ("pos" in patch) t.pos = patch.pos; if ("owner" in patch) t.owner = patch.owner; if ("title" in patch) t.title = patch.title; if ("detail" in patch) t.detail = patch.detail;
-  if ("due" in patch) t.due_at = patch.due ? vilNoon(patch.due) : null;
+  if ("due" in patch) t.due_at = patch.dueAt || (patch.due ? vilNoon(patch.due) : null);   // dueAt: the calendar keeps the time of day when it moves a to-do
   let warn = false; try { await mirror(c, patch, t); } catch { warn = true; }
   const ok = await must(sb().from("tasks").update(t).eq("id", c.id).select("id"));
   if (!ok || !ok.length) throw new Error("not allowed");
@@ -1719,7 +1719,8 @@ async function writeTask(c, patch) {   // c = the card before the change. tasks 
 }
 /* 11-24 (BENAS): "Waiting on a founder" ticks a "Check:" card or a founder to-do Done with this board's own write (crm.js wofWrite):
    the tasks row (done, done_at) plus the same mirror onto the list it came from. t = the tasks row as crm.js reads it. */
-window.BEJU_CRM_TODOS = { done: t => writeTask({ id: t.id, st: t.status, source: t.source, ref: t.source_ref ?? null }, { st: "done" }) };
+window.BEJU_CRM_TODOS = { done: t => writeTask({ id: t.id, st: t.status, source: t.source, ref: t.source_ref ?? null }, { st: "done" }),
+  set: (t, patch) => writeTask({ id: t.id, st: t.status, source: t.source, ref: t.source_ref ?? null }, patch) };   // 12-22: the calendar moves a to-do to another day (due) or ticks it (st) with the same write
 async function saveCard(id, patch) {   // true = saved (r9: callers toast success only then)
   const c = CACHE.todos.find(x => x.id === id); if (!c) return false; const before = { ...c };
   Object.assign(c, patch); c.col = colOf(c.st, c.owner); if ("st" in patch) c.done = patch.st === "done" ? new Date().toISOString() : null;
