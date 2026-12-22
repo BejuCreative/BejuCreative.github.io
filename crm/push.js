@@ -117,7 +117,7 @@ function lineOf(x) {   // x: { phone, app, can, perm, on, rows }; returns null o
 function paintLine() {
   const el = document.getElementById("push-line"); if (!el) return;
   const perm = CAN ? Notification.permission : "unsupported", on = !!(S.sub && S.row && !S.row.disabled_at && perm === "granted");
-  const l = KEY && S.setup ? lineOf({ phone: IS_PHONE, app: STANDALONE || !IOS, can: CAN, perm, on, rows: S.mine }) : null;
+  const l = KEY && S.setup && !S.readFail ? lineOf({ phone: IS_PHONE, app: STANDALONE || !IOS, can: CAN, perm, on, rows: S.mine }) : null;
   el.hidden = !l; if (!l) { el.innerHTML = ""; return; }
   el.innerHTML = `${ic("bell")}<span>${esc(l.t)}</span>${l.btn ? `<button type="button" class="act go" data-push="enable"${S.busy ? " disabled" : ""}>${S.busy === "enable" ? "Turning on…" : l.btn}</button>` : ""}${S.err && S.msg ? `<small role="status">${esc(S.msg)}</small>` : ""}`;
 }
@@ -127,7 +127,7 @@ async function check(now) {   // after sign-in and then at most every 10 minutes
   CHECKING = true; CHECKED = Date.now();
   try {
     if (now !== true) await refresh();
-    const { data, error } = await sb().from("push_subs").select("user_agent,disabled_at");
+    const { data, error } = await sb().from("push_subs").select("user_agent,disabled_at,events");
     S.mine = error || S.readFail ? null : data || [];   // a failed read shows nothing, never a wrong "off"
   } catch { S.mine = null; }
   CHECKING = false; paintLine();
@@ -145,12 +145,17 @@ async function enable() {
   if (perm !== "granted") return say(perm === "denied" ? "Notifications were not allowed. You can change that in the phone's Settings." : "Notifications were not turned on.", perm === "denied");
   S.busy = "enable"; S.msg = ""; paint();
   try {
-    const reg = await ready(); let sub = await reg.pushManager.getSubscription(); const dead = S.row && S.row.disabled_at ? S.row : null;
+    const reg = await ready(); let sub = await reg.pushManager.getSubscription(); let dead = null;
+    if (sub) {   // read the row now: S.row can be empty for a moment while a status read runs
+      const { data, error } = await sb().from("push_subs").select("events,disabled_at").eq("endpoint", sub.endpoint).maybeSingle();
+      if (error) throw error; if (data && data.disabled_at) dead = data;
+    }
+    const old = dead || (S.mine || []).filter(r => r.disabled_at && PHONE.test(r.user_agent || "")).sort((a, b) => a.disabled_at < b.disabled_at ? 1 : -1)[0];   // keeps the switches, also when an earlier try stopped halfway
     if (sub && dead) { await sub.unsubscribe(); sub = null; }   // the phone service dropped this address: get a new one, keep the switches
     const opts = { userVisibleOnly: true, applicationServerKey: key64(KEY) };
     try { if (!sub) sub = await reg.pushManager.subscribe(opts); }
     catch (e) { if (sub || e.name !== "InvalidStateError") throw e; await sub.unsubscribe(); sub = await reg.pushManager.subscribe(opts); }
-    S.row = await save(sub, dead ? dead.events : null); S.sub = sub; S.busy = ""; say("Notifications are on. Tap Send test to check."); check(true);
+    S.row = await save(sub, old && !(S.row && !S.row.disabled_at) ? old.events : null); S.sub = sub; S.busy = ""; say("Notifications are on. Tap Send test to check."); check(true);
   } catch (e) {
     S.busy = ""; say(missing(e) ? "The server side of notifications is not live yet." : "Could not turn notifications on. Check your connection and try again.", true);
   }

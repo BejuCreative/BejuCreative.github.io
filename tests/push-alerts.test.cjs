@@ -33,6 +33,15 @@ test('a phone the sender switched off shows the line, is not switched on silentl
   assert.deepEqual(x.log.slice(0, 3), ['unsubscribe https://old/1', 'subscribe', ['save', 'https://new/1', ['money']]]);   // keeps the switches
   assert.equal(x.line.hidden, true);
 });
+test('Turn on tapped while a status read runs: still a new address, never the old one saved again', async () => {
+  const x = await device({ua: IPHONE, endpoint: 'https://old/1', rows: [{...OFF}]});
+  x.w.BEJU_PUSH.refresh(); x.line.querySelector('[data-push="enable"]').click(); await tick();
+  assert.ok(x.log.some(l => l === 'subscribe')); assert.ok(!x.log.some(l => Array.isArray(l) && l[1] === 'https://old/1'));
+});
+test('a working phone keeps quiet when a later status read fails', async () => {
+  const x = await device({ua: IPHONE, endpoint: 'https://ok/1', rows: [{...ON}]}), from = x.w.BEJU_CRM_SB.from;
+  x.w.BEJU_CRM_SB.from = () => { throw new Error('net'); }; await x.w.BEJU_PUSH.refresh(); assert.equal(x.line.hidden, true); x.w.BEJU_CRM_SB.from = from;
+});
 test('a working phone shows nothing; a phone without a subscription shows the line', async () => {
   assert.equal((await device({ua: IPHONE, endpoint: 'https://ok/1', rows: [{...ON}]})).line.hidden, true);
   assert.equal((await device({ua: IPHONE, rows: []})).line.hidden, false);
