@@ -1768,7 +1768,7 @@ async function openLead(email, opener, keepNav) {
   requestAnimationFrame(() => { dr.classList.add("on"); sc.classList.add("on"); if (!keepNav) $("#dr-close").focus(); });
   const ems = [...new Set([email, p ? lc(p.email) : "", ...(((RAW.clients.find(c => (c.emails || []).some(e => lc(e) === email)) || {}).emails) || []).map(lc)].filter(Boolean))]; DR_EMS = ems; TL = { rows: null, all: false };
   try {
-    const [prom, notes, msgs, tl, calls, opps, scopes] = await Promise.all([
+    const [prom, notes, msgs, tl, calls, opps, scopes, guides] = await Promise.all([
       must(sb.from("promises").select("promise,due_at,status,owner").eq("lead_email", email).eq("status", "open").order("due_at")),
       must(sb.from("client_notes").select("kind,note,created_at").eq("lead_email", email).order("created_at", { ascending: false }).limit(5)),
       loadConv([email, p ? p.email : "", ...(((RAW.clients.find(c => (c.emails || []).some(e => lc(e) === email)) || {}).emails) || [])]).catch(() => null),   // 12-10: a failed threads read leaves the rest of the drawer; a buyer with several addresses: one merged conversation
@@ -1776,13 +1776,15 @@ async function openLead(email, opener, keepNav) {
       loadCalls(ems).catch(() => []),
       must(sb.from("opportunities").select("what,value_usd,monthly,stage,owner").in("email", ems).is("closed_at", null)).catch(() => []),
       must(sb.from("scopes").select("offer,amount,monthly,status,sent_at").in("email", ems)).catch(() => []),
+      must(sb.rpc("crm_guide_optins", { p_emails: ems })).catch(() => []),   // 12-22: the guides this person signed up for
     ]);
     if (dr.dataset.email !== email) return;
+    if (!p && guides.length) { const g = guides.find(x => x.name) || guides[0]; $("#dr-name").textContent = g.name || email; $("#dr-sub").textContent = `Guide lead · ${email}`; }   // a new guide lead has no samples row yet
     TL.rows = tl;
     const dl = $("#dr-deal"); if (dl) dl.outerHTML = dealRow(email, st, opps, scopes);
     const pl = $("#dr-pay"); if (pl) pl.outerHTML = payLine(email, scopes);
     $("#dr-conv").innerHTML = `<h3>Conversation</h3>${msgs == null ? convFail : convBlock(msgs, "dr", `No email conversation synced for this address yet.${igOf(email) ? ` Conversation is on Instagram (${igOf(email)}).` : ""}`)}`;
-    $("#dr-more").outerHTML = `${tlSec()}${prom.length ? `<div class="dr-sec"><h3>Open promises</h3><div class="stack">${prom.map(x => `<div class="tile note"><small>${esc(x.owner || "")} · due ${fDT(x.due_at)}</small>${esc(cut(x.promise, 300))}</div>`).join("")}</div></div>` : ""}
+    $("#dr-more").outerHTML = `${guides.length ? `<div class="dr-sec" id="dr-guides"><h3>Guides</h3><div class="stack">${guides.map(g => `<div class="tile note"><small>${fDT(g.at)} · ${/^source unknown/.test(g.came_from) ? esc(g.came_from) : `from ${esc(g.came_from)}`}</small>Signed up for the ${esc(g.guide)} guide</div>`).join("")}</div></div>` : ""}${tlSec()}${prom.length ? `<div class="dr-sec"><h3>Open promises</h3><div class="stack">${prom.map(x => `<div class="tile note"><small>${esc(x.owner || "")} · due ${fDT(x.due_at)}</small>${esc(cut(x.promise, 300))}</div>`).join("")}</div></div>` : ""}
       ${notes.length ? `<div class="dr-sec"><h3>Client notes</h3><div class="stack">${notes.map(x => `<div class="tile note"><small>${esc(x.kind || "note")} · ${dLabel(dayOf(x.created_at))}</small>${esc(cut(x.note, 400))}</div>`).join("")}</div></div>` : ""}
       ${calls.length ? `<div class="dr-sec" id="dr-calls"><h3>Calls</h3>${callsList(calls)}</div>` : ""}`;
   } catch (e) { const c2 = $("#dr-conv"); if (c2) c2.innerHTML = `<h3>Conversation</h3>${empty("Couldn't load the thread. Try again.")}`; }

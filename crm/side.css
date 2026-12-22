@@ -1185,3 +1185,11 @@ html.paged[data-pg="clients"] #app>#grid{order:3}
   .sd-board.fade-r{-webkit-mask-image:none;mask-image:none}
   .sd-board:not(.lanes)>.sd-col{max-height:560px}
 }
+
+/* 12-22: "Alerts are off on this phone" (push.js), above Today only */
+#app>#push-line{display:none!important}
+html.paged[data-pg="overview"] #app>#push-line:not([hidden]){display:flex!important;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:0 0 14px;padding:12px 16px;border-radius:14px;background:var(--ds-watch-soft);color:var(--ds-watch-ink);font-size:14px;font-weight:600;line-height:1.4}
+#push-line .ic{width:18px;height:18px;flex:none}
+#push-line span{flex:1 1 200px;min-width:0}
+#push-line .act{min-height:44px;flex:none}
+#push-line small{flex:1 1 100%;font-weight:500}
