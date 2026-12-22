@@ -43,7 +43,7 @@ const retUsd = r => !(r && r.currency) || /^usd$/i.test(r.currency);   // r10: s
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 async function all(table, cols, mod) {   // REST returns at most 1,000 rows per call
   const out = [];
-  for (let i = 0; ; i += 1000) { let q = sb().from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return out; }
+  for (let i = 0; ; i += 1000) { let q = sb().from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return window.BEJU_NO_TESTS ? window.BEJU_NO_TESTS(table, out) : out; }
 }
 const panel = id => must(sb().from("crm_panels").select("data,updated_at").eq("id", id).maybeSingle());
 /* 11-21 (tracking check, from v7): Instantly's daily "unique opportunities" counts a lead again on every day it is active, so sums over

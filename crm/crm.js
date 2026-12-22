@@ -114,9 +114,13 @@ const must = async p => { const { data, error } = await p; if (error) throw erro
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
 const monthlyOf = r => window.BEJU_METRICS.monthlyOf(r);   // 12-19 round 2: ONE MRR rule, in metrics.js (Home, Today, Money and the menu meter read it)
 window.BEJU_CRM_MRR = monthlyOf;
+/* 12-22 (Hub): our own test entries (bejusipe+anything@gmail.com, or the name HQTest) are never a lead: no list, no count. Same rule as public.is_test_lead. */
+const isTestLead = r => /^\s*bejusipe\+[^@]*@gmail\.com\s*$/i.test(r.email || "") || /^\s*hqtest/i.test(r.name || "");
+const noTests = (table, rows) => table === "pipeline" || table === "briefs" ? rows.filter(r => !isTestLead(r)) : rows;
+window.BEJU_NO_TESTS = noTests;
 async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per call
   const out = [];
-  for (let i = 0; ; i += 1000) { let q = sb.from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return out; }
+  for (let i = 0; ; i += 1000) { let q = sb.from(table).select(cols).range(i, i + 999); if (mod) q = mod(q); const rows = await must(q); out.push(...rows); if (rows.length < 1000) return noTests(table, out); }
 }
 // Keep lifetime conversation metrics complete. Use the first page's count to
 // overlap up to three later pages; preserve chronological order regardless of latency.
