@@ -64,6 +64,7 @@
 .top{position:sticky;top:0;z-index:5;transition:background-color var(--t) var(--ease)}
 .top.lined{background:rgba(30,36,14,.74);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
 @media (pointer:coarse){.top.lined{background:rgba(30,36,14,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.top.solid.lined{background:rgb(30,36,14);-webkit-backdrop-filter:none;backdrop-filter:none}
 .top-row{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;display:flex;align-items:center;gap:8px;min-height:64px;padding:max(8px,env(safe-area-inset-top)) var(--pad) 0}
 .brand{display:flex;align-items:center;gap:8px;margin-right:auto;text-decoration:none;color:var(--ink);font-weight:500;font-size:15px;border-radius:8px;min-height:44px}
 .brand i{width:30px;height:18px;background:var(--ink);-webkit-mask:url(/assets/beju-mark-640.png) center/contain no-repeat;mask:url(/assets/beju-mark-640.png) center/contain no-repeat}
@@ -675,12 +676,14 @@ footer a{color:inherit}
   $("#introNoYt").addEventListener("click", () => { T("sample_start", { ...aid() }, "sample_start"); S.link = ""; S.channel = null; setNoYt(true, true); save(); show("link"); });
 
   // the WhatsApp box shows only while the field holds a phone number; without one it is hidden and unticked
+  const WA_BOX = false;   // set to true once both founders say yes to the WhatsApp box
   function syncWa() {
-    const on = /(^|[\s(+:,])\d([\s().-]*\d){6,}/.test($("#igph").value);
+    const on = WA_BOX && /(^|[\s(+:,])\d([\s().-]*\d){6,}/.test($("#igph").value);
     $("#waOk").closest(".check").hidden = !on; if (!on) $("#waOk").checked = false;
   }
   // ---------- cold only: every question can be skipped, and the last screen also takes the Instagram or phone field ----------
   if (MODE === "cold") {
+    $(".top").classList.add("solid");
     ["style", "graphics", "captions", "cta"].forEach(n => {
       const row = document.createElement("div"); row.className = "row";
       row.innerHTML = `<button class="lm-link" type="button">Skip</button>`;
