@@ -363,7 +363,7 @@ button.tile:hover,.tile.tap:hover{transform:translateY(-2px);box-shadow:0 2px 4p
 .export span{position:relative;display:flex;gap:8px;align-items:center;justify-content:center;color:var(--feat-ink)}
 .export.busy span,.export.done span{color:var(--on-accent)}
 .export svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.offline{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#141416;color:#fff;border-radius:99px;padding:8px 14px;font-size:12.5px;z-index:var(--z-float);box-shadow:0 10px 26px rgba(0,0,0,.3)}
+.offline{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#141416;color:#fff;border-radius:99px;padding:8px 14px;font-size:12.5px;z-index:var(--z-boot);box-shadow:0 10px 26px rgba(0,0,0,.3)}
 
 /* ---------- drawer ---------- */
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:var(--z-drawer-scrim);opacity:0;transition:opacity .3s}

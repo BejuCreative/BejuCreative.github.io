@@ -109,6 +109,24 @@ function applyVars(root) {   // data-v="w:45%;k:2" -> CSS custom properties, one
 let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, REV = 0, OPENER = null, CH = null, RT = "off", RT_T = null, NAV = [], SEQ = 0;
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
+/* 12-22 (SIMAS "the crm ain loading"): one full load fired ~45 reads at once. The database runs 10 at a time for everybody, so two tabs loading
+   filled it, every read waited behind the others and all of them timed out. Now a tab has at most 5 reads open; the rest wait here in order.
+   Saves and clicks never wait in this line. A read the database was too busy to start (503) is asked again by itself; a slow one is not. */
+const DB_MAX = 5, DB_AGAIN = [1500, 4000], DB_LIMIT = 30000, DB_Q = []; let DB_ON = 0;
+const DB_READS = /\/rest\/v1\/rpc\/(crm_push_counts|crm_client_journey|admin_cron_stats|reports_unproven|line_ok|crm_threads_light|crm_sync_health|crm_ready_leads|crm_push_daily|crm_lead_sources|crm_journey_counts|crm_guide_optins|crm_fresh_shorts|crm_client_owed|call_maybes)(\?|$)/;
+const dbNext = () => { while (DB_ON < DB_MAX && DB_Q.length) { DB_ON++; DB_Q.shift()(); } };
+async function dbFetch(input, init = {}) {
+  const url = String((input && input.url) || input), m = String(init.method || "GET").toUpperCase();
+  if (!url.includes("/rest/v1/") || !(m === "GET" || m === "HEAD" || DB_READS.test(url))) return fetch(input, init);
+  for (let i = 0; ; i++) {
+    await new Promise(ok => { DB_Q.push(ok); dbNext(); });
+    let r;
+    try { r = await fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(DB_LIMIT) }); }   // a read that hangs gives its place back
+    finally { DB_ON--; dbNext(); }
+    if (r.status !== 503 || i >= DB_AGAIN.length || (init.signal && init.signal.aborted)) return r;
+    await new Promise(ok => setTimeout(ok, DB_AGAIN[i] * (1 + Math.random() / 2)));
+  }
+}
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 /* 12-06 audit (e.g. a 2-month price billed every 2 months = half of it a month): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. Shared: side.js and funnel.js. */
@@ -2301,7 +2319,8 @@ function palRun(i) { const x = PAL && PAL.items[i]; if (!x) return; const prev =
 /* ---------------- export ---------------- */
 
 /* ---------------- refresh loop + realtime ---------------- */
-function offline(on) { let el = $("#offline"); if (on && !el) { el = document.createElement("div"); el.id = "offline"; el.className = "offline"; el.setAttribute("role", "status"); el.textContent = "Offline, retrying…"; document.body.appendChild(el); } else if (!on && el) el.remove(); }
+function offline(on) { let el = $("#offline"); if (on && !el) { el = document.createElement("div"); el.id = "offline"; el.className = "offline"; el.setAttribute("role", "status"); document.body.appendChild(el); } else if (!on && el) el.remove();
+  if (on) el.textContent = navigator.onLine === false ? "Offline, retrying…" : "The database is busy, trying again…"; }
 /* 11-17 (Simas: "we had a payment but the confetti didn't come"): realtime alone missed it (page closed, or the channel
    fell back to polling). Now every payment we haven't celebrated yet gets a toast + confetti: on a refresh, and on the
    first load after a visit (last seen payment time kept in this browser). */
@@ -2755,11 +2774,11 @@ $("#gate-form").addEventListener("submit", async ev => {
       const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { name } } });
       if (error) throw error;
       if (!data.session) { setMode("in"); return msg("Login created. Check your email to confirm it, then log in.", true); }
-      JUST_UP = true; await enter(data.session.user);
+      JUST_UP = true; await enterTry(data.session.user);
     } else {
       const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw error;
-      await enter(data.user);
+      await enterTry(data.user);
     }
     $("#g-pass").value = "";
   } catch (e) {
@@ -2792,16 +2811,32 @@ async function enter(user) {
   if (!up) { show("boot"); build(); mountHero(); }
   try { await refresh(); show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
     if (FIRST_LOOK && !store.get("beju-crm-look")) { store.set("beju-crm-look", lookOf()[0]); openDrill("look", "first"); } }
-  catch (e) { scrub(); show("gate"); msg("Couldn't load the CRM data. Check your connection and log in again."); }
+  catch (e) { if (!authErr(e)) throw e; scrub(); show("gate"); msg("Couldn't load the CRM data. Log in again."); return; }
+  if (SNAP_UP) snapAgain();
+}
+/* 12-22: a busy database is not a wrong login. The saved Home stays on screen (or the loading picture) and the load is tried again;
+   only a login the database refuses goes back to the login page. */
+const authErr = e => !!e && (/^PGRST30\d$/.test(e.code || "") || e.code === "42501" || e.status === 401 || /jwt|refresh token/i.test(e.message || ""));
+function snapAgain() { setTimeout(() => { if (SNAP_UP && RAW && ME) refresh(false).catch(() => {}).finally(() => { if (SNAP_UP) snapAgain(); }); }, 20000); }
+async function enterTry(user) {
+  for (let i = 0; ; i++) {
+    try { return await enter(user); }
+    catch (e) {
+      if (authErr(e)) throw e;
+      if (i >= 3 && !SNAP_UP) { offline(false); show("gate"); return msg("The database is busy. Wait a minute, then reload this page. You don't have to log in again."); }
+      offline(true); await new Promise(ok => setTimeout(ok, [3000, 8000, 20000][i] || 30000));
+      const { data } = await sb.auth.getSession(); if (!data.session) return;   // signed out while waiting
+    }
+  }
 }
 async function signOut() { stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
 $("#wait-out").addEventListener("click", signOut); $("#wait-portal").href = PORTAL_HOME; $("#wait-portal").hidden = !PORTAL_ON;
-$("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enter(data.session.user).catch(() => {}); else show("gate"); });
+$("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enterTry(data.session.user).catch(() => {}); else show("gate"); });
 
 /* ---------------- boot ---------------- */
 (async () => {
   if (!window.supabase || !CFG.supabaseUrl || !CFG.supabaseAnonKey) { show("gate"); return msg("Couldn't load the page. Check your connection and refresh."); }
-  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }, global: { fetch: dbFetch } });
   window.BEJU_CRM_SB = sb;   // 11-19: the sidebar (side.js) shares this one client, so there is one session and one token refresh
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && ME) setTimeout(signOut, 0); });   // no Supabase calls inside this callback
   const snapP = snapGet();   // read the saved rows while the session is read
@@ -2810,7 +2845,7 @@ $("#wait-check").addEventListener("click", async () => { const { data } = await 
     if (data.session) {
       const snap = await snapP;
       if (snapUsable(snap, data.session)) { try { await enterFast(snap, data.session.user); } catch (e) { scrub(); } }
-      await enter(data.session.user);
+      await enterTry(data.session.user);
     } else { snapDel(); show("gate"); }
   }
   catch (e) { scrub(); show("gate"); }
