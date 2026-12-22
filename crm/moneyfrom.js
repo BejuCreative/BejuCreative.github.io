@@ -204,7 +204,7 @@ function paint() {
   if (q != null) { const i = n.querySelector("[data-mf-q]"); i.focus(); i.setSelectionRange(q, q); } else if (key) { const b = n.querySelector(key); if (b) b.focus({ preventScroll: true }); }
 }
 let BUSY = false, LAST_TRY = 0, HOT_T = null;
-const sig = d => d ? JSON.stringify([d.paths, d.camps, d.arms, d.pays]) : "", due = () => !document.hidden && root() && D0 && Date.now() - Math.max(LAST_TRY, D0.at) > 55000;
+const sig = d => d ? JSON.stringify([vday(d.at), d.paths, d.camps, d.arms, d.pays]) : "", due = () => !document.hidden && root() && D0 && Date.now() - Math.max(LAST_TRY, D0.at) > 55000;
 async function reread() {
   if (BUSY || !root()) return; BUSY = true; LAST_TRY = Date.now(); let same = false;
   const seen = new Set((D0 ? D0.pays : []).map(p => p.id));
