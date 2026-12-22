@@ -1192,7 +1192,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   if (S.report && !S.unlocked && !S.report.locked) { S.report = null; if (S.screen === "preview") S.screen = "editor"; save(); }
   let start = S.screen || "intro";
   if (start === "name") start = "link";
-  if (start === "loading") start = S.report ? "preview" : "destination";
+  if (start === "loading") { start = S.report ? "preview" : "editor"; if (S.hist[S.hist.length - 1] === "editor") S.hist.pop(); }   // the last question, not three back
   if (start === "report" && !(S.report && S.unlocked)) start = S.report ? "preview" : "intro";
   if (start === "preview" && !S.report) start = "intro";
   if (!ORDER.includes(start)) start = "intro";
