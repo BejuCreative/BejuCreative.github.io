@@ -329,7 +329,7 @@ function evPop(e) {
     }
     if (!e.held && !e.cancelled && !e.agreed) rows.push(prow(I("spark"), e.prep ? `<span class="gc-prep">${esc(e.prep)}</span>` : `<span class="gc-mute">No prep yet. It is written for calls in the next 7 days.</span>`));
     if (e.url && !e.cancelled && !e.done) acts.unshift(ext(e.url, `${I("video")}Join call`, "ds-btn is-primary sm"));
-    if (!e.cancelled && e.at <= Date.now() && e.email) acts.push(go("calls", `${I("edit")}How did it go?`));
+    if (window.BEJU_CALLS_UIDS && window.BEJU_CALLS_UIDS.has(e.id.slice(5))) acts.push(go("calls", `${I("edit")}How did it go?`));
     if (e.email) acts.push(go("job", `${I("arrow")}Open the lead`, "id=" + encodeURIComponent("lead:" + e.email)));
   } else if (e.kind === "sched") {
     rows.push(prow(L("ghl", 18, false), `<ul class="gc-posts">${e.posts.map(g => `<li class="${g.status === "failed" ? "bad" : ""}"><span class="gc-pt">${esc(hm(ms(g.scheduled_at)))}</span>${logos(pord(g.platforms), 14)}<span class="gc-pk">${esc(g.kind || "post")}</span><span class="gc-ptt">${g.status === "failed" ? "<b>Failed.</b> " : ""}${esc(cut(g.title, 90))}</span></li>`).join("")}</ul>`));

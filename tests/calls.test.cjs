@@ -7,13 +7,20 @@ const src = readFileSync('crm/calls.js', 'utf8'), wins = [];
 const load = (html = '<main id="m"></main>') => { const w = new JSDOM('<!doctype html>' + html, {runScripts: 'outside-only', url: 'https://local.test/crm/'}).window; w.eval(src); wins.push(w); return w; };
 after(() => wins.forEach(w => w.close()));
 const ago = n => new Date(Date.now() - n * 864e5).toISOString();
-const st = (email, state, days, o = {}) => ({email, call_email: email, call_uid: 'u-' + email, call_name: '<b>' + email, state, start_at: ago(days), call_status: 'booked', ...o});
+const st = (email, state, days, o = {}) => { const r = {email, call_email: email, call_uid: 'u-' + email, call_name: '<b>' + email, state, start_at: ago(days), call_status: 'booked', ...o}, past = days > 0;
+  return {last_uid: past ? r.call_uid : null, last_start: past ? r.start_at : null, last_end: past ? r.start_at : null, no_result: state === 'needs_result', result: ['thinking', 'no'].includes(state) ? state : null, ...r}; };
 const D = () => ({maybes: [], over: [], states: [st('a@x.co', 'needs_result', 2), st('alias@y.co', 'needs_result', 2, {call_email: 'a@x.co', call_uid: 'u-a@x.co'}), st('b@x.co', 'needs_result', 60), st('c@x.co', 'needs_new_time', 3),
   st('d@x.co', 'booked', -1), st('e@x.co', 'booked', -2, {call_uid: 'agreed-1', call_status: 'agreed'}), st('f@x.co', 'client', 3), st('g@x.co', 'thinking', 3), st('h@x.co', 'paid', 3)],
   calls: [{uid: 'f1', email: null, status: 'held', start_at: ago(5)}, {uid: 'f2', email: null, status: 'held', start_at: ago(90)}]});
 test('counts people once, and keeps clients, old calls and nameless recordings apart', () => {
   const L = load().BEJU_SIDE_PAGES.calls._t.lists(D());
   assert.deepEqual([L.need.map(r => r.email).join(), L.old.length, L.moved.length, L.next.map(r => r.email).join(), L.clients, L.noname], ['a@x.co', 1, 1, 'd@x.co,e@x.co', 1, 1]);
+});
+test('two calls: the first one still needs a result while the next is booked; a running call does not; written ones can be changed', () => {
+  const w = load(), P = w.BEJU_SIDE_PAGES.calls, m = w.document.getElementById('m');
+  const states = [st('two@x.co', 'booked', -1, {last_uid: 'first', last_start: ago(2), last_end: ago(2), no_result: true}), st('run@x.co', 'needs_result', 0.01, {last_end: ago(-0.01)}), st('no@x.co', 'no', 3, {result_by: '<i>Benas', result_note: '<i>x'})];
+  const L = P._t.lists({states, calls: []}); assert.deepEqual([L.need.map(r => r.call_uid).join(), L.next.length, L.done.map(r => r.email).join()], ['first', 1, 'no@x.co']);
+  m.innerHTML = P.view({states, calls: [], maybes: [], over: []}); assert.equal(m.querySelector('[data-uid="u-no@x.co"][aria-pressed=true]').dataset.crRes, 'no'); assert.equal(m.querySelector('i'), null);
 });
 test('the page escapes data, says the number, and only hand-added calls can be taken back', () => {
   const w = load(), m = w.document.getElementById('m'); m.innerHTML = w.BEJU_SIDE_PAGES.calls.view(D());

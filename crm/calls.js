@@ -27,9 +27,11 @@ async function load(A) {
 /* one line per person: two addresses of the same person share the call */
 const uniq = (rows, f = r => r.call_uid) => [...rows.reduce((m, r) => { const k = f(r), o = m.get(k); if (!o || r.email === r.call_email) m.set(k, r); return m; }, new Map()).values()];
 function lists(d, now = Date.now()) {
-  const byNew = (a, b) => t(b.start_at) - t(a.start_at), need = uniq(d.states.filter(r => r.state === "needs_result")).sort(byNew), young = r => now - t(r.start_at) <= WIN * DAY;
+  /* the LAST call has no result: also when the next one is already booked, but not while it is still running */
+  const lastOf = r => ({ ...r, call_uid: r.last_uid, start_at: r.last_start }), byNew = (a, b) => t(b.start_at) - t(a.start_at), need = uniq(d.states.filter(r => r.no_result && t(r.last_end || r.last_start) <= now).map(lastOf)).sort(byNew), young = r => now - t(r.start_at) <= WIN * DAY;
   return { need: need.filter(young), old: need.filter(r => !young(r)), moved: uniq(d.states.filter(r => r.state === "needs_new_time")).sort(byNew),
     next: uniq(d.states.filter(r => r.state === "booked")).sort((a, b) => t(a.start_at) - t(b.start_at)),
+    done: uniq(d.states.filter(r => r.result && r.last_uid && now - t(r.last_start) <= WIN * DAY).map(lastOf)).sort(byNew),
     clients: uniq(d.states.filter(r => r.state === "client" && young(r))).length,
     noname: d.calls.filter(c => !c.email && c.status === "held" && t(c.start_at) <= now && now - t(c.start_at) <= WIN * DAY).length };
 }
@@ -42,9 +44,9 @@ function form(r) {
     <div class="clr-b"><button type="submit" class="ds-btn is-primary sm">Save</button><button type="button" class="ds-btn is-ghost sm" data-cr-close>Cancel</button></div></form>`;
 }
 function row(r, what) {
-  const on = S.open === r.call_uid;
+  const on = S.open === r.call_uid, was = r.result && !r.no_result ? r.result : "";   // was = the written answer, on "Written results"
   return `<li class="clr-r"><div class="clr-h">${lead(r)}<small>${esc(what)} ${esc(when(r.start_at))}</small></div>
-    <div class="clr-o" role="group" aria-label="${esc(`How did the call with ${nm(r)} go?`)}">${RES.map(([k, l]) => `<button type="button" class="ds-btn sm" data-cr-res="${k}" data-uid="${esc(r.call_uid)}" aria-pressed="${on && S.res === k}">${l}</button>`).join("")}</div>${on ? form(r) : ""}</li>`;
+    <div class="clr-o" role="group" aria-label="${esc(`How did the call with ${nm(r)} go?`)}">${RES.map(([k, l]) => `<button type="button" class="ds-btn sm" data-cr-res="${k}" data-uid="${esc(r.call_uid)}" aria-pressed="${on ? S.res === k : was === k}">${l}</button>`).join("")}</div>${on ? form(r) : ""}</li>`;
 }
 function view(d) {
   const L = lists(d), n = L.need.length, card = (h, sub, body) => `<section class="ds-card clr-c"><h2>${h}</h2>${sub ? `<p class="clr-s">${sub}</p>` : ""}${body}</section>`;
@@ -64,6 +66,7 @@ function view(d) {
         <label>Minutes<input type="number" name="min" min="5" max="240" value="30" required></label><label>Meeting link, if there is one<input type="url" name="link" pattern="https://.*" placeholder="https://"></label>
         <div class="clr-b"><button type="submit" class="ds-btn is-primary sm">Add the call</button><button type="button" class="ds-btn is-ghost sm" data-cr-close>Cancel</button></div></form>` : `<button type="button" class="ds-btn clr-addb" data-cr-open>Add a call agreed by email</button>`}`)}
     ${L.old.length ? `<details class="ds-card clr-c"><summary>${plural(L.old.length, "older call", "older calls")} without a result</summary><ul class="clr-l">${L.old.map(r => row(r, "Call")).join("")}</ul></details>` : ""}
+    ${L.done.length ? `<details class="ds-card clr-c"><summary>${plural(L.done.length, "written result", "written results")}, change one here</summary><ul class="clr-l">${L.done.map(r => row(r, `${r.result_by || "Somebody"} wrote it${r.result_note ? `: ${r.result_note}` : ""}. Call`)).join("")}</ul></details>` : ""}
     ${d.over && d.over.length ? `<details class="ds-card clr-c"><summary>Follow-ups a founder let through</summary><ul class="clr-l">${d.over.map(o => `<li class="clr-r"><div class="clr-h"><b>${esc(o.lead_email)}</b><small>${esc(o.founder)}, ${esc(when(o.created_at))}: ${esc(o.reason)}</small></div></li>`).join("")}</ul></details>` : ""}
   </div>`;
 }
@@ -105,5 +108,6 @@ function wire(A) {
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).calls = { title: "Calls", head: ["Calls", "Who had a call, how it went, and who has one coming."],
   load: async A => { S.open = S.res = null; S.add = false; return load(A); }, view: d => { D0 = d; return view(d); }, wire, _t: { lists, view, vil, S } };
 /* the small line on the calendar and Today: how many people had a call and have no result */
-window.BEJU_CALLS_OPEN = A => A.all("call_states", "email,call_email,call_uid,state,start_at").then(r => lists({ states: r, calls: [] }).need.length).catch(() => null);
+window.BEJU_CALLS_OPEN = A => A.all("call_states", "email,call_email,call_uid,state,start_at,last_uid,last_start,last_end,no_result,result").then(r => {
+  const L = lists({ states: r, calls: [] }); window.BEJU_CALLS_UIDS = new Set([...L.need, ...L.old, ...L.done].map(x => x.call_uid)); return L.need.length; }).catch(() => null);
 })();
