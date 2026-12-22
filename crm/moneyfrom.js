@@ -26,7 +26,7 @@ const TEST = {
   COLD_TEXT_1119: ["Email text test, 19 November", { A: "text A", B: "text B" }],
   COLD_TEXT_V5EDU: ["Email text test, v5 Edu", { A: "text A", B: "text B" }],
   COLD_TEXT_V5COACH: ["Email text test, v5 Coaches", { A: "text A", CUR: "question first" }] };
-const armLabel = code => { const [t, ...a] = String(code).split(" "), g = TEST[t], n = /^COLD_FIRSTLINE_1228_R(\d+)$/.exec(t); if (n) return `First line test, 28 December, round ${n[1]}: version ${a.join(" ")}`; return g ? `${g[0]}: ${g[1][a.join(" ")] || a.join(" ")}` : String(code); };
+const armLabel = code => { const [t, ...a] = String(code).split(" "), g = TEST[t], n = /^COLD_(IDEAS|FIRSTLINE)_1228_R(\d+)$/.exec(t); if (n) return `${n[1] === "IDEAS" ? "Ideas test" : "First line test"}, round ${n[2]}: version ${a.join(" ")}`; return g ? `${g[0]}: ${g[1][a.join(" ")] || a.join(" ")}` : String(code); };
 const val = s => s.step === "arm" && s.status !== "unknown" ? s.value.split(" · ").map(armLabel).join(" · ") : s.value;
 
 /* ---------- the path ---------- */
