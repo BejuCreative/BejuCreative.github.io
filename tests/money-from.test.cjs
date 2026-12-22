@@ -38,3 +38,17 @@ test('path escapes data, names a repeat payment, never writes', () => {
   assert.match(w.BEJU_SIDE_PAGES.moneyfrom._t.pathHtml(d.paths[0], {at: '2026-12-01T10:00:00+00:00', usd: 100}), /First payment/);
   assert.doesNotMatch(src, /\.(insert|update|upsert|delete|rpc)\((?!d\.)/);
 });
+
+test('period: first and repeat money stay right, both client rows of one person count once', () => {
+  const t = load().BEJU_SIDE_PAGES.moneyfrom._t, now = Date.now(), ago = n => new Date(now - n * 864e5).toISOString();
+  const paths = d.paths.map(p => ({...p, first_paid_at: p.person_id === 'a' ? ago(50) : ago(10)}));
+  const pays = [{id: 1, client_id: 'a', amount: 100, paid_at: ago(50)}, {id: 2, client_id: 'a2', amount: 50, paid_at: ago(5)}, {id: 3, client_id: 'b', amount: 30, paid_at: ago(10)}, {id: 4, client_id: 'b', amount: 999, paid_at: ago(1), refunded: true}];
+  t.S.range = '30'; const T = t.tables({...d, paths: t.scoped({...d, paths, pays})});
+  assert.deepEqual(Array.from(T.R, r => [r.person_id, r.first_amount, r.repeat_total]), [['a', 0, 50], ['b', 30, 0]]);
+  t.S.range = 'all'; assert.equal(t.scoped({...d, paths, pays}), paths);
+});
+test('flow: names are escaped, every band and node carries the right money', () => {
+  const t = load().BEJU_SIDE_PAGES.moneyfrom._t, R = t.tables(d).R.map(r => ({...r, name: '<i>' + r.name}));
+  for (const w of [1040, 340]) { const h = t.flow(R, w); assert.doesNotMatch(h, /<i>|NaN|style=/); assert.match(h, /\$150/); assert.match(h, /Not known/); }
+  assert.match(t.answer(R), /83% of the money/);
+});
