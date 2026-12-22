@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>BEJÚ Creative</title>
+<script>
+// Short address people type from a YouTube video. Sends them to the Short page and keeps where they came from.
+// The Short page reads ?v= as a link to a video, so the film number goes on as ?vid=.
+(function () {
+  var v = (new URLSearchParams(location.search).get("v") || "").toUpperCase();
+  location.replace("/sample/?" + (/^V\d{3}$/.test(v) ? "vid=" + v + "&" : "") + "kw=sample&src=yt");
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=/sample/?kw=sample&amp;src=yt"></noscript>
+</head>
+<body><p><a href="/sample/?kw=sample&amp;src=yt">Get your Short</a></p></body>
+</html>
