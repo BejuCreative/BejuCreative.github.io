@@ -24,7 +24,7 @@ const about = r => { if (r.sells) return cut(r.sells, 60); let t = String(r.show
 /* why there is no WhatsApp button, or "" when there is one */
 function why(r, me) {
   return r.client ? "Client" : r.hold ? "On hold" : r.said_no ? "Said no" : r.call_at ? `Call booked ${hm(r.call_at)}` : r.answered_at ? "Answered by email" : r.any_in ? "They wrote back: read it first"
-    : !r.phone ? "" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
+    : !r.phone ? "" : r.own_form === false ? "Form came from another email: check it's them first" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
 }
 function row(r, me, ask) {
   const no = why(r, me), wa = r.phone && !no, id = encodeURIComponent("lead:" + r.email), tel = r.phone ? String(r.phone).replace(/[^\d+]/g, "") : "";
