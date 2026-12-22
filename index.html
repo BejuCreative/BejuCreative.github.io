@@ -727,6 +727,41 @@ mu.onclick=()=>{v.muted=!v.muted;set(mu,v.muted?'off':'on',v.muted?'Unmute':'Mut
 $('vslFs').onclick=()=>{const p=v.parentElement;document.fullscreenElement?document.exitFullscreen():(p.requestFullscreen?p.requestFullscreen():v.webkitEnterFullscreen&&v.webkitEnterFullscreen())};
 box.querySelector('.player').addEventListener('pointermove',wake);
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)v.pause();}</script>
+<script>
+/* Visit counter, same as on /audit/ (privacy.html, section 11): sends nothing with "Do Not Track" on. ?test marks a test. */
+(() => {
+  "use strict";
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
 <script async src="https://webchat.instantly.ai/widget/loader.js" data-widget-id="wc_ZyfWkNvUw54eohr8plWT9S"></script>
 </body>
 </html>
