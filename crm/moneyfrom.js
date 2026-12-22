@@ -144,6 +144,16 @@ function known(R) {
     return `<li><span>${esc(LABEL[k])}</span><svg viewBox="0 0 200 8" preserveAspectRatio="none" aria-hidden="true">${seg}</svg><small>${c.proven} proven${c.likely ? ` · ${c.likely} likely` : ""}${c.unknown ? ` · ${c.unknown} not known` : ""}</small></li>`; }).join("")}</ul>`;
 }
 
+/* ---------- cold tests from 28 December: what people did within 21 days of our first email (view cold_test_results) ---------- */
+function results(res) {
+  const T = new Map(); (res || []).forEach(x => { if (!T.has(x.experiment)) T.set(x.experiment, []); T.get(x.experiment).push(x); });
+  const sum = (l, k) => l.reduce((a, x) => a + (+x[k] || 0), 0), n = v => v == null ? "—" : nf.format(v);
+  return [...T].filter(([, l]) => sum(l, "emailed")).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([exp, l]) => {
+    const sent = sum(l, "emailed"), done = sum(l, "done"), un = sum(l, "unmarked"), full = l.map(x => x.full_at).filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0], title = armLabel(exp + " ").replace(/: version\s*$/, "");
+    return `<h3 class="mfr-h">${esc(title)}</h3><p class="mfm-n">${done < sent ? `<b>Too early to pick a winner.</b> ${nf.format(done)} of ${nf.format(sent)} leads have had their full 21 days. Leads emailed so far finish on ${esc(day(full, true))}.` : `All ${nf.format(sent)} emailed leads have had their full 21 days.`}${un ? ` <b>${nf.format(un)} ${un === 1 ? "reply is" : "replies are"} not marked yet</b>, so the numbers can still go up.` : ""}</p>
+      <div class="mfm-tw"><table class="mfm-t"><thead><tr>${["Version", "Emailed", "Wants it", "Answered our question", "Wants a Short", "Buying step", "Paid", "Not marked yet"].map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${l.sort((a, b) => (a.arm < b.arm ? -1 : 1)).map(x => `<tr><td>${esc(x.arm)}${x.name ? `: ${esc(x.name)}` : ""}</td><td>${n(x.emailed)}</td><td>${n(x.wants_it)}</td><td>${n(x.real_answer)}</td><td>${n(x.wants_short)}</td><td><b>${n(x.buying_step)}</b></td><td>${n(x.paid)}</td><td>${n(x.unmarked)}</td></tr>`).join("")}</tbody></table></div>`; }).join("");
+}
+
 /* ---------- the answer in words: counted from the same rows ---------- */
 function answer(R) {
   const tot = R.reduce((a, r) => a + +r.total, 0); if (!tot) return "No money in this period.";
@@ -178,14 +188,15 @@ function view(d) {
     <div class="mfm-ks">${kpi("All money", usd(first + rep), `${F.length} paying client${F.length === 1 ? "" : "s"}`)}${kpi("First money", usd(first), "the first payment of each client")}${kpi("Repeat money", usd(rep), "every later payment")}${kpi("Source is proven", usd(sum(prov, "total")), `${prov.length} of ${F.length} clients`)}</div>
     <section class="ds-card"><header class="ds-card-h"><h2>Follow the money</h2></header><p class="mfm-n">A thicker band is more money. Tap a name to see only that money on the whole page.</p><div data-mf-flow>${flow(R, S.w)}</div></section>
     <section class="ds-card"><header class="ds-card-h"><h2>Compare</h2>${seg(TABS.map(t => [t[0], t[1]]), S.tab, "data-mf-tab", "Compare by")}</header>${bigTable(cur[1], TP[S.tab], [cur[2], cur[3] && (all && !S.pick ? cur[3] : "To see leads emailed, choose All time and no filter.")].filter(Boolean).join(" "), all && !S.pick && TP[S.tab].some(g => g.leads != null))}</section>
+    ${all && !S.pick && results(d.res) ? `<section class="ds-card"><header class="ds-card-h"><h2>Email test results</h2></header>${results(d.res)}<p class="mfm-n">Each number is people, counted once. The columns overlap, so do not add them up. Wants it = a clear yes to what that version offered. Buying step = asked a price, said yes to a plan, booked a call or paid. A dash means the version asks no question. Compare versions inside one round only.</p></section>` : ""}
     <section class="ds-card"><header class="ds-card-h"><h2>How much we can prove</h2></header><p class="mfm-n">Each bar is ${F.length} client${F.length === 1 ? "" : "s"}. Page and video tracking started on 20 December. Older clients have a page only if a form or an email shows it, and no video. “No call found” counts as not known.</p>${known(F)}</section>
     <section class="ds-card"><header class="ds-card-h"><h2>Every paying client</h2><span class="ds-count" data-mf-n>${list.length}</span><input class="mfm-q" type="search" data-mf-q placeholder="Find a client, campaign or test" aria-label="Find a client, campaign or test" value="${esc(S.q)}"></header><ul class="mfm-l">${list.sort((a, b) => when(b) - when(a) || b.total - a.total).map(r => `<li${S.hot === r.person_id ? ' class="hot"' : ""}><div class="mfm-w"><a href="?p=client&amp;c=${esc(r.client_id)}" data-hb-p="client" data-hb-x="c=${esc(r.client_id)}"><b>${esc(r.name)}</b></a><small>${esc(r.vals.source)}${r.stats.source === "likely" ? " (likely)" : ""}${r.stats.campaign !== "unknown" ? " · " + esc(r.vals.campaign) : ""}${R.filter(x => x.vals.source === `Referral from ${r.name}`).map(x => ` · brought ${esc(x.name)}, ${usd(x.total)}`).join("")}</small></div><span class="mfm-a"><b>${usd(r.total)}</b><small>${r.payments} payment${r.payments === 1 ? "" : "s"} · first ${esc(day(r.first_paid_at, true))}</small></span>${block(r.client_id)}</li>`).join("") || `<li>Nothing matches.</li>`}</ul></section>
   </div>`;
 }
 async function load(A) {
   P = null;
-  const [m, camps, arms, pays] = await Promise.all([paths(), A.all("campaign_live", "campaign_id,name,new_contacted"), A.all("cold_test_arms", "experiment,arm,emailed,first_at,complete"), A.all("payments", "id,client_id,amount,paid_at,refunded,voided_at")]);
-  return { paths: [...m.values()], camps, arms, pays, at: Date.now() };
+  const [m, camps, arms, pays, res] = await Promise.all([paths(), A.all("campaign_live", "campaign_id,name,new_contacted"), A.all("cold_test_arms", "experiment,arm,emailed,first_at,complete"), A.all("payments", "id,client_id,amount,paid_at,refunded,voided_at"), A.all("cold_test_results", "experiment,arm,name,leads,emailed,done,wants_it,real_answer,wants_short,buying_step,paid,replies,unmarked,first_email_at,full_at")]);
+  return { paths: [...m.values()], camps, arms, pays, res, at: Date.now() };
 }
 /* nothing new: only the read time and the "not live" state change, so nobody loses their place */
 function paintLive() {
@@ -204,7 +215,7 @@ function paint() {
   if (q != null) { const i = n.querySelector("[data-mf-q]"); i.focus(); i.setSelectionRange(q, q); } else if (key) { const b = n.querySelector(key); if (b) b.focus({ preventScroll: true }); }
 }
 let BUSY = false, LAST_TRY = 0, HOT_T = null;
-const sig = d => d ? JSON.stringify([vday(d.at), d.paths, d.camps, d.arms, d.pays]) : "", due = () => !document.hidden && root() && D0 && Date.now() - Math.max(LAST_TRY, D0.at) > 55000;
+const sig = d => d ? JSON.stringify([vday(d.at), d.paths, d.camps, d.arms, d.pays, d.res]) : "", due = () => !document.hidden && root() && D0 && Date.now() - Math.max(LAST_TRY, D0.at) > 55000;
 async function reread() {
   if (BUSY || !root()) return; BUSY = true; LAST_TRY = Date.now(); let same = false;
   const seen = new Set((D0 ? D0.pays : []).map(p => p.id));
@@ -231,6 +242,6 @@ let RT = null; window.addEventListener("resize", () => { clearTimeout(RT); RT = 
 document.addEventListener("visibilitychange", () => { if (due()) reread(); });
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).moneyfrom = {
   title: "Where the money comes from", head: ["Where the money comes from", "Every payment, back to the campaign, email, page and video that brought it."],
-  load, view, wire, _t: { tables, pathHtml, S, scoped, flow, known, answer }   // for tests
+  load, view, wire, _t: { tables, pathHtml, S, scoped, flow, known, answer, results }   // for tests
 };
 })();

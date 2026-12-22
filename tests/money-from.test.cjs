@@ -54,3 +54,11 @@ test('flow: names are escaped, every band and node carries the right money', () 
   assert.doesNotMatch(t.answer(R), /No campaign|Not known/);          // unknown money is never named as the winner
   t.S.range = '30'; assert.match(t.answer(R), /of the money in this period/); t.S.range = 'all';
 });
+
+test('test results: not-marked replies and unfinished windows are said, a dash where no question was asked, names escaped', () => {
+  const t = load().BEJU_SIDE_PAGES.moneyfrom._t, x = {experiment: 'COLD_IDEAS_1228_R1', name: null, leads: 300, emailed: 300, done: 100, wants_it: 9, real_answer: null, wants_short: 9, buying_step: 2, paid: 1, replies: 12, unmarked: 0, full_at: '2027-01-18T10:00:00Z'};
+  const h = t.results([{...x, arm: 'B', name: '<i>slides', unmarked: 3}, {...x, arm: 'A'}, {...x, experiment: 'COLD_IDEAS_1228_R2', arm: 'A', emailed: 0}]);
+  assert.match(h, /Ideas test, round 1</); assert.doesNotMatch(h, /round 2/); assert.match(h, /200 of 600 leads/); assert.match(h, /18 Jan 2027/); assert.match(h, /3 replies are not marked yet/);
+  assert.match(h, /B: &lt;i&gt;slides/); assert.doesNotMatch(h, /<i>|NaN|undefined|style=/); assert.match(h, /—/); assert.ok(h.indexOf('<td>A') < h.indexOf('<td>B'));
+  assert.match(t.results([{...x, arm: 'A', done: 300}]), /All 300 emailed leads/); assert.equal(t.results([]), ''); assert.equal(t.results(undefined), '');
+});
