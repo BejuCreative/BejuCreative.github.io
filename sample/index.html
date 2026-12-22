@@ -555,7 +555,9 @@ footer a{color:inherit}
     else if (LINK.test(vIn)) { known.video = vIn; known.video_id = ytId(vIn); }          // older links put the full url in ?v=
   }
   if (linkIn && LINK.test(linkIn)) { if (isVideoUrl(linkIn)) { if (!known.video) { known.video = linkIn; known.video_id = ytId(linkIn); } } else if (!known.channel) known.channel = linkIn; }
-  const MODE = src === "audit" || QS.has("r") ? "audit" : (src === "cold" || (EMAIL.test(known.email) && src !== "social")) ? "cold" : "inbound";
+  // ?src=audit alone (our email and PDF link, opened on another device) tells us no channel: then ask for it like the normal page
+  const auditHere = (() => { try { return !!JSON.parse(localStorage.getItem("beju_audit_v1")).s.link; } catch (_) { return false; } })();
+  const MODE = (src === "audit" && (linkIn || known.audit_id || auditHere)) || QS.has("r") ? "audit" : (src === "cold" || (EMAIL.test(known.email) && !["social", "audit"].includes(src))) ? "cold" : "inbound";
 
   // ---------- state (refresh-safe) ----------
   let S = { first: "", email: "", link: "", noYt: false, channel: null, a: {}, vlink: "", hist: [], screen: "intro" };
