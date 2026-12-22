@@ -115,8 +115,9 @@ const must = async p => { const { data, error } = await p; if (error) throw erro
 const monthlyOf = r => window.BEJU_METRICS.monthlyOf(r);   // 12-19 round 2: ONE MRR rule, in metrics.js (Home, Today, Money and the menu meter read it)
 window.BEJU_CRM_MRR = monthlyOf;
 /* 12-22 (Hub): our own test entries (bejusipe+anything@gmail.com, or the name HQTest) are never a lead: no list, no count. Same rule as public.is_test_lead. */
-const isTestLead = r => /^\s*bejusipe\+[^@]*@gmail\.com\s*$/i.test(r.email || "") || /^\s*hqtest/i.test(r.name || "");
-const noTests = (table, rows) => table === "pipeline" || table === "briefs" ? rows.filter(r => !isTestLead(r)) : rows;
+const isTestLead = r => /^\s*bejusipe\+[^@]*@gmail\.com\s*$/i.test(r.email || r.lead_email || "") || /^\s*hqtest/i.test(r.name || "");
+const NO_TESTS = new Set(["pipeline", "briefs", "today_items", "fu_state", "lead_next_step", "interested_leads", "tasks"]);   // payments and clients stay: money is never hidden
+const noTests = (table, rows) => NO_TESTS.has(table) ? rows.filter(r => !isTestLead(r)) : rows;
 window.BEJU_NO_TESTS = noTests;
 async function all(table, cols = "*", mod) {   // REST caps at 1,000 rows per call
   const out = [];

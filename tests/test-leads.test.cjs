@@ -7,5 +7,6 @@ test('our own test entries never reach a list, and paging still sees the full pa
   vm.runInNewContext(cut('const isTestLead', '// Keep lifetime conversation') + ';this.all = all;', ctx);
   const p = await ctx.all('pipeline');
   assert.equal(reads.length, 2); assert.equal(p.length, 1002); assert.ok(p.some(r => r.email === 'last@x.example') && p.some(r => r.email === 'bejusipe@gmail.com'));
-  assert.equal((await ctx.all('threads')).length, 1004);
+  assert.equal((await ctx.all('payments')).length, 1004);
+  assert.equal(ctx.window.BEJU_NO_TESTS('today_items', [{title: 'Sample due: HQTest', lead_email: 'bejusipe+hqfull1222s@gmail.com'}, {title: 'Partner', lead_email: null}]).length, 1);
 });
