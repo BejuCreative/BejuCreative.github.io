@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>BEJÚ Creative</title>
+<script>
+// Short address people type from a TikTok video. Sends them to the guide and keeps where they came from.
+(function () {
+  var v = (new URLSearchParams(location.search).get("v") || "").toUpperCase();
+  location.replace("/engine/?" + (/^V\d{3}$/.test(v) ? "v=" + v + "&" : "") + "src=tt");
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=/engine/?src=tt"></noscript>
+</head>
+<body><p><a href="/engine/?src=tt">Open the guide</a></p></body>
+</html>

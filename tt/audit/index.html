@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>BEJÚ Creative</title>
+<script>
+// Short address people type from a TikTok video. Sends them to the audit and keeps where they came from.
+(function () {
+  var v = (new URLSearchParams(location.search).get("v") || "").toUpperCase();
+  location.replace("/audit/?" + (/^V\d{3}$/.test(v) ? "v=" + v + "&" : "") + "kw=audit&src=tt");
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=/audit/?kw=audit&amp;src=tt"></noscript>
+</head>
+<body><p><a href="/audit/?kw=audit&amp;src=tt">Open the audit</a></p></body>
+</html>
