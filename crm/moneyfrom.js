@@ -99,7 +99,7 @@ const inRange = (t, now = Date.now()) => S.range === "all" ? true : S.range === 
 function scoped(d) {
   if (S.range === "all") return d.paths;
   const who = new Map(d.paths.map(r => [r.client_id, r.person_id])), first = new Map(people(d.paths).map(r => [r.person_id, +new Date(r.first_paid_at)])), sum = new Map(), used = new Set();
-  [...d.pays].sort((a, b) => new Date(a.paid_at) - new Date(b.paid_at) || a.id - b.id).forEach(p => {
+  [...d.pays].sort((a, b) => new Date(a.paid_at) - new Date(b.paid_at) || (a.id < b.id ? -1 : 1)).forEach(p => {
     const id = who.get(p.client_id); if (!id || p.refunded || p.voided_at) return;
     const isFirst = !used.has(id) && +new Date(p.paid_at) === first.get(id); if (isFirst) used.add(id);
     if (!inRange(p.paid_at)) return;
