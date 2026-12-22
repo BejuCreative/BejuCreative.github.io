@@ -308,10 +308,16 @@ function viewToday(D, A) {
   /* 4. 12-20 SIMAS: "Need attention" became leads ready to send: scraped and claimed (push_ledger status scraped), not yet pushed
      to Instantly. crm_ready_leads(); null = not read, shown as "—", never a guess. Need attention still lives on Clients. */
   const RL = S.readyLeads, rlOld = RL && RL.oldest ? ms(RL.oldest) : 0;
+  /* 12-22 Hub: one line per side, sorted by the mark at the start of push_ledger.note (READY / FIX / OUT); no mark = not sorted yet. */
+  const RS = RL && RL.sides, rlSum = f => ["simas", "benas"].reduce((n, k) => n + (+(RS[k] || {})[f] || 0), 0), rlTodo = RS ? rlSum("todo") : 0;
+  const rlN = RL ? { all: RS ? rlSum("ready") : +RL.all || 0, s: RS ? +(RS.simas || {}).ready || 0 : +RL.simas || 0, b: RS ? +(RS.benas || {}).ready || 0 : +RL.benas || 0 } : null;
+  const rlLine = k => { const x = RS[k] || {}, why = kind => { const w = (x.why || []).filter(r => r.k === kind), more = w.slice(3).reduce((n, r) => n + (+r.n || 0), 0);
+      return w.length ? ` <span class="rl-why">(${w.slice(0, 3).map(r => `${nf.format(+r.n || 0)} ${esc(r.t)}`).join("; ")}${more ? `; ${nf.format(more)} other` : ""})</span>` : ""; };
+    return `<p class="td-note rl-line" data-rl="${k}"><b>${k === "simas" ? "Simas" : "Benas"}:</b> <b>${nf.format(+x.ready || 0)}</b> ready to push · <b>${nf.format(+x.fix || 0)}</b> need a fix${why("fix")} · <b>${nf.format(+x.out || 0)}</b> stay out${why("out")}${+x.todo ? ` · <b>${nf.format(+x.todo)}</b> not sorted yet` : ""}</p>`; };
   const c4 = `<a class="ds-card ds-headline td-ready" href="?p=outreach" data-hb-p="outreach" data-tone="ok" data-tilt="3">
     <span class="ds-hl-label"><i class="ds-ico" data-tone="ok">${tdIcon("send")}</i><span>Leads ready to send</span></span>
-    <b class="ds-hl-num"><span data-count="td.ready" data-m="leads.ready">${RL ? nf.format(+RL.all || 0) : "—"}</span></b>
-    <span class="ds-hl-foot"><span class="ds-hl-sub">${RL ? `Simas ${nf.format(+RL.simas || 0)} · Benas ${nf.format(+RL.benas || 0)}${rlOld ? ` · oldest ${esc(age(rlOld))}` : ""}` : "Not read yet"}</span></span></a>`;
+    <b class="ds-hl-num"><span data-count="td.ready" data-m="leads.ready">${RL ? nf.format(rlN.all) : "—"}</span></b>
+    <span class="ds-hl-foot"><span class="ds-hl-sub">${RL ? `Simas ${nf.format(rlN.s)} · Benas ${nf.format(rlN.b)}${rlTodo ? ` · ${nf.format(rlTodo)} not sorted yet` : rlOld ? ` · oldest ${esc(age(rlOld))}` : ""}` : "Not read yet"}</span></span></a>`;
 
   /* 12-20 SIMAS (bento Today): the one long list became tiles, one per kind of work. Every task, promise and promised item has
      Done (✓) and Remove (✕), so nothing sits in the list forever. Done: call task done_at, promise 'kept', scope item 'live'.
@@ -381,8 +387,9 @@ function viewToday(D, A) {
       ${st("Replies", ib ? nf.format(ib.rep) : "—", "today")}
       ${st("Leads pushed", PU ? nf.format(+PU.today.all || 0) : "—", PU ? (tgN ? `${Math.round(100 * (+PU.today.all || 0) / tgN)}% of ${nf.format(tgN)} target` : "no target set") : "ledger not read", tgRow && tgRow.ok === false ? "watch" : "")}
       ${st("Scraped", scr == null ? "—" : nf.format(scr), "today")}
-      ${st("Ready to send", RL ? nf.format(+RL.all || 0) : "—", "scraped, not pushed")}
+      ${st("Ready to send", RL ? nf.format(rlN.all) : "—", RS ? "checked, not pushed" : "scraped, not pushed")}
     </div>
+    ${RS ? rlLine("simas") + rlLine("benas") : ""}
     <p class="td-note bt-foot">US sending day ${esc(usDay(now))}${insRow ? ` · Instantly synced ${esc(ago(insRow.ran_at))}${insRow.ok === false ? " (partial)" : ""}` : ""}</p></section>`;
   const bento = `<div class="bt-grid" id="td-list">
     ${outTile}
