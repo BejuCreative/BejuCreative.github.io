@@ -30,7 +30,7 @@ let WA = false;
 const OTHER = "Form came from another email: check it's them first";
 /* why there is no WhatsApp button, or "" when there is one */
 function why(r, me) {
-  return r.client ? "Client" : r.hold ? "On hold" : r.said_no ? "Said no" : r.call_at ? `Call booked ${hm(r.call_at)}` : r.answered_at ? "Answered by email" : r.any_in ? "They wrote back: read it first"
+  return r.client ? "Client" : r.hold ? "On hold" : r.said_no ? "Said no" : r.call_at ? `Call booked ${hm(r.call_at)}` : r.answered_at ? "They answered by email" : r.any_in ? "They wrote back: read it first"
     : !r.phone ? "" : r.own_form === false ? OTHER : !WA ? "" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
 }
 function row(r, me, ask) {
@@ -38,17 +38,17 @@ function row(r, me, ask) {
   const facts = [r.subs ? `${size(+r.subs)} subscribers` : "size not known", about(r)].filter(Boolean).join(" · ");
   const act = r.wa_sent ? `<small>WhatsApp sent ${esc(hm(r.wa_sent.at))}${r.wa_sent.by ? ` by ${esc(r.wa_sent.by)}` : ""}</small>`
     : wa && ask[r.email] ? `<span class="fsh-ask" role="group" aria-label="Did you send it?"><b>Sent?</b><button type="button" class="ds-btn sm is-primary" data-fr-yes="${esc(r.email)}">Yes</button><button type="button" class="ds-btn sm" data-fr-no="${esc(r.email)}">No</button></span>`
-    : wa ? `<a class="ds-btn sm" href="https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(text(r.form_name, me))}" target="_blank" rel="noopener noreferrer" data-fr-wa="${esc(r.email)}">WhatsApp</a><small>Said yes to WhatsApp</small>` : no && (r.phone || r.client || r.hold || r.said_no || r.call_at) ? `<small>${esc(no)}</small>` : "";   // "Answered by email" says nothing new without a number
+    : wa ? `<a class="ds-btn sm" href="https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(text(r.form_name, me))}" target="_blank" rel="noopener noreferrer" data-fr-wa="${esc(r.email)}">WhatsApp</a><small>Said yes to WhatsApp</small>` : no && (r.phone || r.client || r.hold || r.said_no || r.call_at) ? `<small>${esc(no)}</small>` : "";   // "They answered by email" says nothing new without a number
   const warn = r.phone && r.own_form === false && no !== OTHER ? `<small>${esc(OTHER)}</small>` : "";   // the number may be a friend's: say it on every row, also next to "Answered"
   return `<li class="fsh-r${wt ? " is-wait" : ""}"><a class="fsh-m" href="?p=job&amp;id=${id}" data-hb-p="job" data-hb-x="id=${id}"><b>${esc(cut(r.name, 40))}</b><span>${esc(facts)}</span></a>
-    <span class="fsh-e"><b class="fsh-a${wt ? " is-wait" : r.answered_at ? " is-yes" : ""}">${wt ? "Answered, reply now" : r.answered_at ? "Answered" : r.any_in ? "Maybe an auto-reply" : "No answer yet"}</b><small>${esc(ago(r.delivered_at))} ago · ${esc(r.owner || "no owner")}</small></span>
+    <span class="fsh-e"><b class="fsh-a${wt ? " is-wait" : r.answered_at ? " is-yes" : ""}">${wt ? "Waiting for us" : r.answered_at ? (r.replied ? "We replied" : "Wrote back") : r.any_in ? "Maybe an auto-reply" : "No answer yet"}</b><small>${wt ? `Wrote ${esc(ago(r.answered_at))} ago · ` : ""}Sent ${esc(ago(r.delivered_at))} ago · ${esc(r.owner || "no owner")}</small></span>
     ${r.phone || act ? `<span class="fsh-p">${r.phone ? `<a href="tel:${esc(tel)}">${esc(r.phone)}</a>` : ""}${act}${warn}</span>` : ""}</li>`;
 }
 function tile(rows, me) {
   if (!Array.isArray(rows)) return `<section class="ds-card fsh"><h2>Got a Short in the last 24 hours</h2><p class="fsh-n">This list could not be read. Refresh the page.</p></section>`;
   const L = rows.filter(r => Date.now() - new Date(r.delivered_at) < 24 * H); if (!L.length) return "";
   const ask = mem(), w = L.filter(waits).length, a = L.filter(r => r.answered_at).length, li = x => x.map(r => row(r, me, ask)).join("");
-  return `<section class="ds-card fsh"><header><h2>Got a Short in the last 24 hours <span class="ds-count">${L.length}</span></h2><p class="fsh-n">${a} answered${w ? `, <b>${w} waiting for our reply</b>` : ""}</p></header>
+  return `<section class="ds-card fsh"><header><h2>Got a Short in the last 24 hours <span class="ds-count">${L.length}</span></h2><p class="fsh-n">${a ? `${a} wrote back` : "Nobody wrote back yet"}${w ? `, <b>${w} ${w === 1 ? "is" : "are"} waiting for us</b>` : ""}</p></header>
     <ul class="fsh-l">${li(L.slice(0, SHOW))}</ul>${L.length > SHOW ? `<details class="fsh-more"><summary>Show ${L.length - SHOW} more</summary><ul class="fsh-l">${li(L.slice(SHOW))}</ul></details>` : ""}</section>`;
 }
 let ROWS = null, ME = "", BUSY = false;

@@ -25,7 +25,7 @@ test('a show name never becomes a first name', () => {
 test('no button for clients, holds, a no, a booked call, an answer, no tick or no country code', () => {
   const w = load(), m = w.document.getElementById('m'), html = (o, me = 'Simas') => { m.innerHTML = w.BEJU_FRESH.draw([R(o)], me); return m; };
   assert.ok(html({}).querySelector('[data-fr-wa]')); assert.match(m.textContent, /Said yes to WhatsApp/); assert.match(m.querySelector('[data-fr-wa]').href, /^https:\/\/wa\.me\/447700900123\?text=Hi%20Ann/);
-  for (const [o, words] of [[{client: true}, /Client/], [{hold: true}, /On hold/], [{said_no: true}, /Said no/], [{call_at: ago(-3)}, /Call booked/], [{any_in: ago(1)}, /They wrote back: read it first/], [{own_form: false}, /Form came from another email/], [{answered_at: ago(1)}, /Answered by email/],
+  for (const [o, words] of [[{client: true}, /Client/], [{hold: true}, /On hold/], [{said_no: true}, /Said no/], [{call_at: ago(-3)}, /Call booked/], [{any_in: ago(1)}, /They wrote back: read it first/], [{own_form: false}, /Form came from another email/], [{answered_at: ago(1)}, /They answered by email/],
     [{wa_ok: null}, /No yes to WhatsApp: call instead/], [{phone: '7700900123'}, /No country code/]]) { assert.equal(html(o).querySelector('[data-fr-wa]'), null, JSON.stringify(o)); assert.match(m.textContent, words); }
   assert.equal(html({}, 'Someone').querySelector('[data-fr-wa]'), null);
   assert.equal(html({phone: null, wa_ok: null}).querySelector('.fsh-p'), null);
@@ -59,7 +59,9 @@ test('a form from another email is always a warning, also without WhatsApp', () 
 });
 test('on hold or said no never counts as waiting; the dialed number has no extension and no (0)', () => {
   const w = load(false), m = w.document.getElementById('m');
-  for (const o of [{hold: true}, {said_no: true}]) { m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1), ...o})], 'Simas'); assert.doesNotMatch(m.textContent, /reply now|waiting for our reply/); }
-  m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1)})], 'Simas'); assert.match(m.textContent, /reply now/);
+  for (const o of [{hold: true}, {said_no: true}]) { m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1), ...o})], 'Simas'); assert.doesNotMatch(m.textContent, /waiting for us/i); }
+  m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1)})], 'Simas'); assert.match(m.textContent, /1 wrote back, 1 is waiting for us/); assert.match(m.textContent, /Waiting for usWrote 60 min ago|Waiting for usWrote 1 h ago/); assert.match(m.textContent, /Sent \d+ (h|min) ago/);
+  m.innerHTML = w.BEJU_FRESH.draw([R({answered_at: ago(2), any_in: ago(2), replied: true})], 'Simas'); assert.match(m.textContent, /We replied/); assert.doesNotMatch(m.textContent, /Wrote \d/);
+  m.innerHTML = w.BEJU_FRESH.draw([R({answered_at: ago(2), any_in: ago(2), replied: false})], 'Simas'); assert.match(m.textContent, /Wrote back/);   // closed by hand: we did not write
   const {dial} = w.BEJU_FRESH._t; assert.deepEqual(['+1 415 555 0123 ext 5', '+44 (0)7700 900123', '07700 900123'].map(dial), ['+14155550123', '+447700900123', '07700900123']);
 });
