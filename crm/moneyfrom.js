@@ -107,7 +107,7 @@ function scoped(d) {
   return d.paths.filter(r => sum.has(r.person_id)).map(r => { const g = sum.get(r.person_id); return { ...r, first_amount: g.f, repeat_total: g.r, total: g.f + g.r, payments: g.n }; });
 }
 const srcOf = r => r.stats.source === "unknown" ? "Not known" : r.vals.source, campOf = r => r.stats.campaign === "unknown" ? "No campaign" : r.vals.campaign;
-const TOP = 9;
+const TOP = 9, pct = x => x > 0 && x < .01 ? "<1%" : Math.round(100 * x) + "%";
 const hits = r => !S.pick || (S.pick.col === "s" ? srcOf(r) === S.pick.name : S.pick.col === "c" ? campOf(r) === S.pick.name : S.pick.name === "rest" ? (S.pick.ids || []).includes(r.person_id) : r.person_id === S.pick.name);
 
 /* ---------- the flow: source -> campaign -> client. Band width = money (true scale); a small node still gets room for its name ---------- */
@@ -130,8 +130,8 @@ function flow(R, W) {
   const max = small ? 16 : 27;
   const nodes = cols.map(c => N[c].map(g => { const on = !S.pick || by.some(r => at[c](r)[0] === g.id && hits(r)), sel = S.pick && S.pick.col === c && S.pick.name === g.id;
     return `<g class="mff-n${g.id === "Not known" ? " un" : ""}${on ? "" : " off"}${sel ? " sel" : ""}" role="button" tabindex="0" aria-pressed="${!!sel}" aria-label="${esc(g.label)}, ${usd(g.v)}, ${g.n} client${g.n === 1 ? "" : "s"}" data-mf-pick="${c}" data-name="${esc(g.id)}" data-label="${esc(g.label)}"${g.id === "rest" ? ` data-ids="${esc([...restIds].join(","))}"` : ""}>
-      <rect class="hit" x="${X[c].toFixed(1)}" y="${(g.y + g.h / 2 - g.room / 2).toFixed(1)}" width="${nw + lw}" height="${g.room.toFixed(1)}"/><rect class="bar" x="${X[c].toFixed(1)}" y="${g.y.toFixed(1)}" width="${nw}" height="${g.h.toFixed(1)}" rx="${Math.min(3, g.h / 2).toFixed(1)}"/>
-      <text x="${(X[c] + nw + 8).toFixed(1)}" y="${(g.y + g.h / 2 - 3).toFixed(1)}">${esc(cut(g.label, max))}</text><text class="v" x="${(X[c] + nw + 8).toFixed(1)}" y="${(g.y + g.h / 2 + 12).toFixed(1)}">${usd(g.v)} · ${Math.round(100 * g.v / tot)}%</text><title>${esc(g.label)}: ${usd(g.v)} from ${g.n} client${g.n === 1 ? "" : "s"}</title></g>`; }).join("")).join("");
+      <rect class="hit" x="${X[c].toFixed(1)}" y="${(g.y + g.h / 2 - g.room / 2).toFixed(1)}" width="${nw + lw}" height="${g.room.toFixed(1)}"/><rect class="mff-bar" x="${X[c].toFixed(1)}" y="${g.y.toFixed(1)}" width="${nw}" height="${g.h.toFixed(1)}" rx="${Math.min(3, g.h / 2).toFixed(1)}"/>
+      <text x="${(X[c] + nw + 8).toFixed(1)}" y="${(g.y + g.h / 2 - 3).toFixed(1)}">${esc(cut(g.label, max))}</text><text class="v" x="${(X[c] + nw + 8).toFixed(1)}" y="${(g.y + g.h / 2 + 12).toFixed(1)}">${usd(g.v)} · ${esc(pct(g.v / tot))}</text><title>${esc(g.label)}: ${usd(g.v)} from ${g.n} client${g.n === 1 ? "" : "s"}</title></g>`; }).join("")).join("");
   return `<div class="mff-h${small ? " two" : ""}"><span>Where they came from</span><span>Campaign</span>${small ? "" : "<span>Client</span>"}</div><svg class="mff" viewBox="0 0 ${W} ${H.toFixed(0)}" role="group" aria-label="Money from source to campaign${small ? "" : " to client"}">${bands}${nodes}</svg>`;
 }
 
@@ -148,8 +148,9 @@ function known(R) {
 function answer(R) {
   const tot = R.reduce((a, r) => a + +r.total, 0); if (!tot) return "No money in this period.";
   const top = f => { const m = new Map(); R.forEach(r => { const g = m.get(f(r)) || { v: 0, n: 0 }; g.v += +r.total; g.n++; m.set(f(r), g); }); return [...m].sort((a, b) => b[1].v - a[1].v)[0]; };
-  const [s, sg] = top(srcOf), [c, cg] = top(campOf), pc = v => Math.round(100 * v / tot) + "%", many = n => `${n} client${n === 1 ? "" : "s"}`, big = [...R].sort((a, b) => b.total - a.total)[0];
-  return `<b>${esc(s)}</b> brought ${pc(sg.v)} of the money (${usd(sg.v)}, ${many(sg.n)}). The top campaign is <b>${esc(c)}</b> with ${usd(cg.v)} from ${many(cg.n)}. The biggest client, <b>${esc(big.name)}</b>, is ${pc(+big.total)} of everything.`;
+  const [s, sg] = top(srcOf), [c, cg] = top(campOf), pc = v => pct(v / tot), many = n => `${n} client${n === 1 ? "" : "s"}`, big = [...R].sort((a, b) => b.total - a.total)[0];
+  if (S.pick) return `<b>${esc(S.pick.label)}</b>: ${usd(tot)} from ${many(R.length)}.${R.length > 1 ? ` The biggest is <b>${esc(big.name)}</b> with ${usd(big.total)}.` : ""}`;
+  return `<b>${esc(s)}</b> brought ${esc(pc(sg.v))} of the money (${usd(sg.v)}, ${many(sg.n)}). The top campaign is <b>${esc(c)}</b> with ${usd(cg.v)} from ${many(cg.n)}. The biggest client, <b>${esc(big.name)}</b>, is ${esc(pc(+big.total))} of everything.`;
 }
 
 const TABS = [["campaign", "Campaign", "Leads emailed = new leads each campaign has contacted so far. Campaigns with 100 or more leads and no payer show too. Under 100 leads there is no per-1,000 number. With 1 payer, that number says little."],
@@ -165,7 +166,7 @@ function view(d) {
   const q = S.q.trim().toLowerCase(), list = F.filter(r => !q || [r.name, r.vals.source, r.vals.campaign, r.vals.arm, r.vals.signup].some(x => String(x || "").toLowerCase().includes(q)));
   const when = r => all ? new Date(r.first_paid_at) : 0;
   return `<div class="mfm ds-page">
-    <div class="mfm-top"><p class="mfm-live" role="status"><i></i><b>Live</b> ${last ? `Last payment: ${usd(last.amount)}, ${esc(day(last.paid_at, true))}${lastR ? `, ${esc(lastR.name)}` : ""}` : ""}<small> · read at ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small></p>${seg(RANGES, S.range, "data-mf-range", "Period")}</div>
+    <div class="mfm-top"><p class="mfm-live${d.stale ? " off" : ""}" role="status"><i></i><b>${d.stale ? "Not live" : "Live"}</b> ${last ? `Last payment: ${usd(last.amount)}, ${esc(day(last.paid_at, true))}${lastR ? `, ${esc(lastR.name)}` : ""}` : ""}<small> · read at ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small></p>${seg(RANGES, S.range, "data-mf-range", "Period")}</div>
     ${d.stale ? `<p class="mfm-warn" role="alert">Could not read new numbers just now. These are from ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}. Trying again every minute.</p>` : ""}
     <p class="mfm-ans">${answer(F)}</p>
     ${S.pick ? `<p class="mfm-pick">Showing only <b>${esc(S.pick.label)}</b> <button type="button" data-mf-clear>Show everything</button></p>` : ""}
