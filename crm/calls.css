@@ -20,3 +20,20 @@
 .clr-add,.clr-addb{margin-top:var(--ds-s3)}
 .clr summary{cursor:pointer;font-weight:600}
 @media (max-width:760px){.clr-r{grid-template-columns:minmax(0,1fr)}.clr-o{justify-content:flex-start}.clr-o .ds-btn{min-height:40px}}
+/* the calls card on the To-dos board (one per founder) */
+.clk{padding:12px;display:grid;gap:4px;cursor:default;border-left:3px solid var(--ds-watch)}
+.clk-t{font-size:14px;font-weight:600;line-height:1.35}
+.clk-s{margin:0;font-size:12.5px;color:var(--ds-mute);line-height:1.4}
+.clk-l{list-style:none;margin:4px 0 0;padding:0}
+.clk-l li{border-top:1px solid var(--ds-line)}
+.clk-n{display:flex;gap:8px;justify-content:space-between;align-items:baseline;width:100%;text-align:left;background:none;border:0;padding:7px 0;font:inherit;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.clk-n b{font-size:13.5px;font-weight:500}.clk-n[aria-expanded=true] b{font-weight:600}
+.clk-n b{min-width:0}.clk-n small{font-size:12px;color:var(--ds-mute);white-space:nowrap}
+.clk-n:focus-visible,.clk-x:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.clk-o{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 10px}
+.clk-o [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px;font-weight:600}
+.clk-x{background:none;border:0;padding:6px 4px;font:inherit;font-size:12.5px;color:var(--ds-mute);text-decoration:underline;cursor:pointer}
+.clk-f{display:grid;gap:8px;padding:0 0 12px}
+.clk-f label{display:grid;gap:4px;font-size:12px;color:var(--ds-mute);min-width:0}
+.clk-f input{font:inherit;font-size:16px;color:var(--ds-ink,inherit);background:transparent;border:1px solid var(--ds-line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%;min-width:0;box-sizing:border-box}
+@media (max-width:760px){.clk-o .ds-btn,.clk-x{min-height:44px}.clk-n{min-height:44px;align-items:center}}

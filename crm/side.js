@@ -1614,7 +1614,7 @@ async function loadTaskList() {
   return open.concat(done).map(tCard);
 }
 async function loadTodos() { const t = new URL(location.href).searchParams.get("t"); if (PAINTED !== "todos") EDIT = t ? { id: +t } : null;   /* 11-28 deep link: ?p=todos&t=<task id> opens that card. r10: only on the first paint; a quiet re-read (refresh, timer, live) never reopens it, so a closed panel no longer froze the board */
-  await me(); const [list, pn] = await Promise.all([loadTaskList(), promNames()]); PNAME = pn;
+  await me(); const CK = window.BEJU_CALL_CARD, [list, pn] = await Promise.all([loadTaskList(), promNames(), CK && !CK.typing() ? CK.load(sb()) : null]); PNAME = pn;
   if (PAINTED !== "todos" && EDIT && EDIT.id !== "new" && !list.some(c => c.id === EDIT.id)) { EDIT = null; dropT(); }   // r11: a link to a missing, deleted or old done card opens the plain board (an empty panel froze its refreshes)
   return list; }
 const overdue = d => d && d < dayOf(Date.now());
@@ -1637,10 +1637,10 @@ function cardHtml(c) {
     <div class="tt">${esc(c.title)}</div>${chips ? `<div class="ft">${chips}</div>` : ""}</div>`;
 }
 function boardHtml(list) {
-  return COLS.map(([k, label]) => { const cs = cardsIn(list, k), add = k !== "waiting" && k !== "done" && k !== "fixing";
-    return `<section class="sd-col sd-c-${k.toLowerCase()}" data-col="${k}" aria-label="${esc(label)}"><div class="sd-col-h"><span>${k === "Simas" || k === "Benas" ? avatar(k) : ""}${esc(label)}</span><span class="chip">${cs.length}</span></div>
+  return COLS.map(([k, label]) => { const cs = cardsIn(list, k), CK = window.BEJU_CALL_CARD, ck = CK && (k === "Simas" || k === "Benas") && CK.has(k) ? CK.html(k) : "", add = k !== "waiting" && k !== "done" && k !== "fixing";
+    return `<section class="sd-col sd-c-${k.toLowerCase()}" data-col="${k}" aria-label="${esc(label)}"><div class="sd-col-h"><span>${k === "Simas" || k === "Benas" ? avatar(k) : ""}${esc(label)}</span><span class="chip">${cs.length + (ck ? 1 : 0)}</span></div>
       ${add ? `<button type="button" class="sd-add" data-add="${k}"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add a to-do</button>` : ""}
-      ${cs.map(cardHtml).join("")}${cs.length ? "" : `<p class="empty">${k === "waiting" ? "Paused to-dos wait here." : k === "done" ? "Nothing done in the last 30 days." : k === "general" ? "Nothing in the pool." : k === "fixing" ? "Drop a card here to send it back with a note." : "All clear."}</p>`}</section>`; }).join("");
+      ${ck}${cs.map(cardHtml).join("")}${cs.length || ck ? "" : `<p class="empty">${k === "waiting" ? "Paused to-dos wait here." : k === "done" ? "Nothing done in the last 30 days." : k === "general" ? "Nothing in the pool." : k === "fixing" ? "Drop a card here to send it back with a note." : "All clear."}</p>`}</section>`; }).join("");
 }
 function toolsHtml() { return ""; }
 function panelHtml() {
@@ -1751,6 +1751,7 @@ function wireBoard() {
     if (!f.length) return; const a = f[0], z = f[f.length - 1];
     if (ev.shiftKey ? document.activeElement === a : document.activeElement === z) { ev.preventDefault(); (ev.shiftKey ? z : a).focus(); }
   });
+  window.BEJU_CALL_CARD?.wire(board, { sb, toast, done: rtHit });
   board.addEventListener("click", ev => {
     if (Date.now() - JUSTDRAG < 350) return;
     const add = ev.target.closest("[data-add]"); if (add) { openPanel({ id: "new", col: add.dataset.add }); return; }
@@ -1951,10 +1952,11 @@ let RT_T = null, RT_RUN = 0;
 function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-22: tasks too, so crm-api / Claude adds show live
     todoBadge();
     if (PAGE !== "todos") return;
+    if (window.BEJU_CALL_CARD?.typing()) return;   // an answer is being typed on the calls card: it calls rtHit itself when it is done
     if (DRAG || EDIT || SAVING) { RT_LATER = RT_LATER || !!SAVING; return; }   // a write of ours in flight: reload once it lands (a half-written row made cards jump)
     if (PAINTED !== "todos") return;   // r10: a full page read is under way; it reads the newest list itself
     const sq = RT_RUN = ++SEQ;   // r9: only the newest read paints. r10: one counter with renderPage, so neither paints an older list over a newer one
-    try { const L = await loadTaskList().finally(() => { if (RT_RUN === sq) RT_RUN = 0; }); if (sq !== SEQ) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
+    try { const L = await loadTaskList().finally(() => { if (RT_RUN === sq) RT_RUN = 0; }); if (sq !== SEQ || window.BEJU_CALL_CARD?.typing()) return; if (DRAG || EDIT || SAVING || PAGE !== "todos") { RT_LATER = RT_LATER || !!SAVING; return; } CACHE.todos = L; UPD.todos = Date.now(); UPD_FAIL = 0; LASTD.todos = L; renderTodos(); updTick(); } catch {}
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;

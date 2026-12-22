@@ -14,8 +14,8 @@ function vil(d, h) { const u = Date.parse(`${d}T${h}:00Z`); if (Number.isNaN(u))
   const off = x => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(x).map(q => [q.type, q.value]));
     return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`) - x; };
   return new Date(u - off(u - off(u))); }
-const RES = [["wants_plan", "Wants a plan"], ["thinking", "Thinking"], ["no", "Said no"], ["missed", "Missed it"], ["not_sales", "Not a sales call"]];
-const NEXT = { wants_plan: "Send the plan on", thinking: "Write again on", missed: "Offer a new time on" };
+const RES = [["wants_plan", "Wants a plan"], ["thinking", "Thinking"], ["no", "Said no"], ["missed", "Missed it"], ["new_time", "Needs a new time"], ["not_sales", "Not a sales call"]];
+const NEXT = { wants_plan: "Send the plan on", thinking: "Write again on", missed: "Offer a new time on", new_time: "Offer a new time on" };
 const S = { open: null, res: null, busy: false, add: false };
 
 async function load(A) {
@@ -108,6 +108,57 @@ function wire(A) {
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).calls = { title: "Calls", head: ["Calls", "Who had a call, how it went, and who has one coming."],
   load: async A => { S.open = S.res = null; S.add = false; return load(A); }, view: d => { D0 = d; return view(d); }, wire, _t: { lists, view, vil, S } };
 /* the small line on the calendar and Today: how many people had a call and have no result */
+/* 12-22 (Hub, asked by Benas's side): ONE card per founder on the To-dos board with every open call (view call_cards). Each call is one line;
+   one line is open at a time and shows the answers. The card is never stored: a call is on it from the minute it ends, an answer takes it off,
+   and with no calls left there is no card. A call that no founder owns is on both cards. */
+const C = { rows: [], sel: {}, f: null, uid: null, res: null, note: "", next: "", busy: false, x: null };
+const day = s => new Date(s).toLocaleDateString("en-GB", { timeZone: TZ, day: "numeric", month: "short" });
+const mineOf = f => (C.rows || []).filter(r => r.founder === f || r.founder === "Both").sort((a, b) => t(a.start_at) - t(b.start_at));
+function cardForm(r) {
+  const next = NEXT[C.res], d = C.next || ymd(Date.now() + (C.res === "thinking" ? 7 : 1) * DAY);
+  return `<form class="clk-f" data-keep data-ck-save="${esc(r.call_uid)}"><label>Note, if it helps<input name="note" maxlength="500" autocomplete="off" placeholder="What they said" value="${esc(C.note)}"></label>
+    ${next ? `<label>${next}<input type="date" name="next" value="${esc(d)}" min="${ymd(Date.now())}" required></label>` : ""}
+    <div class="clr-b"><button type="submit" class="ds-btn is-primary sm">Save</button><button type="button" class="ds-btn is-ghost sm" data-ck-close>Cancel</button></div></form>`;
+}
+function cardHtml(f) {
+  if (!C.rows) return `<div class="tile clk" data-ck="${f}"><p class="clk-s">The calls without a result could not be read. Refresh the page.</p></div>`;
+  const L = mineOf(f); if (!L.length) return "";
+  const open = L.some(r => r.call_uid === C.sel[f]) ? C.sel[f] : L[0].call_uid;
+  return `<div class="tile clk" data-ck="${f}" role="group" aria-label="Calls without a result"><b class="clk-t">${L.length === 1 ? "How did this call go?" : `How did these ${L.length} calls go?`}</b><p class="clk-s">No follow-ups until you answer.${L.some(r => r.founder === "Both") ? " A call nobody owns is on both boards." : ""}</p>
+    <ul class="clk-l">${L.map(r => { const on = r.call_uid === open, form = on && C.f === f && C.uid === r.call_uid && C.res, u = esc(r.call_uid);
+      return `<li><button type="button" class="clk-n" data-ck-open="${u}" aria-expanded="${on}"><b>${esc(r.name)}</b><small>${r.what === "cancelled" ? "cancelled " : ""}${esc(day(r.start_at))}</small></button>
+        ${on ? `<div class="clk-o" role="group" aria-label="${esc(`How did the call with ${r.name} go?`)}">${RES.map(([k, l]) => `<button type="button" class="${k === "not_sales" ? "clk-x" : "ds-btn sm"}" data-ck-res="${k}" data-uid="${u}" aria-pressed="${!!form && C.res === k}">${l}</button>`).join("")}</div>${form ? cardForm(r) : ""}` : ""}</li>`; }).join("")}</ul></div>`;
+}
+function cardPaint(focus) {
+  document.querySelectorAll("[data-ck]").forEach(el => { const h = cardHtml(el.dataset.ck); if (!h) return el.remove(); const b = document.createElement("div"); b.innerHTML = h; el.replaceWith(b.firstElementChild); });
+  const q = focus && document.querySelector(focus); if (q) q.focus();
+}
+const cardLoad = sb => Promise.resolve(sb.from("call_cards").select("call_uid,lead_email,name,start_at,what,founder").limit(200)).then(r => { if (r.error) throw r.error; return r.data || []; }).catch(() => null).then(r => (C.rows = r));
+const cardShut = () => { C.f = C.uid = C.res = null; C.note = C.next = ""; };
+/* x = {sb, toast, done}: done() lets the board catch up on what it skipped while an answer was open */
+function cardWire(el, x) {
+  C.x = x; if (el.dataset.ckOn) return; el.dataset.ckOn = "1";
+  el.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-ck-open],[data-ck-res],[data-ck-close]"); if (!b || C.busy) return;
+    const f = b.closest("[data-ck]").dataset.ck, at = q => `[data-ck="${f}"] ${q}`;
+    if (b.dataset.ckOpen) { C.sel[f] = b.dataset.ckOpen; cardShut(); cardPaint(at(`[data-ck-open=${JSON.stringify(b.dataset.ckOpen)}]`)); C.x.done(); }
+    else if (b.dataset.ckRes) { if (C.f !== f || C.uid !== b.dataset.uid) cardShut(); C.f = f; C.uid = C.sel[f] = b.dataset.uid; C.res = b.dataset.ckRes; C.next = ""; cardPaint(at("[data-ck-save] input")); }
+    else { const u = C.uid; cardShut(); cardPaint(at(`[data-ck-open=${JSON.stringify(u || "")}]`)); C.x.done(); }
+  });
+  el.addEventListener("input", ev => { const f = ev.target.form; if (f && f.matches("[data-ck-save]")) C[ev.target.name] = ev.target.value; });
+  el.addEventListener("keydown", ev => { if (ev.key === "Escape" && ev.target.closest("[data-ck-save]") && !C.busy) { ev.stopPropagation(); const f = C.f, u = C.uid; cardShut(); cardPaint(`[data-ck="${f}"] [data-ck-open=${JSON.stringify(u || "")}]`); C.x.done(); } });
+  el.addEventListener("submit", async ev => {
+    const f = ev.target; if (!f.matches("[data-ck-save]")) return; ev.preventDefault(); if (C.busy) return; C.busy = true;
+    const v = Object.fromEntries(new FormData(f)), btn = f.querySelector("[type=submit]"), who = C.f; btn.disabled = true;
+    try {
+      const { error } = await C.x.sb().rpc("call_result_set", { p_uid: f.dataset.ckSave, p_result: C.res, p_note: v.note || null, p_next: v.next ? vil(v.next, "16:00").toISOString() : null }); if (error) throw error;
+      C.rows = (C.rows || []).filter(r => r.call_uid !== f.dataset.ckSave); cardShut(); await cardLoad(C.x.sb());
+      C.x.toast(C.rows && !mineOf(who).length ? "Saved. Every call has an answer." : "Saved. To change it, open the Calls page."); cardPaint(`[data-ck="${who}"] [aria-expanded=true]`); C.x.done();
+    } catch (e) { const m = String((e && e.message) || ""); C.x.toast(`Not saved. ${/^(22023|23503)$/.test((e && e.code) || "") ? m[0].toUpperCase() + m.slice(1) + "." : "Check your connection and try again."}`); btn.disabled = false; }
+    finally { C.busy = false; }
+  });
+}
+window.BEJU_CALL_CARD = { load: cardLoad, html: cardHtml, wire: cardWire, has: f => !C.rows || mineOf(f).length > 0, typing: () => !!C.res || C.busy };
 window.BEJU_CALLS_OPEN = A => A.all("call_states", "email,call_email,call_uid,state,start_at,last_uid,last_start,last_end,no_result,result").then(r => {
   const L = lists({ states: r, calls: [] }); window.BEJU_CALLS_UIDS = new Set([...L.need, ...L.old, ...L.done].map(x => x.call_uid)); return L.need.length; }).catch(() => null);
 })();

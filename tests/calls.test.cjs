@@ -45,3 +45,28 @@ test('a result is saved once with the note and the date; a failed save keeps the
   assert.equal(calls[1][0], 'call_result_set'); assert.deepEqual({...calls[1][1]}, {p_uid: 'u-a@x.co', p_result: 'thinking', p_note: 'after Christmas', p_next: '2026-12-30T14:00:00.000Z'});
   assert.equal(el.querySelector('[data-cr-save]'), null); assert.equal(said.at(-1), 'Saved');
 });
+/* the calls card on the To-dos board */
+const CARDS = () => [{call_uid: 'u1', lead_email: 'a@x.co', name: '<i>Ann', start_at: ago(3), what: 'call', founder: 'Benas'}, {call_uid: 'u2', lead_email: 'b@x.co', name: 'Bob', start_at: ago(2), what: 'cancelled', founder: 'Both'}, {call_uid: 'u3', lead_email: 'c@x.co', name: 'Cy', start_at: ago(1), what: 'call', founder: 'Simas'}];
+const board = async (rows, rpc = async () => ({data: {}})) => {
+  const w = load('<div id="b"></div>'), K = w.BEJU_CALL_CARD, said = [], db = {rows}, el = w.document.getElementById('b'); let done = 0;
+  const sb = () => ({from: () => ({select: () => ({limit: async () => db.rows ? {data: db.rows} : {error: {message: 'x'}}})}), rpc});
+  await K.load(sb()); const draw = () => { el.innerHTML = K.html('Benas') + K.html('Simas'); }; draw(); K.wire(el, {sb, toast: s => said.push(s), done: () => done++}); K.wire(el, {sb, toast: s => said.push(s), done: () => done++});
+  return {w, K, el, said, db, draw, done: () => done, one: f => el.querySelector(`[data-ck=${f}]`)};
+};
+test('calls card: one per founder, a call nobody owns is on both, one line open, data escaped, no card without calls', async () => {
+  const x = await board(CARDS()), n = f => [...x.one(f).querySelectorAll('[data-ck-open]')].map(b => b.dataset.ckOpen).join();
+  assert.deepEqual([n('Benas'), n('Simas')], ['u1,u2', 'u2,u3']); assert.equal(x.el.querySelector('i'), null); assert.equal(x.el.querySelector('[style]'), null); assert.match(x.one('Benas').textContent, /How did these 2 calls go\?.*cancelled/s);
+  assert.deepEqual([...x.one('Benas').querySelectorAll('[data-ck-res]')].map(b => b.dataset.ckRes), ['wants_plan', 'thinking', 'no', 'missed', 'new_time', 'not_sales']);
+  x.one('Benas').querySelector('[data-ck-open=u2]').click(); assert.equal(x.one('Benas').querySelector('[aria-expanded=true]').dataset.ckOpen, 'u2'); assert.equal(x.one('Simas').querySelectorAll('[aria-expanded=true]').length, 1);
+  assert.equal((await board([])).el.innerHTML, ''); assert.match((await board(null)).el.textContent, /could not be read/); assert.equal((await board([])).K.has('Simas'), false);
+});
+test('calls card: an answer is saved once, a failed save keeps the note, and the last answer closes the card on both boards', async () => {
+  const calls = []; let fail = true, x;
+  x = await board([CARDS()[1]], async (f, a) => { calls.push([f, {...a}]); if (fail) return {error: {message: 'x'}}; x.db.rows = []; return {data: {}}; });
+  const wait = () => new Promise(r => setTimeout(r, 20)), go = () => x.el.querySelector('[data-ck-save]').dispatchEvent(new x.w.Event('submit', {bubbles: true, cancelable: true}));
+  x.one('Benas').querySelector('[data-ck-res=new_time]').click(); assert.equal(x.el.querySelectorAll('[data-ck-save]').length, 1); assert.equal(x.K.typing(), true);
+  const note = x.el.querySelector('[name=note]'); note.value = 'after "New Year"'; note.dispatchEvent(new x.w.Event('input', {bubbles: true})); x.draw(); assert.equal(x.el.querySelector('[name=note]').value, 'after "New Year"');
+  x.el.querySelector('[name=next]').value = '2026-12-30'; go(); go(); await wait(); assert.equal(calls.length, 1); assert.match(x.said[0], /Not saved/); assert.ok(x.el.querySelector('[data-ck-save]'));
+  fail = false; go(); await wait(); assert.deepEqual(calls[1], ['call_result_set', {p_uid: 'u2', p_result: 'new_time', p_note: 'after "New Year"', p_next: '2026-12-30T14:00:00.000Z'}]);
+  assert.equal(x.el.innerHTML, ''); assert.match(x.said.at(-1), /Every call has an answer/); assert.equal(x.K.typing(), false); assert.ok(x.done() > 0);
+});
