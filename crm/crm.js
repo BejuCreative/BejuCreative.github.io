@@ -109,17 +109,21 @@ function applyVars(root) {   // data-v="w:45%;k:2" -> CSS custom properties, one
 let sb = null, ME = null, RAW = null, D = null, TIMER = null, LAST_OK = 0, REV = 0, OPENER = null, CH = null, RT = "off", RT_T = null, NAV = [], SEQ = 0;
 const PLOT = {};   // interactive charts: id -> { n, i, paint(i), drill(i) }
 const STATE = { owner: "All", period: "month", range: 14, att: "", day: "", hotAll: false, todayAll: false, q: "", sel: 0, sa: true, sb: true, rg: true, rp: true, hotSort: "wait", campSort: "sent", drill: null, pq: {} };
-/* 12-22 (SIMAS "the crm ain loading"): one full load fired ~45 reads at once. The database runs 10 at a time for everybody, so two tabs loading
-   filled it, every read waited behind the others and all of them timed out. Now a tab has at most 5 reads open; the rest wait here in order.
-   Saves and clicks never wait in this line. A read the database was too busy to start (503) is asked again by itself; a slow one is not. */
-const DB_MAX = 5, DB_AGAIN = [1500, 4000], DB_LIMIT = 30000, DB_Q = []; let DB_ON = 0;
-const DB_READS = /\/rest\/v1\/rpc\/(crm_push_counts|crm_client_journey|admin_cron_stats|reports_unproven|line_ok|crm_threads_light|crm_sync_health|crm_ready_leads|crm_push_daily|crm_lead_sources|crm_journey_counts|crm_guide_optins|crm_fresh_shorts|crm_client_owed|call_maybes)(\?|$)/;
-const dbNext = () => { while (DB_ON < DB_MAX && DB_Q.length) { DB_ON++; DB_Q.shift()(); } };
+/* 12-22 (SIMAS "the crm ain loading"): one full load fired ~45 reads at once. The small database runs 10 at a time for everybody, so two tabs
+   loading filled it, every read waited behind the others and all of them timed out. Now a tab has at most 5 reads open; the rest wait here in
+   order. What a founder just clicked goes to the front and has a sixth place of its own. Saves never wait here at all.
+   A read the database was too busy to start (503) is asked again by itself; a slow one is not. A load that failed drops its waiting reads. */
+const DB_MAX = 5, DB_AGAIN = [1500, 4000], DB_LIMIT = 30000, DB_Q = [[], []]; let DB_ON = 0, DB_CLICK = 0;   // DB_Q: [just clicked, everything else]
+const DB_READS = /\/rest\/v1\/rpc\/(crm_push_counts|crm_client_journey|admin_cron_stats|reports_unproven|line_ok|crm_threads_light|crm_sync_health|crm_ready_leads|crm_push_daily|crm_lead_sources|crm_journey_counts|crm_guide_optins|crm_fresh_shorts|crm_client_owed|call_maybes)(\?|$)/;   // all of them STABLE in the database: they can't write
+["click", "submit", "keydown"].forEach(n => addEventListener(n, () => { DB_CLICK = Date.now(); }, true));
+const dbNext = () => { for (;;) { const q = DB_Q[0].length && DB_ON <= DB_MAX ? DB_Q[0] : DB_Q[1].length && DB_ON < DB_MAX ? DB_Q[1] : null; if (!q) return; DB_ON++; q.shift().ok(); } };
+const dbDrop = () => DB_Q[1].splice(0).forEach(x => x.no(new Error("The database is busy")));
 async function dbFetch(input, init = {}) {
   const url = String((input && input.url) || input), m = String(init.method || "GET").toUpperCase();
   if (!url.includes("/rest/v1/") || !(m === "GET" || m === "HEAD" || DB_READS.test(url))) return fetch(input, init);
+  const line = Date.now() - DB_CLICK < 1500 && RAW ? 0 : 1;
   for (let i = 0; ; i++) {
-    await new Promise(ok => { DB_Q.push(ok); dbNext(); });
+    await new Promise((ok, no) => { DB_Q[line].push({ ok, no }); dbNext(); });
     let r;
     try { r = await fetch(input, init.signal || !AbortSignal.timeout ? init : { ...init, signal: AbortSignal.timeout(DB_LIMIT) }); }   // a read that hangs gives its place back
     finally { DB_ON--; dbNext(); }
@@ -2355,7 +2359,7 @@ async function refreshOnce(manual) {
   const btns = $$('[data-act="refresh"]'); if (manual) btns.forEach(b => b.classList.add("spinning"));
   const first = !RAW || SNAP_UP, prevPay = RAW && !SNAP_UP ? new Set(RAW.payments.map(x => x.id)) : null;   // saved rows on screen = still the first load
   try { RAW = await fetchAll(); LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
-  catch (e) { if (!RAW) throw e; offline(true); }
+  catch (e) { dbDrop(); if (!RAW) throw e; offline(true); }
   finally { setTimeout(() => btns.forEach(b => b.classList.remove("spinning")), 500); }
 }
 /* 11-27 (SIMAS): a lead-reply push links to ?lead=<email> and opens that lead's card with the conversation, not the to-do list.
@@ -2805,31 +2809,41 @@ async function enter(user) {
     $("#wait-email").textContent = user.email || ""; show("wait"); return; }
   ME = { ...p, email: user.email || p.email };
   try { if (!(await mfaGate())) return; }   // 2-step login before any founder data loads
-  catch (e) { ME = null; scrub(); show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
+  catch (e) { if (!authErr(e)) throw e; ME = null; scrub(); show("gate"); msg("The 2-step login check didn't work. Check your connection and log in again."); return; }
   $("#nav-site").href = $("#nav-web").href = SITE; $("#nav-portal").href = PORTAL; $("#nav-portal").hidden = !PORTAL_ON;
-  const up = SNAP_UP;   // Home is already on screen from the saved rows: do not rebuild it or play the opening again
+  const up = !!RAW;   // Home is already on screen from the saved rows: do not rebuild it or play the opening again
   if (!up) { show("boot"); build(); mountHero(); }
-  try { await refresh(); show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
+  try { await refresh(); if (!ME) return; show("app"); try { paintFresh(D); } catch {} if (!up) intro(); startLoop(); startRealtime(); slackProbe(); requestAnimationFrame(fitCards); measureFx();
     if (FIRST_LOOK && !store.get("beju-crm-look")) { store.set("beju-crm-look", lookOf()[0]); openDrill("look", "first"); } }
-  catch (e) { if (!authErr(e)) throw e; scrub(); show("gate"); msg("Couldn't load the CRM data. Log in again."); return; }
-  if (SNAP_UP) snapAgain();
+  catch (e) { if (!authErr(e)) throw e; offline(false); scrub(); show("gate"); msg("Couldn't load the CRM data. Log in again."); return; }
+  if (SNAP_UP) snapAgain(0);
 }
 /* 12-22: a busy database is not a wrong login. The saved Home stays on screen (or the loading picture) and the load is tried again;
    only a login the database refuses goes back to the login page. */
-const authErr = e => !!e && (/^PGRST30\d$/.test(e.code || "") || e.code === "42501" || e.status === 401 || /jwt|refresh token/i.test(e.message || ""));
-function snapAgain() { setTimeout(() => { if (SNAP_UP && RAW && ME) refresh(false).catch(() => {}).finally(() => { if (SNAP_UP) snapAgain(); }); }, 20000); }
+const authErr = e => !!e && (/^PGRST30\d$/.test(e.code || "") || e.code === "42501" || e.status === 401 || e.status === 403 || /jwt|refresh token/i.test(e.message || ""));
+/* The saved Home is up and the live load failed: wait 1, 2, then 5 minutes. One small read asks first whether the database answers; only then
+   the full load runs. A hidden tab asks nothing. */
+function snapAgain(n) {
+  setTimeout(async () => {
+    if (!SNAP_UP || !RAW || !ME) return;
+    if (document.hidden) return snapAgain(0);
+    try { await must(sb.from("profiles").select("id").eq("id", ME.id).maybeSingle()); await refresh(false); } catch {}
+    if (SNAP_UP) snapAgain(n + 1);
+  }, [60000, 120000][n] || 300000);
+}
 async function enterTry(user) {
   for (let i = 0; ; i++) {
     try { return await enter(user); }
     catch (e) {
-      if (authErr(e)) throw e;
+      if (authErr(e)) { offline(false); throw e; }
       if (i >= 3 && !SNAP_UP) { offline(false); show("gate"); return msg("The database is busy. Wait a minute, then reload this page. You don't have to log in again."); }
       offline(true); await new Promise(ok => setTimeout(ok, [3000, 8000, 20000][i] || 30000));
-      const { data } = await sb.auth.getSession(); if (!data.session) return;   // signed out while waiting
+      while (document.hidden) await new Promise(ok => setTimeout(ok, 5000));   // a hidden tab asks nothing
+      const { data } = await sb.auth.getSession(); if (!data.session) { offline(false); return; }   // signed out while waiting
     }
   }
 }
-async function signOut() { stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
+async function signOut() { offline(false); stopLoop(); stopRealtime(); closePal(); if (ASK) ASK.done(null); closeLead(); closeDrill(); try { await sb.auth.signOut(); } catch {} ME = RAW = D = null; SNAP_UP = false; snapDel(); NT = null; NTS.open = NTS.form = null; NTS.all = false; TOASTED.clear(); clearTimeout(NT_SN); paintBell(); PREV.clear(); feedSeen.clear(); $("#grid").innerHTML = $("#grid2").innerHTML = $("#hero").innerHTML = ""; setMode("in"); show("gate"); }
 $("#wait-out").addEventListener("click", signOut); $("#wait-portal").href = PORTAL_HOME; $("#wait-portal").hidden = !PORTAL_ON;
 $("#wait-check").addEventListener("click", async () => { const { data } = await sb.auth.getSession(); if (data.session) enterTry(data.session.user).catch(() => {}); else show("gate"); });
 
