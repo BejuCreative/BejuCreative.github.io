@@ -433,6 +433,7 @@ html[data-mode="dark"] .gc [class*="k-"],html[data-mode="dark"] .gc-pop [class*=
 @container (max-width:110px){.gc-ev .ds-avatar{display:none}}
 
 @container (max-width:85px){.gc-chip .gc-ci,.gc-chip.k-sched .gc-cn{display:none}}
+html[data-mode="dark"] .gc-nowt{color:var(--ds-accent-ink)}
 html[data-mode="dark"] .gc-ev:not(.done):not(.agreed):not(.cx){color:var(--ds-accent-ink)}
 
 /* drag a to-do, the chip of a new one, what just changed */

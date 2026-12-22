@@ -143,7 +143,7 @@ const LIVE_PG = { supervisor: ["ai_jobs", "ai_handoffs", "ops_alerts"], claudes:
 /* r4 fix: the business pages also repaint within about a minute of a change in a table they show (live.js polls these once a minute) */
 [["overview", ["payments", "obligations", "calls", "orders", "pipeline", "retainers", "client_mood", "ghl_scheduled_posts"]], ["jobs", ["pipeline", "orders", "obligations", "payments", "scopes"]], ["job", ["pipeline", "orders", "obligations", "payments", "scopes", "calls"]],
   ["clientlist", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries"]], ["clients", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]], ["client", ["orders", "obligations", "payments", "retainers", "client_mood", "client_items", "deliveries", "calls"]],
-  ["money", ["payments", "scopes", "retainers"]], ["calendar", ["calls", "obligations", "retainers", "ghl_scheduled_posts"]], ["obligations", ["obligations"]], ["activity", ["payments", "obligations", "pipeline"]]].forEach(([p, t]) => { LIVE_PG[p] = (LIVE_PG[p] || []).concat(t); });
+  ["money", ["payments", "scopes", "retainers"]], ["calendar", ["calls", "obligations", "retainers", "ghl_scheduled_posts", "tasks"]], ["obligations", ["obligations"]], ["activity", ["payments", "obligations", "pipeline"]]].forEach(([p, t]) => { LIVE_PG[p] = (LIVE_PG[p] || []).concat(t); });
 let LIVE_LASTPAINT = 0, LIVE_T = null, LIVE_BIZ = false;   // LIVE_BIZ = a business table moved: the shared snapshot is read again too
 addEventListener("beju:live", ev => { const t = ev.detail && ev.detail.table, want = LIVE_PG[PAGE]; if (!want || !want.includes(t)) return;
   const ai = ["ai_jobs", "ai_handoffs", "ops_alerts", "job_runs", "launchd_state", "sync_status", "ops_heartbeats"].includes(t);
@@ -1958,7 +1958,7 @@ function rtHit() { clearTimeout(RT_T); RT_T = setTimeout(async () => {   // 11-2
   }, 400); }
 function startRealtime() {
   if (CH || !sb()) return;
-  CH = sb().channel("side-todos").on("postgres_changes", { event: "*", schema: "public", table: "todo_cards" }, rtHit).on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, rtHit).subscribe();
+  CH = sb().channel("side-todos").on("postgres_changes", { event: "*", schema: "public", table: "todo_cards" }, rtHit).on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => { rtHit(); dispatchEvent(new CustomEvent("beju:live", { detail: { table: "tasks" } })); }).subscribe();   // the calendar shows to-dos too
 }
 function stopRealtime() { if (CH) { try { sb().removeChannel(CH); } catch {} CH = null; } }
 

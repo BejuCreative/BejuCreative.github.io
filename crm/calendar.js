@@ -198,8 +198,8 @@ function upNext() {
   const w = (k, one, many) => n[k] ? `<span class="k-${k}"><i class="gc-dot" aria-hidden="true"></i>${n[k]} ${n[k] === 1 ? one : many}</span>` : "", left = w("call", "call", "calls") + w("task", "to-do", "to-dos") + w("sched", "post", "posts");
   const soon = e && e.at - now < 15 * MIN;
   return `<div class="gc-next${soon ? " soon" : ""}">${e ? `<button type="button" class="gc-nx" data-jump="${esc(e.id)}" aria-label="${esc(`Next call: ${tip(e)}`)}"><small>${e.at <= now ? "Call running" : "Next call"}<b>${esc(inWords(e.at))}</b></small>
-      <strong>${esc(e.title)}</strong><span>${esc(hm(e.at))} Vilnius · ${esc(hmNY(e.at))} New York</span></button>${e.url ? ext(e.url, `${I("video")}Join`, `ds-btn sm${soon ? " is-primary" : ""}`) : ""}` : `<p class="gc-note">No calls booked ahead.</p>`}
-    <p class="gc-left">${left ? `<em>Left today</em>${left}` : "Nothing left today"}</p></div>`;
+      <strong>${esc(e.title)}</strong><span>${esc(hm(e.at))} Vilnius · ${esc(hmNY(e.at))} New York</span></button>${e.url ? ext(e.url, `${I("video")}Join`, `ds-btn sm${soon ? " is-primary" : ""}`) : ""}` : `<p class="gc-note">${ST.D.callsErr ? "Calls could not be read. Refresh the page." : "No calls booked ahead."}</p>`}
+    <p class="gc-left">${left ? `<em>Left today</em>${left}` : ST.D.callsErr ? "" : "No calls, to-dos or posts left today"}</p></div>`;
 }
 function rail(v, d, cnt) {
   const on = shown(), s = qs().get("s");
@@ -267,10 +267,11 @@ function grid(days, vis) {
 }
 /* phone month (r4 #23): a 48 px cell can't hold a readable chip, so one tap target per day: a dot per kind + the count; it opens the day's list */
 const mDots = (x, Lx) => Lx.length ? `<button type="button" class="gc-more gc-mdots" data-dayp="${x}" aria-label="${esc(`${Lx.length} on ${fd(x, { weekday: "long", day: "numeric", month: "long" })}, open the list`)}">${[...new Set(Lx.map(e => e.kind))].slice(0, 3).map(k => `<i class="gc-dot k-${k}" aria-hidden="true"></i>`).join("")}<b>${Lx.length}</b></button>` : "";
+const weeksOf = m0 => addD(wkStart(m0), 35).slice(0, 7) === m0.slice(0, 7) ? 6 : 5;
 const mcap = weeks => Math.max(3, Math.floor((Math.max(weeks === 6 ? 108 : 116, (innerHeight - (ST.gy || 150) - 62) / weeks) - 38) / 24));   // rows that fit in one day of the month
 function month(d, vis) {
   const m0 = d.slice(0, 7) + "-01", g0 = wkStart(m0), t = today(), m = byDay(vis);
-  const weeks = addD(g0, 35).slice(0, 7) === m0.slice(0, 7) ? 6 : 5, fitN = mcap(weeks);
+  const weeks = weeksOf(m0), fitN = mcap(weeks);
   const cells = Array.from({ length: weeks * 7 }, (_, i) => addD(g0, i)).map(x => { const Lx = (m.get(x) || []).slice().sort((a, b) => (a.timed ? 1 : 0) - (b.timed ? 1 : 0) || a.at - b.at);
     return `<div class="gc-mc${x.slice(0, 7) !== m0.slice(0, 7) ? " out" : ""}${x === t ? " now" : ""}" data-slot="${x}"><button type="button" class="gc-dn" data-day="${x}" aria-label="Open ${esc(fd(x, { weekday: "long", day: "numeric", month: "long" }))}">${x.slice(8) === "01" ? esc(fd(x, { day: "numeric", month: "short" })) : +x.slice(8)}</button>
       <div class="gc-mcl">${PHONE.matches ? mDots(x, Lx) : Lx.slice(0, Lx.length > fitN ? fitN - 1 : fitN).map(mItem).join("") + (Lx.length > fitN ? `<button type="button" class="gc-more" data-dayp="${x}">+${Lx.length - fitN + 1}<span class="gc-mw2"> more</span></button>` : "")}</div></div>`; }).join("");
@@ -338,7 +339,7 @@ function evPop(e) {
     rows.push(prow(I("user"), esc(e.owner === "Both" ? "Simas and Benas" : e.owner)));
     if (e.what) rows.push(prow(I("edit"), `<span class="gc-prep">${esc(cut(e.what, 600))}</span>`));
     if (canMove(e)) { const t = today();
-      rows.push(prow(I("calendar"), `<span class="gc-mv"><button type="button" data-move="${t}">Today</button><button type="button" data-move="${addD(t, 1)}">Tomorrow</button><button type="button" data-move="${addD(wkStart(t), 7)}">Next Monday</button><label><span class="gc-sr">Move to a date</span><input type="date" data-moveto value="${ymd(e.at)}"></label></span>`));
+      rows.push(prow(I("calendar"), `<span class="gc-mv"><button type="button" data-move="${t}">Today</button><button type="button" data-move="${addD(t, 1)}">Tomorrow</button><button type="button" data-move="${addD(wkStart(t), 7)}">Next Monday</button><label><span class="gc-sr">Move to a date</span><input type="date" data-moveto value="${ymd(e.at)}"></label><button type="button" data-movego>Move</button></span>`));
       if (!isCheckT(e)) acts.push(`<button type="button" class="ds-btn is-primary sm" data-tick>${I("check")}Mark done</button>`); }
     /* the board loads done to-dos from the last 30 days only (side.js loadTaskList), so an older done one has no card to open (r3 #37) */
     if (!e.done || (e.doneAt && Date.now() - e.doneAt < 30 * DAY)) acts.push(go("todos", `${I("board")}Open on the board`, "t=" + e.taskId));
@@ -375,8 +376,8 @@ function popEl() {
   document.body.appendChild(POP);
   POP.addEventListener("click", popClick); POP.addEventListener("submit", ev => { ev.preventDefault(); save(ev.target); });
   POP.addEventListener("input", ev => { const f = ev.target.closest(".gc-add"); if (f) { if (ev.target.matches("[aria-invalid]")) unbad(f); newChip(f); } });
-  POP.addEventListener("change", ev => { if (!ev.target.matches("[data-moveto]")) return; const e = ST.pop && EV_BY.get(ST.pop.id), d = ev.target.value; if (e && isD(d)) { closePop(false); moveTask(e, d); } });
-  POP.addEventListener("keydown", ev => {   // r5 #26: Tab and Shift+Tab stay inside the open popover
+  POP.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && ev.target.matches("[data-moveto]")) { ev.preventDefault(); return POP.querySelector("[data-movego]").click(); }   // r5 #26: Tab and Shift+Tab stay inside the open popover
     if (ev.key !== "Tab") return;
     const fs = [...POP.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter(x => x.offsetParent !== null || x.getClientRects().length);
     if (!fs.length) return ev.preventDefault();
@@ -426,7 +427,9 @@ function closePop(back = true) {
 }
 function popClick(ev) {
   const t = ev.target.closest("button, a"); if (!t) return;
-  if (t.dataset.move || t.hasAttribute("data-tick")) { const e = ST.pop && EV_BY.get(ST.pop.id); closePop(false); if (e) t.dataset.move ? moveTask(e, t.dataset.move) : tickTask(e); return; }
+  const mv = t.dataset.move || (t.hasAttribute("data-movego") ? POP.querySelector("[data-moveto]").value : "");
+  if (t.hasAttribute("data-movego") && !isD(mv)) return POP.querySelector("[data-moveto]").focus();
+  if (mv || t.hasAttribute("data-tick")) { const e = ST.pop && EV_BY.get(ST.pop.id); closePop(false); ST.kb = ev.detail === 0; if (e) mv ? moveTask(e, mv) : tickTask(e); return; }
   if (t.matches("a")) { closePop(false); return; }   // in-app links are routed by hub.js; outside links open a new tab
   if (t.hasAttribute("data-close")) return closePop();
   if (t.dataset.ev) return selectEv(t.dataset.ev, ST.pop && ST.pop.anchor);
@@ -442,35 +445,41 @@ function selectEv(id, anchorEl) {
 /* the new to-do shows in its day while it is typed (an all-day chip: a to-do has a day, not a time) */
 function newChip(f) {
   const r = root(); if (!r) return null; r.querySelectorAll(".gc-new").forEach(x => x.remove());
-  const d = f.due.value, box = isD(d) && r.querySelector(`.gc-adc[data-slot="${d}"], .gc-mc[data-slot="${d}"] .gc-mcl`); if (!box) return null;
+  const d = f.due.value, b = f.querySelector("[data-book]"); if (b && isD(d)) b.href = bookOn(d);
+  const box = isD(d) && r.querySelector(`.gc-adc[data-slot="${d}"], .gc-mc[data-slot="${d}"] .gc-mcl`); if (!box) return null;
   const c = document.createElement("span"); c.className = "gc-chip k-task gc-new"; c.innerHTML = `<span class="gc-ci">${I("check")}</span><span class="gc-ct"></span>`; c.lastChild.textContent = f.title.value.trim() || "New to-do"; box.prepend(c);
-  const b = f.querySelector("[data-book]"); if (b) b.href = bookOn(d);
   return c;
 }
 
 /* ---------- move or tick a to-do: shown at once, saved with the board's own write, with Undo ---------- */
 let SNT = null;
-function snack(msg, undo) {
+function snack(msg, undo, focus) {
   let s = document.getElementById("gc-snack"); if (!s) { s = document.createElement("div"); s.id = "gc-snack"; s.className = "gc-snack"; s.setAttribute("role", "status"); document.body.appendChild(s); }
-  clearTimeout(SNT); s.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">Undo</button>` : ""}`; s.classList.add("is-open");
-  const b = s.querySelector("button"); if (b) b.onclick = () => { s.classList.remove("is-open"); undo(); };
-  SNT = setTimeout(() => s.classList.remove("is-open"), 7000);
+  const shut = () => { clearTimeout(SNT); SNT = setTimeout(() => s.classList.remove("is-open"), 7000); };
+  s.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">Undo</button>` : ""}`; s.classList.add("is-open"); shut();
+  s.onpointerenter = s.onfocusin = () => clearTimeout(SNT); s.onpointerleave = s.onfocusout = shut;   // it waits while someone is on it
+  const b = s.querySelector("button"); if (!b) return;
+  b.onclick = () => { if (ST.saving) return ST.api.toast("Still saving the last change. Try again in a moment."); s.classList.remove("is-open"); undo(); };
+  if (focus) requestAnimationFrame(() => b.focus());
 }
-async function writeT(id, patch, now, msg, undoable = true) {
-  const find = () => (ST.D.tasks || []).find(x => x.id === id), row = find(), W = window.BEJU_CRM_TODOS; if (!row || !W || !W.set) return;
+/* Our own changes, by to-do. A page read that started before a save ended can still hold the old row: view() puts these on top of it. */
+const MINE = new Map();
+const reread = () => { if (onCal() && window.BEJU_CRM_PAGE) window.BEJU_CRM_PAGE("calendar", Object.fromEntries(qs().entries())); };
+async function writeT(id, patch, now, msg, base) {   // base = the row as we saved it a moment ago (Undo only)
+  const find = () => (ST.D.tasks || []).find(x => x.id === id), row = base || find(), W = window.BEJU_CRM_TODOS, kb = ST.kb; ST.kb = false; if (!row || !W || !W.set) return;
   if (ST.saving) return ST.api.toast("Still saving the last change. Try again in a moment.");
-  const old = { ...row }, put = v => { const x = find(); if (x) Object.assign(x, v); EV_FOR = null; if (onCal()) paint(); };   // find() again: a live read can swap the rows while we save
-  const back = { status: old.status, done_at: old.done_at, due_at: old.due_at };
-  ST.saving = true; put(now);
+  const old = { ...row }, back = { status: old.status, done_at: old.done_at, due_at: old.due_at };
+  const put = (v, till) => { MINE.set(id, { v, till }); const x = find(); if (x) Object.assign(x, v); EV_FOR = null; if (onCal()) paint(); };
+  ST.saving = true; put(now, Infinity);
   try {
-    await W.set(old, patch); put(now);
-    snack(msg, undoable ? () => writeT(id, "st" in patch ? { st: old.status } : { due: ymd(ms(old.due_at)), dueAt: old.due_at }, back, "Put back", false) : null);
-  } catch { put(back); ST.api.toast("Couldn't save that. The to-do is back where it was."); }
+    await W.set(old, patch); put(now, Date.now());
+    snack(msg, base ? null : () => writeT(id, "st" in patch ? { st: old.status } : { due: ymd(ms(old.due_at)), dueAt: old.due_at }, back, "Put back", { ...old, ...now }), kb);
+  } catch { put(back, 0); MINE.delete(id); ST.api.toast("Couldn't save that. Reading the to-do again."); setTimeout(reread, 300); }
   finally { ST.saving = false; }
 }
 function moveTask(e, d) {
   if (!canMove(e) || !isD(d) || ymd(e.at) === d) return;
-  let at = vStart(d) + minOf(e.at) * MIN; at += (minOf(e.at) - minOf(at)) * MIN;   // the same time of day, also over a clock change
+  let at = vStart(d) + minOf(e.at) * MIN; at += (((minOf(e.at) - minOf(at) + 2160) % 1440) - 720) * MIN;   // the same time of day, also over a clock change
   const iso = new Date(at).toISOString();
   return writeT(e.taskId, { due: d, dueAt: iso }, { due_at: iso }, `Moved to ${fd(d, { weekday: "long", day: "numeric", month: "long" })}`);
 }
@@ -503,7 +512,7 @@ function full(on) { ST.full = on; document.documentElement.classList.toggle("gc-
 /* ---------- render ---------- */
 function range(v, d) {   // the first and last day on screen
   const m0 = d.slice(0, 7) + "-01";
-  return v === "month" ? [wkStart(m0), addD(wkStart(addM(m0, 1)), addM(m0, 1) === wkStart(addM(m0, 1)) ? -1 : 6)] : v === "week" ? [wkStart(d), addD(wkStart(d), 6)] : v === "year" ? [d.slice(0, 4) + "-01-01", d.slice(0, 4) + "-12-31"] : v === "agenda" ? [d, addD(d, 13)] : [d, v === "3day" ? addD(d, 2) : d];
+  return v === "month" ? [wkStart(m0), addD(wkStart(m0), weeksOf(m0) * 7 - 1)] : v === "week" ? [wkStart(d), addD(wkStart(d), 6)] : v === "year" ? [d.slice(0, 4) + "-01-01", d.slice(0, 4) + "-12-31"] : v === "agenda" ? [d, addD(d, 13)] : [d, v === "3day" ? addD(d, 2) : d];
 }
 function mainHtml(D) {
   const v = view(), d = anchor(); if (ST.q.trim()) return results(D);
@@ -630,6 +639,8 @@ document.addEventListener("keydown", ev => {
       return;
     }
   }
+  let kOn = true; try { kOn = localStorage.getItem("beju-crm-keys") !== "off"; } catch {}
+  if (!kOn && ev.key.length === 1) return;   // "Single-key shortcuts: Off" in the account menu
   const n = { ArrowLeft: -1, ArrowRight: 1, j: 1, k: -1 }[ev.key], wk = { ArrowUp: -7, ArrowDown: 7 }[ev.key], vk = { d: "day", w: PHONE.matches ? "3day" : "week", m: "month", y: PHONE.matches ? "month" : "year", a: "agenda" }[ev.key];
   if (n || wk || vk || ev.key === "t") clearQ();
   if (ev.key === "c") { ev.preventDefault(); return openAdd(anchor(), root().querySelector(".gc-create")); }
@@ -638,7 +649,7 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "f") { ev.preventDefault(); return full(!ST.full); }
   if (n) { ev.preventDefault(); closePop(false); step(n); return paint(n); }
   if (wk) { ev.preventDefault(); closePop(false); setUrl({ d: addD(anchor(), wk) }); return paint(Math.sign(wk)); }
-  if (vk) { ev.preventDefault(); closePop(false); setUrl({ v: vk }); return paint(); }
+  if (vk) { ev.preventDefault(); ev.stopPropagation(); closePop(false); setUrl({ v: vk }); return paint(); }
   if (ev.key === "t") { ev.preventDefault(); closePop(false); setUrl({ d: today() }); return paint(); }
 }, true);
 const keysOpen = () => { const b = root().querySelector("[data-keys]"); ST.pop && ST.pop.type === "keys" ? closePop() : openPop({ type: "keys" }, b); };
@@ -718,17 +729,18 @@ function wire(api) {
   head: ["Calendar", ""],
   load: async api => {
     const O = window.BEJU_OPS; if (!O) throw new Error("The calendar needs ops.js. Reload the page.");
-    const since = new Date(Date.now() - 400 * DAY).toISOString();
+    const from = Date.now(), since = new Date(from - 400 * DAY).toISOString();
     const [S, calls, tasks, fcalls, sched] = await Promise.all([O.snap(api, true),
       api.all("calls", "uid,name,email,title,start_at,end_at,status,meet_url,booked_at,organizer,prep_md", q => q.gte("start_at", since)).catch(() => null),
       api.all("tasks", TCOLS, q => q.in("source", FSRC).in("status", ["todo", "doing", "waiting", "fixing", "done"]).gte("due_at", since)).catch(() => []),
       api.all("fathom_calls", "recording_id,share_url,url", q => q.gte("start_at", since)).catch(() => []),
       api.all("ghl_scheduled_posts", "client,client_id,kind,platforms,status,scheduled_at,title", q => q.gte("scheduled_at", new Date(Date.now() - 2 * DAY).toISOString()).order("scheduled_at")).catch(() => [])]);
     const fathomUrl = {}; (fcalls || []).forEach(f => { const u = /^https:\/\/fathom\.video\//.test(f.share_url || "") ? f.share_url : /^https:\/\/fathom\.video\//.test(f.url || "") ? f.url : ""; if (u) fathomUrl[String(f.recording_id)] = u; });
-    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, fathomUrl, at: Date.now() };
+    return { S, calls: calls || (S.calls || []), callsErr: !calls, tasks, sched, fathomUrl, from, at: Date.now() };
   },
   view: d => {
     const sig = e => `${e.at}|${e.end}|${e.title}|${e.status || ""}|${e.done}|${e.cancelled || ""}|${(e.posts || e.group || []).length}`, was = ST.D && ST.D !== d ? new Map(events(ST.D).map(e => [e.id, sig(e)])) : null;
+    MINE.forEach((m, id) => { if (d.from > m.till) return MINE.delete(id); const x = (d.tasks || []).find(t => t.id === id); if (x) Object.assign(x, m.v); });
     ST.D = d; EV_FOR = null; const now = events(d);
     ST.fresh = new Set(was ? now.filter(e => was.get(e.id) !== sig(e)).map(e => e.id) : []);   // new or changed since the last read: they glow once
     if (ST.fresh.size) setTimeout(() => { ST.fresh = new Set(); }, 4000);
