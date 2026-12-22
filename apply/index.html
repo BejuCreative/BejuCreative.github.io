@@ -8,7 +8,8 @@
 <!-- 12-21: /apply/ moved into /sample/ (inbound mode). Old links keep working: query params carried over, src=apply added.
      The old application page is in git history. -->
 <script>
-(() => { const q = new URLSearchParams(location.search); if (!q.get("src")) q.set("src", "apply");
+if (location.hash === "#refer") location.replace("/partners/");   // "Apply to refer" is not a request for a Short
+else (() => { const q = new URLSearchParams(location.search); if (!q.get("src")) q.set("src", "apply");
   location.replace("/sample/?" + q.toString() + location.hash); })();
 </script>
 <noscript><meta http-equiv="refresh" content="0;url=/sample/?src=apply"></noscript>
