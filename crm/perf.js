@@ -79,15 +79,19 @@ async function load(api, again) {
     }
   }
 }
+/* 12-22: the Shorts a draft report names as ours without proof (report_send refuses them too; this only says it before the click). */
+let UNP = {};
+async function readUnproven() { UNP = {}; try { const { data } = await A.sb().rpc("reports_unproven"); (data || []).forEach(r => { if (r.missing) UNP[r.id] = r.missing; }); } catch (e) {} }
 async function load1(api) {
   A = api;
   const ERRS = {};   // r4: each read's own error, shown when the main list can't be read (never a guess)
   const q = (t, mod, cols) => api.all(t, cols || "*", mod).catch(e => { ERRS[t] = String((e && (e.code || e.message)) || "read failed"); return null; });   // null = can't be read → that block shows a calm empty state
-  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls, gp] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
+  const [cl, plan, vids, hl, acc, share, sug, rc, cr, pd, cd, reads, items, ords, cls, gp, no] = await Promise.all([q("v_perf_clients"), q("v_perf_plan"), q("v_perf_our_videos"), q("perf_health"),
     q("client_accounts", null, "email,platform,handle,url,followers,posts_count,updated_at,source,followers_rounded"), q("v_perf_share"),
     q("link_suggestions", x => x.eq("status", "open"), "id,client_email,delivery_id"), q("report_clients", x => x.eq("active", true)),
     q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
-    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered,made"), q("clients", null, "id,emails"), q("ghl_published", null, "platform,post_id,client_email,parent_id,client_item_id,file_name,title,url,published_at")]);
+    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered,made"), q("clients", null, "id,emails"), q("ghl_published", null, "platform,post_id,client_email,parent_id,client_item_id,file_name,title,url,published_at"), q("our_posts", x => x.eq("unlinked", true).eq("linked_by", "founder"), "platform,post_id")]);
+  await readUnproven();
   if (!cl) throw Object.assign(new Error(`The performance data can't be read (v_perf_clients: ${ERRS.v_perf_clients || "unknown error"}). Press Try again.`), { emptyRead: true, readErr: true });   // r4: an expired token also lands here: load() refreshes it and reads once more
   /* 12-19: every read came back empty with no error = the database does not see a founder (wrong account, or signed in without the
      2-step code: is_admin() needs it). Say so; never show a calm page of zeros. */
@@ -95,7 +99,8 @@ async function load1(api) {
   const get = (t, cols, k, ids, mod) => ids.length ? (mod || (x => x))(api.sb().from(t).select(cols).in(k, ids)).then(r => r.data || [], () => []) : [];
   /* 12-21 SIMAS ("way more than 22 on Judy's IG, the counts are wrong"): posts published through a client's GHL are ours for certain
      (GHL's post id = the platform's id). Their views come from the same client_posts rows the channel reads fill. */
-  const G = (gp || []).filter(g => PL[g.platform] && /\.(mp4|mov|webm)$/i.test(g.file_name || ""));
+  const NO = new Set((no || []).map(r => r.platform + "|" + r.post_id));   // 12-22: a founder said "not ours": final
+  const G = (gp || []).filter(g => PL[g.platform] && !NO.has(g.platform + "|" + g.post_id) && /\.(mp4|mov|webm)$/i.test(g.file_name || ""));
   const gIds = [...new Set(G.map(g => g.post_id))];
   const ours = [...new Set((vids || []).map(v => v.post_id).filter(Boolean).concat(gIds))], d14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [stats, titles] = await Promise.all([get("client_post_stats", "platform,post_id,day,views", "post_id", ours, x => x.gte("day", d14).order("day").limit(5000)),
@@ -155,7 +160,9 @@ function model(x) {
     const CD = (x.cd || []).filter(r => lc(r.client_email) === key), cdOf = p => CD.find(r => r.platform === p) || null;
     /* 12-21: a GHL client's Shorts go out through GHL, so the Drive delivery scan's "not posted" list can't be trusted for them (their
        GHL upload is not always tied to the Drive file): no waiting list; GHL's scheduled queue is on the Calendar. */
-    const waiting = GP.length ? [] : [...byDel.values()].filter(d => !d.posts.length).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
+    /* 12-22: a post the machine only matched by length is "not confirmed": listed, never counted, and its Short is not called "not posted" */
+    const unsure = [...new Map(V.filter(v => v.unconfirmed_url).map(v => [v.unconfirmed_url, { label: v.short_label || "Short", url: v.unconfirmed_url, del: v.delivery_id }])).values()], uDel = new Set(unsure.map(u => u.del));
+    const waiting = GP.length ? [] : [...byDel].filter(([k, d]) => !d.posts.length && !uDel.has(k)).map(([, d]) => d).sort((a, b) => shortNo(a.label) - shortNo(b.label) || String(a.label).localeCompare(String(b.label)));
     const SH = shared(x, key), made = SH ? SH.made : P ? +P.made || 0 : byDel.size, posted = [...byDel.values()].filter(d => d.posts.length).length;
     const hasPlan = SH ? !!(SH.plan && SH.plan.total > 0) : !!(P && +P.plan_total > 0), fresh = posts.filter(p => !stale(p.platform));
     const viewsBy = PORD.map(p => ({ p, n: posts.filter(v => v.platform === p).length, views: posts.filter(v => v.platform === p).reduce((a, v) => a + (+v.views || 0), 0), stale: stale(p) })).filter(r => r.n);
@@ -164,7 +171,7 @@ function model(x) {
     return { key, email: c.client_email || (rc && rc.email) || key, name: (rc && rc.name) || c.client_name || (cur && cur.data.client && cur.data.client.name) || key,
       kind: c.kind || "", mrr: +c.mrr_usd || 0, plan: planName(c.plan_label), started: c.started_at || null, flag: c.flag || null, oldest: +c.oldest_unposted_days || 0, proof: c.proof_line || "",
       made, board: !!SH, posted, hasPlan, planMade: hasPlan ? (SH ? SH.plan.made : +P.plan_made || 0) : made, planTotal: hasPlan ? (SH ? SH.plan.total : +P.plan_total) : null, basis: SH && SH.plan ? (SH.plan.cycle ? "cycle" : "orders") : P ? P.plan_basis : null,
-      posts, waiting, viewsBy, views: fresh.reduce((a, v) => a + (+v.views || 0), 0), spark: series(fresh), cdOf, dViews: x.cd ? sumD(CD.filter(r => !stale(r.platform) && +r.our_views > 0), "our_views") : undefined, asOf: posts.map(p => p.as_of).filter(Boolean).sort().pop() || null,
+      posts, waiting, unsure, viewsBy, views: fresh.reduce((a, v) => a + (+v.views || 0), 0), spark: series(fresh), cdOf, dViews: x.cd ? sumD(CD.filter(r => !stale(r.platform) && +r.our_views > 0), "our_views") : undefined, asOf: posts.map(p => p.as_of).filter(Boolean).sort().pop() || null,
       acc: PORD.map(p => x.acc.find(a => lc(a.email) === key && a.platform === p)).filter(Boolean), reads: (x.reads || []).filter(r => lc(r.client_email) === key), share: x.share.filter(s => lc(s.client_email) === key),
       checking: new Set(x.sug.filter(s => lc(s.client_email) === key).map(s => s.delivery_id)).size, isRep: !!rc, reason: rc ? rc.reason : "", inbox: rc ? rc.inbox : "", all, cur, st };
   }).sort((a, b) => b.mrr - a.mrr || b.posted - a.posted || b.made - a.made || String(a.name).localeCompare(String(b.name)));
@@ -299,7 +306,7 @@ function detail(c) {
       <div class="pf-tr"><b class="pf-big">${cnt(c.planMade)}${c.hasPlan ? `<i>/ ${int(c.planTotal)}${xtra(c)}</i>` : ""}</b>${c.hasPlan ? `<span class="pf-rw">${ring(c.planMade / c.planTotal)}<em>${Math.round(100 * c.planMade / c.planTotal)}%</em></span>` : ""}</div>
       <small class="pf-ts">${c.basis === "cycle" ? `this paid cycle · ${int(c.made)} all time` : c.basis === "month" ? `this month · ${int(c.made)} all time` : c.basis === "orders" ? "of Shorts bought" : "all time"}${c.board ? `<span class="pf-lg"> · client board</span>` : ""}</small></div>`;
   const sPost = `<div class="pf-t" title="${esc(`${asof}. Delivered Shorts we found on their channels.`)}"><span class="pf-tl">${ic("send")}Posted</span><b class="pf-big">${cnt(c.posted)}<i>/ ${int(c.made)}</i></b>${bar(c.made ? c.posted / c.made : 0)}
-      <small class="pf-ts"><span class="pf-lg">on their channels · </span>${c.waiting.length ? `${int(c.waiting.length)} not posted yet` : c.made ? "all posted" : "nothing delivered"}</small></div>`;
+      <small class="pf-ts"><span class="pf-lg">on their channels · </span>${c.waiting.length ? `${int(c.waiting.length)} not posted yet` : c.unsure.length ? `${int(c.unsure.length)} not confirmed` : c.made ? "all posted" : "nothing delivered"}</small></div>`;
   const sViews = `<div class="pf-t pf-t-v" title="${esc(`${asof}. Views on the Shorts we made. A platform with old data is not added in.`)}"><span class="pf-tl">${ic("eye")}<span class="pf-lg">Views on our Shorts</span><span class="pf-sm">Our views</span></span><b class="pf-big">${c.posts.length ? cnt(c.views) : "–"}</b>${c.posts.length ? spark(c.spark, "pf-sp-h") : ""}
       <span class="pf-pcs">${c.viewsBy.map(v => `<span class="pf-pc${v.stale ? " st" : ""}"${v.stale ? ` title="${esc(staleTip(v.p))}"` : ""}>${pIcon(v.p)}${esc(int(v.views))}${v.stale ? `<i class="pf-pd r"></i>` : ""}</span>`).join("")}${c.dViews !== undefined ? dx(c.dViews, true) : g ? `<span class="pf-dx up">▲ +${esc(int(g))}<small>in ${D.days.length} d</small></span>` : ""}${c.posts.length ? "" : `<small class="pf-ts">no posted Short yet</small>`}</span></div>`;
   const sFol = `<div class="pf-t"${c.acc.length ? "" : ` title="No channel linked"`}><span class="pf-tl">${ic("users")}Followers</span>
@@ -325,7 +332,9 @@ function videosPane(c) {
   const grid = c.posts.length ? `<div class="pf-grid">${c.posts.map(vCard).join("")}</div>` : empty("video", "No Shorts posted yet", c.made ? `${int(c.made)} delivered${c.oldest ? ` · oldest waits ${c.oldest} d` : ""}` : "Nothing delivered yet");
   const wait = n ? `<details class="pf-wait" id="pf-wait"${WAIT_OPEN ? " open" : ""}><summary><span class="pf-wn">${int(n)}</span><span>delivered ${n === 1 ? "Short" : "Shorts"} not posted yet</span>${c.checking ? `<small>${c.checking} being checked</small>` : ""}${ic("chev")}</summary>
       <div class="pf-pills">${c.waiting.map(w => `<span class="pf-pill" title="${esc(`${w.label}${w.delivered_at ? " · delivered " + A.dLabel(w.delivered_at) : ""}`)}">${esc(w.label)}</span>`).join("")}</div></details>` : "";
-  return `${rhythm(c)}${grid}${wait}`;
+  const m = c.unsure.length, maybe = m ? `<details class="pf-wait"><summary><span class="pf-wn">${int(m)}</span><span>not confirmed as ours, not counted</span>${ic("chev")}</summary>
+      <div class="pf-pills">${c.unsure.map(w => { const u = safeUrl(w.url), t = esc(`Same length as our ${w.label}, but nobody has checked that it is the same video`); return u ? `<a class="pf-pill" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${t}">${esc(w.label)}</a>` : `<span class="pf-pill" title="${t}">${esc(w.label)}</span>`; }).join("")}</div></details>` : "";
+  return `${rhythm(c)}${grid}${maybe}${wait}`;
 }
 /* --- Channel --- */
 async function loadChannel(c) {
@@ -400,7 +409,7 @@ function reportPane(c) {
   if (!c.isRep && !c.all.length) return empty("mail", "No weekly report for this client");
   if (!D.cr) return empty("clock", "Reports can't be read yet");
   const r = curOf(c), past = !!VIEW && r && r !== c.cur, wk = r && R() && R().isV1(r.data) ? R().weekLabel(r.data.week_start, r.data.week_end) : r ? A.dLabel(r.week) : "";
-  const canEdit = r && !past && (r.status === "draft" || r.status === "held") && !r.draft_id, canSend = r && !past && R() && R().isV1(r.data) && (r.status === "draft" || (r.status === "sending" && r.draft_id != null));
+  const canEdit = r && !past && (r.status === "draft" || r.status === "held") && !r.draft_id, canSend = r && !past && R() && R().isV1(r.data) && (r.status === "draft" && !UNP[r.id] || (r.status === "sending" && r.draft_id != null));
   const olds = c.all.filter(x => x !== c.cur);
   const head = `<div class="pf-rh">${past ? `<span class="chip">Past report</span>` : chip(c.st)}${wk ? `<span class="chip">${esc(wk)}</span>` : ""}${c.inbox ? `<span class="chip" title="${esc(c.reason || "")}">from ${esc(c.inbox)}</span>` : ""}</div>`;
   let acts;
@@ -412,10 +421,11 @@ function reportPane(c) {
       ${r && safeUrl(r.page_url) ? `<a class="act wr-a" href="${esc(safeUrl(r.page_url))}" target="_blank" rel="noopener noreferrer">${ic("link")}Client's page</a>` : ""}
       ${r ? `<button type="button" class="act go wr-a pf-send" data-wr="send"${canSend ? "" : " disabled"}>${ic("send")}${r.draft_id ? "Open email" : "Send"}</button>` : ""}`;
   const pastList = PAST && !past && olds.length ? `<div class="wr-past">${olds.map(x => `<button type="button" class="wr-pi" data-wr="view" data-id="${esc(x.id)}"><span>${esc(R() && R().isV1(x.data) ? R().weekLabel(x.data.week_start, x.data.week_end) : A.dLabel(x.week))}</span><span class="chip ${x.status === "sent" ? "g" : ""}">${esc(x.status === "sent" ? "sent " + (x.sent_at ? A.dLabel(A.dayOf(x.sent_at)) : "") : x.status)}</span></button>`).join("")}</div>` : "";
+  const stop = r && !past && !r.draft_id && UNP[r.id] ? `<div class="sp-note wr-note" role="status"><b>Can't be sent yet. Not confirmed as our Shorts:</b><ul class="pf-unp">${UNP[r.id].split("; ").map(x => `<li>${esc(x.replace(/ https?:\/\/\S+(?=\))/, ""))}</li>`).join("")}</ul></div>` : "";
   const note = r && r.status === "held" && !past ? `<p class="sp-note wr-note">Held: it won't go out. Unhold it to send.</p>` : r && r.status === "sending" && !past ? `<p class="sp-note wr-note">The email is made and waits for your "Send it" below, or it's on its way.</p>` : "";
   const body = !r ? empty("clock", "No report for this week yet", "Built every Sunday at 10:00")
     : `<div class="wr-frame">${R() ? R().render(r.data, { edit: EDIT, name: c.name }) : empty("alert", "The report preview didn't load")}</div>`;
-  return `<div class="pf-rt">${head}<div class="wr-acts">${acts}</div></div><p class="pv-err wr-err" id="wr-err" role="alert" hidden></p>${note}${pastList}<div id="wr-mail">${MAIL && !past ? mailHTML(c) : ""}</div>${r && !past ? adjHTML(r) : ""}${body}`;
+  return `<div class="pf-rt">${head}<div class="wr-acts">${acts}</div></div><p class="pv-err wr-err" id="wr-err" role="alert" hidden></p>${stop}${note}${pastList}<div id="wr-mail">${MAIL && !past ? mailHTML(c) : ""}</div>${r && !past ? adjHTML(r) : ""}${body}`;
 }
 /* "For Claude adjustments": a founder's note on this report. It saves client_reports.adjust_note only; the backend marks it open, Claude
    makes the change and marks it done. */
@@ -484,7 +494,7 @@ async function act(op, btn) {
         if (!v || v === String(orig ?? "").trim()) delete E[p]; else E[p] = v; });
       const nd = { ...base, edits: E };
       await X().upd("client_reports", r.id, { data: nd });
-      r.data = nd; EDIT = false; paintPane(); A.toast("Saved. The page and the email use your text.");
+      r.data = nd; EDIT = false; await readUnproven(); paintPane(); A.toast("Saved. The page and the email use your text.");
       return;
     }
     if (op === "hold") {

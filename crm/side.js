@@ -1375,7 +1375,7 @@ async function loadWeekly() {
   const SL = { replyMed: HOT.med, in30: HOT.n ? rt(HOT.in30, HOT.n) : null, n: HOT.n, sampleH: SA.medCur, toPrice: rt(priced.length, delAll.length), toPaid: rt(SA.paid, SA.del), promOpen: CL.promOpen, promLate: CL.promLate, fuOver: HOT.fuOver };
   SL.st = SL.in30 == null ? "x" : stc(SL.in30, 80);
   /* clients + retention */
-  const CLX = { posted: cpo.length, rep: crp.filter(r => String(r.week).slice(0, 10) === w0), renew: CL.renew.map(r => ({ ...r, name: cNm[lc((live.find(x => x.name === r.name) || {}).email)] || r.name })) };
+  const CLX = { posted: new Set(cpo.map(r => lc(r.email) + "|" + r.our_ref)).size, rep: crp.filter(r => String(r.week).slice(0, 10) === w0), renew: CL.renew.map(r => ({ ...r, name: cNm[lc((live.find(x => x.name === r.name) || {}).email)] || r.name })) };
   /* changes + rules with before/after */
   const typ = a => /^(testing|copy|campaigns)$/.test(a) ? "Experiment" : /^(leads|process|ops)$/.test(a) ? "Ops" : "Rule";
   const CH = changes.filter(c => c.day >= addDays(t, -13)).map(c => { let ba = null;
