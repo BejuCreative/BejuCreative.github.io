@@ -696,9 +696,9 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   if (QS.has("v")) S.video_id = (QS.get("v") || "").replace(/[^\w-]/g, "").slice(0, 40);
   if (QS.has("kw")) S.keyword = (QS.get("kw") || "").replace(/[^\w-]/g, "").slice(0, 40).toLowerCase();
   const SHARE_ID = (QS.get("r") || "").toLowerCase();
-  // flat attribution for the lead call + the sample link: cid / kw / vid / utm_* (tracker session first, then ?v= ?kw=)
+  // flat attribution for the lead call + the sample link: cid / src / kw / vid / utm_* (tracker session first, then ?v= ?kw=)
   const attrib = () => { const a = window.bejuAttr ? window.bejuAttr() : {}, o = {};
-    ["cid", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (a[k]) o[k] = a[k]; });
+    ["cid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (a[k]) o[k] = a[k]; });
     const kw = a.kw || S.keyword, vid = a.vid || S.video_id; if (kw) o.kw = kw; if (vid) o.vid = vid; return o; };
 
   let cur = null, busy = false;
