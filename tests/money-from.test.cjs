@@ -51,4 +51,6 @@ test('flow: names are escaped, every band and node carries the right money', () 
   const t = load().BEJU_SIDE_PAGES.moneyfrom._t, R = t.tables(d).R.map(r => ({...r, name: '<i>' + r.name}));
   for (const w of [1040, 340]) { const h = t.flow(R, w); assert.doesNotMatch(h, /<i>|NaN|style=/); assert.match(h, /\$150/); assert.match(h, /Not known/); }
   assert.match(t.answer(R), /83% of the money/);
+  assert.doesNotMatch(t.answer(R), /No campaign|Not known/);          // unknown money is never named as the winner
+  t.S.range = '30'; assert.match(t.answer(R), /of the money in this period/); t.S.range = 'all';
 });

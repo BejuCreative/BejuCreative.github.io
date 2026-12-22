@@ -26,7 +26,7 @@ const TEST = {
   COLD_TEXT_1119: ["Email text test, 19 November", { A: "text A", B: "text B" }],
   COLD_TEXT_V5EDU: ["Email text test, v5 Edu", { A: "text A", B: "text B" }],
   COLD_TEXT_V5COACH: ["Email text test, v5 Coaches", { A: "text A", CUR: "question first" }] };
-const armLabel = code => { const [t, ...a] = String(code).split(" "), g = TEST[t]; return g ? `${g[0]}: ${g[1][a.join(" ")] || a.join(" ")}` : String(code); };
+const armLabel = code => { const [t, ...a] = String(code).split(" "), g = TEST[t], n = /^COLD_FIRSTLINE_1228_R(\d+)$/.exec(t); if (n) return `First line test, 28 December, round ${n[1]}: version ${a.join(" ")}`; return g ? `${g[0]}: ${g[1][a.join(" ")] || a.join(" ")}` : String(code); };
 const val = s => s.step === "arm" && s.status !== "unknown" ? s.value.split(" · ").map(armLabel).join(" · ") : s.value;
 
 /* ---------- the path ---------- */
@@ -91,7 +91,7 @@ const row = (g, L) => `<tr${g.status === "unknown" ? ' class="un"' : ""}><td>${e
 const bigTable = (what, list, note, L) => `<div class="mfm-tw"><table class="mfm-t"><thead><tr><th scope="col">${esc(what)}</th><th scope="col">Payers</th><th scope="col">First money</th><th scope="col">Repeat money</th><th scope="col">Total</th>${L ? `<th scope="col">Leads emailed</th><th scope="col">Per 1,000 leads</th>` : ""}</tr></thead><tbody>${list.map(g => row(g, L)).join("") || `<tr><td colspan="7">No money in this period.</td></tr>`}</tbody></table></div>${note ? `<p class="mfm-n">${esc(note)}</p>` : ""}`;
 
 /* ---------- period, filter, live state ---------- */
-const S = { range: "all", tab: "campaign", pick: null, q: "", w: 1040, hot: null };
+const S = { range: "all", tab: "campaign", pick: null, q: "", w: 1040, hot: null, open: new Set() };
 const RANGES = [["all", "All time"], ["90", "90 days"], ["30", "30 days"], ["month", "This month"]];
 const vday = t => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ });
 const inRange = (t, now = Date.now()) => S.range === "all" ? true : S.range === "month" ? vday(t).slice(0, 7) === vday(now).slice(0, 7) : now - new Date(t) <= +S.range * 864e5;
@@ -147,33 +147,38 @@ function known(R) {
 /* ---------- the answer in words: counted from the same rows ---------- */
 function answer(R) {
   const tot = R.reduce((a, r) => a + +r.total, 0); if (!tot) return "No money in this period.";
-  const top = f => { const m = new Map(); R.forEach(r => { const g = m.get(f(r)) || { v: 0, n: 0 }; g.v += +r.total; g.n++; m.set(f(r), g); }); return [...m].sort((a, b) => b[1].v - a[1].v)[0]; };
-  const [s, sg] = top(srcOf), [c, cg] = top(campOf), pc = v => pct(v / tot), many = n => `${n} client${n === 1 ? "" : "s"}`, big = [...R].sort((a, b) => b.total - a.total)[0];
+  const top = (L, f) => { const m = new Map(); L.forEach(r => { const g = m.get(f(r)) || { v: 0, n: 0 }; g.v += +r.total; g.n++; m.set(f(r), g); }); return [...m].sort((a, b) => b[1].v - a[1].v)[0]; };
+  const best = (f, step) => { const k = R.filter(r => r.stats[step] !== "unknown"); return k.length ? top(k, f) : null; }, so = best(srcOf, "source"), ca = best(campOf, "campaign"), un = R.filter(r => r.stats.source === "unknown").reduce((a, r) => a + +r.total, 0), pc = v => pct(v / tot), many = n => `${n} client${n === 1 ? "" : "s"}`, big = [...R].sort((a, b) => b.total - a.total)[0];
   if (S.pick) return `<b>${esc(S.pick.label)}</b>: ${usd(tot)} from ${many(R.length)}.${R.length > 1 ? ` The biggest is <b>${esc(big.name)}</b> with ${usd(big.total)}.` : ""}`;
-  return `<b>${esc(s)}</b> brought ${esc(pc(sg.v))} of the money (${usd(sg.v)}, ${many(sg.n)}). The top campaign is <b>${esc(c)}</b> with ${usd(cg.v)} from ${many(cg.n)}. The biggest client, <b>${esc(big.name)}</b>, is ${esc(pc(+big.total))} of everything.`;
+  return [so && `<b>${esc(so[0])}</b> brought ${esc(pc(so[1].v))} of the money (${usd(so[1].v)}, ${many(so[1].n)}).`, ca && `The top campaign is <b>${esc(ca[0])}</b> with ${usd(ca[1].v)} from ${many(ca[1].n)}.`,
+    `The biggest client, <b>${esc(big.name)}</b>, is ${esc(pc(+big.total))} of ${S.range === "all" ? "all money" : "the money in this period"}.`, un && un / tot >= .1 && `For ${usd(un)} we do not know the source.`].filter(Boolean).join(" ");
 }
 
-const TABS = [["campaign", "Campaign", "Leads emailed = new leads each campaign has contacted so far. Campaigns with 100 or more leads and no payer show too. Under 100 leads there is no per-1,000 number. With 1 payer, that number says little."],
-  ["arm", "A/B test", "A group counts only if it was set before the first email went out. Compare groups inside one test, never across tests. A client can be in two tests at once, so these rows do not add up to all money. With 1 to 5 payers, a difference can be luck. In the lead type test, the split rule is not checked. “At least” = our records miss some first emails from 20 November to 6 December, so there is no per-1,000 number. The SCREEN1 test is not here yet."], ["source", "Source", ""], ["lead_list", "Lead list", "Only leads with a list tag in Instantly can be split."], ["page", "Page", "Page tracking started on 20 December. Older rows come from form or email records."], ["video", "Video", "Video tracking started on 20 December. No payer since then has a recorded video yet, unless a row shows one."]];
+const TABS = [["campaign", "Campaign", "", "Leads emailed = new leads each campaign has contacted so far. Campaigns with 100 or more leads and no payer show too. Under 100 leads there is no per-1,000 number. With 1 payer, that number says little."],
+  ["arm", "A/B test", "A group counts only if it was set before the first email went out. Compare groups inside one test, never across tests. A client can be in two tests at once, so these rows do not add up to all money. With 1 to 5 payers, a difference can be luck. In the lead type test, the split rule is not checked. The SCREEN1 test is not here yet.", "“At least” = our records miss some first emails from 20 November to 6 December, so there is no per-1,000 number."], ["source", "Source", "", "Leads emailed = all new leads our campaigns have contacted so far."], ["lead_list", "Lead list", "Only leads with a list tag in Instantly can be split."], ["page", "Page", "Page tracking started on 20 December. Older rows come from form or email records."], ["video", "Video", "Video tracking started on 20 December. No payer since then has a recorded video yet, unless a row shows one."]];
 let D0 = null;
+function liveHtml(d) {
+  const last = [...d.pays].filter(p => !p.refunded && !p.voided_at).sort((a, b) => new Date(b.paid_at) - new Date(a.paid_at))[0], lastR = last && d.paths.find(r => r.client_id === last.client_id);
+  return `<p class="mfm-live${d.stale ? " off" : ""}"><i></i><b>${d.stale ? "Not live" : "Live"}</b> ${last ? `Last payment: ${usd(last.amount)}, ${esc(day(last.paid_at, true))}${lastR ? `, ${esc(lastR.name)}` : ""}` : ""}<small> · read at ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small></p>`;
+}
+const warnHtml = d => d.stale ? `<p class="mfm-warn" role="alert">Could not read new numbers just now. These are from ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}. Trying again every minute.</p>` : "";
 const seg = (list, cur, attr, label) => `<div class="mfs" role="group" aria-label="${label}">${list.map(([k, l]) => `<button type="button" ${attr}="${k}" aria-pressed="${k === cur}">${esc(l)}</button>`).join("")}</div>`;
 function view(d) {
   D0 = d;
   const paths = scoped(d), T = tables({ ...d, paths }), R = T.R, F = R.filter(hits), sum = (l, k) => l.reduce((a, r) => a + (+r[k] || 0), 0), first = sum(F, "first_amount"), rep = sum(F, "repeat_total"), prov = F.filter(r => r.stats.source === "proven"), all = S.range === "all";
   const kpi = (l, v, s) => `<div class="ds-card mfm-k"><span>${esc(l)}</span><b>${v}</b><small>${esc(s)}</small></div>`;
-  const last = [...d.pays].filter(p => !p.refunded && !p.voided_at).sort((a, b) => new Date(b.paid_at) - new Date(a.paid_at))[0], lastR = last && d.paths.find(r => r.client_id === last.client_id);
   const cur = TABS.find(t => t[0] === S.tab), TP = S.pick || !all ? tables({ ...d, paths: paths.filter(r => F.some(x => x.person_id === r.person_id)), camps: all && !S.pick ? d.camps : [], arms: all && !S.pick ? d.arms : [] }) : T;
   const q = S.q.trim().toLowerCase(), list = F.filter(r => !q || [r.name, r.vals.source, r.vals.campaign, r.vals.arm, r.vals.signup].some(x => String(x || "").toLowerCase().includes(q)));
   const when = r => all ? new Date(r.first_paid_at) : 0;
   return `<div class="mfm ds-page">
-    <div class="mfm-top"><p class="mfm-live${d.stale ? " off" : ""}" role="status"><i></i><b>${d.stale ? "Not live" : "Live"}</b> ${last ? `Last payment: ${usd(last.amount)}, ${esc(day(last.paid_at, true))}${lastR ? `, ${esc(lastR.name)}` : ""}` : ""}<small> · read at ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</small></p>${seg(RANGES, S.range, "data-mf-range", "Period")}</div>
-    ${d.stale ? `<p class="mfm-warn" role="alert">Could not read new numbers just now. These are from ${esc(new Date(d.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}. Trying again every minute.</p>` : ""}
+    <div class="mfm-top"><div data-mf-live>${liveHtml(d)}</div>${seg(RANGES, S.range, "data-mf-range", "Period")}</div>
+    <div data-mf-warn>${warnHtml(d)}</div>
     <p class="mfm-ans">${answer(F)}</p>
     ${S.pick ? `<p class="mfm-pick">Showing only <b>${esc(S.pick.label)}</b> <button type="button" data-mf-clear>Show everything</button></p>` : ""}
     <div class="mfm-ks">${kpi("All money", usd(first + rep), `${F.length} paying client${F.length === 1 ? "" : "s"}`)}${kpi("First money", usd(first), "the first payment of each client")}${kpi("Repeat money", usd(rep), "every later payment")}${kpi("Source is proven", usd(sum(prov, "total")), `${prov.length} of ${F.length} clients`)}</div>
     <section class="ds-card"><header class="ds-card-h"><h2>Follow the money</h2></header><p class="mfm-n">A thicker band is more money. Tap a name to see only that money on the whole page.</p><div data-mf-flow>${flow(R, S.w)}</div></section>
-    <section class="ds-card"><header class="ds-card-h"><h2>Compare</h2>${seg(TABS.map(t => [t[0], t[1]]), S.tab, "data-mf-tab", "Compare by")}</header>${bigTable(cur[1], TP[S.tab], [cur[2], all && !S.pick ? "" : "Leads emailed are counted for all time, so they show only with All time and no filter."].filter(Boolean).join(" "), all && !S.pick && TP[S.tab].some(g => g.leads != null))}</section>
-    <section class="ds-card"><header class="ds-card-h"><h2>How much we can prove</h2></header><p class="mfm-n">Each bar is ${F.length} client${F.length === 1 ? "" : "s"}. Page and video tracking started on 20 December, so older clients have none. “No call found” counts as not known.</p>${known(F)}</section>
+    <section class="ds-card"><header class="ds-card-h"><h2>Compare</h2>${seg(TABS.map(t => [t[0], t[1]]), S.tab, "data-mf-tab", "Compare by")}</header>${bigTable(cur[1], TP[S.tab], [cur[2], cur[3] && (all && !S.pick ? cur[3] : "To see leads emailed, choose All time and no filter.")].filter(Boolean).join(" "), all && !S.pick && TP[S.tab].some(g => g.leads != null))}</section>
+    <section class="ds-card"><header class="ds-card-h"><h2>How much we can prove</h2></header><p class="mfm-n">Each bar is ${F.length} client${F.length === 1 ? "" : "s"}. Page and video tracking started on 20 December. Older clients have a page only if a form or an email shows it, and no video. “No call found” counts as not known.</p>${known(F)}</section>
     <section class="ds-card"><header class="ds-card-h"><h2>Every paying client</h2><span class="ds-count" data-mf-n>${list.length}</span><input class="mfm-q" type="search" data-mf-q placeholder="Find a client, campaign or test" aria-label="Find a client, campaign or test" value="${esc(S.q)}"></header><ul class="mfm-l">${list.sort((a, b) => when(b) - when(a) || b.total - a.total).map(r => `<li${S.hot === r.person_id ? ' class="hot"' : ""}><div class="mfm-w"><a href="?p=client&amp;c=${esc(r.client_id)}" data-hb-p="client" data-hb-x="c=${esc(r.client_id)}"><b>${esc(r.name)}</b></a><small>${esc(r.vals.source)}${r.stats.source === "likely" ? " (likely)" : ""}${r.stats.campaign !== "unknown" ? " · " + esc(r.vals.campaign) : ""}${R.filter(x => x.vals.source === `Referral from ${r.name}`).map(x => ` · brought ${esc(x.name)}, ${usd(x.total)}`).join("")}</small></div><span class="mfm-a"><b>${usd(r.total)}</b><small>${r.payments} payment${r.payments === 1 ? "" : "s"} · first ${esc(day(r.first_paid_at, true))}</small></span>${block(r.client_id)}</li>`).join("") || `<li>Nothing matches.</li>`}</ul></section>
   </div>`;
 }
@@ -182,40 +187,48 @@ async function load(A) {
   const [m, camps, arms, pays] = await Promise.all([paths(), A.all("campaign_live", "campaign_id,name,new_contacted"), A.all("cold_test_arms", "experiment,arm,emailed,first_at,complete"), A.all("payments", "id,client_id,amount,paid_at,refunded,voided_at")]);
   return { paths: [...m.values()], camps, arms, pays, at: Date.now() };
 }
+/* nothing new: only the read time and the "not live" state change, so nobody loses their place */
+function paintLive() {
+  const el = root(); if (!el || !D0) return;
+  [["[data-mf-live]", liveHtml(D0)], ["[data-mf-warn]", warnHtml(D0)]].forEach(([q, h]) => { const b = el.querySelector(q); if (b && b.dataset.was !== h) { b.dataset.was = h; b.innerHTML = h; } });
+}
+const reopen = n => n && n.querySelectorAll("details.mfp").forEach(x => { if (S.open.has(x.dataset.mfp)) x.open = true; });
 /* repaint in place: keeps the open paths, the cursor in the search box and the scroll position */
 const root = () => { const e = window.BEJU_CRM_API && window.BEJU_CRM_API.el; return e && e.querySelector(".mfm"); };
 function paint() {
   const el = root(); if (!el || !D0) return;
-  const open = new Set([...el.querySelectorAll("details.mfp[open]")].map(x => x.dataset.mfp)), a = document.activeElement, q = a && a.matches && a.matches("[data-mf-q]") ? a.selectionStart : null;
-  const key = a && el.contains(a) && q == null ? ["data-mf-range", "data-mf-tab"].filter(k => a.hasAttribute(k)).map(k => `[${k}="${a.getAttribute(k)}"]`)[0] || (a.dataset.mfPick ? `[data-mf-pick="${a.dataset.mfPick}"][data-name="${CSS.escape(a.dataset.name)}"]` : null) : null;
+  const a = document.activeElement, q = a && a.matches && a.matches("[data-mf-q]") ? a.selectionStart : null;
+  const key = a && el.contains(a) && q == null ? ["data-mf-range", "data-mf-tab"].filter(k => a.hasAttribute(k)).map(k => `[${k}="${a.getAttribute(k)}"]`)[0] || (a.dataset.mfPick ? `[data-mf-pick="${a.dataset.mfPick}"][data-name="${CSS.escape(a.dataset.name)}"]` : a.matches("summary") && a.closest("details.mfp") ? `details.mfp[data-mfp="${CSS.escape(a.closest("details.mfp").dataset.mfp)}"] > summary` : a.dataset.hbX ? `a[data-hb-x="${CSS.escape(a.dataset.hbX)}"]` : null) : null;
   const box = document.createElement("div"); box.innerHTML = view(D0); el.replaceWith(box.firstElementChild);
-  const n = root(); n.querySelectorAll("details.mfp").forEach(x => { if (open.has(x.dataset.mfp)) x.open = true; });
+  const n = root(); reopen(n);
   if (q != null) { const i = n.querySelector("[data-mf-q]"); i.focus(); i.setSelectionRange(q, q); } else if (key) { const b = n.querySelector(key); if (b) b.focus({ preventScroll: true }); }
 }
-let BUSY = false;
+let BUSY = false, LAST_TRY = 0, HOT_T = null;
+const sig = d => d ? JSON.stringify([d.paths, d.camps, d.arms, d.pays]) : "", due = () => !document.hidden && root() && D0 && Date.now() - Math.max(LAST_TRY, D0.at) > 55000;
 async function reread() {
-  if (BUSY || !root()) return; BUSY = true;
+  if (BUSY || !root()) return; BUSY = true; LAST_TRY = Date.now(); let same = false;
   const seen = new Set((D0 ? D0.pays : []).map(p => p.id));
   try { const d = await load(window.BEJU_CRM_API), fresh = d.pays.filter(p => !seen.has(p.id) && !p.refunded && !p.voided_at).sort((a, b) => new Date(b.paid_at) - new Date(a.paid_at))[0], r = fresh && d.paths.find(x => x.client_id === fresh.client_id);
-    D0 = d;
-    if (r) { S.hot = r.person_id; setTimeout(() => { S.hot = null; paint(); }, 12000); window.BEJU_CRM_API.toast?.(`New payment: ${usd(fresh.amount)} from ${r.name}. Source: ${srcOf(r)}${r.stats.campaign !== "unknown" ? ", " + r.vals.campaign : ""}`); }
-  } catch { if (D0) D0.stale = true; } finally { BUSY = false; paint(); }
+    same = sig(d) === sig(D0); D0 = d;
+    if (r && Date.now() - new Date(fresh.paid_at) < 3 * 864e5) { S.hot = r.person_id; clearTimeout(HOT_T); HOT_T = setTimeout(() => { S.hot = null; paint(); }, 12000); }   // crm.js shows the toast
+  } catch { same = true; if (D0) D0.stale = true; } finally { BUSY = false; if (same) paintLive(); else paint(); }
 }
 let TICK = null;
 function wire(A) {
   live(() => reread());
-  if (!TICK) TICK = setInterval(() => { if (!document.hidden && root() && D0 && Date.now() - D0.at > 55000) reread(); }, 15000);   // safety net when realtime is down
-  const el = A.el; size();
+  if (!TICK) TICK = setInterval(() => { if (due()) reread(); }, 15000);   // safety net when realtime is down
+  const el = A.el; size(); reopen(root());
   if (!el || el.dataset.mfOn) return; el.dataset.mfOn = "1";
   const pick = n => { const p = { col: n.dataset.mfPick, name: n.dataset.name, label: n.dataset.label, ids: (n.dataset.ids || "").split(",") }; S.pick = S.pick && S.pick.col === p.col && S.pick.name === p.name ? null : p; paint(); };
   el.addEventListener("click", ev => { const t = ev.target.closest("[data-mf-range],[data-mf-tab],[data-mf-clear],[data-mf-pick]"); if (!t || !root()) return;
-    if (t.dataset.mfRange) { S.range = t.dataset.mfRange; paint(); } else if (t.dataset.mfTab) { S.tab = t.dataset.mfTab; paint(); } else if (t.dataset.mfPick) pick(t); else { S.pick = null; paint(); } });
+    if (t.dataset.mfRange) { S.range = t.dataset.mfRange; if (S.pick && S.pick.name === "rest") S.pick = null; paint(); } else if (t.dataset.mfTab) { S.tab = t.dataset.mfTab; paint(); } else if (t.dataset.mfPick) pick(t); else { S.pick = null; paint(); } });
+  el.addEventListener("toggle", ev => { const t = ev.target; if (t.matches && t.matches("details.mfp") && root()) S.open[t.open ? "add" : "delete"](t.dataset.mfp); }, true);
   el.addEventListener("keydown", ev => { const t = ev.target.closest && ev.target.closest("[data-mf-pick]"); if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pick(t); } });
   el.addEventListener("input", ev => { if (ev.target.matches("[data-mf-q]")) { S.q = ev.target.value; paint(); } });
 }
 function size() { const b = root() && root().querySelector("[data-mf-flow]"), w = b && Math.round(b.clientWidth); if (w && Math.abs(w - S.w) > 8) { S.w = w; b.innerHTML = flow(people(scoped(D0)), w); } }
 let RT = null; window.addEventListener("resize", () => { clearTimeout(RT); RT = setTimeout(size, 150); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && root() && D0 && Date.now() - D0.at > 55000) reread(); });
+document.addEventListener("visibilitychange", () => { if (due()) reread(); });
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).moneyfrom = {
   title: "Where the money comes from", head: ["Where the money comes from", "Every payment, back to the campaign, email, page and video that brought it."],
   load, view, wire, _t: { tables, pathHtml, S, scoped, flow, known, answer }   // for tests

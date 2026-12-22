@@ -66,3 +66,4 @@
 @media (max-width:1180px){.mfk{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.mfk li{grid-template-columns:minmax(0,1fr) auto}.mfk svg{grid-column:1/-1;grid-row:2}.mfm-ans{font-size:var(--ds-fs-md)}.mfs button,.mfm-pick button,.mfm-q{min-height:44px}.mfm-q{width:100%;margin-left:0}}
 @media (prefers-reduced-motion:reduce){.mfm-live i,.mff-b.hot{animation:none}.mff-b.hot{stroke-opacity:.7}}
+[data-mf-warn]:empty{display:none}
