@@ -307,7 +307,20 @@ function ops(S, now, opt) {
   return { cards, byStage, waiting: S.replies || [], videosDue, postsDue, late, renewals, goes, money, clients: per, cal, n };
 }
 
+/* 12-22 HUB: one short state next to "videos left" (orders.build_state, set with scripts/build_state.py), so nobody builds what a client asked to hold.
+   rows = one client's order_progress rows. Several open orders: the most careful state wins. No state, no date, no source or rows that did not
+   load = "Check emails first", never "Build now". */
+const BUILD = { founder_hold: ["Founder hold", "risk"], client_hold: ["Client asked to hold", "risk"], waits_footage: ["Waits for footage", "watch"], on_request: ["On request only", "watch"], build_now: ["Build now", "ok"] };
+function buildState(rows) {
+  const none = { key: "", txt: "Check emails first", tone: "watch", on: "", src: "" };
+  const open = (rows || []).filter(r => /^(open|paused)$/.test(r.status || "") && (r.bought == null || r.left_to_deliver == null || +r.left_to_deliver > 0));   // the view says 0 left for an unknown size: that order still counts
+  if (!open.length || open.some(r => !Object.hasOwn(BUILD, r.build_state || "") || !/^\d{4}-\d\d-\d\d/.test(r.build_state_on || "") || !String(r.build_state_src || "").trim() || (r.status === "paused" && r.build_state === "build_now"))) return none;
+  const order = Object.keys(BUILD), r = open.slice().sort((a, b) => order.indexOf(a.build_state) - order.indexOf(b.build_state))[0];
+  const d = new Date(String(r.build_state_on).slice(0, 10) + "T12:00:00Z");
+  return { key: r.build_state, txt: BUILD[r.build_state][0], tone: BUILD[r.build_state][1], on: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), src: r.build_state_src };
+}
+
 const api = { STALE_X, INTERVAL_MIN, ageText, hhmm, freshness, freshest, combine, oldestAsOf, DEPS, parseTarget, streak, positives, positivesBetween, inboxStats, sentToday, newLeadsToday, mergeSeries,
-  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, owedRow, owedByClient, STAGES, SAMPLE_OUT, ops };
+  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, owedRow, owedByClient, buildState, STAGES, SAMPLE_OUT, ops };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.BEJU_METRICS = api;
 })(typeof window !== "undefined" ? window : globalThis);

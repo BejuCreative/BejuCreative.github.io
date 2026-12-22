@@ -67,6 +67,9 @@ function leftOf(c) {
   if (v.late > 0) return { txt: `${nf.format(v.owed)} to make`, tone: "risk", late: v.late };
   return { txt: v.owed > 0 ? `${nf.format(v.owed)} to make` : "All made", tone: v.owed > 0 ? "" : "ok" };
 }
+/* 12-22 HUB: the build state shows only beside a real "to make" number */
+const bsOf = c => !isLost(c) && (c.videos || {}).owed > 0 && (c.videos || {}).paid != null ? c._bs : null;
+const bsPill = b => b ? `<span class="ds-pill c4-bs" data-tone="${b.tone}" title="${esc(b.src || "No state on this order yet: read the client's emails before you build")}">${esc(b.txt)}${b.on ? ` · ${esc(b.on)}` : ""}</span>` : "";
 function renewOf(c) {
   const r = c.renewal;
   if (!r) return c.stage === "delivered" ? { txt: "Pack done", tone: "watch" } : { txt: "—", tone: "missing" };
@@ -82,7 +85,7 @@ async function load(A) {
   API = A; const sb = A.sb();
   const opt = p => Promise.resolve(p).then(r => r, () => null);
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
-  const [j, cnt, acc, ret, cl, obd, ct, il, pl, opd] = await Promise.all([
+  const [j, cnt, acc, ret, cl, obd, ct, il, pl, opd, opr] = await Promise.all([
     sb.rpc("crm_client_journey").then(r => { if (r.error) throw r.error; return r.data || []; }),
     opt(sb.rpc("crm_journey_counts").then(r => r.error ? null : r.data)),
     opt(A.all("client_accounts", "email,platform,url,handle")),
@@ -91,6 +94,7 @@ async function load(A) {
     opt(A.all("obligations", "client_id,done_at", q => q.eq("kind", "video").eq("status", "done").gte("done_at", since))),   // r8 #16: the deliveries the Activity log shows
     opt(A.all("contacts", "primary_email,emails,is_client,client_id,owner,on_hold")), opt(A.all("interested_leads", "email,last_reply_at,created_at")), opt(A.all("pipeline", "email")),
     opt(A.all("obligations", "client_id,due_at,status", q => q.eq("kind", "posting_day").in("status", ["open", "missed"]).lt("due_at", new Date().toISOString()))),
+    opt(A.all("order_progress", "client_id,status,bought,left_to_deliver,build_state,build_state_on,build_state_src", q => q.in("status", ["open", "paused"]))),
   ]);
   /* r10 #5: the board's Lead card counts what Contacts ?st=lead lists (contacts.js rule): contact rows, not a client, with an interested
      reply in the last 30 days and no free-sample row. The server count can differ (it counts emails, not contact rows), so it is only the fallback. */
@@ -117,6 +121,7 @@ async function load(A) {
     if (x.instagram) add("instagram", /^https:/.test(x.instagram) ? x.instagram : `https://www.instagram.com/${String(x.instagram).replace(/^@/, "").replace(/[^\w.]/g, "")}/`, "@" + String(x.instagram).replace(/^@/, "").replace(/^https:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, ""));
     if (x.youtube) add("youtube", x.youtube, "YouTube");
     c._links = links;
+    c._bs = window.BEJU_METRICS.buildState((opr || []).filter(o => o.client_id === c.id));   // 12-22: build now / on hold / check emails first
     /* r8 #16: the server's "Nothing delivered in N days" reads client_items and deliveries only. A video obligation marked done
        inside this period (Activity log: "Video delivered") is a delivery too, so the flag goes when the latest one is in the period. */
     const ld = lastDone[c.id], ps = (c.videos || {}).period_start;
@@ -149,13 +154,13 @@ const OWNF = [["", "All owners"], ["Simas", "Simas"], ["Benas", "Benas"]];
 const MOODF = [["", "All moods", "users"], ["happy", "Happy", "smile"], ["ok", "OK", "meh"], ["risk", "At risk", "frown"], ["none", "Not scored", "spark"]];
 
 function row(c, sel) {
-  const l = leftOf(c), r = renewOf(c), f = flagsOf(c)[0], hay = lc([c.name].concat(c.emails || []).join(" "));
+  const l = leftOf(c), b = bsOf(c), r = renewOf(c), f = flagsOf(c)[0], hay = lc([c.name].concat(c.emails || []).join(" "));
   return `<li data-c4row="${esc(c.id)}" data-q="${esc(hay)}"><a class="c4-row" href="?p=clients&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}"${sel ? ' aria-current="true"' : ""}>
     ${av(c)}
-    <span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc((ST[c.stage] || [c.stage])[0])} · ${esc(l.txt)}</span></span>
+    <span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc((ST[c.stage] || [c.stage])[0])} · ${esc(l.txt)}${b ? `<span class="c4-bs-m">${esc(b.txt)}${b.on ? ` (${esc(b.on)})` : ""}</span>` : ""}</span></span>
     <span class="c4-col c4-st">${stPill(c.stage)}</span>
     <span class="c4-col c4-md">${face(c.mood)}</span>
-    <span class="c4-col c4-left${l.tone ? " is-" + l.tone : ""}"${l.why ? ` title="${esc(l.why)}"` : ""}>${esc(l.txt)}${l.late ? `<span class="ds-pill" data-tone="risk">${nf.format(l.late)} late</span>` : ""}</span>
+    <span class="c4-col c4-left${l.tone ? " is-" + l.tone : ""}"${l.why ? ` title="${esc(l.why)}"` : ""}>${esc(l.txt)}${l.late ? `<span class="ds-pill" data-tone="risk">${nf.format(l.late)} late</span>` : ""}${bsPill(b)}</span>
     <span class="c4-col c4-ren${r.tone ? " is-" + r.tone : ""}">${esc(r.txt)}</span>
     <span class="c4-col c4-flag">${f ? `<span class="ds-pill" data-tone="${f.level === "red" ? "risk" : "watch"}" title="${esc(f.text)}">${I("alert")}<span class="c4-ell">${esc(f.text)}</span></span>` : ""}</span>
     <span class="c4-mface">${face(c.mood)}</span>
@@ -218,7 +223,7 @@ function bcard(c) {
   const l = leftOf(c), r = renewOf(c), t = c.renewal ? r : l;   // r10 #9: tone and text from the same helper (renewOf = the table's Renewal tone)
   return `<a class="ds-card is-link c4-bc" href="?p=clients&amp;s=board&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}" data-tilt="3">
     <span class="c4-bc-h">${av(c, "sm")}<b>${esc(c.name)}</b>${face(c.mood)}</span>
-    <span class="c4-bc-s">${c.days_in_stage != null ? `<span>${esc(days(c.days_in_stage))}</span>` : ""}<span class="${t.tone ? "is-" + t.tone : ""}">${esc(t.txt)}</span></span>
+    <span class="c4-bc-s">${c.days_in_stage != null ? `<span>${esc(days(c.days_in_stage))}</span>` : ""}<span class="${t.tone ? "is-" + t.tone : ""}">${esc(t.txt)}</span></span>${bsOf(c) ? `<span class="c4-bc-s">${c.renewal ? `<span>${esc(l.txt)}</span>` : ""}${bsPill(bsOf(c))}</span>` : ""}
   </a>`;
 }
 function viewBoard(d) {
@@ -330,7 +335,7 @@ function videosHtml(c) {
     ${!raise && v.sent != null && paid != null && v.sent > paid ? `<p class="c4-note"><span class="ds-pill" data-tone="watch">${I("alert")}Sent ${nf.format(v.sent)} &gt; paid ${nf.format(paid)}</span> The bar stops at paid. Sent is the board count: it can include videos from earlier periods.</p>`
       : !raise && v.sent != null && v.built != null && v.sent > v.built ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
     ${raise ? `<p class="c4-note">Sent counts the ${nf.format(v0.posted)} posted videos. The board had ${nf.format(v0.sent)}.</p>` : ""}
-    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v0.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v0.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>` : ""}
+    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v0.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v0.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>${bsOf(c) ? `<p class="c4-note c4-bs-d">${bsPill(bsOf(c))} ${esc(bsOf(c).src || "No state on this order yet. Read the client's emails before you build.")}</p>` : ""}` : ""}
     ${sizeHtml(c)}
   </section>`;
 }

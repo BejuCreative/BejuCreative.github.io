@@ -238,3 +238,6 @@ html[data-motion="calm"] .c4-step.is-cur .c4-dot{animation:none}
 @media (max-width:700px){.c4-board{grid-auto-columns:78%}}
 /* journey board: columns wrap to the page width, never off the right edge */
 @media (min-width:701px){.c4-board{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow-x:visible}}
+/* 12-22: the build state beside "videos to make". Desktop: a pill under the number; phone: plain words in the client line */
+.c4-left{flex-wrap:wrap;row-gap:2px} .c4-left .c4-bs{height:auto;white-space:normal;line-height:1.25;padding-top:3px;padding-bottom:3px} .c4-bs-m{display:none} .c4-bs-d{overflow-wrap:anywhere}
+@media (max-width:700px){.c4-bs-m{display:block}}
