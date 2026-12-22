@@ -207,7 +207,7 @@ footer a{color:inherit}
 .short .one{display:block;max-width:var(--w);margin:0 auto;padding-top:8px}
 @media (min-width:700px){.short .one{padding-top:4vh}}
 .short.sent .one{display:none}
-.short.sent .done,.short.sent .after{display:block}
+.short.sent .done,.short.sent .after:not([hidden]){display:block}
 .short:not(.sent) #callBox,.short:not(.sent) .also{display:none}
 .one h1{font-size:clamp(38px,10.4vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380}
 .one h1 em{font-style:normal;color:var(--gold-hi)}
@@ -267,7 +267,6 @@ footer a{color:inherit}
 .after-row .back.on{display:block}
 #aSaved{margin-left:auto}
 #aSaved.ok{color:var(--ok)}
-#aSaved.bad{color:var(--warn)}
 .after .screen{padding-top:4px}
 .after .lm-panel{padding:24px 20px;border-radius:24px}
 .after .q h2{font-size:clamp(24px,6.4vw,30px)}
@@ -942,40 +941,62 @@ footer a{color:inherit}
 
   // ---------- submit ----------
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+  const post = (url, b) => fetch(url, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: b });
+  const AGAIN = "That didn't go through just now. Your answers are still here.";
+  // The answer of our own server counts. The copies for the CRM and the Google Form go out next to it, once per order: a second one would be a
+  // second row. No answer, or "not stored": one more tap sends the same order again. After the second time the copy in the Google Form is
+  // enough: the team has the request ("form"), but the server knows no order that later answers could belong to.
+  let copies = {};                                             // the copies on their way or through, so a quick second tap sends none twice
+  async function sendOrder(a, body) {
+    const b = JSON.stringify(a), key = JSON.stringify([S.first, S.email, S.link, S.vlink, S.a]);
+    if (S.copy !== key) { S.copy = key; S.gone = {}; S.missed = 0; copies = {}; }         // they changed something: the copies go out again
+    const mine = copies, copy = (n, send) => mine[n] = mine[n] || (S.gone[n] ? Promise.resolve() : send().then(() => { if (mine === copies) { S.gone[n] = 1; save(); } }));
+    const crm = copy("crm", () => post(INTAKE, b).then(r => { if (!r.ok) throw new Error("crm"); })), form = copy("form", () => timeout(fetch(FORM, { method: "POST", mode: "no-cors", keepalive: true, body }), 15000));
+    crm.catch(() => delete mine.crm); form.catch(() => delete mine.form);
+    try {
+      const r = await timeout(post(ORDER_FN, b), 12000); if (!r.ok) throw new Error("order");
+      return (await r.json().catch(() => ({}))).case === "again" ? "again" : "";
+    } catch (e) {
+      S.missed++; save(); if (S.missed < 2) throw e;
+      await form; return "form";
+    }
+  }
   async function submit() {
     if (sending) return;
     if ($("#website_url").value) return;                                      // bot trap
     const btn = $(`[data-s="${cur}"] [data-next]`), errEl = $(`[data-s="${cur}"] .err`);
     if (navigator.onLine === false) { errEl.textContent = "You're offline. Your answers are saved here. Reconnect, then tap the button again."; return; }
     const { a, body } = payload();
-    sending = true; btn.disabled = true; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>Placing your order`;
+    sending = true; btn.disabled = true; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>Placing your order`; errEl.textContent = "";
+    let how = "";
     try {
       if (TEST) {
         window.__samplePayload = { intake: a, googleForm: Object.fromEntries(body) };
         console.log("[sample-quiz TEST] nothing posted. Would send:", JSON.stringify(window.__samplePayload));
         await new Promise((res, rej) => setTimeout(() => QS.has("fail") ? rej(new Error("test")) : res(), 500));
       } else {
-        fetch(INTAKE, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(a) }).catch(() => {});
-        fetch(ORDER_FN, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(a) }).catch(() => {});
-        await timeout(fetch(FORM, { method: "POST", mode: "no-cors", body }), 15000);
+        how = await sendOrder(a, body);
       }
       submitted = true; store.set({ done: true, at: Date.now() });
       T("sample_submit", { email: a.email, ...aid() });
-      doneScreen(a);
+      doneScreen(a, how);
       sending = false; S.hist = []; show("done", { push: false });
     } catch (_) {
       sending = false; btn.disabled = false; btn.textContent = "Try again";
-      errEl.textContent = "That didn't go through, likely a slow connection. Your answers are saved. Tap Try again.";
+      errEl.textContent = AGAIN + " Please tap Try again.";
     }
   }
-  function doneScreen(a) {
+  // how: "again" = this person sent the form before, "form" = only the Google Form has it; both: no promise that we make it now, no later questions
+  function doneScreen(a, how = "") {
     const f = cap1((a.name || "").split(/\s+/)[0] || "");
     $("#h-done").textContent = f ? `You're in, ${f}. We're making your Short now.` : "You're in. We're making your Short now.";
     $("#doneLede").innerHTML = MODE === "cold"
       ? "Your editor has your notes now. Your Short reaches <b>" + esc(a.email) + "</b> as soon as it's ready."
       : a.review ? "Our team reviews every request and replies to <b>" + esc(a.email) + "</b> within 24 hours."
       : "It reaches <b>" + esc(a.email) + "</b> within 24 hours.";
-    if (a.review) { $("#h-done").textContent = f ? `Thank you, ${f}. Your request is in.` : "Your request is in."; $("#doneNext").hidden = true; }
+    if (a.review || how) { $("#h-done").textContent = f ? `Thank you, ${f}. Your request is in.` : "Your request is in."; $("#doneNext").hidden = true; }
+    if (how === "again") $("#h-done").textContent = f ? `Thank you, ${f}.` : "Thank you.";
+    if (how) $("#doneLede").innerHTML = (how === "again" ? "Your request is already with us, and we answer by email to <b>" : "Our team has it and answers by email to <b>") + esc(a.email) + "</b>.";
     const cal = new URLSearchParams({ name: a.name, email: a.email, notes: "First Short order" });
     const btn = $("#calBtn"); btn.href = CAL + "?" + cal;
     btn.addEventListener("click", () => T("book_click", { email: a.email, ...aid() }), { once: true });
@@ -993,7 +1014,7 @@ footer a{color:inherit}
     if (/(^|\.)(youtube|instagram|spotify|tiktok)\.com$/.test(u.hostname) && u.pathname === "/") return "Add your name after the slash, like youtube.com/@yourname.";
     return "";
   }
-  const newId = () => self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+  const newId = () => self.crypto && crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");   // long and random: who knows it can add answers
   const chan = $("#oChan"), oFirst = $("#oFirst"), oEmail = $("#oEmail"), go = $("#oGo"), GO_HTML = go.innerHTML, picks = $$('#oSells input');
   let probe = null, sendAnyway = "";                           // the channel check of one link; a link we couldn't find goes through on the second tap
 
@@ -1098,20 +1119,14 @@ footer a{color:inherit}
     if (one) { S.a.video_pick = id || "link"; S.vlink = id ? "" : fullLink(S.link); } else if (S.oneVideo) { S.a.video_pick = ""; S.vlink = ""; }
     S.oneVideo = one;
     S.oid = S.oid || newId(); save();
-    const { a, body } = payload();
+    const { a, body } = payload(), key = ansKey(); let how = "";
     try {
-      if (TEST) await fakePost({ intake: a, googleForm: Object.fromEntries(body) });
-      else {
-        const post = (url, b) => fetch(url, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: b });
-        post(INTAKE, JSON.stringify(a)).catch(() => {});
-        const order = post(ORDER_FN, JSON.stringify(a)).then(r => { if (!r.ok) throw new Error("order"); });
-        await timeout(Promise.any([order, fetch(FORM, { method: "POST", mode: "no-cors", keepalive: true, body })]), 15000);   // one of the two is enough
-      }
-    } catch (_) { return idle("That didn't go through, likely a slow connection. Your answers are saved. Tap the button again."); }
+      if (TEST) await fakePost({ intake: a, googleForm: Object.fromEntries(body) }); else how = await sendOrder(a, body);
+    } catch (_) { return idle(AGAIN + " Please tap the button once more."); }
     submitted = true; sending = false;
-    S.order = { at: Date.now(), review: a.review, tier: a.tier }; S.hist = []; S.screen = flow()[0]; save();
+    S.order = { at: Date.now(), review: a.review, tier: a.tier, how }; S.hist = []; S.screen = flow()[0];
     T("sample_submit", { email: a.email, ...aid() });
-    S.sent = ansKey(); save(); showSent(a);
+    S.sent = key; save(); showSent(a); saveAnswers();                         // the channel check may have ended while the order was on its way
   }
   async function fakePost(x) {
     (window.__sampleSent = window.__sampleSent || []).push(x); console.log("[sample TEST] nothing posted. Would send:", JSON.stringify(x));
@@ -1121,7 +1136,8 @@ footer a{color:inherit}
   // ---------- after the order: the thank-you, then the optional questions; every answer is sent as it is given ----------
   function showSent(a) {
     submitted = true; a.review = S.order.review;                              // the promise given at the order never changes
-    doneScreen(a); document.documentElement.classList.add("sent");
+    doneScreen(a, S.order.how); document.documentElement.classList.add("sent");
+    $("#after").hidden = !!S.order.how;
     const at = [...flow(), "thanks"].includes(S.screen) ? S.screen : flow()[0]; cur = null;
     show(at, { push: false, quiet: true }); window.scrollTo(0, 0);
     const h = $("#h-done"); h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true });
@@ -1137,16 +1153,16 @@ footer a{color:inherit}
   const mark = (m, k = "") => {
     const el = $("#aSaved"); el.textContent = m; el.className = k;
     $("#thanksHint").textContent = k === "ok" ? "Your answers are with our team. You can close this page." :
-      ansTries >= 5 ? "Your request is in, but these last answers didn't get through. You can close this page." : "Please keep this page open until it says Saved.";
+      ansTries >= 5 ? "Your request is in. The extra answers didn't reach us, and that's okay. You can close this page." : "Please keep this page open until it says Saved.";
   };
   const ansKey = () => JSON.stringify([Object.entries(S.a).filter(x => x[1]).sort(), S.vlink, S.channel ? S.chanOf : ""]);
   function saveAnswers() {
-    if (!S.order || ansKey() === S.sent) return;
+    if (!S.order || S.order.how || ansKey() === S.sent) return;
     ansTries = 0; mark("Saving"); clearTimeout(ansTimer); ansTimer = setTimeout(sendAnswers, 900);
   }
   async function sendAnswers() {
     clearTimeout(ansTimer); if (ansRun) { ansTimer = setTimeout(sendAnswers, 900); return; }
-    const a = payload().a, key = ansKey(); if (key === S.sent) return;
+    const a = payload().a, key = ansKey(); if (S.order.how || key === S.sent) return;
     ansRun = true;
     try {
       if (TEST) await fakePost({ answers: a });
@@ -1156,7 +1172,7 @@ footer a{color:inherit}
       }
       S.sent = key; save(); mark("Saved ✓", "ok");
     } catch (_) {
-      ansTries++; mark("Not saved yet", "bad"); if (ansTries < 5) ansTimer = setTimeout(sendAnswers, 8000);
+      ansTries++; mark(ansTries < 5 ? "Saving" : ""); if (ansTries < 5) ansTimer = setTimeout(sendAnswers, 8000);   // no error for the person: the order itself is in
     } finally { ansRun = false; }
   }
   function bootAfter() {
