@@ -1035,7 +1035,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const m = r.math, v2 = isV2(r), money = !r.no_price;
     const l1 = lever(1, "Views that don't become leads",
       money ? m.low.money : m.low.missed_leads, money ? m.high.money : m.high.missed_leads, money,
-      "From your long videos' views today.", mathRows(r), NOTE);
+      "From your long videos' typical views.", mathRows(r), NOTE);
     let l2 = "";
     if (v2) {
       const x = r.reach, now = x.shorts_per_month_now || 0;
