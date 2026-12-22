@@ -9,7 +9,7 @@
                               paid within 14 d of exposure, conversion, immature until 14 d have passed
      public.obligations       12-19 Astra #4: dated obligations from payments (scripts/obligations_from_payments.py): overdue,
                               missed (14 d) and due in the next 7 days
-     Control Room (12-22, Simas "upgrade the CRM"): five blocks on top = alarms, needs you, tabs, plan usage, deadlines. They also read
+     Control Room (12-22, Simas "upgrade the CRM"): six blocks on top = alarms, needs you, tabs, plan usage, this Mac, deadlines. They also read
      public.ops_alerts, public.launchd_state, sync_status (watcher heartbeats) and public.agent_status (open tabs + plan usage of the Mac,
      scripts/control_room_sync.py every 5 min). Every block shows its data's age and turns red when that data is old, so a dead Mac never looks healthy.
    READ-ONLY: nothing here writes or sends. Registered with side.js through window.BEJU_SIDE_PAGES (loads before side.js).
@@ -23,7 +23,7 @@ const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Eur
 const SIDE = { simas: "Simas", benas: "Benas" };
 const safe = u => /^https:\/\//i.test(u || "") ? u : "";
 const MIN = 6e4, ms = t => t ? +new Date(t) || 0 : 0;
-/* The five blocks, pure (tests/control-room.test.cjs). x.waiting = the "waits on a founder" rows (null = could not read).
+/* The six blocks, pure (tests/control-room.test.cjs). x.waiting = the "waits on a founder" rows (null = could not read).
    Each: { key, title, red, at (ms, 0 = no data), lim (minutes until old), rows: [{ t, s, lv: "r"|"o"|"", a }], ok (line when empty) } */
 const WATCH = ["watch_replies", "watch_claude_sync", "forms_responses"];   // the three selfcheck.py FRESH also expects
 function room(x, now) {
@@ -49,9 +49,17 @@ function room(x, now) {
     .concat(tb.filter(r => r.state === "working").concat(tb.filter(r => r.state !== "working")).map(r => ({ t: r.title, s: `${r.state === "working" ? "working" : "idle"} · ${ago1(r.since)}`, lv: "", on: r.state === "working" })));
   if (!x.agents) tabs.unshift({ t: "Could not read the tabs", s: "", lv: "r" });
   else if (feed && feed.state === "error") tabs.unshift({ t: "The Mac could not read all tabs", s: feed.step || "", lv: "r" });
-  const usage = us.map(r => { const at = ms(r.detail && r.detail.read_at) || ms(r.since), old = now - at > 12 * 60 * MIN;
-    return { t: `${r.title}: ${r.progress}% of the week`, s: `read ${ago2(now - at)} ago${r.detail && r.detail.resets ? ` · resets ${r.detail.resets}` : ""}${old ? " · old reading" : ""}`, lv: r.progress >= 80 || old ? "r" : r.progress >= 60 ? "o" : "" }; });
+  const usage = us.map(r => { const at = ms(r.detail && r.detail.read_at) || ms(r.since), h = (now - at) / 60 / MIN, old = h > 3;
+    return { t: `${r.title}: ${r.progress}% of the week`, s: `read ${ago2(now - at)} ago${r.detail && r.detail.resets ? ` · resets ${r.detail.resets}` : ""}${old ? " · old reading" : ""}`, lv: r.progress >= 85 || h > 12 ? "r" : r.progress >= 70 || old ? "o" : "" }; });
   if (!usage.length) usage.push({ t: "No usage reading", s: "a Claude tab records it", lv: "r" });
+  /* this Mac (12-22): load per core, free memory, free disk, videos being made (jobs seen in the last 40 min) */
+  const mr = ag.find(r => /:mac$/.test(r.id)), m = (mr && mr.detail) || {}, vid = (x.jobs || []).filter(j => j.lane === "video" && (j.side || "simas") === "simas" && j.status === "running" && now - Math.max(ms(j.updated_at), ms(j.seen_at)) < 40 * MIN);
+  const lvl = (v, red, or) => v == null ? "r" : red(v) ? "r" : or(v) ? "o" : "", na = "could not read";
+  const mac = !mr ? [{ t: "No data from the Mac", s: "", lv: "r" }] : [
+    { t: `Load: ${m.load == null ? na : `${Math.round(m.load / (m.cores || 1) * 100)}%`}`, s: m.load == null ? "" : `${m.load} on ${m.cores} cores, last 5 min · over 100% = work waits`, lv: lvl(m.load == null ? null : m.load / (m.cores || 1), v => v > 3, v => v > 1.5) },
+    { t: `Free memory: ${m.mem_free == null ? na : m.mem_free + "%"}`, s: "", lv: lvl(m.mem_free, v => v < 20, v => v < 30) },
+    { t: `Free disk: ${m.disk_gb == null ? na : Math.floor(m.disk_gb) + " GB"}`, s: "", lv: lvl(m.disk_gb, v => v < 10, v => v < 25) },
+    x.jobs && x.jobsOk !== false && now - ms(x.jobsAt) < 40 * MIN ? { t: `Videos in work: ${vid.length}`, s: cut2(vid.map(j => j.title || j.id).join(" · "), 140), lv: "" } : { t: "Could not read the video jobs", s: "", lv: "r" }];
   const grp = new Map(); (x.oblig || []).filter(o => o.status === "open" && o.due_at && ms(o.due_at) < now + DAY).forEach(o => { const late = ms(o.due_at) < now, k = `${late}|${(o.clients && o.clients.name) || "?"}|${o.kind}`; (grp.get(k) || grp.set(k, []).get(k)).push(o); });
   const dl = [...grp.values()].map(v => { const o = v[0], late = ms(o.due_at) < now, c = (o.clients && o.clients.name) || "?";
     return { t: v.length > 1 ? `${c}: ${v.length} ${KIND[o.kind] || o.kind}${late ? " late" : " due"}` : `${c}: ${o.title}`, s: late ? `late by ${ago1(o.due_at)}` : `due in ${ago2(ms(o.due_at) - now)}`, lv: late ? "r" : "", at: ms(o.due_at) }; }).sort((a, b) => a.at - b.at);
@@ -61,7 +69,7 @@ function room(x, now) {
   if (x.jobsOk === false) dl.unshift({ t: "The last AI job sync failed", s: "the jobs below can be out of date", lv: "r" });
   const run = (x.jobs || []).filter(j => j.status === "running"); if (run.length) dl.push({ t: `${run.length} AI job${run.length > 1 ? "s" : ""} running`, s: cut2(run.map(j => j.title || j.id).join(" · "), 140), lv: "" });
   const B = [["alarms", "Alarms", al, lead, 40, "No alarm is on."], ["needs", "Needs you", need, ms(x.at), 15, "Nothing waits for a founder."],
-    ["tabs", "Claude tabs on the Mac", tabs, agAt, 15, "No tab is open."], ["usage", "Plan usage", usage, agAt, 15, ""], ["dead", "Next 24 hours", dl, ms(x.jobsAt), 40, "Nothing due."]];
+    ["tabs", "Claude tabs on the Mac", tabs, agAt, 15, "No tab is open."], ["usage", "Plan usage", usage, agAt, 15, ""], ["mac", "This Mac", mac, mr ? ms(mr.updated_at) : 0, 15, ""], ["dead", "Next 24 hours", dl, ms(x.jobsAt), 40, "Nothing due."]];
   return B.map(([key, title, rows, at, lim, ok]) => ({ key, title, rows, at, lim, ok, red: rows.some(r => r.lv === "r") || now - at > lim * MIN }));
 }
 const KIND = { video: "videos", posting_day: "posts", promise: "promises", report: "reports", renewal: "renewals", onboarding: "onboardings", posting_setup: "posting setups" };
