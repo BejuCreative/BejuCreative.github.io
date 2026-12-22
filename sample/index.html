@@ -476,8 +476,10 @@ footer a{color:inherit}
   let sid = ss.get("beju_sid");
   if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
   const attr = ss.get("beju_attr") || {};
+  const OWN = /^(home|engine|playbook|audit|sample|apply)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
   ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
-    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
   try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
   ss.set("beju_attr", attr);
   const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
@@ -945,7 +947,7 @@ footer a{color:inherit}
       channel_name: c ? c.name : "", subscribers: c && c.subscribers || "", video_title: vidTitle,
       sells_keys: [].concat(S.a.sells || []).join(","), revenue_key: S.a.revenue || "",
       src: src || (MODE === "inbound" ? "direct" : MODE), link: linkIn, video_id: pick && !["team", "link"].includes(pick) ? pick : known.video_id, audit_id: known.audit_id,
-      ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["cid", "kw", "vid", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
+      ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
     };
     // the Google Form has no columns for the newer answers: they ride in its "goal" field so the editors still see them
     const extra = [["Style", a.style], ["Price", a.price], ["Revenue", a.revenue],
