@@ -67,7 +67,7 @@ async function readSnap(A) {
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
     A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
-    A.all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid"),
+    A.all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid,monthly_usd"),
     A.all("scopes", "slug,client,email,offer,amount,currency,monthly,sent_at,paid_at,status,url"),
     A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.eq("status", "open")),
     A.all("obligations", "id,client_id,kind,title,due_at,owner,status,done_at,note,proof", q => q.in("status", ["done", "missed", "waived"]).gte("updated_at", d30)),
@@ -479,13 +479,13 @@ function viewJob(x) {
       + card("Stage log", x.log.length ? `<ul class="rl-log">${x.log.map(l => `<li><span>${esc(dmy(l.at))}</span>${esc((l.from_status || "—") + " → " + l.to_status)}${l.actor ? ` <small>${esc(l.actor)}</small>` : ""}</li>`).join("")}</ul>` : empty("No stage changes logged."));
   } else {
     const cl = (x.S.clients || []).find(k => k.id === c.clientId), r = x.kind === "order" ? (x.S.orders || []).find(k => String(k.id) === x.key) : null;
-    const obl = (x.S.obligations || []).filter(k => k.client_id === c.clientId && k.status === "open").sort((a, b) => ms(a.due_at) - ms(b.due_at));
+    const obl = (x.S.obligations || []).filter(k => k.client_id === c.clientId && k.status === "open").sort((a, b) => (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15));
     body = (r ? card("Order", `<div class="rl-ord"><span class="rl-kc">${esc(r.kind || "order")}${r.status === "paused" ? " · paused" : ""}</span><b class="rl-kv">${nf.format(+r.delivered || 0)}${r.bought != null ? " / " + nf.format(r.bought) : ""}</b><small class="rl-kc">videos delivered${r.left_to_deliver != null ? ` · ${nf.format(r.left_to_deliver)} left` : ""}${r.expected_by_now != null ? ` · ${nf.format(r.expected_by_now)} expected by now` : ""}</small>${r.bought ? `<span class="rl-bar big"><i class="${w5(100 * (+r.delivered || 0) / r.bought)}"></i></span>` : ""}
       <dl class="rl-dl"><div><dt>Opened</dt><dd>${esc(dmy(r.opened_at))}</dd></div><div><dt>Period ends</dt><dd>${esc(dmy(r.period_end))}</dd></div><div><dt>Last delivery</dt><dd>${r.last_delivery_at ? esc(dmy(r.last_delivery_at)) : "none yet"}</dd></div></dl></div>
       ${edForm("ord" + r.id, "orderEdit", { id: r.id, st: r.status, end: dIn(r.period_end), n: r.bought ?? "" }, fld("Status", sel("status", ORD_ST, r.status)) + fld("Videos bought", inp("shorts", r.bought ?? "", "type=number min=0 max=1000 inputmode=numeric"))
         + fld("Period ends", inp("period_end", dIn(r.period_end), "type=date")) + fld("Note", area("note", "", 'maxlength=2000 placeholder="Leave empty to keep the old note"'), true))}`,
       `<span class="rl-acts">${edLink("ord" + r.id, "Edit")}${r.status !== "canceled" ? sure("orderCancel", { id: r.id, was: r.status }, "Cancel order", "Cancel this order?") : ""}</span>`) : card("Renewal", `<p class="rl-lead">${esc(c.what || "")}</p><p class="rl-kc">${c.late ? `late ${esc(age(c.due))}` : `due ${esc(dmy(c.due))}`}</p>${ob ? oblForm(ob) : ""}`, ob ? edLink("obl" + ob.id, "Close") : ""))
-      + card("Open obligations for this client", obl.length ? `<ul class="rl-rows">${obl.map(k => `<li class="rl-row"><span class="rl-when${ms(k.due_at) < Date.now() ? " late" : ""}">${esc(dmy(k.due_at))}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}</small></span></li>`).join("")}</ul>` : empty("Nothing open."));
+      + card("Open obligations for this client", obl.length ? `<ul class="rl-rows">${obl.map(k => `<li class="rl-row"><span class="rl-when${k.due_at && ms(k.due_at) < Date.now() ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}</small></span></li>`).join("")}</ul>` : empty("Nothing open."));
     side = card("Client", cl ? `<p class="rl-lead">${esc(cl.name)}</p>${cl.show ? `<p class="rl-kc">${esc(cl.show)}</p>` : ""}<p class="rl-links">${go("client", "Client page", "c=" + cl.id)}${r && safe(r.folder) ? `<a class="rl-open" href="${esc(safe(r.folder))}" target="_blank" rel="noopener noreferrer">Order folder</a>` : ""}</p>` : empty("No client row linked."));
   }
   return `<div class="rl-wrap">${head}
@@ -506,10 +506,10 @@ function leadEditCard(x, p) {
   return card("Lead", x.flag === null ? empty("Lead flags could not be read.") : view + form, x.flag === null ? "" : edLink("lead"));
 }
 function viewObligation(x, ob, head) {
-  const cl = (x.S.clients || []).find(k => k.id === ob.client_id), now = Date.now(), late = ob.status === "open" && ms(ob.due_at) < now;
+  const cl = (x.S.clients || []).find(k => k.id === ob.client_id), now = Date.now(), late = ob.status === "open" && !!ob.due_at && ms(ob.due_at) < now;
   return `<div class="rl-wrap">${head}
     <div class="rl-jh"><span class="rl-sq big t-${late ? "red" : "n"}">${ic(ob.kind === "video" ? "video" : ob.kind === "posting_day" ? "send" : ob.kind === "renewal" ? "refresh" : "flag")}</span><div><h2>${esc(ob.title)}</h2><p>${esc(ob.kind.replace(/_/g, " "))} · ${ob.status === "open" ? (late ? "late " + age(ms(ob.due_at)) : "due " + dmy(ob.due_at)) : ob.status}</p></div></div>
-    <div class="rl-two"><div class="rl-col2">${card("Obligation", `<dl class="rl-dl"><div><dt>Due</dt><dd>${esc(dmy(ob.due_at))} ${esc(hm(ob.due_at))}</dd></div><div><dt>Owner</dt><dd>${esc(ob.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(ob.status)}</dd></div>${ob.proof ? `<div class="wide"><dt>Proof</dt><dd>${esc(ob.proof)}</dd></div>` : ""}${ob.note ? `<div class="wide"><dt>Notes</dt><dd>${esc(ob.note)}</dd></div>` : ""}</dl>${ob.status === "open" ? oblForm(ob) : ""}`,
+    <div class="rl-two"><div class="rl-col2">${card("Obligation", `<dl class="rl-dl"><div><dt>Due</dt><dd>${ob.due_at ? `${esc(dmy(ob.due_at))} ${esc(hm(ob.due_at))}` : "no date"}</dd></div><div><dt>Owner</dt><dd>${esc(ob.owner || "—")}</dd></div><div><dt>Status</dt><dd>${esc(ob.status)}</dd></div>${ob.proof ? `<div class="wide"><dt>Proof</dt><dd>${esc(ob.proof)}</dd></div>` : ""}${ob.note ? `<div class="wide"><dt>Notes</dt><dd>${esc(ob.note)}</dd></div>` : ""}</dl>${ob.status === "open" ? oblForm(ob) : ""}`,
       ob.status === "open" ? edLink("obl" + ob.id, "Close") : chip(ob.status, ob.status === "missed" ? "r" : "g"))}</div>
     <div class="rl-col2">${card("Client", cl ? `<p class="rl-lead">${esc(cl.name)}</p><p class="rl-links">${go("client", "Client page", "c=" + cl.id)}</p>` : empty("No client row linked."))}</div></div>
   </div>`;
@@ -591,7 +591,7 @@ function viewClient(x) {
   if (!x.c) return `<div class="rl-wrap">${head}${card("Client not found", empty("No client with this link."))}</div>`;
   const o = model(x.S), c = o.clients.find(k => k.id === x.id), now = Date.now();
   const ords = (x.S.orders || []).filter(r => r.client_id === x.id && (r.status === "open" || r.status === "paused"));
-  const obl = (x.S.obligations || []).filter(k => k.client_id === x.id).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || ms(a.due_at) - ms(b.due_at));
+  const obl = (x.S.obligations || []).filter(k => k.client_id === x.id).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || (ms(a.due_at) || 9e15) - (ms(b.due_at) || 9e15));
   const pays = (x.S.payments || []).filter(p => p.client_id === x.id || (!p.client_id && c.emails.includes(lc(p.email)))).sort((a, b) => ms(b.paid_at) - ms(a.paid_at));
   const drive = safe(x.c.drive_folder);
   const job = r => o.cards.find(k => k.id === "order:" + r.id);
@@ -608,7 +608,7 @@ function viewClient(x) {
     ${scopeClientCard(x.S, x.id, now)}
     <div class="rl-two">
       <div class="rl-col2">
-        ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}${k.note ? " · " + esc(cut(k.note, 80)) : ""}</small>${k.status === "open" ? oblForm(k) : ""}</span><span class="rl-acts">${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) + edLink("obl" + k.id, "Close") : chip(k.status, k.status === "missed" ? "r" : "g")}</span></li>`).join("")}</ul>` : empty("No obligations."))}
+        ${card("Obligations", obl.length ? `<ul class="rl-rows">${obl.slice(0, 40).map(k => `<li class="rl-row${k.status !== "open" ? " dim" : ""}"><span class="rl-when${k.status === "open" && k.due_at && ms(k.due_at) < now ? " late" : ""}">${k.due_at ? esc(dmy(k.due_at)) : "no date"}</span><span class="rl-rb"><b>${esc(k.title)}</b><small>${esc(k.kind.replace(/_/g, " "))}${k.owner ? " · " + esc(k.owner) : ""}${k.note ? " · " + esc(cut(k.note, 80)) : ""}</small>${k.status === "open" ? oblForm(k) : ""}</span><span class="rl-acts">${k.status === "open" ? (ms(k.due_at) < now ? chip("late", "r") : chip("open")) + edLink("obl" + k.id, "Close") : chip(k.status, k.status === "missed" ? "r" : "g")}</span></li>`).join("")}</ul>` : empty("No obligations."))}
         ${card("Emails", x.thr.length ? `<ol class="rl-thread">${x.thr.map(t => `<li class="rl-msg ${t.direction === "out" ? "out" : "in"}"><span class="rl-mt">${esc(t.direction === "out" ? "We wrote" : "They wrote")} · ${esc(dmy(t.at))}</span><b>${esc(cut(t.subject || "(no subject)", 100))}</b><p>${esc(mailText(t))}</p></li>`).join("")}</ol>` : empty("No emails stored for this client."))}
       </div>
       <div class="rl-col2">

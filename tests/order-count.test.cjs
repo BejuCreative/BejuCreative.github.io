@@ -28,3 +28,15 @@ test("an order spread over several folders shows its proven count, never less th
   assert.equal(CB.orderDone([it("A - Short 1"), it("A - Short 2")], { ...ord, delivered: 1 }), 2);
   assert.equal(CB.orderDone([], { ...ord, delivered: 0 }), null);
 });
+test("a new monthly order without a folder never counts an older order's batch", () => {
+  const term = { client_id: "c", kind: "monthly", folder: null, bought: 270, opened_at: "2026-12-19T22:00:00Z", period_end: "2027-03-19T22:00:00Z", delivered: 0 }, late = { sent_at: "2026-12-21T10:00:00Z" };
+  assert.equal(CB.orderDone([it("A - Short 1", "sent", "60 Shorts · Order 2 · 2026-11-24", late)], term), 0);
+  assert.equal(CB.orderDone([it("A - Short 2", "sent", "90 Shorts · 2026-12-20", late), it("A - Short 3", "sent", "", late)], term), 2);
+});
+test("a term: one cycle over the order's own dates, the real monthly value", () => {
+  const w = {}; new Function("window", fs.readFileSync(path.join(__dirname, "../crm/cycles.js"), "utf8"))(w);
+  const ret = { amount: 3750, monthly_usd: 2500, interval: "month", interval_count: 1, started_at: "2026-12-19", current_period_end: "2027-01-19", invoices_paid: 1 };
+  const order = { opened: "2026-12-19T22:00:00Z", end: "2027-03-19T22:00:00Z", done: 5, led: 5 };
+  const cy = w.BEJU_CYCLE.of({ id: "c", ret, packs: [], plan: { shorts: 270, term: true, order } }, [], [], Date.parse("2026-12-22T00:00:00Z"));
+  assert.deepEqual([cy.used, cy.owed, cy.days, cy.left, cy.lvl, cy.amount], [5, 270, 90, 88, "", 2500]);
+});

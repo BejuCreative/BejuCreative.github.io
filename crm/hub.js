@@ -503,6 +503,9 @@ function viewObligations(d) {
   const g = { "Late or missed": [], "Due today": [], "Next 7 days": [], "Later": [], "No date": [] };
   const late = o => o.due_at && ms(o.due_at) < now;
   open.forEach(o => { const t = ms(o.due_at); (o.status === "missed" || late(o) ? g["Late or missed"] : !o.due_at ? g["No date"] : t < endT ? g["Due today"] : t < end7 ? g["Next 7 days"] : g["Later"]).push(o); });
+  /* 12-22: Shorts of a plan without daily dates = one line per client, not one line per Short */
+  const nd = new Map(), one = []; g["No date"].forEach(o => o.kind !== "video" ? one.push(o) : (nd.get((o.clients || {}).name) || nd.set((o.clients || {}).name, []).get((o.clients || {}).name)).push(o));
+  g["No date"] = [...nd.values()].map(L => L.length < 4 ? L : [{ ...L[0], title: `${L.length} Shorts still to make, no daily deadline` }]).flat().concat(one);
   /* 12-19 round 3: plain words for kind and owner; one row = when, client, what, who */
   const KIND = { posting_day: "Post day", video: "Video due", renewal: "Renewal", report: "Report", promise: "Promise", onboarding: "Onboarding", posting_setup: "Posting setup" };
   const WHO = { simas: "Simas", benas: "Benas", "simas-ai": "Simas's Claude", "benas-ai": "Benas's Claude", video: "Video tab" };

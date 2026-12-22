@@ -177,7 +177,9 @@ function orderDone(items, o) {
   const mine = (items || []).filter(i => String(i.client_id) === String(o.client_id) && !/\bsample\b|\(clean\)/i.test(i.title || ""));
   if (o.kind === "monthly" && !o.folder && s && e) {
     const s0 = Math.floor(s / 864e5) * 864e5, e0 = Math.floor(e / 864e5) * 864e5;
-    return Math.max(led, videosOf(mine.filter(i => !/sample/i.test(i.batch_key || ""))).filter(i => { if (!MADE.has(i.status)) return false; const t = madeAt(i); return t >= s0 && t < e0; }).length);
+    /* 12-22, terms longer than a month only: a batch dated before this order was paid belongs to an older order, also when its Shorts were finished later */
+    const old = k => { const m = /(\d{4}-\d{2}-\d{2})/.exec(k || ""); return !!m && +new Date(m[1]) < s0 - 2 * 864e5; }, term = e - s > 45 * 864e5;
+    return Math.max(led, videosOf(mine.filter(i => !/sample/i.test(i.batch_key || "") && !(term && old(i.batch_key)))).filter(i => { if (!MADE.has(i.status)) return false; const t = madeAt(i); return t >= s0 && t < e0; }).length);
   }
   const k = batchFor(items, o); return k == null ? (led || null) : Math.max(led, madeOf(mine.filter(i => i.batch_key === k))); }
 function colOf(items) {

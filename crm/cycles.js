@@ -47,6 +47,9 @@ function of(c, pays, items, now) {
     const skip = new Set((c.packs || []).filter(o => o.kind !== "monthly" && o.folder).map(o => o.folder));
     cy.used = usedIn(items, c.id, cy.start, cy.end, skip);
     if (c.plan && c.plan.order && Math.abs(ms(c.plan.order.opened) - cy.start) <= 3 * DAY) cy.used = Math.max(cy.used || 0, +c.plan.order.led || 0);   // same paid cycle: never below the order's proven count (not the board's, which can hold one-off packs)
+    /* 12-22: a multi-month term = ONE cycle, the order's own dates and count */
+    if (c.plan && c.plan.term) { const o = c.plan.order, s = ms(o.opened), e = ms(o.end), left = Math.ceil((e - now) / DAY);
+      Object.assign(cy, { start: s, end: e, days: Math.round((e - s) / DAY), left, lvl: left <= 3 ? "r" : left <= 7 ? "o" : "", amount: +c.ret.monthly_usd, every: 1, iv: "month", used: o.done }); }
     cy.owed = c.plan && c.plan.shorts != null ? +c.plan.shorts : null; return cy; }
   if (c.cat !== "past" && c.cur && c.cur.open) return { pack: true, done: c.cur.done, bought: c.cur.bought };
   return null;

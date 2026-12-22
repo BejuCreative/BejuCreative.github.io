@@ -148,6 +148,7 @@ function moneyIn(pays, MO, dayOf, fmIncome, rate) {
    plan, so the billing period length (period end − start, per paid invoice) gives the months per bill. */
 function monthlyOf(r) {
   const a = +(r && r.amount) || 0; if (!a) return 0;
+  if (r.monthly_usd != null) return +r.monthly_usd;   /* 12-22: a term paid in fewer payments (2 payments for 3 months): the real monthly value is on the row */
   /* 12-19 Astra H5: Stripe's own interval_count (crm_sync.py) when we have it; the estimate below is only the fallback for old rows */
   const ic = +r.interval_count || 0;
   if (ic) return r.interval === "year" ? a / 12 / ic : r.interval === "week" ? a * 52 / 12 / ic : r.interval === "day" ? a * 365 / 12 / ic : a / ic;
@@ -247,12 +248,14 @@ function ops(S, now, opt) {
   const renewals = [];
   /* r10 #36: "within 14 days" = Vilnius calendar days (charge day minus today), the same rule as Clients (clients4.js days_left) */
   const daysTo = x => Math.round((Date.parse(dayOf(x)) - Date.parse(dayOf(now))) / DAYMS), inRenew = x => daysTo(x) <= RENEW_DAYS;
-  liveRet.forEach(r => { const due = t(r.current_period_end); if (!due) return; const cid = retCid(r);
+  /* 12-22: a multi-month term (monthly_usd set) does not renew at Stripe's next payment: only its own reminder counts */
+  const isTerm = r => r.monthly_usd != null;
+  liveRet.filter(r => !isTerm(r)).forEach(r => { const due = t(r.current_period_end); if (!due) return; const cid = retCid(r);
     const ob = cid ? oblR.find(x => !usedObl.has(x.id) && x.client_id === cid && Math.abs(t(x.due_at) - due) <= RENEW_DAYS * DAYMS) : null;
     if (ob) usedObl.add(ob.id);
     if (inRenew(due)) renewals.push({ id: ob ? ob.id : null, card: ob ? "obl:" + ob.id : "ret:" + r.id, ret_id: r.id, client_id: cid, kind: "renewal", status: "open",
       due_at: new Date(due).toISOString(), title: ob ? ob.title : "Retainer renews", amount: +r.amount || 0, source: "stripe" }); });
-  const retClients = new Set(liveRet.map(retCid).filter(Boolean));
+  const retClients = new Set(liveRet.filter(r => !isTerm(r)).map(retCid).filter(Boolean));
   oblR.filter(x => !usedObl.has(x.id) && !retClients.has(x.client_id) && inRenew(t(x.due_at))).forEach(x => renewals.push({ ...x, card: "obl:" + x.id, source: "obligation" }));
   renewals.sort((a, b) => t(a.due_at) - t(b.due_at));
   renewals.forEach(x => { const c = byId[x.client_id] || {}; cards.push({ id: x.card, stage: "renewal", title: c.name || "Client", clientId: x.client_id || null, at: t(x.due_at), due: t(x.due_at), late: t(x.due_at) < now, what: x.title }); });
@@ -293,7 +296,7 @@ function ops(S, now, opt) {
   (S.calls || []).filter(c => c.status === "held" && t(c.start_at) >= o.startToday && !booked.some(b => lc(b.email) && lc(b.email) === lc(c.email) && Math.abs(t(b.start_at) - t(c.start_at)) <= 2 * 36e5))
     .forEach(c => cal.push({ kind: "call", held: true, at: t(c.start_at), end: t(c.end_at), title: c.name || c.email, sub: c.title, email: lc(c.email), url: c.meet_url || "" }));
   open.filter(x => x.due_at && (x.kind === "posting_day" || x.kind === "video" || (x.kind === "renewal" && !retClients.has(x.client_id)))).forEach(x => cal.push({ kind: x.kind === "posting_day" ? "post" : x.kind === "video" ? "video" : "renewal", at: t(x.due_at), title: (byId[x.client_id] || {}).name || "Client", sub: x.title, clientId: x.client_id, late: t(x.due_at) < now, id: x.id }));
-  liveRet.forEach(r => { const at = t(r.current_period_end); if (at) cal.push({ kind: "renewal", at, title: (byId[retCid(r)] || {}).name || r.name || r.email, sub: "Renews (Stripe)", clientId: retCid(r), late: at < now, id: null, ret: r.id }); });   // r4: the charge date, not the reminder
+  liveRet.forEach(r => { const at = t(r.current_period_end); if (at) cal.push({ kind: "renewal", at, title: (byId[retCid(r)] || {}).name || r.name || r.email, sub: isTerm(r) ? "Next payment (Stripe)" : "Renews (Stripe)", clientId: retCid(r), late: at < now, id: null, ret: r.id }); });   // r4: the charge date, not the reminder
   cal.sort((a, b) => a.at - b.at);
   const goes = S.goes || [];
   /* the numbers, by key: every screen that shows one of these tags it data-m="key"; the check script compares them across screens */

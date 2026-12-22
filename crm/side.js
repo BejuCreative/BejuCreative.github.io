@@ -851,7 +851,7 @@ async function loadClients() {
     all("clients", "id,name,emails,show,drive_folder,source"),
     all("deliveries", "id,client_id,title,order_name,kind,duration_s,link,delivered_at", q => q.order("delivered_at", { ascending: false }).order("id")),
     all("payments", "client_id,email,amount,currency,refunded,voided_at,paid_at,package"),
-    all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid").catch(() => []),
+    all("retainers", "id,email,name,amount,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid,monthly_usd").catch(() => []),
     all("sync_status", "name,ran_at,ok,detail").catch(() => []),
     all("client_notes", "lead_email,kind,note,noted_at,created_at", q => q.eq("kind", "priority")).catch(() => []),
     panel("metrics").catch(() => null),
@@ -899,16 +899,17 @@ async function loadClients() {
     /* 11-19 late (Simas): a past client's open pack is not "in progress"; a next action that says "parked" is Parked, not waiting. */
     const parked = pipe.some(q => mine(q) && /\bparked\b/i.test(q.next_action || ""));
     const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), led: +o.delivered || 0, revised: +o.revised || 0, inrev: +o.in_revision || 0,
-      exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, folder: o.folder || "" }));
+      exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, end: o.period_end, folder: o.folder || "" }));
     all0.forEach(o => { o.st = o.status === "complete" ? "finished" : o.status !== "open" ? o.status : cat === "past" ? "past" : o.kind === "custom" ? "custom" : o.bought == null ? "unknown" : parked ? "parked" : waiting ? "waiting" : o.done === 0 ? "notstarted" : "progress"; });
     const packs = all0.filter(o => o.status !== "legacy"), legacy = all0.filter(o => o.status === "legacy" && (o.folder || o.bought != null || o.done));
     /* the newest OPEN monthly order carries this billing month's count, and its opened date is the real paid date (Astra H3: a newer
        cancelled or finished order must not take over; the Stripe end minus 31 days is only a fallback, marked est). */
     const mo = packs.filter(o => o.kind === "monthly" && o.status === "open").sort((a, b) => String(a.opened || "").localeCompare(String(b.opened || ""))).pop();
-    if (plan && mo) { if (mo.bought != null) plan.shorts = mo.bought; plan.done = mo.done; plan.order = mo; if (mo.opened) { plan.start = dayOf(mo.opened); plan.est = false; } }
+    if (plan && mo) { if (mo.bought != null) plan.shorts = mo.bought; plan.done = mo.done; plan.order = mo; if (mo.opened) { plan.start = dayOf(mo.opened); plan.est = false; }
+      if (r.monthly_usd != null && mo.end) { plan.renews = dayOf(mo.end); plan.term = true; } }   /* 12-22: a multi-month term ends with the order, not with Stripe's next payment */
     const worst = ["notstarted", "progress", "waiting", "paused", "parked", "unknown", "custom", "past", "finished"].find(k => packs.some(o => o.st === k)) || "", state = r ? "retainer" : worst;
     const pr = proms.filter(q => es.includes(lc(q.lead_email))).sort((a, b) => String(a.due_at).localeCompare(String(b.due_at))), sc = scs.find(q => q.email && es.includes(lc(q.email))) || null, att = [];
-    if (plan) { plan.daysLeft = Math.ceil((new Date(r.current_period_end) - Date.now()) / 864e5); const len = Math.max(1, (new Date(r.current_period_end) - new Date(plan.start + "T00:00:00Z")) / 864e5), frac = Math.min(1, Math.max(0, 1 - plan.daysLeft / len));
+    if (plan) { const pEnd = plan.term ? mo.end : r.current_period_end; plan.daysLeft = Math.ceil((new Date(pEnd) - Date.now()) / 864e5); const len = Math.max(1, (new Date(pEnd) - new Date(plan.start + "T00:00:00Z")) / 864e5), frac = Math.min(1, Math.max(0, 1 - plan.daysLeft / len));
       plan.expected = plan.order ? plan.order.exp : plan.shorts ? Math.round(plan.shorts * frac) : null;
       if (plan.daysLeft <= 5) att.push(["o", `renews in ${plan.daysLeft} day${plan.daysLeft === 1 ? "" : "s"}`]);
       if (!plan.order && plan.shorts && plan.done < plan.expected - Math.max(2, plan.shorts * .15)) att.push(["r", `behind: ${plan.done} delivered, about ${plan.expected} expected by now`]); }
@@ -1112,7 +1113,7 @@ function paintDots() {   // the dashboard data (threads, replies, desk) lands af
 addEventListener("beju-crm:data", () => { if (ON && PAGE === "clients") paintDots(); });
 function clientRow(c, sel, X) {
   const ad = adOf(c, X || adCtx());
-  const size = c.plan ? (c.plan.shorts ? `${int(c.plan.shorts)} Shorts / mo` : "Monthly") : c.cur ? `${int(c.cur.bought)} Shorts` : "—";
+  const size = c.plan ? (c.plan.shorts ? `${int(c.plan.shorts)} Shorts / ${c.plan.term ? "3 mo" : "mo"}` : "Monthly") : c.cur ? `${int(c.cur.bought)} Shorts` : "—";
   const money = c.ret ? `${usd(planAmt(c.ret))} / ${PER(c.ret)}` : c.lastAmt ? usd(c.lastAmt) : "";
   const cy = c.cat !== "past" && window.BEJU_CYCLE ? window.BEJU_CYCLE.chip(c.cycle, CYH) : "", cyl = c.cat !== "past" && c.cycle && c.cycle.lvl ? ` cy-${c.cycle.lvl}` : "";   // 12-07: cycle countdown + used / owed
   return `<a class="cl-item${cyl}" href="?p=clients&amp;c=${esc(c.id)}" data-cl="${esc(c.id)}" data-st="${esc([c.ret ? "retainer" : "", ...new Set(c.packs.map(o => o.st)), c.mark === "attn" ? "attn" : ""].join(" ").trim())}" data-today="${c.today}" data-q="${esc(lc([c.name, c.show, ...(c.emails || [])].join(" ")))}"${c.cat === "past" ? " data-past" : ""}${sel && c.id === sel.id ? ' aria-current="true"' : ""}><span class="cl-ad ${ad.cls}" role="img" ${adAttrs(ad)}><i></i></span><span class="grow"><span class="t">${esc(c.name || "Client")}</span><span class="s">${esc(size)}</span>${cy}<span class="cl-an" hidden>${esc(ad.why)}</span>${c.mark === "attn" ? `<span class="chip r cl-need">Needs attention</span>` : ""}</span>${money ? `<span class="cl-mn">${esc(money)}</span>` : ""}</a>`;
@@ -1219,7 +1220,7 @@ async function loadWeekly() {
     all("interested_leads", "email,first_name,company,campaign_id,interest_changed_at,last_reply_at,created_at"),
     all("pipeline", "email,name,status,yes_at,delivered_at,last_reply_at,paid,fu_stage,fu_day0,notes,updated_at"),
     all("payments", "client_id,email,payer_name,amount,currency,refunded,voided_at,paid_at"),
-    optL(all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid")),
+    optL(all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,canceled_at,cancel_at_period_end,invoices_paid,monthly_usd")),
     all("deliveries", "delivered_at", q => q.gte("delivered_at", from)),
     optL(all("promises", "lead_email,promise,owner,due_at,status", q => q.eq("status", "open"))),
     optL(all("fu_state", "email,state,due_at")),
@@ -1272,7 +1273,7 @@ async function loadWeekly() {
   const cName = Object.fromEntries(clients.map(c => [c.id, c.name]));
   const CL = { mrr, mrrNew: newR.filter(retUsd).reduce((a, r) => a + MRR(r), 0), newR: newR.map(r => retUsd(r) ? `${r.name} ${usd(MRR(r))}/mo` : `${r.name} (${String(r.currency).toUpperCase()}, not in MRR)`), churned: retainers.filter(r => inC(dayOf(r.canceled_at))).map(r => r.name), repeat: [...repeat].map(x => cName[x] || x),
     vids: both(deliveries, r => r.delivered_at), promOpen: promises.length, promLate: promises.filter(p => p.due_at && new Date(p.due_at) < new Date()).length,
-    renew: live.slice().sort((a, b) => String(a.current_period_end).localeCompare(String(b.current_period_end))).map(r => ({ name: r.name, day: dayOf(r.current_period_end), amount: r.amount })) };
+    renew: live.filter(r => r.monthly_usd == null).sort((a, b) => String(a.current_period_end).localeCompare(String(b.current_period_end))).map(r => ({ name: r.name, day: dayOf(r.current_period_end), amount: r.amount })) };
   /* samples */
   const hrs = inR => pipe.filter(p => p.yes_at && p.delivered_at && inR(dayOf(p.delivered_at))).map(p => (new Date(p.delivered_at) - new Date(p.yes_at)) / 36e5).filter(h => h >= 0 && h < 720);
   const d14 = pipe.filter(p => p.delivered_at && dayOf(p.delivered_at) >= addDays(t, -14) && dayOf(p.delivered_at) <= addDays(t, -2)), allDel = pipe.filter(p => p.delivered_at);
@@ -1328,7 +1329,7 @@ async function loadWeekly() {
   const retBy = Object.fromEntries(live.map(r => [lc(r.email), r])), cNm = Object.fromEntries(cacc.filter(a => a.name).map(a => [lc(a.email), a.name])), nmOf = r => cNm[lc(r.email)] || r.name;
   const wkP = pays.filter(p => inC(p.day)), isMo = p => { const r = retBy[lc(p.email)]; return !!r && Math.abs(p.amount - (+r.amount || 0)) < 1; }, isNew = p => firstPay[p.client_id || lc(p.email)] >= w0;
   const BR = { total: weekRev, monthly: sumBy(wkP.filter(isMo), p => p.amount), packs: sumBy(wkP.filter(p => !isMo(p)), p => p.amount), fromNew: sumBy(wkP.filter(isNew), p => p.amount), fromRepeat: sumBy(wkP.filter(p => !isNew(p)), p => p.amount), n: wkP.length,
-    gap: Math.max(0, WK_GOAL - weekRev), pace, st: stc(weekRev, pace), mrrNew: CL.mrrNew, churned: CL.churned, renew14: live.filter(r => r.current_period_end && dayOf(r.current_period_end) <= addDays(t, 14)).map(r => ({ name: nmOf(r), day: dayOf(r.current_period_end), amount: +r.amount || 0 })) };
+    gap: Math.max(0, WK_GOAL - weekRev), pace, st: stc(weekRev, pace), mrrNew: CL.mrrNew, churned: CL.churned, renew14: live.filter(r => r.monthly_usd == null && r.current_period_end && dayOf(r.current_period_end) <= addDays(t, 14)).map(r => ({ name: nmOf(r), day: dayOf(r.current_period_end), amount: +r.amount || 0 })) };
   /* funnel leak finder: step % this week vs the 4 full weeks before.
      12-06 audit #11 (rates over 100%): each step now counts a subset of the step before it.
      - Scopes sent = the scopes table plus every scope link we emailed (outbound threads with /scope/<slug>; the table stopped at 11-19).

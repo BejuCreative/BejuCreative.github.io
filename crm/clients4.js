@@ -173,7 +173,7 @@ function headlines(L) {
   const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
   const late = open.reduce((s, c) => s + (c.videos.late || 0), 0);   // r8 #36: the same open periods as owed
-  const ren = act.filter(c => c.renewal && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = sumCur(ren);
+  const ren = act.filter(c => c.renewal && !c.renewal.term && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = sumCur(ren);
   const attn = act.filter(c => inStage(c, "attn")).length;
   const hl = (tone, ico, label, num, key, sub, act) => { const inner = `<span class="ds-hl-label"><i class="ds-ico" data-tone="${tone}">${I(ico)}</i><span>${esc(label)}</span></span>
     <b class="ds-hl-num" data-count="${key}">${num}</b><span class="ds-hl-foot">${sub ? `<span class="ds-hl-sub">${sub}</span>` : ""}</span>`;
@@ -244,14 +244,14 @@ function viewRenewals(d) {
   const L = d.list.filter(c => !isLost(c));
   const subs = L.filter(c => c.renewal).sort((a, b) => (a.renewal.days_left ?? 1e6) - (b.renewal.days_left ?? 1e6));
   const packs = L.filter(c => !c.renewal && c.stage === "delivered").sort((a, b) => (a.days_in_stage ?? 1e6) - (b.days_in_stage ?? 1e6));
-  const in14 = subs.filter(c => !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = sumCur(in14);
+  const in14 = subs.filter(c => !c.renewal.term && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), sum = sumCur(in14);
   const srow = c => { const r = c.renewal, t = renewOf(c);
     return `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
       <span class="c4-cd" data-tone="${t.tone || "info"}">${r.days_left == null ? `<b class="ds-missing">—</b><small>no date</small>` : `<b data-count="c4.cd.${esc(c.id)}">${r.days_left < 0 ? "!" : nf.format(r.days_left)}</b><small>${r.days_left < 0 ? "late" : Math.abs(r.days_left) === 1 ? "day" : "days"}</small>`}</span>
       ${av(c)}<span class="c4-who"><b class="c4-name">${esc(c.name)}</b><span class="c4-ph">${esc(dd(r.at))} · ${esc(money(c.money?.price, c.money?.currency))} ${esc(c.money?.plan || "")}</span></span>
       <span class="c4-col c4-rdate">${esc(dd(r.at))}</span>
       <span class="c4-col c4-rmoney">${esc(money(c.money?.price, c.money?.currency))}<small class="c4-plan">${esc(c.money?.plan || "")}</small></span>
-      <span class="c4-col">${r.cancel_at_period_end ? `<span class="ds-pill" data-tone="risk">${I("x")}Cancels</span>` : r.status === "past_due" ? `<span class="ds-pill" data-tone="risk">${I("alert")}Past due</span>` : `<span class="ds-pill" data-tone="ok">${LOGO("stripe", 14, false)}Auto-charge</span>`}</span>
+      <span class="c4-col">${r.cancel_at_period_end ? `<span class="ds-pill" data-tone="risk">${I("x")}Cancels</span>` : r.status === "past_due" ? `<span class="ds-pill" data-tone="risk">${I("alert")}Past due</span>` : r.term ? `<span class="ds-pill" data-tone="info">${I("renew")}3-month plan ends</span>` : `<span class="ds-pill" data-tone="ok">${LOGO("stripe", 14, false)}Auto-charge</span>`}</span>
       <span class="c4-col c4-md">${face(c.mood)}</span></a></li>`; };
   const prow = c => `<li><a class="c4-rrow" href="?p=clients&amp;s=renewals&amp;c=${esc(encodeURIComponent(c.id))}" data-c4="${esc(c.id)}">
       <span class="c4-cd" data-tone="watch"><b>${c.days_in_stage == null ? "—" : nf.format(c.days_in_stage)}</b><small>days ago</small></span>

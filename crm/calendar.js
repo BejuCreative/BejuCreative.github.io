@@ -111,7 +111,7 @@ function events(D) {
       cancelled, done: !cancelled && end < now, held: c.status === "held", agreed, fathom: rid && D.fathomUrl ? D.fathomUrl[rid] || "" : "", prep: c.prep_md || "", booked: c.booked_at,
       organizer: c.organizer || "", clientId: x ? x.id : null, client: x ? x.name : "" }); });
   const O = window.BEJU_OPS, live = O && D.S ? (O.model(D.S).money.live || []) : [], retClients = new Set();
-  live.forEach(r => { const x = byEm.get(lc(r.email)); if (x) retClients.add(x.id); });
+  live.filter(r => r.monthly_usd == null).forEach(r => { const x = byEm.get(lc(r.email)); if (x) retClients.add(x.id); });   // 12-22: a multi-month term keeps its own reminder
   const OK = { posting_day: "post", video: "video", renewal: "renewal" }, OG = new Map();
   (S.obligations || []).forEach(o => { const k = OK[o.kind], at = ms(o.due_at); if (!k || !at || o.status === "waived") return;
     if (k === "renewal" && retClients.has(o.client_id)) return;   // r4: a live retainer's renewal is its Stripe charge date (below), not the reminder
@@ -124,8 +124,8 @@ function events(D) {
     out.push({ ...f, id: "oblg:" + g, group: Lg, oblId: (open[0] || f).oblId, what: "", note: "", owner: [...new Set(Lg.map(x => x.owner).filter(Boolean))].join(", "),
       done: !open.length, missed: Lg.some(x => x.missed), late: Lg.some(x => x.late), status: open.length ? "open" : "done" }); });
   live.forEach(r => { const at = ms(r.current_period_end); if (!at) return; const x = byEm.get(lc(r.email));
-    out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: "Retainer renews", clientId: x ? x.id : null,
-      amount: +r.amount || 0, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
+    out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: r.monthly_usd != null ? "Next payment (Stripe)" : "Retainer renews", clientId: x ? x.id : null,
+      amount: +r.amount || 0, term: r.monthly_usd != null, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
     out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: deEm(t.title) || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id, doneAt: ms(t.done_at) }); });
@@ -148,7 +148,7 @@ const byDay = Lx => { const m = new Map(); Lx.forEach(e => { const d = ymd(e.at)
 const kcls = e => `k-${e.kind}${e.held ? " held" : ""}${e.agreed ? " agreed" : ""}${e.late ? " late" : ""}${e.done ? " done" : ""}${e.cancelled ? " cx" : ""}${ST.sel === e.id ? " on" : ""}`;
 const nG = (e, one, many) => `${e.group.length} ${e.group.length === 1 ? one : many}`;
 const lab = e => e.group ? (e.kind === "video" ? `${e.title}: ${nG(e, "video", "videos")} promised` : e.kind === "post" ? `${e.title}: ${nG(e, "posting slot", "posting slots")}` : `${e.title}: ${nG(e, "renewal", "renewals")}`)
-  : e.kind === "post" ? `Posting day · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} renews` : e.kind === "sched" ? `${e.title} · ${e.posts.length} post${e.posts.length === 1 ? "" : "s"}` : e.title;
+  : e.kind === "post" ? `Posting day · ${e.title}` : e.kind === "video" ? `${e.title}: ${e.what || "video"}` : e.kind === "renewal" ? `${e.title} ${e.term ? "pays the next part" : "renews"}` : e.kind === "sched" ? `${e.title} · ${e.posts.length} post${e.posts.length === 1 ? "" : "s"}` : e.title;
 const tip = e => `${KLAB[e.kind]}: ${lab(e)}. ${whenLong(e)}${e.agreed ? ". Agreed on a call, not booked yet" : e.cancelled ? ". Cancelled" : e.late ? (e.kind === "sched" ? ". A post failed" : ". Late") : e.done ? ". Done" : ""}`;
 /* an all-day chip (week / day row, month cell, agenda) */
 function chip(e, cls = "gc-chip") {
