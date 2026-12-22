@@ -2358,8 +2358,9 @@ function refresh(manual) {
 async function refreshOnce(manual) {
   const btns = $$('[data-act="refresh"]'); if (manual) btns.forEach(b => b.classList.add("spinning"));
   const first = !RAW || SNAP_UP, prevPay = RAW && !SNAP_UP ? new Set(RAW.payments.map(x => x.id)) : null;   // saved rows on screen = still the first load
-  try { RAW = await fetchAll(); LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
-  catch (e) { dbDrop(); if (!RAW) throw e; offline(true); }
+  DB_CLICK = 0;   // a full load is never "what was just clicked", also after the Refresh button
+  try { const rows = await fetchAll(); if (!ME) return; RAW = rows; LAST_OK = Date.now(); SNAP_UP = false; offline(false); renderAll(!first); snapSave(); celebrateNew(prevPay); loadInbox().catch(() => {}); if (first) leadFromUrl(); }
+  catch (e) { if (!RAW || SNAP_UP) dbDrop(); if (!RAW) throw e; offline(true); }
   finally { setTimeout(() => btns.forEach(b => b.classList.remove("spinning")), 500); }
 }
 /* 11-27 (SIMAS): a lead-reply push links to ?lead=<email> and opens that lead's card with the conversation, not the to-do list.
@@ -2836,10 +2837,15 @@ async function enterTry(user) {
     try { return await enter(user); }
     catch (e) {
       if (authErr(e)) { offline(false); throw e; }
-      if (i >= 3 && !SNAP_UP) { offline(false); show("gate"); return msg("The database is busy. Wait a minute, then reload this page. You don't have to log in again."); }
+      if (i >= 3 && !RAW) { offline(false); show("gate"); return msg("The database is busy. Wait a minute, then reload this page. You don't have to log in again."); }
       offline(true); await new Promise(ok => setTimeout(ok, [3000, 8000, 20000][i] || 30000));
       while (document.hidden) await new Promise(ok => setTimeout(ok, 5000));   // a hidden tab asks nothing
-      const { data } = await sb.auth.getSession(); if (!data.session) { offline(false); return; }   // signed out while waiting
+      for (;;) {
+        const { data, error } = await sb.auth.getSession(); if (data.session) break;
+        const busy = error && !authErr(error);
+        if (busy && RAW) { await new Promise(ok => setTimeout(ok, 30000)); continue; }   // the login server is busy too: keep what is on screen
+        offline(false); scrub(); show("gate"); return busy ? msg("The login server is busy. Wait a minute, then reload this page.") : undefined;   // signed out while waiting
+      }
     }
   }
 }
@@ -2855,12 +2861,13 @@ $("#wait-check").addEventListener("click", async () => { const { data } = await 
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT" && ME) setTimeout(signOut, 0); });   // no Supabase calls inside this callback
   const snapP = snapGet();   // read the saved rows while the session is read
   try {
-    const { data } = await sb.auth.getSession();
+    const { data, error } = await sb.auth.getSession();
     if (data.session) {
       const snap = await snapP;
       if (snapUsable(snap, data.session)) { try { await enterFast(snap, data.session.user); } catch (e) { scrub(); } }
       await enterTry(data.session.user);
-    } else { snapDel(); show("gate"); }
+    } else if (error && !authErr(error)) { show("gate"); msg("The login server is busy. Wait a minute, then reload this page."); }   // keep the saved rows: they only open with a valid login
+    else { snapDel(); show("gate"); }
   }
   catch (e) { scrub(); show("gate"); }
 })();

@@ -18,7 +18,7 @@ function page({ profile, pipeline = async () => ({ data: [] }), session = true, 
     ? (y, n) => (table === 'profiles' && single ? profile() : table === 'pipeline' ? pipeline() : Promise.resolve({ data: [] })).then(y, n)
     : () => { if (k === 'maybeSingle') single = true; return q; } }); return q; };
   const sb = { from, rpc: async () => ({ data: null, error: { message: 'missing' } }), channel: () => ({ on() { return this; }, subscribe() {} }), removeChannel() {},
-    auth: { onAuthStateChange(f) { seen.out = f; }, signOut: async () => {}, getSession: async () => ({ data: { session: seen.session ? { user, access_token: 'x.' + Buffer.from('{"aal":"aal2"}').toString('base64') + '.x' } : null } }), mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2' } }) } } };
+    auth: { onAuthStateChange(f) { seen.out = f; }, signOut: async () => {}, getSession: async () => ({ error: seen.authError || null, data: { session: seen.session ? { user, access_token: 'x.' + Buffer.from('{"aal":"aal2"}').toString('base64') + '.x' } : null } }), mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal2' } }) } } };
   const ob = class { observe() {} disconnect() {} };
   Object.assign(w, { BEJU_CRM: { supabaseUrl: 'https://db.test', supabaseAnonKey: 'fake' }, supabase: { createClient: (a, b, o) => { seen.opts = o; return sb; } },
     matchMedia: () => ({ matches: false, addEventListener() {} }), ResizeObserver: ob, IntersectionObserver: ob, scrollTo() {} });
@@ -97,7 +97,7 @@ test('a refused login wipes the saved Home and leaves no busy line', async () =>
 });
 test('signed out while waiting: no more tries, no busy line', async () => {
   let n = 0; const { w, seen, boot } = page({ profile: async () => { n++; return BUSY(); } });
-  try { boot(); await wait(15); seen.session = null; await wait(500); assert.equal(n, 1); assert.equal(w.document.getElementById('offline'), null); } finally { w.close(); }
+  try { boot(); await wait(15); seen.session = null; await wait(500); assert.equal(n, 1); assert.equal(w.document.getElementById('offline'), null); assert.ok(shown(w, 'gate'), 'the login page, not the loading picture'); } finally { w.close(); }
 });
 test('a click goes in front of the waiting reads; a hanging read gives its place back', async () => {
   const kept = await saved(), { w, seen, boot } = page({ profile: FOUNDER, kept });
@@ -108,4 +108,19 @@ test('a click goes in front of the waiting reads; a hanging read gives its place
     w.document.body.dispatchEvent(new w.Event('click', { bubbles: true })); const c = f(R + 'click').catch(() => 'gone'); await wait(5);
     assert.equal(order[5], 'click'); assert.equal(limit, 30000);
     await Promise.all([...all, c]); assert.equal(order.length, 11); } finally { w.close(); }
+});
+
+test('a load that ends after sign-out leaves nothing behind', async () => {
+  let free; const { w, seen, boot } = page({ profile: FOUNDER, pipeline: () => new Promise(ok => { free = () => ok({ data: [] }); }) });
+  try { boot(); await wait(100); assert.ok(free, 'the load runs'); w.document.querySelector('#wait-out').click(); await wait(30); seen.session = null; free(); await wait(200);
+    assert.ok(shown(w, 'gate')); assert.ok(!shown(w, 'app')); assert.equal(w.document.getElementById('grid').innerHTML, ''); } finally { w.close(); }
+});
+test('the login server is busy: the saved Home is not thrown away', async () => {
+  const kept = await saved(), { w, seen, boot } = page({ profile: FOUNDER, kept });
+  try { seen.session = null; seen.authError = { name: 'AuthRetryableFetchError', status: 503, message: 'upstream' }; boot(); await wait(200);
+    assert.ok(shown(w, 'gate')); assert.ok(kept.raw); assert.match(w.document.getElementById('gate-msg').textContent, /login server is busy/); } finally { w.close(); }
+});
+test('live rows on screen are never replaced by the login page', async () => {
+  const kept = await saved(); let n = 0; const { w, seen, boot } = page({ profile: () => { n++; return BUSY(); }, kept });
+  try { boot(); await wait(1200); assert.ok(n >= 4, n + ' tries'); assert.ok(shown(w, 'app')); assert.ok(!shown(w, 'gate')); } finally { w.close(); }
 });
