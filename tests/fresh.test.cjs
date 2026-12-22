@@ -50,6 +50,15 @@ test('"Sent?" comes after the tap, No writes nothing, Yes writes once', async ()
 test('WhatsApp is off by default: no button, no WhatsApp words, the number is a call link', () => {
   assert.match(src, /let WA = false;/);
   const w = load(false), m = w.document.getElementById('m');
-  for (const o of [{}, {wa_ok: null}, {phone: '7700900123'}, {own_form: false}]) { m.innerHTML = w.BEJU_FRESH.draw([R(o)], 'Simas'); assert.doesNotMatch(m.innerHTML, /whatsapp|wa\.me/i, JSON.stringify(o)); assert.match(m.querySelector('.fsh-p a').href, /^tel:/); }
+  for (const o of [{}, {wa_ok: null}, {phone: '7700900123'}, {wa_ok: false}]) { m.innerHTML = w.BEJU_FRESH.draw([R(o)], 'Simas'); assert.doesNotMatch(m.innerHTML, /whatsapp|wa\.me/i, JSON.stringify(o)); assert.match(m.querySelector('.fsh-p a').href, /^tel:/); }
   m.innerHTML = w.BEJU_FRESH.draw([R({hold: true})], 'Simas'); assert.match(m.textContent, /On hold/);
+});
+test('a form from another email is always a warning, also without WhatsApp', () => {
+  const w = load(false), m = w.document.getElementById('m'); m.innerHTML = w.BEJU_FRESH.draw([R({own_form: false})], 'Simas'); assert.match(m.textContent, /check it's them first/);
+});
+test('on hold or said no never counts as waiting; the dialed number has no extension and no (0)', () => {
+  const w = load(false), m = w.document.getElementById('m');
+  for (const o of [{hold: true}, {said_no: true}]) { m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1), ...o})], 'Simas'); assert.doesNotMatch(m.textContent, /reply now|waiting for our reply/); }
+  m.innerHTML = w.BEJU_FRESH.draw([R({waiting: true, answered_at: ago(1), any_in: ago(1)})], 'Simas'); assert.match(m.textContent, /reply now/);
+  const {dial} = w.BEJU_FRESH._t; assert.deepEqual(['+1 415 555 0123 ext 5', '+44 (0)7700 900123', '07700 900123'].map(dial), ['+14155550123', '+447700900123', '07700900123']);
 });

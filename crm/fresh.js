@@ -19,6 +19,10 @@ const first = n => { const w = String(n || "").replace(/^\s*(dr|mr|mrs|ms|prof|c
 const text = (lead, me) => `Hi${first(lead) ? ` ${first(lead)}` : ""}, it's ${me} from BEJÚ Creative. Your Short is ready. Did you get a chance to watch it?`;
 const mem = () => { try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; return Object.fromEntries(Object.entries(o).filter(([, t]) => Date.now() - t < 24 * H)); } catch { return {}; } };
 const keep = (e, on) => { const o = mem(); if (on) o[e] = Date.now(); else delete o[e]; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {} };
+/* the number to dial: no "ext 5", no "(0)" after a country code */
+const dial = p => { const s = String(p || "").replace(/\s*(ext|extension|x|#)\.?\s*\d+\s*$/i, ""); return (/^\s*(\+|00)/.test(s) ? s.replace(/\(0\)/g, "") : s).replace(/[^\d+]/g, ""); };
+/* waiting for us: never someone on hold or someone who said no */
+const waits = r => !!r.waiting && !r.hold && !r.said_no;
 /* what they do: their own words, else the show line without their name again ("Ann (YouTube, cooking)" -> "YouTube, cooking") */
 const about = r => { if (r.sells) return cut(r.sells, 60); let t = String(r.show || "").trim(); const n = String(r.name || "").trim(); if (n && t.toLowerCase().startsWith(n.toLowerCase())) t = t.slice(n.length).replace(/^[\s:·,-]+/, ""); const m = /^\(([^()]*)\)$/.exec(t); return cut(m ? m[1] : t, 60); };
 /* The WhatsApp button is OFF (Hub 12-22: the list goes live without it). To switch it on: a founder yes, WA = true, and the function crm_short_wa_sent live. */
@@ -26,22 +30,22 @@ let WA = false;
 /* why there is no WhatsApp button, or "" when there is one */
 function why(r, me) {
   return r.client ? "Client" : r.hold ? "On hold" : r.said_no ? "Said no" : r.call_at ? `Call booked ${hm(r.call_at)}` : r.answered_at ? "Answered by email" : r.any_in ? "They wrote back: read it first"
-    : !r.phone || !WA ? "" : r.own_form === false ? "Form came from another email: check it's them first" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
+    : !r.phone ? "" : r.own_form === false ? "Form came from another email: check it's them first" : !WA ? "" : !r.wa_ok ? "No yes to WhatsApp: call instead" : !waNumber(r.phone) ? "No country code: no WhatsApp link" : !/^(Simas|Benas)$/.test(me) ? "Sign in as a founder for WhatsApp" : "";
 }
 function row(r, me, ask) {
-  const no = why(r, me), wa = WA && r.phone && !no, id = encodeURIComponent("lead:" + r.email), tel = r.phone ? String(r.phone).replace(/[^\d+]/g, "") : "";
+  const no = why(r, me), wa = WA && r.phone && !no, id = encodeURIComponent("lead:" + r.email), tel = dial(r.phone), wt = waits(r);
   const facts = [r.subs ? `${size(+r.subs)} subscribers` : "size not known", about(r)].filter(Boolean).join(" · ");
   const act = r.wa_sent ? `<small>WhatsApp sent ${esc(hm(r.wa_sent.at))}${r.wa_sent.by ? ` by ${esc(r.wa_sent.by)}` : ""}</small>`
     : wa && ask[r.email] ? `<span class="fsh-ask" role="group" aria-label="Did you send it?"><b>Sent?</b><button type="button" class="ds-btn sm is-primary" data-fr-yes="${esc(r.email)}">Yes</button><button type="button" class="ds-btn sm" data-fr-no="${esc(r.email)}">No</button></span>`
     : wa ? `<a class="ds-btn sm" href="https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent(text(r.form_name, me))}" target="_blank" rel="noopener noreferrer" data-fr-wa="${esc(r.email)}">WhatsApp</a><small>Said yes to WhatsApp</small>` : no && (r.phone || r.client || r.hold || r.said_no || r.call_at) ? `<small>${esc(no)}</small>` : "";   // "Answered by email" says nothing new without a number
-  return `<li class="fsh-r${r.waiting ? " is-wait" : ""}"><a class="fsh-m" href="?p=job&amp;id=${id}" data-hb-p="job" data-hb-x="id=${id}"><b>${esc(cut(r.name, 40))}</b><span>${esc(facts)}</span></a>
-    <span class="fsh-e"><b class="fsh-a${r.waiting ? " is-wait" : r.answered_at ? " is-yes" : ""}">${r.waiting ? "Answered, reply now" : r.answered_at ? "Answered" : r.any_in ? "Maybe an auto-reply" : "No answer yet"}</b><small>${esc(ago(r.delivered_at))} ago · ${esc(r.owner || "no owner")}</small></span>
+  return `<li class="fsh-r${wt ? " is-wait" : ""}"><a class="fsh-m" href="?p=job&amp;id=${id}" data-hb-p="job" data-hb-x="id=${id}"><b>${esc(cut(r.name, 40))}</b><span>${esc(facts)}</span></a>
+    <span class="fsh-e"><b class="fsh-a${wt ? " is-wait" : r.answered_at ? " is-yes" : ""}">${wt ? "Answered, reply now" : r.answered_at ? "Answered" : r.any_in ? "Maybe an auto-reply" : "No answer yet"}</b><small>${esc(ago(r.delivered_at))} ago · ${esc(r.owner || "no owner")}</small></span>
     ${r.phone || act ? `<span class="fsh-p">${r.phone ? `<a href="tel:${esc(tel)}">${esc(r.phone)}</a>` : ""}${act}</span>` : ""}</li>`;
 }
 function tile(rows, me) {
   if (!Array.isArray(rows)) return `<section class="ds-card fsh"><h2>Got a Short in the last 24 hours</h2><p class="fsh-n">This list could not be read. Refresh the page.</p></section>`;
   const L = rows.filter(r => Date.now() - new Date(r.delivered_at) < 24 * H); if (!L.length) return "";
-  const ask = mem(), w = L.filter(r => r.waiting).length, a = L.filter(r => r.answered_at).length, li = x => x.map(r => row(r, me, ask)).join("");
+  const ask = mem(), w = L.filter(waits).length, a = L.filter(r => r.answered_at).length, li = x => x.map(r => row(r, me, ask)).join("");
   return `<section class="ds-card fsh"><header><h2>Got a Short in the last 24 hours <span class="ds-count">${L.length}</span></h2><p class="fsh-n">${a} answered${w ? `, <b>${w} waiting for our reply</b>` : ""}</p></header>
     <ul class="fsh-l">${li(L.slice(0, SHOW))}</ul>${L.length > SHOW ? `<details class="fsh-more"><summary>Show ${L.length - SHOW} more</summary><ul class="fsh-l">${li(L.slice(SHOW))}</ul></details>` : ""}</section>`;
 }
@@ -60,5 +64,5 @@ document.addEventListener("click", async ev => {
     keep(e, false); if (r) r.wa_sent = { at: (data && data.at) || new Date().toISOString(), by: (data && data.by) || ME }; paint(); A.toast("Saved on their timeline");
   } catch { t.disabled = false; A.toast("Not saved. Check your connection and tap Yes again."); } finally { BUSY = false; }
 });
-window.BEJU_FRESH = { draw, _t: { waNumber, text, first, why, size, wa: on => { WA = !!on; } } };
+window.BEJU_FRESH = { draw, _t: { waNumber, text, first, why, size, dial, wa: on => { WA = !!on; } } };
 })();
