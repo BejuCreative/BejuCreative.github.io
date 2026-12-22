@@ -333,8 +333,8 @@ async function loadChannel(c) {
   try {
     const sb = A.sb(), since = new Date(Date.now() - 30 * 864e5).toISOString();
     const [s, t] = await Promise.all([sb.from("v_perf_channel").select("platform,day,followers,total_views,video_count").eq("client_email", c.email).order("day").limit(2000),
-      sb.from("client_posts").select("platform,post_id,title,url,posted_at,views,is_short,source,updated_at").ilike("email", c.email.replace(/[\\%_]/g, "\\$&")).gte("posted_at", since).order("views", { ascending: false }).limit(60)]);
-    if (s.error) throw s.error;
+      sb.from("client_posts").select("platform,post_id,title,url,posted_at,views,is_short,source,updated_at").ilike("email", c.email.replace(/[\\%_]/g, "\\$&")).gte("posted_at", since).not("views", "is", null).not("removed", "is", true).order("views", { ascending: false }).limit(1000)]);
+    if (s.error || t.error) throw s.error || t.error;
     CH[c.key] = { series: s.data || [], top: t.data || [] };
   } catch (e) { CH[c.key] = "err"; }
   if (SEL === c.key && TAB === "channel") paintPane();
@@ -374,11 +374,13 @@ function channelPane(c) {
     : `<div class="pf-build" title="${esc("We save the channel's numbers once a day. The lines show from day " + MIN_DAYS + ".")}"><div class="pf-bh"><span class="pf-empty-i">${ic("chart")}</span><b>Building history</b><span>day ${Math.max(n, 0)} of ${GOAL_DAYS}</span><span class="pf-days" aria-hidden="true">${Array.from({ length: GOAL_DAYS }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span></div>
         <div class="pf-lvs">${lv("Followers", last.followers != null ? last.followers : acc && acc.followers, pickD(cdp, "followers"), acc)}${lv("Total views", last.total_views, pickD(cdp, "channel_views"))}${lv("Videos", last.video_count != null ? last.video_count : acc && acc.posts_count)}</div></div>`;
   const sh = c.share.find(s => s.platform === p), share = sh && +sh.channel_views > 0 ? donut(sh, bad) : `<div class="pf-do">${empty("chart", "No views in the last 30 days")}</div>`;
-  const ourIds = new Set(c.posts.filter(v => v.platform === p).map(v => v.post_id)), top = st.top.filter(t => t.platform === p).slice(0, 5);
-  const tops = top.length ? `<div class="pf-tops">${top.map((t, i) => { const u = safeUrl(t.url), mine = ourIds.has(t.post_id);
-      return `<a class="pf-tp${mine ? " ours" : ""}" title="${esc(`${srcN(t.platform, t.source)}, read ${at(t.updated_at)}`)}" ${u ? `href="${esc(u)}" target="_blank" rel="noopener noreferrer"` : ""}><span class="pf-tk">${i + 1}</span>${thumb(t.platform, t.post_id)}<span class="pf-tb"><b>${esc(t.title || "Post")}</b><small>${t.views == null ? na(why(t, "views")) : esc(int(t.views))} views${t.posted_at ? ` · ${esc(A.dLabel(A.dayOf(t.posted_at)))}` : ""}</small></span>${mine ? `<span class="chip b">Ours</span>` : ""}</a>`; }).join("")}</div>` : empty("video", "No posts in the last 30 days");
+  const ourIds = new Set(c.posts.filter(v => v.platform === p).map(v => v.post_id)), all = st.top.filter(t => t.platform === p), best = all.slice(0, 5);
+  const weak = all.slice(5).filter(t => Date.now() - Date.parse(t.posted_at) > 2 * 864e5).slice(-5).reverse();   // weakest first; a post under 2 days old is still collecting views
+  const list = rows => `<div class="pf-tops">${rows.map((t, i) => { const u = safeUrl(t.url), mine = ourIds.has(t.post_id), line = (t.title || "").trim().split("\n")[0] || "Post";
+      return `<a class="pf-tp${mine ? " ours" : ""}" title="${esc(`${line}. ${srcN(t.platform, t.source)}, read ${at(t.updated_at)}`)}" ${u ? `href="${esc(u)}" target="_blank" rel="noopener noreferrer"` : ""}><span class="pf-tk">${i + 1}</span>${thumb(t.platform, t.post_id)}<span class="pf-tb"><b>${esc(line)}</b><small>${esc(int(t.views))} views${t.posted_at ? ` · ${esc(A.dLabel(A.dayOf(t.posted_at)))}` : ""}${p === "youtube" && t.is_short === false ? " · long video" : ""}</small></span>${mine ? `<span class="chip b">Ours</span>` : ""}</a>`; }).join("")}</div>`;
+  const tops = best.length ? `${list(best)}${weak.length ? `<h3 class="pf-wk" title="Posts from the last 2 days are left out: they are still collecting views.">Weakest posts · 30 d</h3>${list(weak)}` : ""}<p class="pf-ts pf-wk">${int(all.length)} ${all.length === 1 ? "post has" : "posts have"} a view count. Saves can't be read yet.</p>` : empty("video", "No posts with a view count in the last 30 days");
   return `${seg}${bad ? `<p class="pf-stale"><i class="pf-pd r"></i>${esc(plN(p))}: old data${health(p) && health(p).last_day ? ` from ${esc(A.dLabel(health(p).last_day))}` : ""}</p>` : ""}${hist}
-    <div class="pf-two"><section><h3>Share</h3>${share}</section><section><h3>Their top posts · 30 d</h3>${tops}</section></div>`;
+    <div class="pf-two"><section><h3>Share</h3>${share}</section><section><h3>Best posts · 30 d</h3>${tops}</section></div>`;
 }
 function chartHover(ev) {
   const plot = ev.target.closest && ev.target.closest(".pf-plot"), fig = plot && plot.closest(".pf-chart"); if (!fig) return;
