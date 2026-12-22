@@ -60,7 +60,13 @@ function ownerChip(A, r) {
   const auto = r.owner_src && r.owner_src !== "set";
   return `<span class="dl-chip${auto ? " auto" : ""}"${auto ? ` title="${A.esc(r.owner_src === "inbox" ? "Auto: the side whose inbox they wrote to" : "Auto: the side that pushed this lead")}"` : ""}>${A.esc(r.owner)}${auto ? " · auto" : ""}</span>`;
 }
-const money = (A, r) => `${A.usd(r.value_usd || 0)}${r.monthly ? "/mo" : ""}${r.value_src === "est" ? ` <small title="Stage default, not a quote">est.</small>` : ""}`;
+/* 12-22 (Benas's side): a real quote is solid; a number without a quote is grey. The stage default ("est.") and a number we expect but did not
+   quote yet (value_known) both count as estimates, and a total never adds them to the quotes. */
+const isEst = r => r.value_src === "est";
+const money = (A, r) => { const v = `${A.usd(r.value_usd || 0)}${r.monthly ? " / month" : ""}`;
+  return !isEst(r) ? `<span class="dl-quo">${v} quoted</span>` : r.value_known ? `<span class="dl-est" title="We expect this, but have not quoted it yet">${v} expected</span>` : `<span class="dl-est" title="Stage default: no quote yet">est. ${v}</span>`; };
+const split = (S, f = r => +r.value_usd || 0) => S.reduce((t, r) => { t[isEst(r) ? "est" : "quo"] += f(r); return t; }, { quo: 0, est: 0 });
+const wtdOf = r => (+r.value_usd || 0) * (+r.probability || 0);
 function card(A, r) {
   const esc = A.esc, nm = r.name || r.email, nx = r.next_step;
   const nextCls = !nx ? " none" : r.late ? " late" : "";
@@ -76,12 +82,12 @@ function card(A, r) {
 /* ---------- sections ---------- */
 function kpis(A, all, rows) {
   const open = rows.filter(r => r.is_open && !snoozed(r)), now = Date.now();
-  const pipe = open.reduce((s, r) => s + (+r.value_usd || 0), 0), wtd = open.reduce((s, r) => s + (+r.value_usd || 0) * (+r.probability || 0), 0);
+  const pipe = split(open), wtd = split(open, wtdOf);
   const won30 = all.filter(r => r.stage === "won" && r.first_paid_at && now - new Date(r.first_paid_at) <= 30 * DAY);
   const won30usd = won30.reduce((s, r) => s + (+r.paid_usd || 0), 0);
   const closed90 = all.filter(r => !r.is_open && r.entered_at && now - new Date(r.entered_at) <= 90 * DAY), w90 = closed90.filter(r => r.stage === "won").length;
   const t = (l, v, s, tone) => `<div class="dl-kpi"${tone ? ` data-tone="${tone}"` : ""}><span>${l}</span><b>${v}</b><small>${s}</small></div>`;
-  return `<section class="dl-kpis">${t("Open deals", num(open.length), `${A.usd(pipe)} in the pipeline`)}${t("Weighted forecast", A.usd(wtd), "value × stage chance")}
+  return `<section class="dl-kpis">${t("Open deals", num(open.length), `${A.usd(pipe.quo)} quoted · est. ${A.usd(pipe.est)} not quoted`)}${t("Weighted forecast, quoted", A.usd(wtd.quo), `value × stage chance · est. ${A.usd(wtd.est)} not quoted`)}
     ${t("Won, last 30 days", num(won30.length), `${A.usd(won30usd)} paid by them so far`, "ok")}${t("Win rate", pct(w90, closed90.length), `closed deals that started in 90 days (${w90} of ${closed90.length})`)}</section>`;
 }
 function health(A, rows) {
@@ -103,8 +109,8 @@ function board(A, rows, Q) {
     return `<a href="?p=deals&amp;${esc(x.toString())}" data-hb-p="deals" data-hb-x="${esc(x.toString())}" class="dl-tab${k === first ? " on" : ""}"${k === first ? ' aria-current="true"' : ""}>${esc(l)} <i>${n}</i></a>`; }).join("")}</nav>`;
   const cols = OPEN.map(([k, l]) => {
     const R = act.filter(r => r.stage === k).sort((a, b) => sortK(a) - sortK(b));
-    const v = R.reduce((s, r) => s + (+r.value_usd || 0), 0), p = R[0] ? Math.round(100 * (+R[0].probability || 0)) : null;
-    return `<section class="dl-col${k === first ? " on" : ""}" data-stage="${k}"><header><h2>${esc(l)} <span class="dl-n">${R.length}</span></h2><small title="Sum of deal values · chance to close at this stage">${A.usd(v)}${p != null ? ` · ${p}%` : ""}</small></header>
+    const v = split(R), p = R[0] ? Math.round(100 * (+R[0].probability || 0)) : null;
+    return `<section class="dl-col${k === first ? " on" : ""}" data-stage="${k}"><header><h2>${esc(l)} <span class="dl-n">${R.length}</span></h2><small title="Quoted values · estimates (no quote yet) · chance to close at this stage">${[v.quo ? `<b class="dl-quo">${A.usd(v.quo)} quoted</b>` : "", v.est ? `est. ${A.usd(v.est)}` : ""].filter(Boolean).join(" · ") || A.usd(0)}${p != null ? ` · ${p}%` : ""}</small></header>
       ${R.length ? `<ul class="dl-list">${R.map(r => card(A, r)).join("")}</ul>` : `<p class="dl-mut dl-empty">No deals here.</p>`}</section>`; }).join("");
   return `${tabs}<div class="dl-board">${cols}</div>${zz.length ? `<p class="dl-mut dl-foot">${zz.length} snoozed deal${zz.length > 1 ? "s" : ""} hidden until the snooze ends: ${zz.map(r => esc(r.name || r.email)).slice(0, 8).join(", ")}${zz.length > 8 ? "…" : ""}.</p>` : ""}`;
 }
@@ -120,7 +126,7 @@ function fixList(A, rows, Q) {
       <span class="dl-c">${ownerChip(A, r)}<small>${r.next_step ? esc(r.next_step.slice(0, 70)) + (r.next_at ? ` · ${esc(dayLbl(r.next_at))}` : "") : "no next step"}${r.days_quiet != null ? ` · quiet ${r.days_quiet} d` : ""}</small></span></button>
       ${r.is_open ? `<button type="button" class="dl-set" data-dl-set="${esc(r.email)}" data-dl-name="${esc(r.name || r.email)}"${r.next_touch_id ? ` data-dl-touch="${r.next_touch_id}"` : ""}>Set next step</button>` : ""}</li>`;
   return `<section class="ds-card dl-sec"><div class="dl-hd"><h2>Fix list <span class="dl-n">${R.length}</span></h2>${chips}</div>
-    <p class="dl-mut">${f === "lost_why" ? "Open the lead and pick a lost reason in its profile." : f === "est" ? "No quote on file, so the forecast uses the stage default." : "Every open deal needs an owner and a dated next step. Quiet = no email or call either way for longer than the stage allows."}</p>
+    <p class="dl-mut">${f === "lost_why" ? "Open the lead and pick a lost reason in its profile." : f === "est" ? "No quote on file: the board shows an estimate, apart from the quotes." : "Every open deal needs an owner and a dated next step. Quiet = no email or call either way for longer than the stage allows."}</p>
     ${R.length ? `<ul class="dl-rows">${R.map(row).join("")}</ul>` : `<p class="dl-mut">Nothing to fix here.</p>`}</section>`;
 }
 function reports(A, all, Q) {
@@ -142,7 +148,8 @@ function reports(A, all, Q) {
   /* forecast by owner (open deals, snoozed out) */
   const open = all.filter(r => r.is_open && !snoozed(r));
   const fo = [...OWNERS, null].map(o => { const S = open.filter(r => (r.owner || null) === o); if (!S.length) return "";
-    return `<tr><td>${o ? esc(o) : "No owner"}</td><td>${S.length}</td><td>${A.usd(S.reduce((s, r) => s + (+r.value_usd || 0), 0))}</td><td>${A.usd(S.reduce((s, r) => s + (+r.value_usd || 0) * (+r.probability || 0), 0))}</td><td>${S.filter(r => r.late).length}</td><td>${S.filter(r => r.gone_quiet).length}</td><td>${S.filter(r => r.no_next).length}</td></tr>`; }).join("");
+    const v = split(S), w = split(S, wtdOf);
+    return `<tr><td>${o ? esc(o) : "No owner"}</td><td>${S.length}</td><td>${A.usd(v.quo)}</td><td class="dl-est">est. ${A.usd(v.est)}</td><td>${A.usd(w.quo)}</td><td class="dl-est">est. ${A.usd(w.est)}</td><td>${S.filter(r => r.late).length}</td><td>${S.filter(r => r.gone_quiet).length}</td><td>${S.filter(r => r.no_next).length}</td></tr>`; }).join("");
   const lost = R.filter(r => r.stage === "lost"), lr = {}; lost.forEach(r => { const k = r.lost_reason || "no reason given"; lr[k] = (lr[k] || 0) + 1; });
   const lostRows = Object.entries(lr).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k.replace(/_/g, " "))}</td><td>${n}</td><td>${pct(n, lost.length)}</td></tr>`).join("");
   const est = open.filter(r => r.value_src === "est").length;
@@ -154,8 +161,8 @@ function reports(A, all, Q) {
       <div class="dl-tw"><table class="dl-t">${head.replace("Group", "Week of")}<tbody>${byWeek}</tbody></table></div></section>
     <div class="dl-2">
     <section class="ds-card dl-sec"><div class="dl-hd"><h2>Forecast by owner</h2></div>
-      <div class="dl-tw"><table class="dl-t dl-t2"><thead><tr><th>Owner</th><th>Open</th><th>Pipeline</th><th>Weighted</th><th>Late</th><th>Quiet</th><th>No step</th></tr></thead><tbody>${fo}</tbody></table></div>
-      <p class="dl-mut">${est} of ${open.length} open deals have no quote, so they count at the stage default. Weighted = value × the stage's chance.</p></section>
+      <div class="dl-tw"><table class="dl-t dl-t2"><thead><tr><th>Owner</th><th>Open</th><th>Quoted</th><th>Not quoted</th><th>Weighted, quoted</th><th>Weighted, not quoted</th><th>Late</th><th>Quiet</th><th>No step</th></tr></thead><tbody>${fo}</tbody></table></div>
+      <p class="dl-mut">${est} of ${open.length} open deals have no quote, so they count as estimates, apart from the quotes. Weighted = value × the stage's chance.</p></section>
     <section class="ds-card dl-sec"><div class="dl-hd"><h2>Lost reasons</h2><small class="dl-mut">${lost.length} lost in the period</small></div>
       <div class="dl-tw"><table class="dl-t dl-t2"><thead><tr><th>Reason</th><th>Deals</th><th>Share</th></tr></thead><tbody>${lostRows || `<tr><td colspan="3">None.</td></tr>`}</tbody></table></div></section>
     </div></div>`;

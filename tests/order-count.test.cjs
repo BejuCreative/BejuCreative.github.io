@@ -40,3 +40,12 @@ test("a term: one cycle over the order's own dates, the real monthly value", () 
   const cy = w.BEJU_CYCLE.of({ id: "c", ret, packs: [], plan: { shorts: 270, term: true, order } }, [], [], Date.parse("2026-12-22T00:00:00Z"));
   assert.deepEqual([cy.used, cy.owed, cy.days, cy.left, cy.lvl, cy.amount], [5, 270, 90, 88, "", 2500]);
 });
+test("Delivered this month: one per Short, not one per version or file; the plan's own count is the limit", () => {
+  const S = new Function("const lc=s=>String(s||'').toLowerCase(),ms=t=>t?Date.parse(t)||0:0,OPEN_ST=new Set(['building','ready','changes']),dayOf=t=>new Date(t).toISOString().slice(0,10),dLabel=x=>x;"
+    + pick("const SNUM", "/* a finished order") + pick("const sizeOf", "/* 12-08") + pick("const RETIRED", "function colOf") + pick("function statsOf", "function dueTxt") + ";return statsOf")();
+  const now = new Date().toISOString(), v = (title, order_name = "F") => ({ id: ++id, title, order_name, kind: "video", delivered_at: now }), i = t => it(t, "sent", "F", { sent_at: now });
+  const c = { id: "c", packs: [], vids: [v("A - Short 1"), v("A - Short 1 v2"), v("A - Hot Take 1 - Why"), v("A - Hot Take 1 v2 - Why")] };
+  assert.equal(S(c, [i("A - Short 1"), i("A - Short 1 v2"), i("A - Short 2")]).done, 3);
+  assert.equal(S({ ...c, vids: [v("A - Short 1")] }, [i("A - Short 2")]).done, 2, "one in Drive, another on the board");
+  assert.equal(S({ ...c, plan: { shorts: 15, done: 1, start: "2026-01-01" } }, []).done, 1);
+});

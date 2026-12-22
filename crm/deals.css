@@ -30,7 +30,7 @@ html[data-pg="deals"] #spage,html[data-pg="deals"] #spage *,.dl-dlg,.dl-dlg *{fo
 .dl-col{background:var(--ds-card-2);border-radius:var(--ds-r-card);padding:var(--ds-s3);box-shadow:var(--ds-ring);min-width:0}
 .dl-col header{display:flex;justify-content:space-between;align-items:baseline;gap:var(--ds-s2);padding:2px 4px var(--ds-s3);min-width:0}
 .dl-col h2{margin:0;font-size:var(--ds-fs-md);font-weight:600;display:flex;align-items:center;gap:8px}
-.dl-col header small{font-size:var(--ds-fs-xs);color:var(--ds-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dl-col header small{font-size:var(--ds-fs-xs);color:var(--ds-mute);text-align:right;min-width:0}
 .dl-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--ds-s2)}
 .dl-card{background:var(--ds-card);border-radius:var(--ds-r);box-shadow:var(--ds-sh-1);display:grid;overflow:hidden}
 .dl-card.warn{box-shadow:var(--ds-sh-1),inset 3px 0 0 var(--ds-risk)}
@@ -111,3 +111,6 @@ html[data-pg="deals"] #spage,html[data-pg="deals"] #spage *,.dl-dlg,.dl-dlg *{fo
   .dl-rows .dl-set{margin-left:0}
   .dl-btns span{display:none}
 }
+/* 12-22: a real quote is solid; an estimate is grey and light, so the two never read as the same thing */
+.dl-quo{color:var(--ds-ink);font-weight:600}
+.dl-est{color:var(--ds-mute);font-weight:400}

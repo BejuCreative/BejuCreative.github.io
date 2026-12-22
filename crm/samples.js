@@ -62,9 +62,10 @@ const paidAt = p => { const m = String(p.paid || "").trim().match(/^(\d{4})-(\d{
 const wonAt = p => paidAt(p) || ms(p.stage_changed_at) || ms(p.updated_at);
 /* 12-06 audit #12: a sent sample's next step is the follow-up rule (day 2 / 5 / 10 / 18 after delivery; handoff rules 11-25), never the
    sheet's old next_action (Holly: "build Short…" from before the delivery; Yan: "FU if no reply" 1 h after it). Replied / paid cards keep theirs. */
+/* 12-22: a reply after the delivery stops the follow-ups, so then the row's own next step shows */
 const FU_DAYS = [2, 5, 10, 18], FU_I = { DELIVERED: 0, SENT: 0, FU1: 1, FU2: 2, FU3: 3 };
 const nextOf = (p, col) => { const i = FU_I[up(p.status)], d = ms(p.delivered_at);
-  if (col === "sent" && d) return i == null ? { nx: "", na: 0 } : { nx: `Follow-up ${i + 1} (day ${FU_DAYS[i]} after delivery)`, na: d + FU_DAYS[i] * DAY };
+  if (col === "sent" && d && !(ms(p.last_reply_at) > d)) return i == null ? { nx: "", na: 0 } : { nx: `Follow-up ${i + 1} (day ${FU_DAYS[i]} after delivery)`, na: d + FU_DAYS[i] * DAY };
   return { nx: String(p.next_action || "").trim(), na: ms(p.next_action_at) }; };
 /* each column folds and sorts by ITS OWN event (11-23): when the sample entered that column, not when the status was last touched
    (the sync re-stamps stage_changed_at when DELIVERED turns FU1 or SILENT, which kept 100+ old samples "recent" in Sent) */

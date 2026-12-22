@@ -226,10 +226,12 @@ function statsOf(c, its) {
   if (c && c.plan && c.plan.shorts) { owed = Math.max(0, c.plan.shorts - (c.plan.done || 0)); of = `of ${c.plan.shorts} since ${dLabel(from)}`; }
   else if (c) { const o = (c.packs || []).filter(x => x.status === "open" && x.bought != null); if (o.length) { owed = o.reduce((a, x) => a + Math.max(0, x.bought - Math.min(x.done || 0, x.bought)), 0); of = `of ${o.reduce((a, x) => a + x.bought, 0)} in open packs`; } }
   if (owed == null) { owed = open.length; of = "still to deliver"; }
-  const vids = c ? (c.vids || []).filter(v => inP(ms(v.delivered_at))).length : 0;
-  const sent = its.filter(countable).filter(i => { const t = ms(i.sent_at) || ms(i.approved_at); return inP(t); }).length;
+  /* 12-22 (Benas's side: "sent counts look too high"): one per Short, never one per version or per Drive file; a plan's own count is the limit */
+  const files = c ? (c.vids || []).filter(v => inP(ms(v.delivered_at))).map(v => ({ id: v.id, client_id: c.id, batch_key: v.order_name || "", kind: v.kind, title: v.title, status: "sent" })) : [];
+  const out = its.filter(i => inP(ms(i.sent_at) || ms(i.approved_at)));
+  const n = videosOf([...files, ...out]).length, done = c && c.plan && c.plan.shorts ? Math.min(n, c.plan.done || 0) : n;
   const dues = open.map(i => ms(i.due_at)).filter(Boolean), up = dues.filter(t => t >= now).sort((a, b) => a - b)[0] || 0, over = dues.filter(t => t < now).length;
-  return { owed, of, done: Math.max(vids, sent), next: up, over };
+  return { owed, of, done, next: up, over };
 }
 function dueTxt(t) {
   const n = Date.now(); if (!t) return ""; if (t < n) return `Overdue · ${span(n - t)}`;

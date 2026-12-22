@@ -64,6 +64,19 @@ test('owner filter, fix list and reports render', () => {
   } finally { w.close(); }
 });
 
+test('12-22: quotes and estimates never add up to one number', () => {
+  const {w, P, A} = load('https://local.test/crm/?p=deals');
+  const row = (email, value_usd, value_src, monthly, value_known) => ({email, name: email, stage: 'proposal', ord: 3, is_open: true, probability: 0.5, owner: 'Benas', owner_src: 'set', next_step: 'x', next_at: d(-1), value_usd, value_src, monthly, value_known});
+  try {
+    const doc = new JSDOM(P.view({rows: [row('q', 1000, 'quoted', true, true), row('e', 150, 'est', false, false), row('x', 2000, 'est', true, true)]}, A)).window.document;
+    const v = Object.fromEntries([...doc.querySelectorAll('.dl-card')].map(c => [c.querySelector('b').textContent, c.querySelector('.dl-v').innerHTML]));
+    assert.match(v.q, /class="dl-quo">\$1000 \/ month quoted</); assert.match(v.e, /class="dl-est"[^>]*>est\. \$150</); assert.match(v.x, /class="dl-est"[^>]*>\$2000 \/ month expected</);
+    const head = doc.querySelector('[data-stage="proposal"] header small').textContent, k = doc.querySelector('.dl-kpis').textContent;
+    assert.match(head, /\$1000 quoted · est\. \$2150/); assert.match(k, /\$1000 quoted · est\. \$2150 not quoted/); assert.match(k, /\$500.*est\. \$1075 not quoted/);
+    assert.ok(!/3150|1575/.test(doc.body.textContent), 'no mixed total');
+  } finally { w.close(); }
+});
+
 test('issues + Vilnius dates', () => {
   const {w, P} = load('https://local.test/crm/?p=deals');
   try {

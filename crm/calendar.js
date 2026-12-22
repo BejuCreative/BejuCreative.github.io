@@ -123,7 +123,7 @@ function events(D) {
   OG.forEach((Lg, g) => { if (Lg.length === 1) return out.push(Lg[0]); Lg.sort((a, b) => a.at - b.at); const f = Lg[0], open = Lg.filter(x => !x.done);
     out.push({ ...f, id: "oblg:" + g, group: Lg, oblId: (open[0] || f).oblId, what: "", note: "", owner: [...new Set(Lg.map(x => x.owner).filter(Boolean))].join(", "),
       done: !open.length, missed: Lg.some(x => x.missed), late: Lg.some(x => x.late), status: open.length ? "open" : "done" }); });
-  live.forEach(r => { const at = ms(r.current_period_end); if (!at) return; const x = byEm.get(lc(r.email));
+  live.forEach(r => { const at = ms(r.current_period_end); if (!at || /^term:/.test(r.id)) return;   /* a term paid once: no Stripe payment to come, its renewal reminder is an obligation */ const x = byEm.get(lc(r.email));
     out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: r.monthly_usd != null ? "Next payment (Stripe)" : "Retainer renews", clientId: x ? x.id : null,
       amount: +r.amount || 0, term: r.monthly_usd != null, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
   /* 12-22: the "CALL name Tue 22 Dec 18:30" reminder of a booked call (same time, same person) is not shown next to the call itself */
