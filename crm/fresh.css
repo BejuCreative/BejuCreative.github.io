@@ -1,0 +1,21 @@
+/* fresh.css: "Got a Short in the last 24 hours" on Today. Light and dark via the ds tokens. */
+.td-page>.fsh{margin-top:var(--ds-s4);padding:var(--ds-s4)}
+.fsh h2 .ds-count{margin-left:6px;color:var(--ds-mute);font-weight:500}
+.fsh h2{margin:0;font-size:var(--ds-fs-md);font-weight:600}
+.fsh-n{margin:2px 0 0;font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.fsh-n b{color:var(--ds-watch-ink)}
+.fsh-l{list-style:none;margin:var(--ds-s2) 0 0;padding:0}
+.fsh-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px var(--ds-s3);padding:10px 0;border-bottom:1px solid var(--ds-line)}
+.fsh-l>.fsh-r:last-child{border-bottom:0}
+.fsh-m{display:grid;min-width:0;color:inherit;text-decoration:none}
+.fsh-m b{font-weight:600;overflow-wrap:anywhere}
+.fsh-m span,.fsh-r small{font-size:var(--ds-fs-xs);color:var(--ds-mute)}
+.fsh-e{display:grid;align-content:start;justify-items:end;text-align:right}
+.fsh-a{font-size:var(--ds-fs-xs);font-weight:500;color:var(--ds-mute)}
+.fsh-a.is-yes{color:var(--ds-ok-ink)}
+.fsh-a.is-wait{color:var(--ds-watch-ink);font-weight:600}
+.fsh-p{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--ds-s3)}
+.fsh-p>a:not(.ds-btn){color:var(--ds-accent-2);font-weight:500}
+.fsh-ask{display:inline-flex;align-items:center;gap:8px}
+.fsh-more summary{cursor:pointer;padding:8px 0;font-size:var(--ds-fs-sm);font-weight:500;color:var(--ds-accent-2)}
+@media (max-width:760px){.fsh-p .ds-btn{min-height:40px}}
