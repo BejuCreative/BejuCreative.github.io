@@ -1,8 +1,8 @@
 /* BEJÚ founder CRM: iPhone notifications (Web Push). BENAS 11-25. The "Notifications" block in the account sheet
    (top-left name / brand button > account) and the service worker's door into the page.
    What it does: registers sw.js (scope /crm/); shows this device's status; "Enable notifications" (a tap = the permission
-   prompt, then pushManager.subscribe with the public VAPID key, then public.push_sub_save); five per-device toggles
-   (money, replies, sample yes, client changes, needs your OK: push_subs.events); "Send test" (edge function push-send, {test:true});
+   prompt, then pushManager.subscribe with the public VAPID key, then public.push_sub_save); six per-device toggles
+   (money, new guide lead, replies, sample yes, client changes, needs your OK: push_subs.events); "Send test" (edge function push-send, {test:true});
    "Turn off on this device". iOS shows push only for a home-screen web app (16.4+): in Safari it says "Add to Home Screen first".
    Needs supabase/crm_push1.sql + the push-send function in beju-v2; before they are live the block says "not switched on yet".
    crm.js calls window.BEJU_PUSH.section() inside the account sheet; clicks are handled here (data-push attributes, no data-act).
@@ -11,7 +11,7 @@
 (() => {
 "use strict";
 const KEY = (window.BEJU_CRM || {}).vapidPublicKey || "";
-const EVENTS = [["money", "Money in", "A new payment"], ["reply", "Replies waiting", "A new reply needs an answer"],
+const EVENTS = [["money", "Money in", "A new payment"], ["guide_lead", "New guide lead", "Someone signed up for AUDIT, PLAYBOOK or ENGINE"], ["reply", "Replies waiting", "A new reply needs an answer"],
   ["sample_yes", "Sample yes", "A lead said yes to the free Short"], ["client_changes", "Changes asked", "A client asked for changes"],
   ["approval", "Needs your OK", "A Claude needs a founder's OK (decisions and reply drafts)"]];
 const UA = navigator.userAgent || "";
@@ -23,7 +23,7 @@ const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`
 const sb = () => window.BEJU_CRM_SB;
 
 /* state of THIS device: setup = the database side is live; sub = the browser's push subscription; row = its push_subs row */
-const S = { loaded: 0, loading: false, setup: true, sub: null, row: null, busy: "", msg: "", err: false };
+const S = { loaded: 0, loading: false, setup: true, sub: null, row: null, busy: "", msg: "", err: false, mine: null, readFail: false };   // mine = every device of this founder (push_subs lets you read only your own)
 
 /* ---------------- service worker ---------------- */
 let REG = null;
@@ -49,7 +49,7 @@ const key64 = s => { const b = atob((s + "=".repeat((4 - s.length % 4) % 4)).rep
 const missing = e => !!e && (/42P01|PGRST20[45]|does not exist|schema cache|Could not find the (table|function)/i.test(`${e.code || ""} ${e.message || ""}`));
 async function refresh() {
   if (S.loading || !CAN || !KEY || (IOS && !STANDALONE) || !sb()) return;
-  S.loading = true;
+  S.loading = true; S.readFail = false;
   try {
     const reg = await ready(); S.sub = await reg.pushManager.getSubscription(); S.row = null;
     if (S.sub) {
@@ -57,13 +57,15 @@ async function refresh() {
       if (error) { if (missing(error)) S.setup = false; else throw error; }
       else {
         S.setup = true; S.row = data;
-        if (!data || data.disabled_at) S.row = await save(S.sub, data ? data.events : null);   // the row was lost or the push service had retired it: save it again
+        /* 12-22: a row the sender switched off is NOT saved again here. That made the CRM say "On" while the phone service had already dropped
+           this address, so nobody noticed for a week. It now shows Off, and Turn on asks the phone for a new address (enable). */
+        if (!data) S.row = await save(S.sub, null);   // only the row was lost: save it again
       }
     } else {   // no device yet: is the database side there at all?
       const { error } = await sb().from("push_subs").select("id", { head: true, count: "exact" }).limit(1);
       S.setup = !error || !missing(error);
     }
-  } catch (e) { S.msg = "Could not read the notification status."; S.err = true; }
+  } catch (e) { S.msg = "Could not read the notification status."; S.err = true; S.readFail = true; }
   S.loaded = Date.now(); S.loading = false; paint();
 }
 async function save(sub, events) {
@@ -87,7 +89,7 @@ function body() {
   const note = S.msg ? `<p class="dr-txt" role="status" aria-live="polite">${esc(S.msg)}</p>` : "";
   if (perm === "denied") return head + tile("Blocked on this device", IOS ? "Open iPhone Settings, Notifications, BEJÚ and allow them, then come back." : "Allow notifications for this site in the browser settings, then come back.", chip) + note;
   if (!on) {
-    return head + tile("Lock-screen alerts", "Money in, replies waiting, sample yes, changes asked and Needs your OK. Nothing sensitive: a name, an amount or a short question.", chip)
+    return head + tile("Lock-screen alerts", "Money in, new guide leads, replies waiting, sample yes, changes asked and Needs your OK. Nothing sensitive: a name, an amount or a short question.", chip)
       + `<div class="acts sp"><button type="button" class="act go" data-push="enable"${S.busy ? " disabled" : ""}>${ic("bell")}${S.busy === "enable" ? "Turning on…" : "Enable notifications"}</button></div>` + note;
   }
   const ev = (S.row && S.row.events) || [];
@@ -95,7 +97,43 @@ function body() {
     + EVENTS.map(([k, t, s]) => `<div class="tile swrow"><span><b>${t}</b><small>${s}</small></span><button type="button" class="sw" role="switch" data-push="ev" data-e="${k}" aria-checked="${ev.includes(k)}" aria-label="${t}"${S.busy ? " disabled" : ""}></button></div>`).join("")
     + `<div class="acts sp"><button type="button" class="act" data-push="test"${S.busy ? " disabled" : ""}>${ic("bell")}${S.busy === "test" ? "Sending…" : "Send test"}</button><button type="button" class="act no" data-push="off"${S.busy ? " disabled" : ""}>Turn off on this device</button></div>` + note;
 }
-function paint() { const el = document.getElementById("push-box"); if (el) el.innerHTML = body(); }
+function paint() { const el = document.getElementById("push-box"); if (el) el.innerHTML = body(); paintLine(); }
+
+/* ---------------- 12-22 (Hub): one clear line on the first screen when a founder's phone gets no alerts ----------------
+   On a phone: about this phone. On a computer: only when none of the founder's phones is on. Nothing is shown when it could not be read. */
+const PHONE = /iPhone|iPad|Android/, IS_PHONE = IOS || /Android/.test(UA);
+const day = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Vilnius" });
+function lineOf(x) {   // x: { phone, app, can, perm, on, rows }; returns null or { t, btn }
+  if (!x.rows) return null;
+  const phones = x.rows.filter(r => PHONE.test(r.user_agent || "")), live = phones.some(r => !r.disabled_at), off = phones.map(r => r.disabled_at).filter(Boolean).sort().pop();
+  if (x.phone && x.app) {
+    if (x.on) return null;
+    if (x.perm === "denied") return { t: "Alerts are blocked on this phone. Open the phone's Settings, Notifications, BEJÚ and allow them." };
+    return x.can ? { t: "Alerts are off on this phone.", btn: "Turn on" } : null;
+  }
+  if (live) return null;
+  return { t: `Your phone gets no alerts${off ? ` since ${day(off)}` : ""}. Open the CRM from the icon on your phone's home screen and tap Turn on.` };
+}
+function paintLine() {
+  const el = document.getElementById("push-line"); if (!el) return;
+  const perm = CAN ? Notification.permission : "unsupported", on = !!(S.sub && S.row && !S.row.disabled_at && perm === "granted");
+  const l = KEY && S.setup ? lineOf({ phone: IS_PHONE, app: STANDALONE || !IOS, can: CAN, perm, on, rows: S.mine }) : null;
+  el.hidden = !l; if (!l) { el.innerHTML = ""; return; }
+  el.innerHTML = `${ic("bell")}<span>${esc(l.t)}</span>${l.btn ? `<button type="button" class="act go" data-push="enable"${S.busy ? " disabled" : ""}>${S.busy === "enable" ? "Turning on…" : l.btn}</button>` : ""}${S.err && S.msg ? `<small role="status">${esc(S.msg)}</small>` : ""}`;
+}
+let CHECKED = 0, CHECKING = false;
+async function check(now) {   // after sign-in and then at most every 10 minutes
+  if (CHECKING || !KEY || !sb() || (!now && Date.now() - CHECKED < 6e5)) return;
+  CHECKING = true; CHECKED = Date.now();
+  try {
+    if (now !== true) await refresh();
+    const { data, error } = await sb().from("push_subs").select("user_agent,disabled_at");
+    S.mine = error || S.readFail ? null : data || [];   // a failed read shows nothing, never a wrong "off"
+  } catch { S.mine = null; }
+  CHECKING = false; paintLine();
+}
+window.addEventListener("beju-crm:data", () => check());
+document.addEventListener("visibilitychange", () => { if (!document.hidden && document.getElementById("app") && !document.getElementById("app").hidden) check(); });
 function section() {   // crm.js: inside the account sheet. Rendered from what is known; a stale state is re-read in the background.
   if (!S.loading && Date.now() - S.loaded > 20000) setTimeout(refresh, 0);
   return `<div id="push-box">${body()}</div>`;
@@ -107,11 +145,12 @@ async function enable() {
   if (perm !== "granted") return say(perm === "denied" ? "Notifications were not allowed. You can change that in the phone's Settings." : "Notifications were not turned on.", perm === "denied");
   S.busy = "enable"; S.msg = ""; paint();
   try {
-    const reg = await ready(); let sub = await reg.pushManager.getSubscription();
+    const reg = await ready(); let sub = await reg.pushManager.getSubscription(); const dead = S.row && S.row.disabled_at ? S.row : null;
+    if (sub && dead) { await sub.unsubscribe(); sub = null; }   // the phone service dropped this address: get a new one, keep the switches
     const opts = { userVisibleOnly: true, applicationServerKey: key64(KEY) };
     try { if (!sub) sub = await reg.pushManager.subscribe(opts); }
     catch (e) { if (sub || e.name !== "InvalidStateError") throw e; await sub.unsubscribe(); sub = await reg.pushManager.subscribe(opts); }
-    S.row = await save(sub, null); S.sub = sub; S.busy = ""; say("Notifications are on. Tap Send test to check.");
+    S.row = await save(sub, dead ? dead.events : null); S.sub = sub; S.busy = ""; say("Notifications are on. Tap Send test to check."); check(true);
   } catch (e) {
     S.busy = ""; say(missing(e) ? "The server side of notifications is not live yet." : "Could not turn notifications on. Check your connection and try again.", true);
   }
@@ -134,7 +173,7 @@ async function test() {
 async function off() {
   if (!S.sub) return; S.busy = "off"; paint();
   const ep = S.sub.endpoint;
-  try { await S.sub.unsubscribe(); await sb().from("push_subs").delete().eq("endpoint", ep); S.sub = null; S.row = null; S.busy = ""; say("Notifications are off on this device."); }
+  try { await S.sub.unsubscribe(); await sb().from("push_subs").delete().eq("endpoint", ep); S.sub = null; S.row = null; S.busy = ""; say("Notifications are off on this device."); check(true); }
   catch { S.busy = ""; say("Could not turn them off. Try again.", true); }
 }
 
@@ -144,5 +183,5 @@ document.addEventListener("click", ev => {
   if (a === "enable") enable(); else if (a === "ev") toggle(b.dataset.e); else if (a === "test") test(); else if (a === "off") off();
 });
 
-window.BEJU_PUSH = { section, refresh, get state() { return { setup: S.setup, subscribed: !!S.sub, events: S.row ? S.row.events : null, ios: IOS, standalone: STANDALONE, can: CAN }; } };
+window.BEJU_PUSH = { section, refresh, check, lineOf, get state() { return { setup: S.setup, subscribed: !!S.sub, events: S.row ? S.row.events : null, ios: IOS, standalone: STANDALONE, can: CAN }; } };
 })();
