@@ -60,5 +60,6 @@ test('test results: not-marked replies and unfinished windows are said, a dash w
   const h = t.results([{...x, arm: 'B', name: '<i>slides', unmarked: 3}, {...x, arm: 'A'}, {...x, experiment: 'COLD_IDEAS_1228_R2', arm: 'A', emailed: 0}]);
   assert.match(h, /Ideas test, round 1</); assert.doesNotMatch(h, /round 2/); assert.match(h, /200 of 600 leads/); assert.match(h, /18 Jan 2027/); assert.match(h, /3 replies are not marked yet/);
   assert.match(h, /B: &lt;i&gt;slides/); assert.doesNotMatch(h, /<i>|NaN|undefined|style=/); assert.match(h, /—/); assert.ok(h.indexOf('<td>A') < h.indexOf('<td>B'));
+  const many = t.results([2, 10, 9].map(r => ({...x, arm: 'A', experiment: `COLD_IDEAS_1228_R${r}`}))); assert.deepEqual([...many.matchAll(/round (\d+)/g)].map(m => +m[1]), [10, 9, 2]);
   assert.match(t.results([{...x, arm: 'A', done: 300}]), /All 300 emailed leads/); assert.equal(t.results([]), ''); assert.equal(t.results(undefined), '');
 });
