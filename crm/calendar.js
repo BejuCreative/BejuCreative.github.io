@@ -126,8 +126,11 @@ function events(D) {
   live.forEach(r => { const at = ms(r.current_period_end); if (!at) return; const x = byEm.get(lc(r.email));
     out.push({ id: "ret:" + r.id, kind: "renewal", at, end: at, title: x ? x.name : (r.name || r.email || "Retainer"), client: x ? x.name : "", what: r.monthly_usd != null ? "Next payment (Stripe)" : "Retainer renews", clientId: x ? x.id : null,
       amount: +r.amount || 0, term: r.monthly_usd != null, currency: r.currency || "", interval: r.interval || "", intervalCount: +r.interval_count || 1, late: at < now, ret: true, cancelEnd: !!r.cancel_at_period_end }); });
+  /* 12-22: the "CALL name Tue 22 Dec 18:30" reminder of a booked call (same time, same person) is not shown next to the call itself */
+  const isCall = (t, at) => /^CALL\b/.test(t.title || "") && calls.some(c => { const ca = ms(c.start_at); return ca && ymd(ca) === ymd(at) && !/^cancel/i.test(c.status || "")
+    && t.title.includes(hm(ca)) && ((lc(c.email) && lc(c.email) === lc(t.lead_email)) || (okN(c.name) && lc(t.title).includes(lc(c.name)))); });
   (D.tasks || []).forEach(t => { const at = ms(t.due_at); if (!at) return; const done = t.status === "done";
-    out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: deEm(t.title) || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done,
+    out.push({ id: "task:" + t.id, kind: "task", at, end: at, title: deEm(t.title) || "To-do", what: t.detail || "", owner: t.owner || "Both", status: t.status, done, dup: isCall(t, at),
       late: !done && ymd(at) < today(), email: lc(t.lead_email), taskId: t.id, doneAt: ms(t.done_at) }); });
   /* GHL: one chip per client per Vilnius day, with the platforms' logos; the popover lists each post */
   const SG = new Map();
@@ -141,7 +144,7 @@ function events(D) {
   EV_FOR = D; EV = out; EV_BY = new Map(out.map(e => [e.id, e]));
   return out;
 }
-const visible = D => { const on = shown(); return events(D).filter(e => on.has(e.kind)); };
+const visible = D => { const on = shown(); return events(D).filter(e => on.has(e.kind) && !(e.dup && on.has("call"))); };
 const byDay = Lx => { const m = new Map(); Lx.forEach(e => { const d = ymd(e.at); (m.get(d) || m.set(d, []).get(d)).push(e); }); return m; };
 
 /* ---------- pieces ---------- */

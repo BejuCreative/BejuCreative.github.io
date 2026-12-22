@@ -23,7 +23,7 @@ function view(d, A) {
   const cards = L.map(b => `<a class="gx-acc${b === cur ? " on" : ""}" href="?p=ghlhub&amp;a=${esc(b.key)}" data-hb-p="ghlhub" data-hb-x="a=${esc(b.key)}"${b === cur ? ' aria-current="page"' : ""}>
       <b>${esc(b.label)}</b>${b.ours ? `<span class="gx-tag">ours</span>` : ""}
       <span class="gx-kv"><span><i>${n(b.unread)}</i>unread</span><span><i>${n(b.posts ? b.posts.scheduled : null)}</i>posts queued</span><span><i>${n(opp(b))}</i>open deals</span><span><i>${n((b.contacts || {}).total)}</i>contacts</span></span>
-      ${(b.alerts || []).length || (b.posts || {}).failed || b.errors.length ? `<span class="gx-warn">${esc([(b.alerts || []).length ? `${b.alerts.length} alert` : "", (b.posts || {}).failed ? `${b.posts.failed} failed post${b.posts.failed > 1 ? "s" : ""}` : "", b.errors.length ? `${b.errors.length} read error` : ""].filter(Boolean).join(" · "))}</span>` : `<span class="gx-ok">${wfLive(b)} of ${(b.workflows || []).length} workflows live</span>`}</a>`).join("");
+      ${(b.alerts || []).length || (b.posts || {}).failed || b.errors.length ? `<span class="gx-warn">${esc([(b.alerts || []).length ? `${b.alerts.length} alert${b.alerts.length > 1 ? "s" : ""}` : "", (b.posts || {}).failed ? `${b.posts.failed} failed post${b.posts.failed > 1 ? "s" : ""}` : "", b.errors.length ? `${b.errors.length} read error` : ""].filter(Boolean).join(" · "))}</span>` : `<span class="gx-ok">${wfLive(b)} of ${(b.workflows || []).length} workflows live</span>`}</a>`).join("");
   const sec = (title, body, extra) => `<section class="ds-card gx-sec"><div class="gx-h"><h2>${title}</h2>${extra || ""}</div>${body}</section>`;
   const b = cur, C = b.contacts || {};
   /* Astra 12-21: a section that failed to read says so, never "none" or 0 */
@@ -41,7 +41,7 @@ function view(d, A) {
     <h3>Keywords</h3><div class="gx-chips">${kv(C.keywords)}</div><h3>Videos</h3><div class="gx-chips">${kv(C.videos)}</div>`;
   const links = (b.links || []).length ? sec("Funnel links", `<ul class="gx-l">${b.links.map(l => `<li><span>${esc(l.name)}${safeUrl(l.url) ? `<small><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url.slice(0, 70))}</a></small>` : l.url ? `<small>${esc(String(l.url).slice(0, 70))}</small>` : ""}</span><span class="gx-pill ${l.code === 200 ? "live" : "bad"}">${esc(l.url ? (l.code === 200 ? "200 OK" : "HTTP " + (l.code || "no answer")) : "not set")}</span></li>`).join("")}</ul>`) : "";
   return `<div class="gx"><div class="gx-accs">${cards}</div>
-    ${alerts.length ? `<section class="ds-card gx-alert"><ul>${alerts.map(a => `<li>${esc(a)}</li>`).join("")}</ul></section>` : ""}
+    ${alerts.length ? `<section class="ds-card gx-alert"><ul>${alerts.slice(0, 3).map(a => `<li>${esc(a)}</li>`).join("")}</ul>${alerts.length > 3 ? `<details><summary>${alerts.length - 3} more alerts</summary><ul>${alerts.slice(3).map(a => `<li>${esc(a)}</li>`).join("")}</ul></details>` : ""}</section>` : ""}
     <div class="gx-2">${sec("Workflows", wf, `<small class="gx-mut">${wfLive(b)} live · status only, GHL's API has no run errors</small>`)}${sec("Pipeline", pipes)}</div>
     <div class="gx-2">${sec("Social posts", posts)}${sec("Appointments", ev)}</div>
     ${sec("Contacts", contacts)}${links}

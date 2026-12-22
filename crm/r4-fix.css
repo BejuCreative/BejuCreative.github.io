@@ -59,3 +59,13 @@
 
 /* r10 QA: on a phone, focus scrolled into view (Tab through a list) stopped under the fixed bottom tab bar (#tabs, about 65 px + the safe area) */
 @media (max-width:600px){html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
+
+/* 12-22 phone check: titles in lists take two lines instead of "Ben Kump · L…"; the date goes under the text; long lists fold (phone.js) */
+.fold-x{display:none!important}
+.fold-m{display:block;width:100%;min-height:44px;margin:12px 0 0;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ds-ink);font:inherit;font-weight:500;cursor:pointer}
+@media (max-width:600px){
+  #spage .ds-row-t{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+  #spage .ds-row.is-4{grid-template-columns:auto minmax(0,1fr) auto}
+  #spage .ds-row.is-4>.r4-kc{grid-column:2;grid-row:2;justify-self:start}
+  #spage .ds-row.is-4>.ds-row-end{grid-column:3;grid-row:1}
+}

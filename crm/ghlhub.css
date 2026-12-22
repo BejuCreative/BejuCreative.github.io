@@ -35,3 +35,4 @@
 .gx-chip{font-size:var(--ds-fs-xs);padding:3px 10px;border-radius:var(--ds-r-pill);background:var(--ds-card-2);box-shadow:var(--ds-ring);color:var(--ds-ink-2)} .gx-chip b{margin-left:4px}
 .gx-foot{text-align:center} .gx-foot a{color:var(--ds-accent)}
 @media (max-width:900px){.gx-2{grid-template-columns:1fr}}
+.gx-alert details{margin-top:8px}.gx-alert summary{min-height:32px;cursor:pointer;color:var(--ds-risk-ink);font-weight:500}
