@@ -120,8 +120,15 @@ const dbNext = () => { for (;;) { const q = DB_Q[0].length && DB_ON <= DB_MAX ? 
 const dbDrop = () => DB_Q[1].splice(0).forEach(x => x.no(new Error("The database is busy")));
 async function dbFetch(input, init = {}) {
   const url = String((input && input.url) || input), m = String(init.method || "GET").toUpperCase();
-  if (!url.includes("/rest/v1/") || !(m === "GET" || m === "HEAD" || DB_READS.test(url))) return fetch(input, init);
-  const line = Date.now() - DB_CLICK < 1500 && RAW ? 0 : 1;
+  if (!url.includes("/rest/v1/")) return fetch(input, init);
+  if (!(m === "GET" || m === "HEAD" || DB_READS.test(url))) {   // a save: from now on this tab reads what it touched live
+    const r = await fetch(input, init); btSaved(url.split("/rest/v1/")[1].split("?")[0]); return r;
+  }
+  const line = Date.now() - DB_CLICK < 1500 && RAW ? 0 : 1, q = BT_ON && btParse(url, m, init);
+  if (q) { const r = await btAsk(q, init, line); if (r) return r; }   // answered together with the others of this moment
+  return dbSend(input, init, line);
+}
+async function dbSend(input, init, line) {
   for (let i = 0; ; i++) {
     await new Promise((ok, no) => { DB_Q[line].push({ ok, no }); dbNext(); });
     let r;
@@ -130,6 +137,53 @@ async function dbFetch(input, init = {}) {
     if (r.status !== 503 || i >= DB_AGAIN.length || (init.signal && init.signal.aborted)) return r;
     await new Promise(ok => setTimeout(ok, DB_AGAIN[i] * (1 + Math.random() / 2)));
   }
+}
+/* 12-22: opening Today took 48-126 requests. All reads of the same moment now travel as ONE (crm_batch in the database: the same rows, the same
+   rights, one after the other). The slow views come ready-made from crm_cache, at most a minute old. A read it can't express, or that fails
+   there, goes the old way by itself. ?batch=0 in the address switches it off. */
+let BT_ON = !/[?&]batch=0/.test(location.search), BT = [[], []], BT_T = [null, null];
+const BT_MAX = 25, BT_OPS = /^(eq|neq|gt|gte|lt|lte)\.(.*)$/s, BT_COL = /^[a-z_][a-z0-9_]*$/, BT_SAVED = new Map();   // BT_SAVED: table (or "*") -> when this tab last wrote to it: its reads go live, not ready-made, for 2 minutes
+const BT_VIEWS = new Set(["lead_stage", "lead_next_step", "pipeline_forecast", "big_deals_v2", "fu_state", "needs_attention", "order_progress", "form_leads_v2", "call_states"]);
+const btSaved = t => { if (!/^rpc\/(push_sub_save|crm_mark_all_read|crm_batch)$/.test(t)) BT_SAVED.set(t.startsWith("rpc/") ? "*" : t, Date.now()); };
+function btParse(url, m, init) {   // PostgREST address -> what crm_batch understands, or null = the old way
+  if (init.signal) return null;
+  const u = new URL(url), t = u.pathname.split("/rest/v1/")[1] || "", h = new Headers(init.headers || {});
+  if (t.startsWith("rpc/")) { const b = init.body; return m === "POST" && DB_READS.test(url) && (!b || b === "{}") ? { r: t.slice(4) } : null; }
+  const n = m === "HEAD" && h.get("Prefer") === "count=exact";   // only the number of rows
+  if (!(n || (m === "GET" && !h.get("Prefer"))) || !BT_COL.test(t) || h.get("Range") || !/^(application\/json|\*\/\*)?$/.test(h.get("Accept") || "") || (h.get("Accept-Profile") || "public") !== "public") return null;
+  const q = { t, s: null, f: [], o: [], l: 1000, k: 0 }; if (n) q.c = true;
+  for (const [k, v] of u.searchParams) {
+    if (k === "select") { if (v !== "*") { q.s = v.split(","); if (!q.s.every(c => BT_COL.test(c))) return null; } }
+    else if (k === "limit") q.l = +v; else if (k === "offset") q.k = +v;
+    else if (k === "order") { for (const x of v.split(",")) { const [c, d = "asc", n] = x.split("."); if (!BT_COL.test(c) || !/^(asc|desc)$/.test(d) || (n && !/^nulls(first|last)$/.test(n))) return null; q.o.push([c, d, n ? n.slice(5) : null]); } }
+    else if (k === "or") { const l = /^\(([^"()\\]+)\)$/.exec(v), c = l && l[1].split(",").map(x => { const i = x.indexOf("."); return btCond(x.slice(0, i), x.slice(i + 1)); }); if (!c || !c.every(Boolean)) return null; q.f.push(["or", c]); }
+    else { const c = btCond(k, v); if (!c) return null; q.f.push(c); }
+  }
+  return q;
+}
+function btCond(k, v) {
+  if (!BT_COL.test(k) || k === "and" || k === "not") return null;
+  if (v === "is.null") return [k, "null"]; if (v === "not.is.null") return [k, "notnull"];
+  const op = BT_OPS.exec(v), l = /^in\.\(([^"()\\]+)\)$/.exec(v); return op ? [k, op[1], op[2]] : l ? [k, "in", l[1].split(",")] : null;
+}
+function btAsk(q, init, line) {
+  return new Promise((ok, no) => {
+    const L = BT[line]; L.push({ q, init, ok, no });
+    if (L.length >= BT_MAX) btGo(line); else if (!BT_T[line]) BT_T[line] = setTimeout(btGo, 15, line);
+  });
+}
+async function btGo(line) {
+  clearTimeout(BT_T[line]); BT_T[line] = null; const L = BT[line].splice(0); if (!L.length) return;
+  if (L.length === 1 && !L[0].q.r && !BT_VIEWS.has(L[0].q.t)) return L[0].ok(null);   // one small read alone: nothing to gain
+  const old = Date.now() - 120000, fresh = [...BT_SAVED].filter(([, at]) => at > old).map(([t]) => t);
+  try {
+    const h = new Headers(L[0].init.headers || {}); h.set("Content-Type", "application/json"); h.set("Accept", "application/json"); h.delete("Prefer");
+    const r = await dbSend(CFG.supabaseUrl + "/rest/v1/rpc/crm_batch", { method: "POST", headers: h, body: JSON.stringify({ p_reads: L.map(x => x.q), p_fresh: fresh }) }, line);
+    if (r.status === 404 || r.status === 400) { BT_ON = false; return L.forEach(x => x.ok(null)); }   // crm_batch isn't there: the old way until the next reload
+    if (!r.ok) { const t = await r.text(); return L.forEach(x => x.ok(new Response(t, { status: r.status, statusText: r.statusText, headers: { "Content-Type": "application/json" } }))); }   // busy or refused: the same answer for everyone, not 25 new reads
+    const d = await r.json();
+    L.forEach((x, i) => { const a = d[i]; x.ok(a && "n" in a ? new Response(null, { status: 200, headers: { "Content-Range": "*/" + a.n } }) : a && "d" in a ? new Response(JSON.stringify(a.d), { status: 200, headers: { "Content-Type": "application/json" } }) : null); });
+  } catch (e) { L.forEach(x => x.no(e)); }
 }
 const must = async p => { const { data, error } = await p; if (error) throw error; return data; };
 /* 12-06 audit (e.g. a 2-month price billed every 2 months = half of it a month): a subscription's MONTHLY value. Stripe's interval says "month" for a 2-month

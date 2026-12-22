@@ -31,6 +31,7 @@ test('at most 5 reads at once, in order; saves never wait; a 503 read is asked a
   const { w, seen, boot } = page({ profile: async () => ({ data: null }), session: false });
   try {
     let on = 0, peak = 0, busy = 2; const order = [], open = [];
+    w.history.replaceState(null, '', '?batch=0');   // the line itself, without the one-request way (batch.test.cjs)
     w.fetch = async (u, i) => { const x = String(u); if (x.includes('save')) { order.push('save'); return { status: 503 }; }
       if (x.includes('busy')) return { status: busy-- > 0 ? 503 : 200 };
       if (x.includes('dead')) throw new TypeError('network');
