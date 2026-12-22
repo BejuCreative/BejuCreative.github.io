@@ -63,11 +63,11 @@ function leftOf(c) {
   const v = c.videos || {};
   if (isLost(c)) return { txt: "—", tone: "", why: "Not a client now" };
   if (v.owed == null || v.paid == null) return { txt: "Size unknown", tone: "missing", why: "The order has no video count" };   // no size = no owed number, never a fake 0
-  if (!v.period_open) return { txt: v.owed > 0 ? `${nf.format(v.owed)} to make, ended` : "Period ended", tone: v.owed > 0 ? "watch" : "missing", why: "This paid period is over" };
-  if (v.late > 0) return { txt: `${nf.format(v.owed)} to make`, tone: "risk", late: v.late };
-  return { txt: v.owed > 0 ? `${nf.format(v.owed)} to make` : "All made", tone: v.owed > 0 ? "" : "ok" };
+  if (!v.period_open) return { txt: v.owed > 0 ? `${W.BEJU_METRICS.leftTxt(v.owed, v.made_not_sent)}, ended` : "Period ended", tone: v.owed > 0 ? "watch" : "missing", why: "This paid period is over" };
+  if (v.late > 0) return { txt: W.BEJU_METRICS.leftTxt(v.owed, v.made_not_sent), tone: "risk", late: v.late };
+  return { txt: v.owed > 0 ? W.BEJU_METRICS.leftTxt(v.owed, v.made_not_sent) : "All delivered", tone: v.owed > 0 ? "" : "ok" };
 }
-/* 12-22 HUB: the build state shows only beside a real "to make" number */
+/* 12-22 HUB: the build state shows only beside a real "left to deliver" number */
 const bsOf = c => !isLost(c) && (c.videos || {}).owed > 0 && (c.videos || {}).paid != null ? c._bs : null;
 const bsPill = b => b ? `<span class="ds-pill c4-bs" data-tone="${b.tone}" title="${esc(b.src || "No state on this order yet: read the client's emails before you build")}">${esc(b.txt)}${b.on ? ` · ${esc(b.on)}` : ""}</span>` : "";
 function renewOf(c) {
@@ -177,6 +177,7 @@ function listInner(L) {
 function headlines(L) {
   const known = v => v.owed != null && v.paid != null, act = L.filter(c => !isLost(c)), open = act.filter(c => (c.videos || {}).period_open && known(c.videos || {}));
   const owed = open.reduce((s, c) => s + c.videos.owed, 0), unk = act.filter(c => (c.videos || {}).period_open && !known(c.videos || {})).length;
+  const wait = open.reduce((s, c) => s + (c.videos.owed > 0 ? +c.videos.made_not_sent || 0 : 0), 0);
   const late = open.reduce((s, c) => s + (c.videos.late || 0), 0);   // r8 #36: the same open periods as owed
   const ren = act.filter(c => c.renewal && !c.renewal.term && !c.renewal.cancel_at_period_end && c.renewal.days_left != null && c.renewal.days_left <= 14), renSum = sumCur(ren);
   const attn = act.filter(c => inStage(c, "attn")).length;
@@ -186,7 +187,7 @@ function headlines(L) {
       : `<button type="button" class="ds-card ds-headline is-link c4-hl" data-tone="${tone}" data-c4go="${act}" data-tilt="3">${inner}</button>`; };
   return `<div class="ds-hrow c4-hrow"${FIRST ? " data-stagger" : ""}>
     ${hl("accent", "users", "Active clients", nf.format(act.length), "c4.active", `${nf.format(act.filter(c => c.renewal).length)} on a subscription`, "active")}
-    ${hl(late ? "risk" : "info", "video", "Videos still to make", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
+    ${hl(late ? "risk" : "info", "video", "Videos left to deliver", nf.format(owed), "c4.owed", late ? `${nf.format(late)} late` : wait ? `${nf.format(wait)} made, not sent` : unk ? `${nf.format(unk)} with unknown size` : "Open periods only", "left")}
     ${hl("money", "renew", "Renewals in 14 days", nf.format(ren.length), "c4.ren", ren.length ? `${esc(renSum)} to charge` : "None due", "renewals")}
     ${hl(attn ? "risk" : "ok", "alert", "Need attention", nf.format(attn), "c4.attn", "Flags or at-risk mood", "attn")}
   </div>`;
@@ -320,22 +321,23 @@ function moodHtml(c) {
 function videosHtml(c) {
   const v0 = c.videos || {}, paid = v0.paid, k = (x) => x == null ? `<b class="ds-missing">—</b>` : `<b>${nf.format(x)}</b>`;
   /* r9 #11: a posted video was sent, so Sent shows at least Posted (display only; owed keeps the server's numbers) */
-  const raise = v0.sent != null && v0.posted != null && v0.posted > v0.sent, v = raise ? Object.assign({}, v0, { sent: v0.posted }) : v0;
+  const raise = v0.sent != null && v0.posted != null && v0.posted > v0.sent, wait = paid && v0.owed > 0 ? +v0.made_not_sent || 0 : 0,
+    v = Object.assign({}, v0, raise ? { sent: v0.posted } : {}, paid && v0.owed > 0 ? { built: Math.max(v0.built || 0, paid - v0.owed + wait) } : {});   // 12-22: Made counts the finished ones that wait
   const pct = x => paid ? Math.max(0, Math.min(100, Math.round(100 * (x || 0) / paid))) : 0;
   /* r10 #24: the bar is this period only. Sent (the board count can hold earlier periods) never draws past Built or Paid, and the videos
      still to make (the same owed number as the line below) are a red share on the right, so 2 late never looks 100% done */
-  const sentBar = v.sent == null ? null : Math.max(v.posted || 0, Math.min(v.sent, v.built != null ? v.built : paid)), miss = paid && v.owed > 0 ? Math.min(v.owed, paid) : 0;
+  const sentBar = v.sent == null ? null : Math.max(v.posted || 0, Math.min(v.sent, paid && v.owed > 0 ? Math.max(0, paid - v.owed) : v.built != null ? v.built : paid)), miss = paid && v.owed > wait ? Math.min(v.owed - wait, paid) : 0;
   const per = v.period_start || v.period_end ? `${dd(v.period_start)} to ${dd(v.period_end)}` : "No paid period on record";
   const pf = c._platforms.length && v.posted > 0 ? `<span class="ds-logos">${c._platforms.slice(0, 5).map(p => LOGO(p, 14)).join("")}</span>` : "";
   return `<section class="c4-sec"><header class="c4-sec-h"><i class="ds-ico sm" data-tone="accent">${I("video")}</i><h3>Videos this period</h3>${!v.period_open && (v.period_start || v.period_end) ? `<span class="ds-pill" data-tone="neutral">Ended</span>` : ""}${v.late ? `<span class="ds-pill" data-tone="risk">${nf.format(v.late)} late</span>` : ""}</header>
     <p class="c4-per">${esc(per)}</p>
-    <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Built</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
-    ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} built, ${v.sent ?? "unknown"} sent, ${v.posted ?? "unknown"} posted of ${paid} paid${miss ? `, ${miss} still to make` : ""}`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(sentBar)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i>${miss ? `<i class="c4-vb-m" data-w="${pct(miss)}"></i>` : ""}</div>
-      <p class="c4-vleg"><span class="c4-k b"></span>Built <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted${miss ? ` <span class="c4-k m"></span>Still to make` : ""}</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
+    <div class="c4-vstats"><span>${k(paid)}<small>Paid</small></span><span>${k(v.built)}<small>Made</small></span><span>${k(v.sent)}<small>Sent</small></span><span>${k(v.posted)}<small>Posted ${pf}</small></span></div>
+    ${paid ? `<div class="c4-vbar" role="img" aria-label="${esc(`${v.built ?? "unknown"} made, ${v.sent ?? "unknown"} sent, ${v.posted ?? "unknown"} posted of ${paid} paid${miss ? `, ${miss} still to make` : ""}`)}"><i class="c4-vb-b" data-w="${pct(v.built)}"></i><i class="c4-vb-s" data-w="${pct(sentBar)}"></i><i class="c4-vb-p" data-w="${pct(v.posted)}"></i>${miss ? `<i class="c4-vb-m" data-w="${pct(miss)}"></i>` : ""}</div>
+      <p class="c4-vleg"><span class="c4-k b"></span>Made <span class="c4-k s"></span>Sent <span class="c4-k p"></span>Posted${miss ? ` <span class="c4-k m"></span>Still to make` : ""}</p>` : `<p class="c4-note">${paid == null && !isLost(c) ? "The order has no video count, so we cannot say how many are owed." : "No paid videos in this period."}</p>`}
     ${!raise && v.sent != null && paid != null && v.sent > paid ? `<p class="c4-note"><span class="ds-pill" data-tone="watch">${I("alert")}Sent ${nf.format(v.sent)} &gt; paid ${nf.format(paid)}</span> The bar stops at paid. Sent is the board count: it can include videos from earlier periods.</p>`
       : !raise && v.sent != null && v.built != null && v.sent > v.built ? `<p class="c4-note">Sent is the board count. It can include videos from earlier periods.</p>` : ""}
     ${raise ? `<p class="c4-note">Sent counts the ${nf.format(v0.posted)} posted videos. The board had ${nf.format(v0.sent)}.</p>` : ""}
-    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> ${v.owed === 1 ? "video" : "videos"} still to make${v.built != null ? ` <small>(open videos on the video list)</small>` : v0.sent != null ? ` <small>(paid ${nf.format(paid)} minus sent ${nf.format(v0.sent)})</small>` : ""}${v.period_open ? "" : " (period ended)"}</p>${bsOf(c) ? `<p class="c4-note c4-bs-d">${bsPill(bsOf(c))} ${esc(bsOf(c).src || "No state on this order yet. Read the client's emails before you build.")}</p>` : ""}` : ""}
+    ${paid && v.owed != null ? `<p class="c4-left-big"><b>${nf.format(v.owed)}</b> left to deliver${wait ? ` · ${nf.format(wait)} made, not sent` : ""}${v.period_open ? "" : " (period ended)"}</p>${bsOf(c) ? `<p class="c4-note c4-bs-d">${bsPill(bsOf(c))} ${esc(bsOf(c).src || "No state on this order yet. Read the client's emails before you build.")}</p>` : ""}` : ""}
     ${sizeHtml(c)}
   </section>`;
 }
@@ -348,7 +350,7 @@ function sizeHtml(c) {
   return `<div class="ds-plus c4-sset" data-keep>
       <button type="button" class="ds-plus-btn" aria-expanded="false">${I("edit")}${c.videos.paid == null ? "Set the video count" : "Fix the video count"}</button>
       <div class="ds-plus-body"><form class="c4-sform" id="c4-sform" data-ord="${esc(ord)}" novalidate>
-        <label class="ds-field">${I("video")}<input name="n" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="${esc(sizePh(ord, c.videos.paid))}" aria-label="Videos paid on order ${esc(ord)}"></label>
+        <label class="ds-field">${I("video")}<input name="n" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="${esc(sizePh(ord, c.videos.order_ids.length > 1 ? null : c.videos.paid))}" aria-label="Videos paid on order ${esc(ord)}"></label>
         <div class="c4-mform-f"><span class="c4-mmsg" id="c4-smsg" role="status"></span><button type="submit" class="ds-btn is-primary sm">Save</button></div>
       </form></div>
     </div>`;
@@ -362,12 +364,11 @@ async function saveSize(form) {
     const A = API || W.BEJU_CRM_API, r = await A.sb().rpc("crm_order_set", { p_id: ord, p_shorts: n });
     if (r.error) throw r.error;
     form.reset(); form.elements.n.placeholder = sizePh(ord, n);
-    /* show the new size now (the live refresh confirms it later). owed follows the server rule (crm_client_journey):
-       with a video list it is the open videos (the size does not change it); without one it is paid - sent, never below 0. */
+    /* 12-22: read the numbers back from the server, never work them out here (one rule, in order_progress) */
+    const J = await A.sb().rpc("crm_client_journey"), srv = J.error ? null : (J.data || []).find(x => x.id === id);
     const c = CUR && CUR.list.find(x => x.id === id);
-    if (c && c.videos) {
-      const v = c.videos; v.paid = n;
-      if (v.built == null) v.owed = v.sent != null ? Math.max(0, n - v.sent) : null;
+    if (c && c.videos && srv && srv.videos) {
+      Object.assign(c.videos, srv.videos);
       const sec = form.closest(".c4-sec"), tmp = D.createElement("div"); tmp.innerHTML = videosHtml(c);
       const fresh = tmp.firstElementChild, keep = form.closest(".c4-sset"), slot = fresh.querySelector(".c4-sset");
       if (sec && keep && slot && sec.isConnected) { slot.replaceWith(keep); sec.replaceWith(fresh); setBars(fresh); const lb = keep.querySelector(".ds-plus-btn"); if (lb) lb.innerHTML = `${I("edit")}Fix the video count`; }
@@ -375,7 +376,7 @@ async function saveSize(form) {
       if (r) { const t = D.createElement("ul"); t.innerHTML = row(c, true); r.replaceWith(t.firstElementChild); filterQ(root); }
       const hr = root && !LIST_OFF(root.querySelector(".c4")) && root.querySelector(".c4-hrow"); if (hr) { const t = D.createElement("div"); t.innerHTML = headlines(CUR.list); hr.replaceWith(t.firstElementChild); }
     }
-    msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos.`;
+    msg.classList.add("is-ok"); msg.textContent = `Saved: order #${ord} = ${n} videos.${srv ? "" : " Reload to see the new count."}`;
     MO() && MO().successCheck && MO().successCheck(msg);
   } catch (e) {
     msg.textContent = `Couldn't save: ${String(e && e.message || e).slice(0, 120)}`;

@@ -169,13 +169,15 @@ function mrr(retainers) {
 }
 
 /* ---------- 12-19 round 4 (SIMAS "videos left is wrong"): videos OWED, one rule for every screen. ----------
-   owed = quota of the current paid period (the order) − built in that period; built = the higher of Drive videos in the order folder and
-   done video obligations of the order's payment. A monthly order that a newer monthly order replaced is not current (e.g. an order of 60 + the
+   owed = quota of the current paid period (the order) − DELIVERED in that period. 12-22 (Hub): delivered = sent to the client, with proof
+   (order_progress.delivered; the rpc reads it). A finished video that waits on the board is "made, not sent" and stays in the number left. A monthly order that a newer monthly order replaced is not current (e.g. an order of 60 + the
    20 left on order 67, so 67 must not count again). A MONTHLY order whose period ended with no newer one is not current either: its rest goes to
    `ended` (its own number, never mixed in). A one-off pack stays current until done. Unknown size = unknown (never a fake 0).
    check = open video obligations of the order's payment; it must equal owed when the payment has video obligations (a mismatch = the order's
    size or the obligations are wrong; e.g. size 6 vs 15 obligations). rows = rpc crm_client_owed (one per open / paused started order).
    Returns { [client_id]: { owed, ended, unknown, built, quota, mismatch, orders: [...] } }. No rows = {} (the page shows "—"). */
+/* the one sentence for it, on every screen: "180 left to deliver · 13 made, not sent" */
+const leftTxt = (left, made) => `${Number(left).toLocaleString("en-US")} left to deliver${left > 0 && made > 0 ? ` · ${Number(made).toLocaleString("en-US")} made, not sent` : ""}`;
 function owedRow(r) {
   const q = r.quota == null ? null : +r.quota, built = Math.max(+r.built_drive || 0, +r.built_done || 0), owed = q == null ? null : Math.max(0, q - built);
   const hasObl = (+r.built_done || 0) + (+r.open_videos || 0) > 0;
@@ -234,7 +236,7 @@ function ops(S, now, opt) {
   orders.forEach(r => { const left = r.left_to_deliver == null ? null : +r.left_to_deliver, del = +r.delivered || 0;
     let stage = null;
     if (r.status === "complete" || (r.status === "open" && left === 0 && del > 0)) { if (now - t(r.last_delivery_at || r.period_end) <= DONE_DAYS * DAYMS) stage = "delivered"; }
-    else if (r.status === "open" || r.status === "paused") stage = del > 0 ? "production" : "paid";
+    else if (r.status === "open" || r.status === "paused") stage = del > 0 || +r.made_not_sent > 0 ? "production" : "paid";
     if (!stage) return;
     const c = byId[r.client_id] || {};
     cards.push({ id: "order:" + r.id, stage, title: c.name || r.client || "Client", clientId: r.client_id || null, kind: r.kind, bought: r.bought, delivered: del, left, paused: r.status === "paused",
@@ -281,7 +283,7 @@ function ops(S, now, opt) {
   const per = clients.map(c => { const em = new Set((c.emails || []).map(lc)), mine = x => x.client_id === c.id;
     const ord = orders.filter(r => mine(r) && (r.status === "open" || r.status === "paused")), ob = open.filter(mine), cp = pays.filter(p => mine(p) || (!p.client_id && em.has(lc(p.email))));
     const ret = (M ? M.live : []).filter(r => em.has(lc(r.email))), ow = OW[c.id] || null;
-    return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: ow ? ow.owed : 0, leftKnown: !!ow && ow.orders.some(x => x.owed != null && !x.ended), leftUnknown: ow ? ow.unknown : 0, leftEnded: ow ? ow.ended : 0, owed: ow, orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
+    return { id: c.id, name: c.name || "Client", show: c.show || "", emails: [...em], left: ow ? ow.owed : 0, leftKnown: !!ow && ow.orders.some(x => x.owed != null && !x.ended), leftUnknown: ow ? ow.unknown : 0, leftEnded: ow ? ow.ended : 0, made: ow ? sum(ord.filter(r => ow.orders.some(x => x.id === r.id && x.owed > 0 && !x.ended)), r => r.made_not_sent) : 0, owed: ow, orders: ord.length, late: ob.filter(x => x.due_at && t(x.due_at) < now).length,
       next: ob.filter(x => x.due_at).sort((a, b) => t(a.due_at) - t(b.due_at))[0] || null, monthly: sum(ret.filter(usdOnly), monthlyOf), paid: sum(cp.filter(usdOnly), p => p.amount), lastPaid: cp.reduce((m, p) => Math.max(m, t(p.paid_at)), 0) }; })
     .sort((a, b) => b.late - a.late || (a.next ? t(a.next.due_at) : Infinity) - (b.next ? t(b.next.due_at) : Infinity) || b.lastPaid - a.lastPaid);
   /* calendar: calls (booked), posting slots, delivery dates (video obligations), renewals; late items first */
@@ -321,6 +323,6 @@ function buildState(rows) {
 }
 
 const api = { STALE_X, INTERVAL_MIN, ageText, hhmm, freshness, freshest, combine, oldestAsOf, DEPS, parseTarget, streak, positives, positivesBetween, inboxStats, sentToday, newLeadsToday, mergeSeries,
-  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, owedRow, owedByClient, buildState, STAGES, SAMPLE_OUT, ops };
+  SAMPLE_LIVE, sampleLive, sampleLate, samplesDue, moneyIn, monthlyOf, retLive, retEnding, mrr, leftTxt, owedRow, owedByClient, buildState, STAGES, SAMPLE_OUT, ops };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.BEJU_METRICS = api;
 })(typeof window !== "undefined" ? window : globalThis);

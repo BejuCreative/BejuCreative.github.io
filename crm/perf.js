@@ -87,7 +87,7 @@ async function load1(api) {
     q("client_accounts", null, "email,platform,handle,url,followers,posts_count,updated_at,source,followers_rounded"), q("v_perf_share"),
     q("link_suggestions", x => x.eq("status", "open"), "id,client_email,delivery_id"), q("report_clients", x => x.eq("active", true)),
     q("client_reports", x => x.neq("status", "internal").order("week", { ascending: false })), q("v_perf_post_deltas"), q("v_perf_client_deltas"), q("v_perf_reads"),
-    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered"), q("clients", null, "id,emails"), q("ghl_published", null, "platform,post_id,client_email,parent_id,client_item_id,file_name,title,url,published_at")]);
+    q("client_items", null, "id,client_id,client_name,batch_key,title,status,kind,sent_at,approved_at,status_at"), q("order_progress", x => x.eq("status", "open").order("opened_at"), "id,client_id,kind,status,bought,folder,opened_at,period_end,delivered,made"), q("clients", null, "id,emails"), q("ghl_published", null, "platform,post_id,client_email,parent_id,client_item_id,file_name,title,url,published_at")]);
   if (!cl) throw Object.assign(new Error(`The performance data can't be read (v_perf_clients: ${ERRS.v_perf_clients || "unknown error"}). Press Try again.`), { emptyRead: true, readErr: true });   // r4: an expired token also lands here: load() refreshes it and reads once more
   /* 12-19: every read came back empty with no error = the database does not see a founder (wrong account, or signed in without the
      2-step code: is_admin() needs it). Say so; never show a calm page of zeros. */
@@ -108,7 +108,7 @@ function shared(x, email) {
   const CB = window.BEJU_CLIENT_BOARD; if (!x.items || !CB || !CB.madeOf) return null;
   const c = x.cls.find(r => (r.emails || []).some(e => A.lc(e) === email)); if (!c) return null;
   const its = x.items.filter(i => String(i.client_id) === String(c.id)), os = x.ords.filter(o => String(o.client_id) === String(c.id));
-  const done = o => { const n = CB.orderDone(x.items, o); return n == null ? +o.delivered || 0 : n; };
+  const done = o => { const n = CB.orderDone(x.items, o); return n == null ? +(o.made ?? o.delivered) || 0 : n; };
   const mo = os.filter(o => o.kind === "monthly" && o.bought != null).pop(), pk = os.filter(o => o.kind !== "monthly" && o.bought != null);
   const plan = mo ? { made: done(mo), total: +mo.bought, cycle: true } : pk.length ? { made: pk.reduce((a, o) => a + Math.min(done(o), +o.bought), 0), total: pk.reduce((a, o) => a + +o.bought, 0) } : null;
   return { made: CB.madeOf(its), plan };

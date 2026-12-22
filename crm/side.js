@@ -885,7 +885,7 @@ async function loadClients() {
   const prio = {}; notes.slice().sort((a, b) => ((a.noted_at || "") + (a.created_at || "")).localeCompare((b.noted_at || "") + (b.created_at || ""))).forEach(n => { prio[lc(n.lead_email)] = n.note; });
   const CB = window.BEJU_CLIENT_BOARD;
   if (CB) await CB.load(API);   // the delivery board's rows (client_items) and hold_sends; a missing table = a calm empty board. 12-06: read first, its count is the orders' "done"
-  const IT = CB && CB.items ? CB.items() : null, doneOf = o => { const n = IT && CB.orderDone ? CB.orderDone(IT, o) : null; return n == null ? +o.delivered || 0 : n; };
+  const IT = CB && CB.items ? CB.items() : null, doneOf = o => { const n = IT && CB.orderDone ? CB.orderDone(IT, o) : null; return n == null ? +(o.made ?? o.delivered) || 0 : n; };
   const uniq = vs => { const k = new Set(); vs.forEach(v => { const mm = /Short\s*(\d+)/i.exec(v.title || ""); k.add(mm ? (v.order_name || "") + "#" + mm[1] : v.id); }); return k.size; };
   const list = clients.map(c => {
     const es = (c.emails || []).map(lc), r = es.map(e => ret[e]).find(Boolean) || null, vs = vids[c.id] || [], last = vs.reduce((x, v) => v.delivered_at > x ? v.delivered_at : x, "");
@@ -898,7 +898,7 @@ async function loadClients() {
     const waitRow = pipe.find(q => mine(q) && /wait|their ok|on ok\b|approv|footage|awaiting|\bsends\b|next episode|check-?in sent|only if .{0,20}write|until (he|she|they)/i.test(q.next_action || "")), waiting = waitRow ? String(waitRow.next_action).slice(0, 120) : "";
     /* 11-19 late (Simas): a past client's open pack is not "in progress"; a next action that says "parked" is Parked, not waiting. */
     const parked = pipe.some(q => mine(q) && /\bparked\b/i.test(q.next_action || ""));
-    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), led: +o.delivered || 0, revised: +o.revised || 0, inrev: +o.in_revision || 0,
+    const all0 = (cOrd[c.id] || []).map(o => ({ id: o.id, name: ordName(o), kind: o.kind, status: o.status, bought: o.bought, done: doneOf(o), led: +(o.made ?? o.delivered) || 0, revised: +o.revised || 0, inrev: +o.in_revision || 0,
       exp: o.expected_by_now, last: o.last_delivery_at ? dayOf(o.last_delivery_at) : "", opened: o.opened_at, end: o.period_end, folder: o.folder || "" }));
     all0.forEach(o => { o.st = o.status === "complete" ? "finished" : o.status !== "open" ? o.status : cat === "past" ? "past" : o.kind === "custom" ? "custom" : o.bought == null ? "unknown" : parked ? "parked" : waiting ? "waiting" : o.done === 0 ? "notstarted" : "progress"; });
     const packs = all0.filter(o => o.status !== "legacy"), legacy = all0.filter(o => o.status === "legacy" && (o.folder || o.bought != null || o.done));

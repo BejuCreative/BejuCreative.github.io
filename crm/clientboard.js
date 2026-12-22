@@ -170,10 +170,10 @@ function batchFor(items, o) {
 }
 /* SIMAS 12-20: a monthly order without its own folder counts every finished Short made in its PAID window [paid day, period end),
    whole UTC days, samples out (e.g. one 80-Short cycle spans many batches). An order with a folder counts that folder's batch only. */
-/* 12-22: never lower than order_progress.delivered (the proof ledger or the folder's files, whichever is higher): an order whose videos sit in
+/* 12-22: "made", so never lower than order_progress.made (the proof ledger or the folder's files, whichever is higher): an order whose videos sit in
    several folders is only complete there. Samples and "(clean)" files are never an order's Shorts. */
 function orderDone(items, o) {
-  const s = ms(o.opened_at), e = ms(o.period_end), led = +o.delivered || 0;
+  const s = ms(o.opened_at), e = ms(o.period_end), led = +(o.made ?? o.delivered) || 0;
   const mine = (items || []).filter(i => String(i.client_id) === String(o.client_id) && !/\bsample\b|\(clean\)/i.test(i.title || ""));
   if (o.kind === "monthly" && !o.folder && s && e) {
     const s0 = Math.floor(s / 864e5) * 864e5, e0 = Math.floor(e / 864e5) * 864e5;

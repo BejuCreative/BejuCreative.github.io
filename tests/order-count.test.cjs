@@ -49,3 +49,19 @@ test("Delivered this month: one per Short, not one per version or file; the plan
   assert.equal(S({ ...c, vids: [v("A - Short 1")] }, [i("A - Short 2")]).done, 2, "one in Drive, another on the board");
   assert.equal(S({ ...c, plan: { shorts: 15, done: 1, start: "2026-01-01" } }, []).done, 1);
 });
+
+/* 12-22 (Hub): delivered = sent with proof; a finished video that waits is "made, not sent" and stays in the number left. */
+const MX = require("../crm/metrics.js");
+test("left to deliver and made, not sent: one sentence, one rule", () => {
+  assert.equal(MX.leftTxt(180, 13), "180 left to deliver · 13 made, not sent");
+  assert.equal(MX.leftTxt(4, 0), "4 left to deliver");
+  assert.equal(MX.leftTxt(0, 3), "0 left to deliver");
+  const now = Date.now(), at = new Date(now - 864e5).toISOString(), end = new Date(now + 60 * 864e5).toISOString();
+  const o = MX.ops({ clients: [{ id: "c", name: "A", emails: [] }], orders: [{ id: 1, client_id: "c", status: "open", kind: "monthly", bought: 180, delivered: 0, left_to_deliver: 180, made_not_sent: 13, opened_at: at, period_end: end }],
+    owed: [{ order_id: 1, client_id: "c", kind: "monthly", status: "open", quota: 180, built_drive: 0, built_done: 0, open_videos: 180, opened_at: at, period_end: end, superseded: false, period_over: false }], payments: [], retainers: [], obligations: [], replies: [], goes: [], pipeline: [], scopes: [], calls: [], leadStage: [] },
+    now, { dayOf: t => new Date(t).toISOString().slice(0, 10), startToday: now - 1e6, endToday: now + 1e6, goal: 1 });
+  assert.deepEqual([o.clients[0].left, o.clients[0].made, o.cards.find(c => c.id === "order:1").stage], [180, 13, "production"]);
+});
+test("the made count keeps the finished ones that wait", () => {
+  assert.equal(CB.orderDone([it("A - Short 1")], { ...ord, delivered: 0, made: 13 }), 13);
+});

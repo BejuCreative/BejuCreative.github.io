@@ -68,7 +68,7 @@ async function readSnap(A) {
   const sb = A.sb(), now = Date.now(), d30 = new Date(now - 30 * DAY).toISOString(), from = new Date(vStart(vDate(now)) - DAY).toISOString();
   const [clients, orders, payments, retainers, scopes, oblOpen, oblRecent, calls, leadStage, pipeline, approvals, drafts, fathom, inboxDay, push, owed, scopeItems, fxCalls, promises, calls15, callTasks, syncOut, readyLeads] = await Promise.all([
     A.all("clients", "id,name,emails,show,drive_folder,notes,plan,ghl_contact_id,archived_at"),
-    A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,opened_at,period_end,last_delivery_at,expected_by_now,folder,build_state,build_state_on,build_state_src", q => q.neq("status", "legacy")),
+    A.all("order_progress", "id,client_id,client,kind,status,bought,delivered,left_to_deliver,made_not_sent,opened_at,period_end,last_delivery_at,expected_by_now,folder,build_state,build_state_on,build_state_src", q => q.neq("status", "legacy")),
     A.all("payments", "id,client_id,email,payer_name,amount,currency,package,paid_at,refunded,note,source,voided_at"),
     A.all("retainers", "id,email,name,amount,currency,interval,interval_count,status,started_at,current_period_end,cancel_at_period_end,invoices_paid,monthly_usd"),
     A.all("scopes", "slug,client,email,offer,amount,currency,monthly,sent_at,paid_at,status,url"),
@@ -523,8 +523,8 @@ let CL_Q = "", CL_PAST = false;   /* 12-19 wave 2: Past clients folded by defaul
 function viewClients(S) {
   const o = model(S);
   const row = c => `<a class="rl-crow" href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}" data-q="${esc(lc(c.name + " " + c.show + " " + c.emails.join(" ")))}">
-    <span class="rl-av">${esc(initials(c.name))}</span><span class="rl-rb"><b>${esc(c.name)}</b><small>${esc(c.show || c.emails[0] || "")}</small>${c.left > 0 || c.leftEnded > 0 ? `<small>${nf.format(c.left || c.leftEnded)} left: ${bsTxt((S.orders || []).filter(r => r.client_id === c.id))}</small>` : ""}</span>
-    <span class="rl-cc"><small>Videos owed</small><b>${c.leftKnown ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
+    <span class="rl-av">${esc(initials(c.name))}</span><span class="rl-rb"><b>${esc(c.name)}</b><small>${esc(c.show || c.emails[0] || "")}</small>${c.left > 0 || c.leftEnded > 0 ? `<small>${esc(M().leftTxt(c.left || c.leftEnded, c.left ? c.made : 0))} · ${bsTxt((S.orders || []).filter(r => r.client_id === c.id))}</small>` : ""}</span>
+    <span class="rl-cc"><small>Left to deliver</small><b>${c.leftKnown ? nf.format(c.left) : "—"}</b></span><span class="rl-cc"><small>Monthly</small><b>${c.monthly ? usd(c.monthly) : "—"}</b></span>
     <span class="rl-cc"><small>Next due</small><b>${c.next ? esc(dmy(c.next.due_at)) : "—"}</b></span><span class="rl-cc"><small>Last paid</small><b>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</b></span>
     ${c.late ? chip(`${c.late} late`, "r") : `<span class="rl-cc"></span>`}${c.plan === "pack" ? packBar(c) : ""}</a>`;
   /* 12-19 wave 2 (Pack): one small bar per client, videos done / bought on open orders (order_progress). Unknown size = "—", no bar. */
@@ -557,17 +557,17 @@ function viewClients(S) {
     ${`<section class="rl-card" data-keep-if-open>${edForm("clnew", "clientNew", {}, clientFields({}), "Add client")}</section>`}
     ${!sec ? `<div class="rl-kpis rl-k3">
       ${kpi("flag", "red", mk("clients.late"), nf.format(tLate), `late obligations · ${late.length} client${late.length === 1 ? "" : "s"}`, kpiLink("obligations"))}
-      ${kpi("film", "teal", mk("clients.left"), tLeft == null ? "—" : nf.format(tLeft), tEnded ? `videos owed · <b data-m="${mk("clients.left.ended")}">${nf.format(tEnded)}</b> more from ended months` : "videos owed this period")}
+      ${kpi("film", "teal", mk("clients.left"), tLeft == null ? "—" : nf.format(tLeft), tEnded ? `videos left to deliver · <b data-m="${mk("clients.left.ended")}">${nf.format(tEnded)}</b> more from ended months` : "videos left to deliver")}
       ${mrrKpi}
     </div>` : sec === "monthly" ? `<div class="rl-kpis cl2-k1">${mrrKpi}</div>` : ""}
     <label class="rl-find"><span class="sr">Find a client</span>${ic("search")}<input type="search" id="rl-cq" placeholder="Find a client by name, show or email" value="${esc(CL_Q)}" autocomplete="off" spellcheck="false"></label>
     ${sec === "deliver" ? card("Retainers & deliveries", `<div class="hb-scroll"><table class="hb-tbl"><thead><tr><th>Client</th><th>Owner</th><th>Plan</th><th>Videos left</th><th>Next due</th><th>Late</th><th>Renews</th><th>Last paid</th></tr></thead><tbody>${o.clients.filter(c => (!mine || c.owner === me) && c.plan !== "past").sort((a, b) => (b.late - a.late) || ms((a.next || {}).due_at) - ms((b.next || {}).due_at)).map(c => { const rt = (o.money.live || []).find(r => c.emails.includes(lc(r.email)));
-      return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.leftKnown ? nf.format(c.left) : "—"}${c.left > 0 || c.leftEnded > 0 ? bsLine(ords.filter(r => r.client_id === c.id)) : ""}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
+      return `<tr><td><a href="?p=client&amp;c=${esc(c.id)}" data-hb-p="client" data-hb-x="c=${esc(c.id)}"><b>${esc(c.name)}</b></a></td><td>${esc(c.owner || "—")}</td><td>${c.plan === "monthly" ? "Monthly" : "Pack"}</td><td>${c.leftKnown ? nf.format(c.left) : "—"}${c.left > 0 && c.made > 0 ? `<small class="rl-kc">${nf.format(c.made)} made, not sent</small>` : ""}${c.left > 0 || c.leftEnded > 0 ? bsLine(ords.filter(r => r.client_id === c.id)) : ""}</td><td>${c.next ? esc(dmy(c.next.due_at)) : "—"}</td><td>${c.late ? chip(`${c.late} late`, "r") : "—"}</td><td>${rt ? esc(dmy(rt.current_period_end)) : "—"}</td><td>${c.lastPaid ? esc(dmy(c.lastPaid)) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`) : ""}
     ${sec === "deliver" ? "" : `${retainers.length || !sec ? card(`Retainers <i class="rl-cnt">${nf.format(retainers.length)}</i>`, retainers.length ? `<div class="rl-clist">${retainers.map(row).join("")}</div>` : empty("No live retainers.")) : ""}
     ${packsOpen.length || !sec ? card(`Packs in progress <i class="rl-cnt">${nf.format(packsOpen.length)}</i>`, packsOpen.length ? `<div class="rl-clist">${packsOpen.map(row).join("")}</div>` : empty("No packs being delivered.")) : ""}
     ${rest.length ? `<details class="rl-card cl2-past" id="cl2-past"${CL_PAST || sec === "past" || CL_Q ? " open" : ""}><summary class="rl-ch"><h2>Paid, everything delivered <i class="rl-cnt">${nf.format(rest.length)}</i></h2><span class="rl-link cl2-show" aria-hidden="true"></span></summary><div class="rl-clist">${rest.map(row).join("")}</div></details>` : ""}`}
     ${arch.length ? card("Archived", `<ul class="rl-rows">${arch.map(c => `<li class="rl-row dim"><span class="rl-rb"><b>${esc(c.name)}</b><small>archived ${esc(dmy(c.archived_at))}</small></span><button type="button" class="rl-link" data-ed-now="clientRestore" data-id="${esc(c.id)}">Restore</button></li>`).join("")}</ul>`) : ""}
-    <p class="rl-foot">Late = an open obligation past its date. Videos left = bought − delivered on open orders${sec === "pack" ? ". Bars = videos delivered / bought on open orders (order_progress); ? = size not set" : ""}. ${go("clients", "Classic client board", "", "rl-link")}</p>
+    <p class="rl-foot">Late = an open obligation past its date. Left to deliver = bought − sent on open orders (a finished video that waits is "made, not sent")${sec === "pack" ? ". Bars = videos delivered / bought on open orders (order_progress); ? = size not set" : ""}. ${go("clients", "Classic client board", "", "rl-link")}</p>
   </div>`;
 }
 function wireClients(A) {
@@ -603,7 +603,7 @@ function viewClient(x) {
     ${card("Details", `<dl class="rl-dl" data-ed-view="cl"><div><dt>Plan</dt><dd>${esc(x.c.plan || "—")}</dd></div><div><dt>Drive folder</dt><dd>${esc(x.c.drive_folder || "—")}</dd></div><div><dt>GHL contact</dt><dd>${esc(x.c.ghl_contact_id || "—")}</dd></div><div class="wide"><dt>Notes</dt><dd>${esc(x.c.notes || "—")}</dd></div></dl>${edForm("cl", "clientEdit", { id: x.id }, clientFields(x.c))}`,
       `<span class="rl-acts">${edLink("cl")}${sure("clientArchive", { id: x.id }, "Archive", "Archive this client?")}</span>`)}
     <div class="rl-kpis rl-k4">
-      ${kpi("film", "teal", "client.left", c.leftKnown ? nf.format(c.left) : "—", c.leftEnded ? `videos owed · ${nf.format(c.leftEnded)} more from an ended month` : c.leftUnknown ? "videos owed · an order has no size" : `videos owed this period${c.left > 0 ? " · " + bsTxt((x.S.orders || []).filter(r => r.client_id === x.id)) : ""}`)}
+      ${kpi("film", "teal", "client.left", c.leftKnown ? nf.format(c.left) : "—", c.leftEnded ? `videos left to deliver · ${nf.format(c.leftEnded)} more from an ended month` : c.leftUnknown ? "videos left to deliver · an order has no size" : `videos left to deliver${c.left > 0 && c.made > 0 ? ` · ${nf.format(c.made)} made, not sent` : ""}${c.left > 0 ? " · " + bsTxt((x.S.orders || []).filter(r => r.client_id === x.id)) : ""}`)}
       ${kpi("flag", "red", "client.late", nf.format(c.late), "obligations late")}
       ${kpi("refresh", "violet", "client.monthly", c.monthly ? usd(c.monthly) : "—", "a month (live retainer)")}
       ${kpi("cash", "green", "client.paid", usd(c.paid), `paid in total${c.lastPaid ? ` · last ${esc(dmy(c.lastPaid))}` : ""}`)}
