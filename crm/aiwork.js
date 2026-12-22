@@ -185,7 +185,7 @@ function view(d, A) {
   const expSec = d.exp == null ? `<p class="sp-note">Experiments: view experiment_summary could not be read.</p>`
     : `<h3 class="aw-h">Live experiments: paid within 14 days of exposure</h3><div class="sp-scroll"><table class="sp-tbl aw-tbl">
     <thead><tr><th>Experiment</th><th>Arm</th><th>Leads</th><th>Exposed</th><th>Paid 14 d</th><th>Rate</th><th>Status</th></tr></thead>
-    <tbody>${d.exp.filter(e => !String(e.experiment).startsWith("COLD_")).map(exRow).join("") || `<tr><td colspan="7" class="mut">No experiment leads yet.</td></tr>`}</tbody></table></div>
+    <tbody>${d.exp.map(exRow).join("") || `<tr><td colspan="7" class="mut">No experiment leads yet.</td></tr>`}</tbody></table></div>
     <p class="sp-note">View experiment_summary over experiment_assignments (scripts/threads_ingest.py, hourly). Exposed = first send carrying the treatment (CRM tag or the pay link in the thread). Paid = a payment (aliases via clients.emails, refunds out) within 14 days of exposure. Rate = paid / exposed. "Immature" until 14 days have passed since the last exposure: do not call a winner. Cold email tests are on Money, Where it comes from.</p>`;
   const scoreSec = `<section class="card sp-card"><h2 class="aw-h">Scorecard: the 10/10 targets, last 4 weeks</h2>
     <div class="sp-scroll"><table class="sp-tbl aw-tbl"><thead><tr><th>Metric</th><th>Target</th>${weeks.map(w => `<th>${esc(wkLabel(w))}${w === cur ? " (this week)" : ""}</th>`).join("")}</tr></thead>

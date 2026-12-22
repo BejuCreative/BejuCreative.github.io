@@ -69,6 +69,7 @@ function tables(d) {
   const arm = group(R, r => r.stats.arm === "unknown" ? [["none", "Not in a test, or no proven date", "unknown"]] : r.vals.arm.split(" · ").map(a => [a, armLabel(a), r.stats.arm]), k => arms.has(k) ? +arms.get(k).emailed : null);
   const won = new Set(arm.map(g => g.k));   // every group of every test shows, so a losing group is not hidden
   arms.forEach((a, k) => { if (+a.emailed && !won.has(k)) arm.push({ k, label: armLabel(k), status: "proven", n: 0, first: 0, rep: 0, tot: 0, leads: +a.emailed, per: +a.emailed >= 100 ? 0 : null }); });
+  arm.forEach(g => { const a = arms.get(g.k); if (a && a.complete === false) { g.least = true; g.per = null; } });   // part of the first emails is missing in our records
   const start = g => { const a = arms.get(g.k); return a ? Math.min(...d.arms.filter(x => x.experiment === a.experiment).map(x => +new Date(x.first_at))) : 0; };
   arm.sort((a, b) => (a.status === "unknown") - (b.status === "unknown") || start(b) - start(a) || (a.k < b.k ? -1 : 1));
   return { R, all, campaign,
@@ -76,7 +77,7 @@ function tables(d) {
     arm,
     lead_list: group(R, byStep("lead_list")), video: group(R, byStep("video")), page: group(R, byStep("page")) };
 }
-const row = (g, L) => `<tr${g.status === "unknown" ? ' class="un"' : ""}><td>${esc(g.label)}${g.status === "likely" ? ' <i class="mfp-st is-likely">Likely</i>' : ""}</td><td>${nf.format(g.n)}</td><td>${usd(g.first)}</td><td>${usd(g.rep)}</td><td><b>${usd(g.tot)}</b></td>${L ? `<td>${g.leads == null ? "—" : nf.format(g.leads)}</td><td>${g.per == null ? "—" : usd(g.per)}</td>` : ""}</tr>`;
+const row = (g, L) => `<tr${g.status === "unknown" ? ' class="un"' : ""}><td>${esc(g.label)}${g.status === "likely" ? ' <i class="mfp-st is-likely">Likely</i>' : ""}</td><td>${nf.format(g.n)}</td><td>${usd(g.first)}</td><td>${usd(g.rep)}</td><td><b>${usd(g.tot)}</b></td>${L ? `<td>${g.leads == null ? "—" : (g.least ? "at least " : "") + nf.format(g.leads)}</td><td>${g.per == null ? "—" : usd(g.per)}</td>` : ""}</tr>`;
 const table = (title, what, list, note, L = list.some(g => g.leads != null)) => `<section class="ds-card"><header class="ds-card-h"><h2>${esc(title)}</h2></header><div class="mfm-tw"><table class="mfm-t"><thead><tr><th scope="col">${esc(what)}</th><th scope="col">Payers</th><th scope="col">First money</th><th scope="col">Repeat money</th><th scope="col">Total</th>${L ? `<th scope="col">Leads emailed</th><th scope="col">Per 1,000 leads</th>` : ""}</tr></thead><tbody>${list.map(g => row(g, L)).join("")}</tbody></table></div>${note ? `<p class="mfm-n">${esc(note)}</p>` : ""}</section>`;
 function view(d) {
   const T = tables(d), R = T.R, first = R.reduce((a, r) => a + +r.first_amount, 0), rep = R.reduce((a, r) => a + +r.repeat_total, 0), known = R.filter(r => r.stats.source === "proven"), kUsd = known.reduce((a, r) => a + +r.total, 0);
@@ -84,7 +85,7 @@ function view(d) {
   return `<div class="mfm ds-page">
     <div class="mfm-ks">${kpi("All money", usd(first + rep), `${R.length} paying clients`)}${kpi("First money", usd(first), "the first payment of each client")}${kpi("Repeat money", usd(rep), "every later payment")}${kpi("Source is proven", usd(kUsd), `${known.length} of ${R.length} clients`)}</div>
     ${table("By campaign", "Campaign", T.campaign, "Leads emailed = new leads each campaign has contacted so far. Campaigns with 100 or more leads and no payer show too. Under 100 leads there is no per-1,000 number. With 1 payer, that number says little.")}
-    ${table("By A/B arm", "Arm", T.arm, "A group counts only if it was set before the first email went out. Compare groups inside one test, never across tests. A client can be in two tests at once, so these rows do not add up to all money. With 1 to 5 payers, a difference can be luck. In the lead type test, the split rule is not checked. The SCREEN1 test is not here yet.")}
+    ${table("By A/B arm", "Arm", T.arm, "A group counts only if it was set before the first email went out. Compare groups inside one test, never across tests. A client can be in two tests at once, so these rows do not add up to all money. With 1 to 5 payers, a difference can be luck. In the lead type test, the split rule is not checked. “At least” = our records miss some first emails from 20 November to 6 December, so there is no per-1,000 number. The SCREEN1 test is not here yet.")}
     ${table("By source", "Source", T.source)}
     <div class="mfm-3">${table("By lead list", "List", T.lead_list, "Only leads with a list tag in Instantly can be split.")}${table("By video", "Video", T.video, "Video tracking started on 20 December.")}${table("By page", "Page", T.page, "Page tracking started on 20 December. Older rows come from form or email records.")}</div>
     <section class="ds-card"><header class="ds-card-h"><h2>Every paying client</h2><span class="ds-count">${R.length}</span></header><ul class="mfm-l">${[...R].sort((a, b) => new Date(b.first_paid_at) - new Date(a.first_paid_at)).map(r => `<li><div class="mfm-w"><a href="?p=client&amp;c=${esc(r.client_id)}" data-hb-p="client" data-hb-x="c=${esc(r.client_id)}"><b>${esc(r.name)}</b></a><small>${esc(r.vals.source)}${r.stats.source === "likely" ? " (likely)" : ""}${r.stats.campaign !== "unknown" ? " · " + esc(r.vals.campaign) : ""}${R.filter(x => x.vals.source === `Referral from ${r.name}`).map(x => ` · brought ${esc(x.name)}, ${usd(x.total)}`).join("")}</small></div><span class="mfm-a"><b>${usd(r.total)}</b><small>${r.payments} payment${r.payments === 1 ? "" : "s"} · first ${esc(day(r.first_paid_at, true))}</small></span>${block(r.client_id)}</li>`).join("")}</ul></section>
@@ -92,7 +93,7 @@ function view(d) {
 }
 async function load(A) {
   P = null;
-  const [m, camps, arms] = await Promise.all([paths(), A.all("campaign_live", "campaign_id,name,new_contacted"), A.all("cold_test_arms", "experiment,arm,emailed,first_at")]);
+  const [m, camps, arms] = await Promise.all([paths(), A.all("campaign_live", "campaign_id,name,new_contacted"), A.all("cold_test_arms", "experiment,arm,emailed,first_at,complete")]);
   return { paths: [...m.values()], camps, arms };
 }
 (window.BEJU_SIDE_PAGES = window.BEJU_SIDE_PAGES || {}).moneyfrom = {

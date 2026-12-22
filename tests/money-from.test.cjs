@@ -13,7 +13,7 @@ const d = {
     payer('a2', 'a', 'c1', 100, 50, {source: 'Cold email', campaign: 'One'}, {source: 'proven', campaign: 'proven'}),   // second client row of the same person
     payer('b', 'b', null, 30, 0, {}, {})],
   camps: [{campaign_id: 'c1', name: 'One', new_contacted: 1000}, {campaign_id: 'c2', name: 'Two', new_contacted: 500}, {campaign_id: 'c3', name: 'Tiny', new_contacted: 5}],
-  arms: [['COLD_TEXT_1119', 'A', 300], ['COLD_TEXT_1119', 'B', 200], ['COLD_SUBJECT_1119', 'ts', 400], ['COLD_SUBJECT_1128', 'ts', 60]].map(([experiment, arm, emailed]) => ({experiment, arm, emailed, first_at: '2026-11-19T20:00:00Z'}))};
+  arms: [['COLD_TEXT_1119', 'A', 300], ['COLD_TEXT_1119', 'B', 200], ['COLD_SUBJECT_1119', 'ts', 400], ['COLD_SUBJECT_1128', 'ts', 60]].map(([experiment, arm, emailed]) => ({experiment, arm, emailed, first_at: '2026-11-19T20:00:00Z', complete: experiment !== 'COLD_TEXT_1119'}))};
 
 test('one person counts once, money splits into first and repeat, per 1,000 is right', () => {
   const T = load().BEJU_SIDE_PAGES.moneyfrom._t.tables(d);
@@ -25,9 +25,9 @@ test('one person counts once, money splits into first and repeat, per 1,000 is r
   assert.ok(!T.campaign.some(g => g.k === 'c3'));
   assert.equal(T.campaign.at(-1).status, 'unknown');
   const arm = k => { const g = T.arm.find(x => x.k === k); return [g.n, g.tot, g.leads, g.per]; };
-  assert.deepEqual(arm('COLD_TEXT_1119 B'), [1, 150, 200, 750]);
+  assert.deepEqual(arm('COLD_TEXT_1119 B'), [1, 150, 200, null]);
   assert.deepEqual(arm('COLD_SUBJECT_1119 ts'), [1, 150, 400, 375]);
-  assert.deepEqual(arm('COLD_TEXT_1119 A'), [0, 0, 300, 0]);          // the losing group shows
+  assert.deepEqual(arm('COLD_TEXT_1119 A'), [0, 0, 300, null]);       // the losing group shows; incomplete records = no per-1,000 number
   assert.deepEqual(arm('COLD_SUBJECT_1128 ts'), [0, 0, 60, null]);    // the two subject rounds stay apart; under 100 leads = no number
   assert.equal(T.arm.find(g => g.k === 'COLD_TEXT_1119 B').label, 'Email text test, 19 November: text B');
   assert.equal(T.arm.find(g => g.k === 'none').per, null);
