@@ -50,7 +50,7 @@
   }
   const saved = ls.get();
   if (saved && saved.unlocked) {
-    const n = cl(saved.first, 40);
+    const n = String(saved.first || "").trim().slice(0, 40);
     const line = document.getElementById("welcomeLine");
     if (n && line) line.textContent = `Welcome back, ${n}. The full playbook is open.`;
   }
@@ -73,21 +73,24 @@
       form.classList.add("busy");
       const btn = form.querySelector("button[type=submit]");
       btn.setAttribute("aria-busy", "true");
-      let ok = true;
+      let ok = true, sent = false;
       try {
         const r = await fetch(OPTIN, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
           body: JSON.stringify({ first_name: first, email, website: f.website.value, fill_ms: Math.round(performance.now() - t0),
             consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, ...(live ? {} : { test: true }) }) });
         if (r.status === 400) ok = false;
+        sent = r.ok;
       } catch (_) { /* network trouble: still open the playbook; nothing is lost for the reader */ }
       form.classList.remove("busy"); btn.removeAttribute("aria-busy");
       if (!ok) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
+      // not saved: ask for one more tap; the second time the playbook opens anyway, without a promise we can't keep
+      if (!sent && !form.dataset.again) { form.dataset.again = "1"; err.textContent = "That didn't send. Please tap once more."; return; }
       ls.set({ unlocked: true, first: first.slice(0, 40), at: new Date().toISOString() });
-      track("lead_submit", { step: form.id }); track("playbook_unlock", { step: form.id });
+      if (sent) track("lead_submit", { step: form.id }); track("playbook_unlock", { step: form.id });
       const fromCover = form.id === "gate1";
       reveal();
       const line = document.getElementById("welcomeLine");
-      if (line) line.textContent = `Thanks, ${cl(first, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
+      if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (sent ? ", and the PDF is on its way to your inbox." : ". Our email didn't go out, so please download the PDF here.");
       const target = document.getElementById(fromCover ? "start" : "c3");
       if (target) { target.scrollIntoView({ block: "start" }); const h = target.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
     });
