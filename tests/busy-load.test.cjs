@@ -111,9 +111,10 @@ test('a click goes in front of the waiting reads; a hanging read gives its place
 });
 
 test('a load that ends after sign-out leaves nothing behind', async () => {
-  let free; const { w, seen, boot } = page({ profile: FOUNDER, pipeline: () => new Promise(ok => { free = () => ok({ data: [] }); }) });
+  let free, hold = true; const { w, seen, boot } = page({ profile: FOUNDER, pipeline: () => hold ? new Promise(ok => { free = () => ok({ data: [] }); }) : Promise.resolve({ data: [] }) });
   try { boot(); await wait(100); assert.ok(free, 'the load runs'); w.document.querySelector('#wait-out').click(); await wait(30); seen.session = null; free(); await wait(200);
-    assert.ok(shown(w, 'gate')); assert.ok(!shown(w, 'app')); assert.equal(w.document.getElementById('grid').innerHTML, ''); } finally { w.close(); }
+    assert.ok(shown(w, 'gate')); assert.ok(!shown(w, 'app')); assert.equal(w.document.getElementById('grid').innerHTML, '');
+    seen.session = true; hold = false; w.document.querySelector('#wait-check').click(); await wait(400); assert.ok(shown(w, 'app')); assert.ok(w.document.getElementById('grid').innerHTML.length > 100, 'signing in again builds Home'); } finally { w.close(); }
 });
 test('the login server is busy: the saved Home is not thrown away', async () => {
   const kept = await saved(), { w, seen, boot } = page({ profile: FOUNDER, kept });
