@@ -9,11 +9,11 @@ const step = (o, d) => Object.fromEntries(['source','campaign','lead_list','arm'
 const payer = (id, person, camp, first, rep, vals, stats) => ({client_id: id, person_id: person, name: id, campaign_id: camp, first_amount: first, repeat_total: rep, total: first + rep, payments: rep ? 2 : 1,
   first_paid_at: '2026-12-01T10:00:00Z', vals: step(vals, 'Not recorded'), stats: step(stats, 'unknown'), steps: [{step: 'source', value: '<b>x</b>', at: null, status: 'unknown', proof: 'Nothing in our records'}]});
 const d = {
-  paths: [payer('a', 'a', 'c1', 100, 50, {source: 'Cold email', campaign: 'One', arm: 'Email text B · subject with a timestamp'}, {source: 'proven', campaign: 'proven', arm: 'proven'}),
+  paths: [payer('a', 'a', 'c1', 100, 50, {source: 'Cold email', campaign: 'One', arm: 'COLD_TEXT_1119 B · COLD_SUBJECT_1119 ts'}, {source: 'proven', campaign: 'proven', arm: 'proven'}),
     payer('a2', 'a', 'c1', 100, 50, {source: 'Cold email', campaign: 'One'}, {source: 'proven', campaign: 'proven'}),   // second client row of the same person
     payer('b', 'b', null, 30, 0, {}, {})],
   camps: [{campaign_id: 'c1', name: 'One', new_contacted: 1000}, {campaign_id: 'c2', name: 'Two', new_contacted: 500}, {campaign_id: 'c3', name: 'Tiny', new_contacted: 5}],
-  ab: {campaigns: [{campaign: 'One', steps: [{A: {sent: 10}, B: {sent: 200}}]}], subjects: {groups: [{arms: [{arm: 'ts', sent: 400}]}]}}};
+  arms: [['COLD_TEXT_1119', 'A', 300], ['COLD_TEXT_1119', 'B', 200], ['COLD_SUBJECT_1119', 'ts', 400], ['COLD_SUBJECT_1128', 'ts', 60]].map(([experiment, arm, emailed]) => ({experiment, arm, emailed, first_at: '2026-11-19T20:00:00Z'}))};
 
 test('one person counts once, money splits into first and repeat, per 1,000 is right', () => {
   const T = load().BEJU_SIDE_PAGES.moneyfrom._t.tables(d);
@@ -24,8 +24,12 @@ test('one person counts once, money splits into first and repeat, per 1,000 is r
   assert.equal(T.campaign.find(g => g.k === 'c2').per, 0);
   assert.ok(!T.campaign.some(g => g.k === 'c3'));
   assert.equal(T.campaign.at(-1).status, 'unknown');
-  assert.equal(T.arm.find(g => /^Email text B/.test(g.label)).leads, 200);
-  assert.equal(T.arm.find(g => /^Subject/.test(g.label)).leads, 400);
+  const arm = k => { const g = T.arm.find(x => x.k === k); return [g.n, g.tot, g.leads, g.per]; };
+  assert.deepEqual(arm('COLD_TEXT_1119 B'), [1, 150, 200, 750]);
+  assert.deepEqual(arm('COLD_SUBJECT_1119 ts'), [1, 150, 400, 375]);
+  assert.deepEqual(arm('COLD_TEXT_1119 A'), [0, 0, 300, 0]);          // the losing group shows
+  assert.deepEqual(arm('COLD_SUBJECT_1128 ts'), [0, 0, 60, null]);    // the two subject rounds stay apart; under 100 leads = no number
+  assert.equal(T.arm.find(g => g.k === 'COLD_TEXT_1119 B').label, 'Email text test, 19 November: text B');
   assert.equal(T.arm.find(g => g.k === 'none').per, null);
 });
 test('path escapes data, names a repeat payment, never writes', () => {
