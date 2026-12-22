@@ -50,6 +50,12 @@ function numbers(d) {
     ${V.length > 1 ? `<p class="bjr-note">Each platform counts its own views, so we show them side by side.</p>` : ""}</section>`;
 }
 const stats = (s, d) => `<span class="bjr-stats"><b>${esc(int(s.views))}</b> views · ${esc(int(s.likes))} likes · ${esc(int(s.comments))} comments <small>${esc(asOf(s.as_of || d.as_of))}</small></span>`;
+function typical(d) {   // 12-22: the agreed starting median against the median of the posts since then; never an average
+  const T = d.typical, R = ((T && T.rows) || []).filter(x => x && num(x.then) != null); if (!R.length) return "";
+  const n = c => `${int(c)} ${+c === 1 ? "post" : "posts"}`;
+  return `<section class="bjr-sec"><h2>A typical post, then and now <small>${esc(asOf(d.as_of))}</small></h2><div class="bjr-kv">${R.map(x => `<div><span>${esc(x.label)}</span><b>${esc(int(x.then))} → ${x.stale ? "no fresh numbers" : num(x.now) == null ? "too early to say" : esc(int(x.now))}</b><small>views · then: ${+x.then_posts < 5 ? "only " : ""}${esc(n(x.then_posts))} · now: ${x.stale ? "not updated this week" : +x.now_posts ? esc(n(x.now_posts)) : "no new posts yet"}</small></div>`).join("")}</div>
+    <p class="bjr-note">Then is the 30 days before ${esc(day(T.since))}. Now is every post since then, up to the last 30 days. We show the middle post, so one big hit doesn't change the picture. Under 5 new posts it's too early to say. With only a few posts then, the comparison is rough. New posts are still collecting views.</p></section>`;
+}
 function best(d, o) {
   const b = d.best; if (!b) return "";
   const u = safeUrl(b.url), id = /youtube/i.test(b.platform || "") || /youtu/.test(u) ? ytId(u) : "", why = text(d, "best.why");
@@ -95,7 +101,7 @@ function render(d, o) {
     <header class="bjr-top"><span class="bjr-brand">BEJÚ Creative</span><span class="bjr-for">${nm ? `Prepared for ${esc(nm)}` : "Weekly report"}</span></header>
     <div class="bjr-head"><span class="bjr-eyebrow">Your weekly report</span><h1>${esc(wk || "This week")}</h1>${d.as_of ? `<p class="bjr-asof">Numbers ${esc(asOf(d.as_of))}</p>` : ""}</div>
     ${o.edit ? `<section class="bjr-sec bjr-sum"><h2>This week</h2>${sumEd || `<p class="bjr-none">No summary lines.</p>`}</section>` : sum.length ? `<section class="bjr-sec bjr-sum"><ul>${sum.map(s => `<li>${esc(s)}</li>`).join("")}</ul></section>` : ""}
-    ${numbers(d)}${best(d, o)}${shorts(d)}${ideas(d, o)}${value(d)}
+    ${numbers(d)}${typical(d)}${best(d, o)}${shorts(d)}${ideas(d, o)}${value(d)}
     ${nx || o.edit ? `<section class="bjr-sec bjr-next"><h2>Next week</h2>${o.edit ? field(o, "next_week", nx, "Next week", 4) : `<p>${esc(nx)}</p>`}</section>` : ""}
     ${extras(d)}
     <footer class="bjr-foot"><p>Questions about anything here? Just reply to our email.</p><span>BEJÚ Creative · bejucreative.digital</span></footer>
