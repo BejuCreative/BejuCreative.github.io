@@ -22,10 +22,17 @@
   if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
   const attr = ss.get("beju_attr") || {};
   const OWN = /^(home|engine|playbook|audit|sample|apply)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
-  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
-    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
   const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
   try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  // ?cid= (Instagram answers): only the sign-up gets it (window.bejuCid). It leaves the address bar at once, never goes into a beacon or a log.
+  let cid = ss.get("beju_cid") || undefined; delete attr.cid;   // undefined = the field is left out of the request
+  if (q.has("cid")) {
+    const c = q.get("cid"); if (/^[A-Za-z0-9]{20}$/.test(c)) ss.set("beju_cid", cid = c);
+    q.delete("cid"); try { history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); } catch (_) {}
+  }
+  window.bejuCid = () => cid;
   ss.set("beju_attr", attr);
   const once = ss.get("beju_once") || {};
   function track(event, extra, onceKey) {
@@ -77,7 +84,7 @@
       try {
         const r = await fetch(OPTIN, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
           body: JSON.stringify({ first_name: first, email, website: f.website.value, fill_ms: Math.round(performance.now() - t0),
-            consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, ...(live ? {} : { test: true }) }) });
+            consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, cid: window.bejuCid(), ...(live ? {} : { test: true }) }) });
         if (r.status === 400) ok = false;
         sent = r.ok;
       } catch (_) { /* network trouble: still open the playbook; nothing is lost for the reader */ }

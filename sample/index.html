@@ -539,7 +539,7 @@ html{--lm-base:#0D0E08}
 <footer>BEJÚ Creative · <a href="/privacy.html">Privacy</a></footer>
 <script>
 /* BEJÚ funnel tracker 12-20 (shared: identical in /audit/ and /sample/). First-party, no cookies, no libraries.
-   Session id + attribution (?cid ?kw ?vid ?src ?utm_*, referrer host) kept in sessionStorage. Sends nothing when
+   Session id + attribution (?kw ?vid ?src ?utm_*, referrer host) kept in sessionStorage. Sends nothing when
    Do-Not-Track or GPC is set, or off the live site (or with ?test) unless ?track=1. Never blocks the page, never throws.
    Email is only ever added by the page, after the visitor typed it into a form. */
 (() => {
@@ -554,10 +554,17 @@ html{--lm-base:#0D0E08}
   if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
   const attr = ss.get("beju_attr") || {};
   const OWN = /^(home|engine|playbook|audit|sample|apply)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
-  ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
-    const v = cl(q.get(k), k === "cid" ? 64 : 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
   const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
   try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  // ?cid= (Instagram answers): only the sign-up gets it (window.bejuCid). It leaves the address bar at once, never goes into a beacon or a log.
+  let cid = ss.get("beju_cid") || undefined; delete attr.cid;   // undefined = the field is left out of the request
+  if (q.has("cid")) {
+    const c = q.get("cid"); if (/^[A-Za-z0-9]{20}$/.test(c)) ss.set("beju_cid", cid = c);
+    q.delete("cid"); try { history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); } catch (_) {}
+  }
+  window.bejuCid = () => cid;
   ss.set("beju_attr", attr);
   const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
   const once = ss.get("beju_once") || {};
@@ -958,7 +965,7 @@ html{--lm-base:#0D0E08}
       channel_name: c ? c.name : "", subscribers: c && c.subscribers || "", video_title: vidTitle,
       sells_keys: [].concat(S.a.sells || []).join(","), revenue_key: S.a.revenue || "",
       src: src || (MODE === "inbound" ? "direct" : MODE), link: linkIn, video_id: pick && !["team", "link"].includes(pick) ? pick : known.video_id, audit_id: known.audit_id,
-      ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["cid", "kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
+      ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
     };
     // the Google Form has no columns for the newer answers: they ride in its "goal" field so the editors still see them
     const extra = [["Style", a.style], ["Price", a.price], ["Revenue", a.revenue],
@@ -984,7 +991,7 @@ html{--lm-base:#0D0E08}
     const crm = copy("crm", () => post(INTAKE, b).then(r => { if (!r.ok) throw new Error("crm"); })), form = copy("form", () => timeout(fetch(FORM, { method: "POST", mode: "no-cors", keepalive: true, body }), 15000));
     crm.catch(() => delete mine.crm); form.catch(() => delete mine.form);
     try {
-      const r = await timeout(post(ORDER_FN, b), 12000); if (!r.ok) throw new Error("order");
+      const r = await timeout(post(ORDER_FN, JSON.stringify({ ...a, cid: window.bejuCid && window.bejuCid() })), 12000); if (!r.ok) throw new Error("order");
       return (await r.json().catch(() => ({}))).case === "again" ? "again" : "";
     } catch (e) {
       S.missed++; save(); if (S.missed < 2) throw e;
