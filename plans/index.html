@@ -381,6 +381,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
 const openAll = () => document.querySelectorAll("details").forEach(d => d.open = true);
 if (location.search.includes("print")) openAll();
 addEventListener("beforeprint", openAll);
+/* who came from YouTube or Instagram keeps that source: then our link to the first Short brings none of its own */
+try { if (JSON.parse(sessionStorage.getItem("beju_attr")).src) document.querySelector('a[href="/sample/?src=plans"]').href = "/sample/"; } catch (_) {}
 </script>
 </body>
 </html>
