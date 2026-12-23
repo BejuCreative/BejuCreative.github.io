@@ -654,6 +654,10 @@ html{--lm-base:#0D0E08}
   if (saved && (saved.done || saved.mode !== MODE)) saved = null;
   if (saved && saved.s.order && Date.now() - saved.s.order.at > KEEP_ORDER) saved = null;
   if (saved && known.email && (saved.s.email || "").toLowerCase() !== known.email.toLowerCase()) saved = null;   // drafts only for the same lead
+  // 12-23: a channel or video named in this page's own link wins over a draft or an audit of another one
+  const bare = l => String(l || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^(www|m)\./, "").replace(/\/+$/, "");
+  const other = l => !!(l && linkIn && LINK.test(linkIn) && bare(l) !== bare(linkIn));
+  if (saved && !saved.s.order && other(saved.s.link)) saved = null;
   if (saved) S = { ...S, ...saved.s };
   const save = () => store.set({ v: 2, mode: MODE, s: S, at: Date.now() });
   if (known.first) S.first = known.first;
@@ -664,7 +668,7 @@ html{--lm-base:#0D0E08}
   if (MODE === "audit") {
     try {
       const s = (JSON.parse(localStorage.getItem("beju_audit_v1") || "null") || {}).s;
-      const same = s && (!S.email || !s.email || s.email.toLowerCase() === S.email.toLowerCase());
+      const same = s && !other(s.link) && (!S.email || !s.email || s.email.toLowerCase() === S.email.toLowerCase());
       if (same) {
         if (s.channel && !S.channel) S.channel = s.channel;
         if (s.link && !S.link) S.link = s.link;
