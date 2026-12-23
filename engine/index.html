@@ -140,7 +140,7 @@ f.addEventListener('submit', async e => {
   if (go.disabled) return;   // in-flight guard: no double submit (Astra 12-20)
   go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: JSON.stringify({
+    const r = await fetch(API, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: JSON.stringify({
       name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: f.elements.consent.checked,
       website_url: f.elements.website_url.value, v, src, cid: window.bejuCid && window.bejuCid() }) });
     const j = await r.json().catch(() => ({}));

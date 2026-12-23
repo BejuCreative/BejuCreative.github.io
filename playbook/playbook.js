@@ -105,6 +105,20 @@
       reveal();
       const line = document.getElementById("welcomeLine");
       if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (before ? ". We sent the PDF to this email before. You can also download it here." : sent ? ", and the PDF is on its way to your inbox." : ". Our email didn't go out, so please download the PDF here.");
+      // still not saved: keep trying while they read, and at once when the connection is back
+      if (!sent) {
+        let left = 30, busy = false;
+        const again = async () => {
+          if (sent || busy || left-- <= 0) return;
+          busy = true; const r = await post().catch(() => null); busy = false;
+          if (!r || r.status >= 500 || r.status === 429) return;
+          sent = true; clearInterval(timer); removeEventListener("online", again);
+          if (!r.ok) return;
+          track("lead_submit", { step: form.id });
+          if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
+        };
+        const timer = setInterval(again, 20000); addEventListener("online", again);
+      }
       const target = document.getElementById(fromCover ? "start" : "c3");
       if (target) { target.scrollIntoView({ block: "start" }); const h = target.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
     });
