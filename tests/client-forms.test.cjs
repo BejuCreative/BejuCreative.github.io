@@ -25,7 +25,7 @@ function page(route, draft = {}) {
 const email = 'tester@example.test';
 const intake = c => /brief-intake$/.test(c.url), mirror = c => /formResponse$/.test(c.url);
 const FORMS = [
-  ['start?n=Test&e=' + email, 'start', { notes: 'Monday', pick_for_us: true }, 0, false],
+  ['start?n=Test&e=' + email + '&c=youtube.com/@test', 'start', { notes: 'Monday', pick_for_us: true }, 0, false],   // 12-23: email and channel are required
   // 12-21: your-style/ is now a redirect to /sample/ (0e04a36, Benas), so its form cases are gone; /sample/ needs its own test.
   // 12-21: apply/ (and apply/#refer) redirect to /sample/ too (366e45e, Benas), so those cases are gone as well.
 ];
@@ -184,6 +184,35 @@ for (const [route, type, fields, steps] of FORMS.filter(f => !f[4])) test(type +
   assert.equal(p.w.localStorage.length, 0);
   assert.equal(p.calls.length, 1);
   assert.ok(mirror(p.calls[0]) && !p.calls.some(intake));
+  p.w.close();
+});
+
+test('start without an email or a channel stops at the field, says why and sends nothing', async () => {
+  for (const [query, says, goes] of [
+    ['', /your email and the link to your channel/, 'email'],
+    ['?c=youtube.com/@test', /add your email/, 'email'],
+    ['?e=name@domain', /doesn't look right.*link to your channel/, 'email'],
+    ['?e=name@domain&c=youtube.com/@test', /doesn't look right/, 'email'],
+    ['?e=' + email, /link to your channel/, 'client'],
+    ['?e=' + email + '&c=%20', /link to your channel/, 'client'],
+  ]) {
+    const p = page('start' + query);
+    p.btn.click(); await tick();
+    assert.equal(p.calls.length, 0, query);
+    assert.equal(p.w.localStorage.length, 0, query);
+    assert.equal(p.el('#done.show'), null, query);
+    assert.equal(p.el('#need').hidden, false, query);
+    assert.match(p.el('#need').textContent, says, query);
+    assert.equal(p.w.document.activeElement.name, goes, query);
+    p.w.close();
+  }
+  const p = page('start?n=Test&e=' + email + '&c=Acme%20Coaching');   // the link we email may carry a name instead of a link: that must pass
+  p.btn.click(); await tick();
+  assert.equal(p.calls.length, 1);
+  assert.ok(mirror(p.calls[0]));
+  assert.equal(p.calls[0].body.get('entry.477819847'), email);
+  assert.equal(p.calls[0].body.get('entry.829587851'), 'Acme Coaching');
+  assert.ok(p.el('#done.show'));
   p.w.close();
 });
 

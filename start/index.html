@@ -282,6 +282,9 @@ section{border-top:0!important}
 .q input[type=text],.q input[type=email],.q input[type=tel],.q textarea{background:rgba(8,11,7,.45);border:1px solid rgba(255,255,255,.14);color:#F7F5EC}
 .q input::placeholder,.q textarea::placeholder{color:rgba(247,245,236,.38)}
 .q input:focus,.q textarea:focus{border-color:rgba(255,211,92,.55);box-shadow:0 0 0 3px rgba(255,211,92,.12)}
+.q input[aria-invalid]{border-color:rgba(255,211,92,.55)}
+.q #need{color:#FFD35C;margin-top:0}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 .q label.check{color:rgba(247,245,236,.82)}
 .check input{accent-color:#FFD35C}
 .opt{color:#FFD35C}
@@ -305,7 +308,7 @@ footer a{color:rgba(247,245,236,.8)}
   </nav>
   <p class="doc" id="doc">Welcome aboard</p>
   <h1>Welcome, <em id="hi">and thank you.</em></h1>
-  <p class="lede"><span id="paid" hidden>Your order is with our team. </span>A few quick questions so your first Short lands right. Everything is optional. Skip anything you like, and we'll start from your most recent videos.</p>
+  <p class="lede"><span id="paid" hidden>Your order is with our team. </span>A few quick questions so your first Short lands right. We only need your email and your channel. Skip the rest if you like, and we'll start from your most&nbsp;recent&nbsp;videos.</p>
  </div>
 </header>
 
@@ -313,8 +316,9 @@ footer a{color:rgba(247,245,236,.8)}
  <div class="wrap">
   <form id="f" class="formwrap" novalidate>
    <div class="q"><label>About you</label>
-    <div class="pair"><input type="text" name="name" placeholder="Your name" autocomplete="name"><input type="email" name="email" placeholder="Your email" autocomplete="email"></div>
-    <input type="text" name="client" placeholder="Your company, show or channel" autocomplete="organization">
+    <div class="pair"><input type="text" name="name" placeholder="Your name" autocomplete="name"><input type="email" name="email" placeholder="Your email" autocomplete="email" required aria-describedby="need"></div>
+    <input type="text" name="client" placeholder="Link to your channel" autocomplete="url" autocapitalize="off" spellcheck="false" required aria-describedby="need">
+    <p class="hint" id="need" role="alert" hidden></p>
    </div>
    <div class="q"><label for="start_from">Which videos should we start from?</label>
     <p class="hint">Paste links to the videos or episodes you'd like first.</p>
@@ -347,7 +351,7 @@ footer a{color:rgba(247,245,236,.8)}
     <textarea id="notes" name="notes"></textarea>
    </div>
    <p id="status" role="alert" hidden></p>
-   <div class="send"><button class="btn dark" type="submit" style="border:0;cursor:pointer">Send to the team</button><span class="note">Takes about two minutes.</span></div>
+   <div class="send"><button class="btn dark" type="submit" style="border:0;cursor:pointer">Send to the team</button><span class="note">We only need your email and your channel. The rest is optional.</span></div>
   </form>
   <div class="done" id="done">
    <span class="kicker">Thank you</span>
@@ -378,9 +382,26 @@ if(n){document.getElementById("hi").textContent=n+".";document.getElementById("h
 if(q.get("e"))f.elements.email.value=q.get("e");
 if(q.get("c"))f.elements.client.value=q.get("c");
 const submitStart = BejuForms.publicForm(f, 'start', f.querySelector('[type=submit]'), document.getElementById('status'), q.get('e') || '', { crm: false });   // paid client onboarding: Google Form only, never a new-brief ping
+/* we can't start without the email and the channel: say so next to the fields, go there, send nothing */
+const need = document.getElementById('need'), must = [f.elements.email, f.elements.client];
+function complete() {
+  const [mail, channel] = must.map(el => el.value.trim());   // the channel can be any text: a link we sent may fill in a name
+  const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);   // same check as client-forms.js
+  need.textContent =
+    !mail && !channel ? "Please add your email and the link to your channel. That's all we need to start." :
+    !mail ? "Please add your email, so we can write to you." :
+    !mailOk && !channel ? "That email doesn't look right, and we still need the link to your channel." :
+    !mailOk ? "That email doesn't look right. Please check it once more." :
+    !channel ? "Please add the link to your channel, so we know where your videos are." : "";
+  need.hidden = !need.textContent;
+  [mailOk, channel].forEach((ok, i) => ok ? must[i].removeAttribute('aria-invalid') : must[i].setAttribute('aria-invalid', 'true'));
+  if (!need.hidden) must[mailOk ? 1 : 0].focus();
+  return need.hidden;
+}
+must.forEach(el => el.addEventListener('input', () => { el.removeAttribute('aria-invalid'); need.hidden = !must.some(x => x.hasAttribute('aria-invalid')); }));
 f.addEventListener('submit', async ev => {
   ev.preventDefault();
-  if (!f.reportValidity()) return;
+  if (!complete() || !f.reportValidity()) return;
   const body = new FormData(), a = {};
   for (const k in ENTRY) {
     const el = f.elements[k];
