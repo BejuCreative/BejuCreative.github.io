@@ -912,7 +912,7 @@ html:has(.player[open]){overflow:hidden}
     if (group.dataset.bound) return; group.dataset.bound = "1";
     const key = group.dataset.key;
     group.addEventListener("click", e => {
-      const b = e.target.closest(".opt"); if (!b || busy || e.detail && performance.now() - shownAt < 400) return;      // the second half of a double tap is no answer (keys have no detail)
+      const b = e.target.closest(".opt"); if (!b || busy || e.detail && performance.now() - shownAt < 500) return;      // the second half of a double tap is no answer (keys have no detail)
       const step = group.closest(".screen").dataset.s; if (cur !== step) return;
       $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
       b.setAttribute("aria-checked", "true");
