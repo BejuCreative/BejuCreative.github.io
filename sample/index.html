@@ -1157,7 +1157,7 @@ html:has(.player[open]){overflow:hidden}
   function ask(n) {
     where.hidden = !n; $("#oStat").hidden = linkGo.hidden = $("#oTrust").hidden = !!n; if (!n) return;
     const q = $("#h-where"); q.textContent = `Where is @${n}?`; q.focus({ preventScroll: true });
-    where.classList.add("wait"); setTimeout(() => where.classList.remove("wait"), 400);      // the second half of a double tap is no answer
+    where.classList.add("wait"); setTimeout(() => where.classList.remove("wait"), 800);      // the second half of a slow double tap is no answer
   }
   where.addEventListener("click", e => {
     const b = e.target.closest("button"), n = nameOf(pullLink(chan.value)); if (!b || !n) return;
