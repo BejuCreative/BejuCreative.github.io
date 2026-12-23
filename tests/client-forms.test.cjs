@@ -247,6 +247,30 @@ test('start keeps what they type through a reload and forgets it once it is sent
   p.w.close();
 });
 
+test('start: answers kept after a failed send show under their own link only, also without an email in it', async () => {
+  const link = 'start?n=Test&c=youtube.com/@test';
+  let p = page(link);
+  p.el('[name=email]').value = email; p.el('[name=phone]').value = '+370123';
+  p.w.down = true; p.btn.click(); await tick();
+  assert.match(p.el('#status').textContent, /That didn't send/);
+  const kept = { ...p.w.localStorage };
+  assert.ok(Object.keys(kept).length);
+  p.w.close();
+  for (const query of ['?n=Other&c=youtube.com/@other', '?paid=1', '']) {
+    const other = page('start' + query, kept);
+    assert.equal(other.el('[name=email]').value, '', query);
+    assert.equal(other.el('[name=phone]').value, '', query);
+    assert.equal(other.el('#status').hidden, true, query);
+    other.w.close();
+  }
+  p = page(link, kept);
+  assert.equal(p.el('[name=email]').value, email);
+  p.btn.click(); await tick();
+  assert.ok(p.el('#done.show'));
+  assert.equal(p.w.localStorage.length, 0);
+  p.w.close();
+});
+
 test('portal profile requires a returned row and never stores passwords', async () => {
   const w = new JSDOM(read('portal/index.html', 'utf8'), {
     url: 'https://local.test/portal/#/account', runScripts: 'outside-only', pretendToBeVisual: true
