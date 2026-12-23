@@ -195,6 +195,7 @@ test('start without an email or a channel stops at the field, says why and sends
     ['?e=name@domain&c=youtube.com/@test', /doesn't look right/, 'email'],
     ['?e=' + email, /link to your channel/, 'client'],
     ['?e=' + email + '&c=%20', /link to your channel/, 'client'],
+    ['?e=' + email + '&c=Acme%20Coaching', /link to your channel/, 'client'],   // a link we sent with a name in it: they add the channel
   ]) {
     const p = page('start' + query);
     p.btn.click(); await tick();
@@ -206,12 +207,12 @@ test('start without an email or a channel stops at the field, says why and sends
     assert.equal(p.w.document.activeElement.name, goes, query);
     p.w.close();
   }
-  const p = page('start?n=Test&e=' + email + '&c=Acme%20Coaching');   // the link we email may carry a name instead of a link: that must pass
+  const p = page('start?n=Test&e=' + email + '&c=youtube.com/@acme');   // the link we email carries the channel: that passes
   p.btn.click(); await tick();
   assert.equal(p.calls.length, 1);
   assert.ok(mirror(p.calls[0]));
   assert.equal(p.calls[0].body.get('entry.477819847'), email);
-  assert.equal(p.calls[0].body.get('entry.829587851'), 'Acme Coaching');
+  assert.equal(p.calls[0].body.get('entry.829587851'), 'youtube.com/@acme');
   assert.ok(p.el('#done.show'));
   assert.equal(p.el('.hero .lede').hidden, true);   // "a few quick questions" is over
   p.w.close();

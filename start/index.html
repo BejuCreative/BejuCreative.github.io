@@ -390,7 +390,7 @@ f.addEventListener('input', () => typed.save());
 const need = document.getElementById('need'), must = [f.elements.email, f.elements.client];
 function complete() {
   const [mail, text] = must.map(el => el.value.trim());
-  const channel = /@|\.\w/.test(text) || text && text === (q.get('c') || '').trim();   // a link or an @name; a company name passes only when a link we sent filled it in
+  const channel = /@|\.\w/.test(text);   // a link or an @name, also when our own link filled in a company name
   const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);   // same check as client-forms.js
   need.textContent =
     !mail && !channel ? "Please add your email and the link to your channel. That's all we need to start." :
