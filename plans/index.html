@@ -208,6 +208,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
 .sublink{align-self:center;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;margin-top:-2px}
 .custom{margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:24px 26px}
 .custom .btns{margin-top:0}
+.custom .sublink{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0}
 @media (max-width:980px){.plans{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){.plans{grid-template-columns:1fr}.custom{flex-direction:column;align-items:stretch;text-align:center}}
 @media print{.plans{grid-template-columns:repeat(2,1fr)}.plan .btn{display:none}}
@@ -293,6 +294,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
         <ul><li>A pack to try us properly</li><li>Your sample comes clean with it</li><li>No subscription</li></ul>
         <a class="btn primary" href="https://buy.stripe.com/00w8wP9n47AEgpU7YC5EY0S?client_reference_id=plans" target="_blank" rel="noopener">Get 5 Shorts</a>
       </div>
+    </div>
+    <div class="card custom noprint">
+      <h3>Haven't had your first Short yet? It's on us.</h3>
+      <div class="btns"><a class="btn ghost" href="/sample/?src=plans">Make my Short</a><a class="sublink" href="/work/">See Shorts we made</a></div>
     </div>
   </div>
 </section>
