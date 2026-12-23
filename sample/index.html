@@ -609,7 +609,7 @@ html{--lm-base:#0D0E08}
   const AUTO_SUBS = 5000;                                     // auto-accept = sells something AND 5k+ subscribers (Benas 12-20)
   const ORDER_FN = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/sample-order";   // Samples row, GHL tags, Slack alerts
   const SELLS = { coaching: "Coaching", course: "A course or program", consulting: "Consulting or done-for-you", membership: "A membership or community", product: "A product", nothing: "Nothing yet" };
-  const PRICE = { under500: "Under $500", "500-2k": "$500–2,000", "2k-5k": "$2,000–5,000", "5k+": "$5,000+", none: "Nothing yet" };
+  const PRICE = { under150: "Under $150", "150-299": "$150–299", "300-499": "$300–499", under500: "Under $500", "500-2k": "$500–2,000", "2k-5k": "$2,000–5,000", "5k+": "$5,000+", none: "Nothing yet" };
   const REVENUE = { under2k: "Under $2k/mo", "2-10k": "$2k–10k/mo", "10-50k": "$10k–50k/mo", "50k+": "$50k+/mo", na: "Rather not say" };
   const EDITOR = { self: "Handles it themselves", freelancer: "A freelancer", team: "In-house team", agency: "An agency" };
   const POSTING = { "weekly+": "Weekly or more", "2-3mo": "2–3 a month", monthly: "About monthly", rarely: "Less than monthly" };
@@ -950,7 +950,8 @@ html{--lm-base:#0D0E08}
     const vidTitle = (longs(c).find(v => v.id === pick) || {}).title || "";
     const t = tier();
     const sellsL = [].concat(S.a.sells || []).map(v => SELLS[v]).filter(Boolean).join(", ");
-    const cadence = S.a.cadence || (c && c.long_last_90d != null ? `${c.long_last_90d} long videos in the last 90 days` : "");
+    const span = c => c.last_uploads ? `their last ${c.last_uploads} uploads` : "the last 90 days";   // set = the audit could not read all 90 days
+    const cadence = S.a.cadence || (c && c.long_last_90d != null ? `${c.long_last_90d} long videos in ${span(c)}` : "");
     const a = {
       // fields v1 and /your-style/ already send (same names)
       name: S.first, email: S.email,
@@ -962,7 +963,7 @@ html{--lm-base:#0D0E08}
       source: known.source || (MODE === "audit" ? "Missed Money Audit" : MODE === "cold" ? "Email from BEJÚ" : src === "social" ? "Social post" : "SAMPLE quiz"),
       updates: S.a.updates ? "Yes" : "",
       cta: S.a.cta || "", cta_detail: S.a.cta_detail || "", style: S.a.style || "", price: PRICE[S.a.price] || "",
-      shorts_now: c && c.shorts_last_90d != null ? `${c.shorts_last_90d} Shorts in the last 90 days` : "", editor: EDITOR[S.a.editor] || "", timeline: "",
+      shorts_now: c && c.shorts_last_90d != null ? `${c.shorts_last_90d} Shorts in ${span(c)}` : "", editor: EDITOR[S.a.editor] || "", timeline: "",
       form: "sample-quiz-v2", ms: Date.now() - (SHORT ? S.t0 : T0), website: $("#website_url").value,   // bot checks in sample-order (fill time + honeypot)
       // new in v2 (flat; brief-intake ignores keys it does not know)
       ...(MODE === "cold" ? { whatsapp_ok: S.a.whatsapp ? "Yes" : "" } : { flow: "short", stage: S.order ? "answers" : "order", order_id: S.oid, acts }),

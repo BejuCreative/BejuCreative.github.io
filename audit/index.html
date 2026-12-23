@@ -278,7 +278,6 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
 .short .qt{margin-top:12px;padding-left:12px;border-left:2px solid var(--emerald);font:400 15px/1.5 var(--serif);color:var(--ink)}
 .short .qt a{display:inline-block;margin-top:4px;font:500 13px/1.4 var(--sans);color:var(--emerald);text-decoration:none;font-variant-numeric:tabular-nums}
 .short .qt a:hover{text-decoration:underline}
-.n.lockd{filter:blur(14px);opacity:.55;user-select:none;-webkit-user-select:none;pointer-events:none}
 .unl{display:block;margin-top:8px;font:500 14px/1.4 var(--sans);color:var(--emerald);letter-spacing:0}
 .cta{margin-top:96px;padding-top:48px;border-top:1px solid var(--hair-2)}
 .cta h2{font-size:clamp(30px,4.6vw,48px);max-width:14em}
@@ -448,10 +447,12 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     <div class="lm-panel">
     <h2 id="h-price">What does your main offer cost?</h2>
     <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-price" data-key="price">
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under500"><span class="t num">Under $500</span><kbd>1</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="500-2k"><span class="t num">$500 – $2,000</span><kbd>2</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2k-5k"><span class="t num">$2,000 – $5,000</span><kbd>3</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5k+"><span class="t num">$5,000 or more</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under150"><span class="t num">Under $150</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="150-299"><span class="t num">$150 to $299</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="300-499"><span class="t num">$300 to $499</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="500-2k"><span class="t num">$500 – $2,000</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2k-5k"><span class="t num">$2,000 – $5,000</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5k+"><span class="t num">$5,000 or more</span><kbd>6</kbd></button>
     </div>
     </div>
   </section>
@@ -591,10 +592,12 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <details class="method" id="method">
         <summary>How we calculated this</summary>
         <ol>
-          <li>Your latest uploads, read live from YouTube.</li>
-          <li>Your views × careful rates for signups, calls and clients, at your price.</li>
+          <li id="howRead">Your latest uploads, read live from YouTube.</li>
+          <li id="howRates">Your views × careful rates for signups, calls and clients, at your price.</li>
+          <li id="howGuess" hidden></li>
           <li>Shorts: your pace now vs 30 a month, from your own Shorts' views where we have them.</li>
-          <li>Rates are our working assumptions. Estimates, not promises.</li>
+          <li id="howHeld">We hold lever 2, the viewers who never find you, down on purpose. We count fewer signups from Shorts, and lever 2 never adds more money than lever 1.</li>
+          <li>The rates are our own estimates. So are the results.</li>
         </ol>
       </details>
     </div>
@@ -687,7 +690,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const usd = n => "$" + Math.round(n).toLocaleString("en-US");
-  const num = n => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString("en-US");
+  const num = n => (n >= 100 ? Math.round(n) : n < 1 ? Math.round(n * 100) / 100 : Math.round(n * 10) / 10).toLocaleString("en-US");
   const int = n => Math.round(n).toLocaleString("en-US");
   const short = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(Math.round(n));
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -925,7 +928,9 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     setupLoading();
     const t0 = Date.now();
     try {
-      const d = await call({ action: "audit", link: S.link, answers: { ...S.answers, typical_views: S.views } }, 85000);
+      const ask = o => call({ action: "audit", link: S.link, answers: { ...S.answers, typical_views: S.views, ...o } }, 85000);
+      // a server from before 12-23 doesn't know the three low prices yet: then the old "under $500" answer
+      const d = await ask().catch(e => { if (e.message === "bad_price" && ["under150", "150-299", "300-499"].includes(S.answers.price)) return ask({ price: "under500" }); throw e; });
       const minShow = REDUCED ? 0 : 2600 - (Date.now() - t0); // a cached result still gets a calm, readable loading moment
       if (minShow > 0) await new Promise(r => setTimeout(r, minShow));
       S.report = d.report; save();
@@ -957,8 +962,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const lead = t => who1() ? `${who1()}, ${t}` : t[0].toUpperCase() + t.slice(1);
   const isV2 = r => !!(r && r.version === 2 && r.reach && r.total);
-  const pct = x => (Math.round(x * 1000) / 10) + "%";
+  const pct = x => (Math.round(x * 10000) / 100) + "%";
   const range = (lo, hi, f) => Math.round(lo) === Math.round(hi) ? `about ${f(hi)}` : `${f(lo)} – ${f(hi)}`;
+  // last_uploads is set when 90 days were too much to read: then the counts are those of that many uploads
+  const since = c => c && c.last_uploads ? `last ${int(c.last_uploads)} uploads` : "last 90 days";
   // The one headline number: total (math + reach) on v2, the math range on v1. No offer yet = leads, not dollars.
   function headline(r) {
     if (r.locked) { const t = r.top || {};
@@ -981,40 +988,40 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       ? row("Views a month", "your typical views × how often you publish", num(m.monthly_views))
       : row("Views a month", `${num(m.views_per_video)} typical views × ${num(m.videos_per_month)} long videos a month`, num(m.monthly_views)));
     rows.push(row("Could join your list", `${pct(a.captureLow)}–${pct(a.captureHigh)} of viewers, with a clear next step`, `${num(m.low.possible_leads)} – ${num(m.high.possible_leads)}`));
-    rows.push(row("Still missed today", "based on where you send viewers now", `${num(m.low.missed_leads)} – ${num(m.high.missed_leads)}`));
-    rows.push(row("Would book a call", `${pct(a.bookLow)}–${pct(a.bookHigh)} of new leads`, `${num(m.low.calls)} – ${num(m.high.calls)}`));
-    rows.push(row("Would become clients", `${pct(a.closeLow)}–${pct(a.closeHigh)} of calls`, `${num(m.low.clients)} – ${num(m.high.clients)}`));
-    if (!r.no_price) rows.push(row("Missed each month", `× about ${usd(m.price_mid)} per client (${esc(m.price_label)})`, `${usd(m.low.money)} – ${usd(m.high.money)}`, "tot"));
+    rows.push(row("Still missed today", `${m.leak_factor ? `our guess: ${m.leak_factor < 1 ? pct(m.leak_factor) : "all"} of these, ` : ""}based on where you send viewers now`, `${num(m.low.missed_leads)} – ${num(m.high.missed_leads)}`));
+    if (m.direct) rows.push(row("Would buy", `${pct(a.bookLow * a.closeLow)}–${pct(a.bookHigh * a.closeHigh)} of new leads, our estimate`, `${num(m.low.clients)} – ${num(m.high.clients)}`)); // under $500 people buy without a call
+    else rows.push(row("Would book a call", `${pct(a.bookLow)}–${pct(a.bookHigh)} of new leads`, `${num(m.low.calls)} – ${num(m.high.calls)}`),
+      row("Would become clients", `${pct(a.closeLow)}–${pct(a.closeHigh)} of calls`, `${num(m.low.clients)} – ${num(m.high.clients)}`));
+    if (!r.no_price) rows.push(row("Missed each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"} (${esc(m.price_label)})`, `${usd(m.low.money)} – ${usd(m.high.money)}`, "tot"));
     return rows.join("");
   }
   function reachRows(r) {
     const x = r.reach, m = r.math, rows = [];
     const vps = x.views_per_short || {};
-    rows.push(row("Shorts a month now", x.shorts_known === false ? "if you post no Shorts" : `${int(x.shorts_last_90d || 0)} in the last 90 days`, num(x.shorts_per_month_now || 0)));
+    rows.push(row("Shorts a month now", x.shorts_known === false ? "if you post no Shorts" : `${int(x.shorts_last_90d || 0)} in ${r.channel && r.channel.last_uploads ? "your" : "the"} ${since(r.channel)}`, num(x.shorts_per_month_now || 0)));
     rows.push(row("Shorts a month with us", `${int(x.extra_shorts_per_month)} more than now`, int(x.plan_per_month)));
     rows.push(row("Views per Short", vps.source === "your_shorts" ? "the typical views on your own Shorts" : "our working assumption, as you post few Shorts now", `${short(vps.low)} – ${short(vps.high)}`));
     rows.push(row("Extra views a month", "extra Shorts × views per Short", `${short(x.extra_monthly_views.low)} – ${short(x.extra_monthly_views.high)}`));
     const a = x.assumptions || {}, has = k => typeof a[k + "_low"] === "number" && typeof a[k + "_high"] === "number";
     const rate = (k, tail) => has(k) ? `${pct(a[k + "_low"])}–${pct(a[k + "_high"])} ${tail}` : "our working assumptions";
     rows.push(row("Could join your list", rate("shorts_capture", "of new viewers, with a clear next step"), `${num(x.low.possible_leads)} – ${num(x.high.possible_leads)}`));
-    rows.push(row("Would book a call", rate("book", "of new leads"), `${num(x.low.calls)} – ${num(x.high.calls)}`));
-    rows.push(row("Would become clients", rate("close", "of calls"), `${num(x.low.clients)} – ${num(x.high.clients)}`));
-    if (!r.no_price) rows.push(row("Extra each month", `× about ${usd(m.price_mid)} per client`, `${usd(x.low.money)} – ${usd(x.high.money)}`, "tot"));
+    if (m.direct) rows.push(row("Would buy", `${pct(a.book_low * a.close_low)}–${pct(a.book_high * a.close_high)} of new leads, our estimate`, `${num(x.low.clients)} – ${num(x.high.clients)}`));
+    else rows.push(row("Would book a call", rate("book", "of new leads"), `${num(x.low.calls)} – ${num(x.high.calls)}`),
+      row("Would become clients", rate("close", "of calls"), `${num(x.low.clients)} – ${num(x.high.clients)}`));
+    if (!r.no_price) rows.push(row("Extra each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"}${x.capped ? ". Held down on purpose: never more than lever 1" : ""}`, `${usd(x.low.money)} – ${usd(x.high.money)}`, "tot"));
     return rows.join("");
   }
-  const NOTE = "Rates are our working assumptions. Estimates, not promises.";
+  const NOTE = "The rates are our own estimates. So are the results.";
   function renderTop(el) {
     const r = S.report, h = headline(r), c = r.channel;
-    const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in the last 90 days</small></div></div>`
+    const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in ${c.last_uploads ? "your" : "the"} ${since(c)}</small></div></div>`
                  : `<div class="hd"><div><b>${esc(who1() || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
     const locked = !h.text && h.hi === null;
     const one = !h.text && !locked && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
     const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
-    // stand-in for the hidden high end: the low end's shape with every digit as a dot, plus one. Not a figure.
-    const ph = locked ? `<span class="n lockd" aria-hidden="true">${h.fmt(h.lo).replace(/\d/g, "●").replace(/●/, "●●")}</span>` : "";
-    const v = h.text ? esc(h.text) : locked ? `${n(h.lo)}<span class="nw"><span class="to">to</span>${ph}</span><span class="u">${h.unit || "every month"}<span class="unl">Full range unlocks with your email</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
+    const v = h.text ? esc(h.text) : locked ? `<span class="to">from</span>${n(h.lo)}<span class="u">${h.unit || "every month"}<span class="unl">The full range opens with your report</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
       : `${n(h.lo)}<span class="nw"><span class="to">to</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
-    const label = h.text ? h.text : locked ? `from ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range unlocks with your email` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
+    const label = h.text ? h.text : locked ? `from ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range opens with your report` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
     el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>
       <p class="headline">${esc(r.headline_leak)}</p>`;
     el.dataset.fmt = h.fmt === usd ? "usd" : "n";
@@ -1056,8 +1063,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       const sub = now >= 1 && x.shorts_known !== false ? `Now ~${num(now)} Shorts a month. What ${int(x.plan_per_month)} a month adds.`
                            : `What ${int(x.plan_per_month)} Shorts a month adds.`;
       const note = (x.views_per_short || {}).source === "your_shorts"
-        ? "Views per Short: your own recent Shorts. Other rates: our working assumptions. Estimates, not promises."
-        : "Views per Short: our working assumption for a new Shorts channel. Estimates, not promises.";
+        ? "Views per Short: your own recent Shorts. The rates are our own estimates."
+        : "Views per Short: our estimate for a new Shorts channel. The rates are our own estimates too.";
       l2 = lever(2, "People who never find you", money ? x.low.money : x.low.possible_leads, money ? x.high.money : x.high.possible_leads, money, sub, reachRows(r), note);
     }
     $("#levers").innerHTML = l1 + l2;
@@ -1066,6 +1073,11 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     ds.forEach(d => d.addEventListener("toggle", () => { if (matchMedia("(min-width:820px)").matches) ds.forEach(o => { if (o !== d && o.open !== d.open) o.open = d.open; }); }));
     $("#levers").classList.toggle("two", v2);
     $("#leverSub").textContent = "Each range shows its math.";
+    const c = r.channel, g = m.leak_factor;
+    $("#howRead").textContent = c && c.last_uploads ? `Your ${since(c)}, read live from YouTube. We did not read further back.` : "Your latest uploads, read live from YouTube.";
+    $("#howRates").textContent = `Your views × careful rates for ${m.direct ? "signups and buyers" : "signups, calls and clients"}, at your price.`;
+    $("#howGuess").hidden = !g; $("#howGuess").textContent = `Going by where you send viewers now, our guess is that ${g < 1 ? pct(g) : "all"} of the possible signups are still missed. It is a guess, not a measurement.`;
+    $("#howHeld").hidden = !v2;
     $("#bridge").hidden = !(v2 && r.bridge);
     $("#bridge").textContent = r.bridge || "";
   }
@@ -1079,7 +1091,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (r.channel) probe(r.channel.latest, () => { if (S.report === r) renderSide(r); });
     const c = r.channel, m = r.math, st = (b, s) => `<div><b>${b}</b><span>${s}</span></div>`;
     $("#side").innerHTML = c
-      ? `<div class="who2">${avatar(c)}<div><b>${esc(c.name)}</b><small>Last 90 days</small></div></div>
+      ? `<div class="who2">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.last_uploads ? `Your ${since(c)}` : "Last 90 days"}</small></div></div>
          ${strip(longList(c).length ? longList(c) : c.latest)}
          <div class="stats">${st(int(c.long_last_90d || 0), "Long videos")}${st(int(c.shorts_last_90d || 0), "Shorts")}${st(c.subscribers ? short(c.subscribers) : "–", "Subscribers")}</div>`
       : `<div class="who2"><div><b>${esc(who1() || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>
