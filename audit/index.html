@@ -403,8 +403,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <button class="lm-link noyt" type="button" id="introNoYt">Not on YouTube?</button>
       <ul class="gets" aria-label="What you get">
         <li>Your missed money a month, with the math</li>
-        <li>Your three biggest leaks</li>
-        <li>Five Shorts from your own videos</li>
+        <li>Three leaks we see</li>
+        <li data-yt>Five Short ideas from your own videos</li>
       </ul>
     </div>
   </section>
@@ -552,8 +552,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         <p>We'll email you a copy too.</p>
         <ul class="toc" aria-label="Inside the full report">
           <li>The math behind your number</li>
-          <li>Your three biggest leaks</li>
-          <li>Five Shorts from your videos</li>
+          <li>Three leaks we see</li>
+          <li data-yt>Five Short ideas from your own videos</li>
         </ul>
         <div class="field"><label for="fname">First name</label>
           <input class="lm-input" id="fname" type="text" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="40"></div>
@@ -592,7 +592,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <details class="method" id="method">
         <summary>How we calculated this</summary>
         <ol>
-          <li id="howRead">Your latest uploads, read live from YouTube.</li>
+          <li id="howRead" data-yt>Your latest uploads, read live from YouTube.</li>
           <li id="howRates">Your views × careful rates for signups, calls and clients, at your price.</li>
           <li id="howGuess" hidden></li>
           <li>Shorts: your pace now vs 30 a month, from your own Shorts' views where we have them.</li>
@@ -602,11 +602,11 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       </details>
     </div>
     <div class="sec">
-      <div class="sec-h"><h2>Your three biggest leaks</h2><p class="sub">Most costly first.</p></div>
+      <div class="sec-h"><h2>Three leaks we see</h2><p class="sub">The one we'd fix first is on top.</p></div>
       <div class="leaks" id="leaks"></div>
     </div>
     <div class="sec" id="shortsSec">
-      <div class="sec-h"><h2>The first 5 Shorts we'd post for you</h2><p class="sub">From videos you already recorded.</p></div>
+      <div class="sec-h"><h2>Five Short ideas from your own videos</h2><p class="sub">Picked from your titles and views.<span id="unseen"> We haven't seen the videos.</span></p></div>
       <div class="shorts" id="shorts" tabindex="0" aria-label="Five Short ideas"></div>
     </div>
     <div class="cta">
@@ -620,7 +620,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         <p><b>Book a 30-min call</b><br><a href="https://cal.com/beju-creative/growth-plan-call">cal.com/beju-creative/growth-plan-call</a></p>
         <p><b>Your first Short, on us</b><br><a href="https://bejucreative.digital/sample/?src=audit">bejucreative.digital/sample</a></p>
       </div>
-      <p class="proof">Worked with Sam Zia's team and BASED. One coach on this system now gets 1,651 new leads a month.</p>
+      <p class="proof">Worked with Sam Zia's team and BASED. One coach we built a comment-to-email system for gets about 1,650 new emails a month. One coach's result, not a promise.</p>
     </div>
     <div class="end"><button class="link lm-link pdf" type="button">Download PDF</button><button class="link lm-link" type="button" id="restart">Audit another channel</button></div>
     <p class="foot">BEJÚ Creative · <a href="/privacy.html">Privacy</a></p>
@@ -762,8 +762,9 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   // ---------- link ----------
   const linkIn = $("#link"), viewsIn = $("#views");
   const looksYt = v => /^@[\w.-]{2,}$/.test(v) || /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v) || /^(www\.|m\.)?youtube\.com/i.test(v);
+  const ytOnly = has => $$("[data-yt]").forEach(e => { e.hidden = !has; }); // no channel: no Short ideas and no YouTube line, so no mention of them either
   function setNoYt(on) {
-    S.noYt = on;
+    S.noYt = on; ytOnly(!on);
     $("#viewsWrap").hidden = !on;
     $("#noYt").textContent = on ? "I'm on YouTube" : "Not on YouTube?";
     $("#linkLabel").textContent = on ? "Show link (optional)" : "YouTube link";
@@ -910,9 +911,9 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       `Reading your last ${c.videos_read} uploads`,
       "Measuring views and rhythm",
       "Running your numbers",
-      "Finding your three biggest leaks",
-      "Picking five Shorts",
-    ] : ["Reading your answers", "Running your numbers", "Finding your three biggest leaks", "Writing your next steps"];
+      "Finding three leaks",
+      "Picking five Short ideas",
+    ] : ["Reading your answers", "Running your numbers", "Finding three leaks", "Writing your next steps"];
     $("#steps").innerHTML = steps.map(t => `<li><i aria-hidden="true"></i><span>${esc(t)}</span></li>`).join("");
     const lis = $$("#steps li"); const waits = c ? [1300, 1500, 1200, 6500] : [900, 1100, 5000];
     let t = 0;
@@ -1030,6 +1031,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   // v5: the locked part of the report, blurred behind the email gate (real leak titles + their Short frames; nothing readable)
   function renderPeek() {
     const r = S.report, el = $("#peek"); if (!r || !el) return;
+    ytOnly(!!r.channel);
     const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(l.title)}</b><span>${esc(String(l.evidence || "").slice(0, 90))}</span></div>`).join("");
     const sh = (r.shorts || []).slice(0, 5).filter(x => x.video_id).map(x => `<img src="${thumb(x.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">`).join("");
     el.innerHTML = `<div class="pk"><div class="pl">${lk}</div>${sh ? `<div class="ps">${sh}</div>` : ""}</div>
@@ -1123,7 +1125,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const lines = t => String(t || "").split(/(?<=[.!?])\s+(?=[A-Z0-9$])/).map(x => `<span>${esc(x)}</span>`).join("");
     $("#leaks").innerHTML = r.leaks.map((l, i) => `<article class="leak"><h3><span class="sr">Leak ${i + 1}: </span>${esc(l.title)}</h3><p class="ev">${lines(l.evidence)}</p><p class="good"><b>What good looks like</b>${esc(String(l.what_good_looks_like || "").replace(/\s*We build this for you\.?\s*$/i, ""))}</p></article>`).join("");
     const sh = r.shorts || [];
-    $("#shortsSec").hidden = !sh.length;
+    ytOnly(!!c); $("#shortsSec").hidden = !c || !sh.length; // without a channel nobody checked the titles
+    $("#unseen").hidden = !!(r.captions && r.captions.got); // captions were read for this report: "haven't seen" would be untrue
     // the 16:9 frame sits whole inside a 9:16 card, over a blurred fill of itself: no face cropped off
     $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">${esc(s.hook)}</p></div>
       <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p>${s.quote && Number.isFinite(s.quote_at) && s.video_id ? `<blockquote class="qt">“${esc(s.quote)}”<br><a href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video_id)}&amp;t=${Math.max(0, Math.floor(s.quote_at))}s" target="_blank" rel="noopener">Watch at ${mmss(s.quote_at)} ↗</a></blockquote>` : ""}</div></article>`).join("");
