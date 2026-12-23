@@ -303,9 +303,9 @@ footer a{color:rgba(247,245,236,.8)}
    <a href="/" aria-label="Beju Creative"><img src="/assets/beju-mark-640.png" alt="Beju Creative" width="40" height="24" style="filter:brightness(0) invert(1)"></a>
    <a class="btn glass" href="/" style="min-height:42px;padding:0 20px;font-size:15px">Our website</a>
   </nav>
-  <p class="doc">Welcome aboard</p>
+  <p class="doc" id="doc">Welcome aboard</p>
   <h1>Welcome, <em id="hi">and thank you.</em></h1>
-  <p class="lede">A few quick questions so your first Short lands right. Everything is optional. Skip anything you like, and we'll start from your most recent videos.</p>
+  <p class="lede"><span id="paid" hidden>Your order is with our team. </span>A few quick questions so your first Short lands right. Everything is optional. Skip anything you like, and we'll start from your most recent videos.</p>
  </div>
 </header>
 
@@ -371,6 +371,8 @@ if (!window.BejuForms) {
 }
 const FORM="https://docs.google.com/forms/d/e/1FAIpQLScOegVXAfBlqOSpvVpj5YGWC0LwJ96nfvs3yTLYxA4Cw2_fKQ/formResponse", ENTRY={"name": "536609973", "email": "477819847", "client": "829587851", "start_from": "1337965485", "pick_for_us": "67656165", "brand_assets": "184209080", "viewers_go": "390998072", "to_source": "1243651291", "short_you_love": "1626368581", "schedule": "781432150", "phone": "1183941985", "notes": "492690107"};
 const q=new URLSearchParams(location.search), f=document.getElementById("f");
+/* straight from Stripe: say first that the payment arrived */
+if(q.get("paid")==="1"||/^https:\/\/(buy|checkout)\.stripe\.com/.test(document.referrer)){document.getElementById("doc").textContent="Your payment is in";document.getElementById("paid").hidden=false}
 const n=(q.get("n")||"").trim();
 if(n){document.getElementById("hi").textContent=n+".";document.getElementById("hi2").textContent=n+".";f.elements.name.value=n}
 if(q.get("e"))f.elements.email.value=q.get("e");
