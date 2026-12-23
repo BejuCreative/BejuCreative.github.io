@@ -33,6 +33,12 @@ test('low price: one row "Would buy" with its rate; any other price and an old r
 test('the 85% is called a guess; a report without the number says nothing about it', () => {
   const w = load(); assert.match(w.mathRows(report()), /our guess: 85% of these/); assert.match(w.mathRows(report({ leak_factor: 1 })), /our guess: all of these/); assert.doesNotMatch(w.mathRows(report({ leak_factor: undefined })), /guess|NaN|undefined/);
 });
+test('no connection is told apart from our server in every browser, not only in Chrome', async () => {
+  const src = cut(A, '  async function call(body, ms) {', '\n  }\n') + '\n  }', says = async f => { const w = vm.createContext({ API: '', AbortController, setTimeout, clearTimeout, fetch: f }); vm.runInContext(src + '; globalThis.call = call', w); return w.call({}, 1000).then(() => 'ok', e => e.message); };
+  for (const m of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) assert.equal(await says(async () => { throw new TypeError(m); }), 'network', m);
+  assert.equal(await says(async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); }), 'timeout');
+  assert.equal(await says(async () => ({ ok: false, json: async () => ({ error: 'busy' }) })), 'busy'); assert.equal(await says(async () => ({ ok: false, json: async () => { throw new SyntaxError('html'); } })), 'server');
+});
 test('lever 2 says when it is held down', () => { const w = load(), r = report(); assert.doesNotMatch(w.reachRows(r), /Held down/); r.reach.capped = true; assert.match(w.reachRows(r), /Held down on purpose/); });
 test('90 days only when 90 days were read', () => {
   const S = {}, w = load(S), top = c => { S.report = report({}, c); const el = { dataset: {} }; w.renderTop(el); return el.innerHTML + w.reachRows(S.report); };
