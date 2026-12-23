@@ -213,6 +213,33 @@ test('start without an email or a channel stops at the field, says why and sends
   assert.equal(p.calls[0].body.get('entry.477819847'), email);
   assert.equal(p.calls[0].body.get('entry.829587851'), 'Acme Coaching');
   assert.ok(p.el('#done.show'));
+  assert.equal(p.el('.hero .lede').hidden, true);   // "a few quick questions" is over
+  p.w.close();
+  for (const [typed, passes] of [['Acme Coaching', false], ['Acme Inc.', false], ['@acme', true], ['acme.com', true], ['youtube.com/@acme', true]]) {   // typed by hand: a link or an @name
+    const t = page('start?e=' + email);
+    t.el('[name=client]').value = typed;
+    t.btn.click(); await tick();
+    assert.equal(t.calls.length, passes ? 1 : 0, typed);
+    assert.equal(t.el('#need').hidden, passes, typed);
+    t.w.close();
+  }
+});
+
+test('start keeps what they type through a reload and forgets it once it is sent', async () => {
+  let p = page('start?e=' + email);
+  p.el('[name=client]').value = 'youtube.com/@test'; p.el('[name=notes]').value = 'Monday'; p.el('[name=pick_for_us]').checked = true;
+  p.el('[name=notes]').dispatchEvent(new p.w.Event('input', { bubbles: true }));
+  const kept = { ...p.w.localStorage };
+  assert.equal(Object.keys(kept).length, 1);
+  p.w.close();
+  p = page('start?e=' + email, kept);
+  assert.equal(p.el('[name=client]').value, 'youtube.com/@test');
+  assert.equal(p.el('[name=notes]').value, 'Monday');
+  assert.equal(p.el('[name=pick_for_us]').checked, true);
+  assert.equal(p.el('#status').hidden, true);   // a kept draft is not a failed send
+  p.btn.click(); await tick();
+  assert.ok(p.el('#done.show'));
+  assert.equal(p.w.localStorage.length, 0);
   p.w.close();
 });
 
