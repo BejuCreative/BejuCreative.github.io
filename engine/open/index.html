@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>From Views to Booked Calls: the guide | BEJÚ Creative</title>
+<meta name="description" content="A 12-page guide: the engine we build for coaches, from one Short a day to booked calls.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#070805">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/base.css">
+<style>
+main{min-height:100svh;display:grid;align-items:center;padding:120px 0 80px}
+.shell{width:min(720px,calc(100% - 32px));margin-inline:auto;display:grid;gap:22px}
+.panel{border-radius:var(--r-l);padding:clamp(24px,4.4vw,52px);background:var(--glass);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px var(--hair),0 60px 120px -60px rgba(0,0,0,.8);display:grid;gap:22px}
+.panel[hidden]{display:none}
+.kick{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--signal)}
+h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
+@media(max-width:640px){main{padding:72px 0 32px;align-items:start}h1,h2{font-size:34px}.panel{gap:16px;padding:28px 20px}.lede{font-size:16px;line-height:1.45}.kick{font-size:12px}}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+@media(max-width:640px){.row .btn{width:100%;justify-content:center}}
+.done{text-align:center;justify-items:center}
+.done .row{justify-content:center;align-items:flex-start}
+.step{display:grid;gap:10px;font-size:15px;text-wrap:balance}
+.step .btn{justify-content:center}
+@media(max-width:640px){.step{width:100%}.done .btn{padding:0 16px}}
+.talk{font-size:15px}
+.talk a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration-color:var(--gold);text-underline-offset:4px;outline-offset:1px}
+.tick{width:84px;height:84px;border-radius:50%;background:var(--signal);color:var(--signal-ink);display:grid;place-items:center;animation:pop 1.1s var(--spring)}
+@keyframes pop{from{transform:scale(0)}}
+@media(prefers-reduced-motion:reduce){.tick{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas><div class="grain"></div>
+<nav class="nav" aria-label="Main"><a class="brand" href="/"><img id="mark" src="/assets/beju-mark-640.png" alt="BEJÚ Creative" width="40" height="24"></a></nav>
+<main><div class="shell">
+  <section class="panel done" id="done">
+    <div class="tick" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+    <p class="kick">Guide · 12 pages</p>
+    <h1>From Views to Booked Calls</h1>
+    <p class="lede">The engine we build for coaches: one Short a day, a comment keyword, and booked calls on the other end.</p>
+    <div class="row">
+      <a class="btn primary" id="pdf" href="/engine/from-views-to-booked-calls.pdf">Open the guide (PDF)</a>
+      <div class="step"><a class="btn glass" id="sample" href="/sample/?src=engine">See it on your own video</a><p>We make your first Short from it, on us.</p></div>
+    </div>
+    <p class="talk">Rather talk it through? <a id="book" href="https://cal.com/beju-creative/growth-plan-call?utm_source=optin&amp;utm_medium=web&amp;utm_campaign=V001-ENGINE">Book a 30-minute call</a>.</p>
+  </section>
+</div></main>
+<script>
+/* Visit counter, same as on /audit/ (privacy.html, section 11): sends nothing with "Do Not Track" on. ?test marks a test. */
+(() => {
+  "use strict";
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  const OWN = /^(home|engine|playbook|audit|sample|apply|plans)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
+  ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  // ?cid= (Instagram answers): only the sign-up gets it (window.bejuCid). It leaves the address bar at once, never goes into a beacon or a log.
+  let cid = ss.get("beju_cid") || undefined; delete attr.cid;   // undefined = the field is left out of the request
+  if (q.has("cid")) {
+    const c = q.get("cid"); if (/^[A-Za-z0-9]{20}$/.test(c)) ss.set("beju_cid", cid = c);
+    q.delete("cid"); try { history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); } catch (_) {}
+  }
+  window.bejuCid = () => cid;
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
+<script src="/logo-data.js"></script>
+<script src="/base.js"></script>
+<script>
+if (window.BEJU_LOGO) document.getElementById('mark').src = window.BEJU_LOGO;
+// For people from the Instagram chat: they gave their email there, so no form here.
+const qs = new URLSearchParams(location.search), at = window.bejuAttr ? window.bejuAttr() : {}, v = (qs.get('v') || at.vid || '').slice(0, 8), src = (at.src || qs.get('src') || '').slice(0, 8);
+const camp = /^V\d{3}$/i.test(v) ? v.toUpperCase() + '-ENGINE' : 'ENGINE';
+document.getElementById('book').href = `https://cal.com/beju-creative/growth-plan-call?utm_source=${encodeURIComponent(src || 'web')}&utm_medium=optin&utm_campaign=${camp}`;
+const T = (ev, x) => { try { window.bejuTrack && window.bejuTrack(ev, x); } catch (_) {} };
+document.getElementById('pdf').addEventListener('click', () => T('pdf_click', { step: 'guide' }));
+document.getElementById('book').addEventListener('click', () => T('book_click', { step: 'guide' }));
+document.getElementById('sample').addEventListener('click', () => T('sample_click', { step: 'guide' }));   // same tab: /sample/ keeps the real source (yt, tt, ig) and the film
+</script>
+</body>
+</html>
