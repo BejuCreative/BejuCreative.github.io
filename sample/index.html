@@ -228,9 +228,10 @@ html{--lm-base:#0D0E08}
 .short .lm-btn.busy{justify-content:center;opacity:1}
 .link .lm-trust{margin-top:16px;color:var(--body)}
 /* "@anna" typed alone: one question in the place of the line and the button above, so nothing below it moves */
-.where{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.where{display:grid;grid-template-columns:1fr 1fr;gap:12px;-webkit-user-select:none;user-select:none}
 .where h2{grid-column:1/-1;font-size:26px;line-height:28px;overflow-wrap:anywhere}
 .where .lm-btn{min-height:60px}
+.where.wait .lm-btn{pointer-events:none}
 /* one Short of ours next to the names, to see before they decide. The video loads only after a tap, in a player like the homepage's */
 .proof{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px 20px;margin-top:clamp(28px,4.5vh,48px);padding-top:20px;border-top:1px solid var(--hair-2)}
 @media (max-width:359px){.proof{grid-template-columns:88px minmax(0,1fr);column-gap:16px}.proof .seen div{gap:12px}}
@@ -1148,7 +1149,7 @@ html{--lm-base:#0D0E08}
   function ask(n) {
     where.hidden = !n; $("#oStat").hidden = linkGo.hidden = !!n; if (!n) return;
     const q = $("#h-where"); q.textContent = `Where is @${n}?`; q.focus({ preventScroll: true });
-    where.style.pointerEvents = "none"; setTimeout(() => { where.style.pointerEvents = ""; }, 400);      // the second half of a double tap is no answer
+    where.classList.add("wait"); setTimeout(() => where.classList.remove("wait"), 400);      // the second half of a double tap is no answer
   }
   where.addEventListener("click", e => {
     const b = e.target.closest("button"), n = nameOf(pullLink(chan.value));
