@@ -537,7 +537,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     <div class="thumbs" id="loadThumbs" hidden></div>
     <ul class="steps lm-steps" id="steps"></ul>
     <p class="err" id="loadErr" role="alert" style="margin-top:22px"></p>
-    <div class="row" id="loadRetry" hidden><button class="btn lm-btn noarr" type="button" id="retry">Try again</button><button class="link lm-link" type="button" id="editAns">Change my answers</button></div>
+    <div class="row" id="loadRetry" hidden><button class="btn lm-btn noarr" type="button" id="retry">Try again</button><a class="btn lm-btn noarr" id="loadShort" href="/sample/?src=audit" hidden>Make my first Short</a><button class="link lm-link" type="button" id="editAns">Change my answers</button></div>
     </div>
   </section>
 
@@ -940,10 +940,12 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       $("#loadErr").textContent =
         m === "need_views" ? "We couldn't read that channel. Change your link, or tell us your typical views instead." :
         m === "slow" ? "You've run a few audits in the last hour. Please try again a little later." :
-        m === "busy" ? "Our audit desk is full for today. Please come back tomorrow, your answers are saved." :
+        m === "busy" ? "We've reached today's limit for audits. Your answers are saved in this browser, so please come back tomorrow. Don't want to wait? We can make your first Short from your channel, on us." :
         m === "timeout" ? "This is taking longer than it should. Your answers are saved, please try again." :
         m === "network" ? "We lost the connection. Your answers are saved, please try again." :
-        "Something went wrong on our side. Your answers are saved, please try again.";
+        "We can't finish your report right now. Your answers are saved, so please try again. Want something now? We can make your first Short, on us.";
+      const way = $("#loadShort"); way.hidden = ["need_views", "slow", "timeout", "network"].includes(m);   // only when our side is down or full: a way on, with their channel filled in
+      way.href = `/sample/?${new URLSearchParams({ src: "audit", ...(S.link ? { link: S.link } : {}) })}`;
       $("#loadRetry").hidden = false;
       $("#retry").hidden = m === "need_views" || m === "busy";
     } finally { busy = false; }
