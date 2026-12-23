@@ -25,6 +25,7 @@
 <link rel="preconnect" href="https://i.ytimg.com">
 <link rel="stylesheet" href="/lm/lm.css">
 <script src="/lm/lm.js" defer></script>
+<script src="/lm/email.js" defer></script>
 <style>
 /* Missed Money Audit v7 PREVIEW (12-21): v6 logic, data paths, events, gate and copy, restyled with the shared
    lead-magnet system in /lm/lm.css. Questions sit on one frosted panel over the olive gradient; the preview and the
@@ -1133,9 +1134,11 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   $("#gate").addEventListener("submit", async e => {
     e.preventDefault();
     if (busy) return;
+    const E = window.bejuEmail; if (E) emailIn.value = E.clean(emailIn.value);
     const nm = fname.value.trim().replace(/\s+/g, " "), email = emailIn.value.trim();
     [fname, emailIn].forEach(i => i.removeAttribute("aria-invalid"));
     if (!nm) { $("#gateErr").textContent = "Add your first name."; fname.setAttribute("aria-invalid", "true"); fname.focus(); return; }
+    if (E && E.ask(emailIn, $("#gateErr"), () => $("#gateBtn").click())) { $("#gateErr").textContent = ""; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $("#gateErr").textContent = "That email doesn't look right."; emailIn.setAttribute("aria-invalid", "true"); emailIn.focus(); return; }
     $("#gateErr").textContent = "";
     busy = true; const b = $("#gateBtn"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Opening your report`;

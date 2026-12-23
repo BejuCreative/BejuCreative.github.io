@@ -42,7 +42,8 @@ test('playbook: the sign-up carries the id, and without one the field is not the
   for (const [q, want] of [[`?cid=${CID}`, CID], ['', undefined]]) {
     const form = el({ id: 'gate1', dataset: {}, elements: { first_name: el({ value: 'Ann' }), email: el({ value: 'ann@coach.com' }), website: { value: '' } }, querySelector: s => s === '.consent' ? null : el() });
     const x = go('playbook', q, { forms: [form] }); await form.listeners.submit({ preventDefault() {} });
-    assert.equal(x.posts.length, 1); assert.match(x.posts[0].url, /playbook-optin$/); assert.equal(x.posts[0].body.cid, want); assert.equal('cid' in x.posts[0].body, !!want);
+    assert.equal(x.posts.length, 2);   // the pretend server answers 500, so the page tries once more
+    for (const p of x.posts) { assert.match(p.url, /playbook-optin$/); assert.equal(p.body.cid, want); assert.equal('cid' in p.body, !!want); }
   }
 });
 test('sample: only our order function gets the id, the CRM copy and the Google Form do not', async () => {

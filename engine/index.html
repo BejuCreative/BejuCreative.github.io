@@ -117,6 +117,7 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
 </script>
 <script src="/logo-data.js"></script>
 <script src="/base.js"></script>
+<script src="/lm/email.js"></script>
 <script>
 if (window.BEJU_LOGO) document.getElementById('mark').src = window.BEJU_LOGO;
 // Posts to our engine-optin function, which files the lead with the video (?v=) and platform (?src=) it came from.
@@ -132,6 +133,8 @@ document.getElementById('book').addEventListener('click', () => T('book_click', 
 f.addEventListener('submit', async e => {
   e.preventDefault(); say('');
   f.elements.name.value = f.elements.name.value.trim();   // only spaces is not a name
+  const E = window.bejuEmail, em = f.elements.email; if (E) em.value = E.clean(em.value);
+  if (E && !go.disabled && f.elements.name.value && f.elements.consent.checked && E.ask(em, status, () => f.requestSubmit ? f.requestSubmit() : go.click())) return;
   const bad = [...f.querySelectorAll('[required]')].find(el => !el.checkValidity());
   if (bad) { bad.focus(); bad.reportValidity(); return; }
   if (go.disabled) return;   // in-flight guard: no double submit (Astra 12-20)
