@@ -399,7 +399,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         <button class="btn lm-btn lm-btn" type="submit" id="start">Start my audit
           <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
       </form>
-      <p class="lm-trust">No card needed · Your answers stay private</p>
+      <p class="lm-trust">No card needed · Your answers stay private · The full report opens with your email</p>
       <button class="lm-link noyt" type="button" id="introNoYt">Not on YouTube?</button>
       <ul class="gets" aria-label="What you get">
         <li>Your missed money a month, with the math</li>
@@ -606,7 +606,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <div class="shorts" id="shorts" tabindex="0" aria-label="Five Short ideas"></div>
     </div>
     <div class="cta">
-      <h2 id="ctaH">We can recover this for you.</h2>
+      <h2 id="ctaH">Want us to build this with you?</h2>
       <p>Daily Shorts from your episodes, plus a system that books calls. You record. We do the rest.</p>
       <div class="stack">
         <a class="btn lm-btn full" id="bookBtn" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-min call<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
@@ -616,7 +616,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         <p><b>Book a 30-min call</b><br><a href="https://cal.com/beju-creative/growth-plan-call">cal.com/beju-creative/growth-plan-call</a></p>
         <p><b>Your first Short, on us</b><br><a href="https://bejucreative.digital/sample/?src=audit">bejucreative.digital/sample</a></p>
       </div>
-      <p class="proof">Worked with Sam Zia's team and BASED. One coach on this system now gets ~1,600 new emails a month.</p>
+      <p class="proof">Worked with Sam Zia's team and BASED. One coach on this system now gets 1,651 new leads a month.</p>
     </div>
     <div class="end"><button class="link lm-link pdf" type="button">Download PDF</button><button class="link lm-link" type="button" id="restart">Audit another channel</button></div>
     <p class="foot">BEJÚ Creative · <a href="/privacy.html">Privacy</a></p>
@@ -1105,7 +1105,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     // the 16:9 frame sits whole inside a 9:16 card, over a blurred fill of itself: no face cropped off
     $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">${esc(s.hook)}</p></div>
       <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p>${s.quote && Number.isFinite(s.quote_at) && s.video_id ? `<blockquote class="qt">“${esc(s.quote)}”<br><a href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video_id)}&amp;t=${Math.max(0, Math.floor(s.quote_at))}s" target="_blank" rel="noopener">Watch at ${mmss(s.quote_at)} ↗</a></blockquote>` : ""}</div></article>`).join("");
-    $("#ctaH").textContent = lead("we can recover this for you.");
+    $("#ctaH").textContent = lead("want us to build this with you?");
     const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`;
     $("#bookBtn").href = `${BOOK}?${new URLSearchParams({ name: S.first, email: S.email, notes })}`;
     const at = attrib(), carry = {}; ["cid", "kw", "vid"].forEach(k => { if (at[k]) carry[k] = at[k]; });
