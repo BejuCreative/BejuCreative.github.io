@@ -151,6 +151,7 @@ f.addEventListener('submit', async e => {
   try {
     const r = await fetch(API, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: JSON.stringify({
       name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: f.elements.consent.checked,
+      consent_text: (f.querySelector('.tick-row span')?.textContent || '').trim().slice(0, 300),
       website_url: f.elements.website_url.value, v, src, cid: window.bejuCid && window.bejuCid() }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
