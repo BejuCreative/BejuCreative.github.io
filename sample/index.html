@@ -318,7 +318,7 @@ footer a{color:inherit}
       <div class="f">
         <label class="l" for="oChan">Link to your channel or one video</label>
         <input class="lm-input" id="oChan" name="channel" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
-        <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram. Got a video in mind? Paste that one.</span></p>
+        <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram</span></p>
         <p class="err" id="oChanErr" role="alert"></p>
       </div>
       <fieldset class="f" id="oSells" aria-describedby="oSellsErr">
@@ -1027,7 +1027,7 @@ footer a{color:inherit}
       el.innerHTML = (c.avatar ? `<img src="${esc(c.avatar)}" alt="" width="20" height="20" referrerpolicy="no-referrer">` : "") + `<span>${esc(c.name)}${c.subscribers ? " · " + short(c.subscribers) + " subscribers" : ""}</span>` +
         `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8.6 3.2 3.2L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     } else if (el.classList.contains("bad")) el.innerHTML = "<span>We can't find this channel. Is the link right?</span>";
-    else el.innerHTML = `<span>${st === "down" ? "Got it. Our team will open your channel." : "YouTube, podcast or Instagram. Got a video in mind? Paste that one."}</span>`;
+    else el.innerHTML = `<span>${st === "down" ? "Got it. Our team will open your channel." : "YouTube, podcast or Instagram"}</span>`;
   }
   // runs in the background; the visitor goes on typing
   function checkChannel() {
