@@ -533,7 +533,7 @@ function sampleCard(s, w) {
   let body;
   if (!s) body = `<p>One free Short made from your video. It comes as a preview with a small mark.</p>${btn("#/sample", "Ask for your free sample", true)}`;
   else if (s.status === "requested") body = `<p>We review every request by hand. We'll email you and update this page.</p>${btn("#/sample", "See your request")}`;
-  else if (s.status === "accepted" || s.status === "building") body = `<p>Your sample is being made. We deliver everything within 24 hours, usually faster.</p>${btn("#/sample", "See your request")}`;
+  else if (s.status === "accepted" || s.status === "building") body = `<p>Our team is making your sample. We'll email you as soon as it's ready to watch.</p>${btn("#/sample", "See your request")}`;
   else if (s.status === "ready") body = `<p>Your sample is ready to watch.</p>${btn("#/sample", "Watch your sample", true)}`;
   else body = `<p>We left you a note about your sample.</p>${btn("#/sample", "Read the note")}`;
   const date = s ? sampleDate(s) : "";
@@ -664,7 +664,7 @@ async function samplePage(D) {
   if (!s) return sampleForm();
   let state;
   if (s.status === "requested") state = `<p>We review every request by hand. We'll email you and update this page.</p>`;
-  else if (s.status === "accepted" || s.status === "building") state = `<p>Your sample is being made. We deliver everything within 24 hours, usually faster.</p>`;
+  else if (s.status === "accepted" || s.status === "building") state = `<p>Our team is making your sample. We'll email you as soon as it's ready to watch.</p>`;
   else if (s.status === "ready") {
     let m = media(s.preview_url);
     if (!m && s.preview_url && !/^https?:/i.test(s.preview_url)) { const u = await signed([s.preview_url]); if (u(s.preview_url)) m = { kind: "video", src: u(s.preview_url) }; }
