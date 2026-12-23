@@ -775,7 +775,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   async function call(body, ms) {
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
     try {
-      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal });
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal, keepalive: body.action === "lead" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "server");
       return d;

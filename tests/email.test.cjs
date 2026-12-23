@@ -32,14 +32,14 @@ test('the forms load it and go on without it', () => {
 // ---------- the playbook sign-up ----------
 async function signUp(answers, { email = 'ann@coach.com', taps = 1, helper = true } = {}) {
   const posts = [], line = el(), err = el(), btn = el(), form = el({ id: 'gate1', elements: { first_name: el({ value: 'Ann' }), email: el({ value: email }), website: { value: '' } }, querySelector: s => s === '.err' ? err : s === '.consent' ? null : btn });
-  const w = { console, URLSearchParams, URL, JSON, Date, Math, String, Promise, AbortSignal, performance: { now: () => 9000 }, setTimeout: (f) => setTimeout(f, 0), location: { search: '?test', pathname: '/playbook/', hash: '', hostname: 'bejucreative.digital' }, history: {}, addEventListener() {}, requestAnimationFrame() {}, scrollY: 0, innerHeight: 800,
+  const w = { console, URLSearchParams, URL, JSON, Date, Math, String, Promise, AbortSignal, performance: { now: () => 9000 }, setTimeout: (f) => setTimeout(f, 0), location: { search: '?test', pathname: '/playbook/', hash: '', hostname: 'bejucreative.digital' }, history: {}, wins: {}, addEventListener(t, f) { w.wins[t] = f; }, removeEventListener(t) { delete w.wins[t]; }, setInterval: f => (w.tick = f, 7), clearInterval: () => { w.tick = null; }, requestAnimationFrame() {}, scrollY: 0, innerHeight: 800,
     sessionStorage: { getItem: () => null, setItem() {} }, localStorage: { getItem: () => null, setItem() {} }, navigator: {}, crypto: { randomUUID: () => 'sid' },
     document: doc({ referrer: '', documentElement: el({ scrollHeight: 900 }), addEventListener() {}, getElementById: i => i === 'welcomeLine' ? line : null, querySelector: () => null, querySelectorAll: s => s === 'form.gate' ? [form] : [] }),
     fetch: async (u, o) => { posts.push({ ...o, body: JSON.parse(o.body) }); const a = answers[posts.length - 1] ?? 'down'; if (a === 'down') throw new TypeError('Failed to fetch'); return { ok: a[0] < 400, status: a[0], json: async () => a[1] }; } };
   w.window = w.self = w; vm.createContext(w); if (helper) vm.runInContext(read('lm/email.js', 'utf8'), w); vm.runInContext(read('playbook/playbook.js', 'utf8'), w);
   btn.on.click = [() => form.fire('submit')]; btn.click = () => form.fire('submit');
   for (let i = 0; i < taps; i++) await form.fire('submit');
-  return { posts, line: line.textContent, err: err.textContent, form, box: err, tap: async i => { await err.previousElementSibling.kids[1].kids[i].fire('click'); await new Promise(r => setTimeout(r, 20)); return line.textContent; } };
+  return { w, now: () => line.textContent, posts, line: line.textContent, err: err.textContent, form, box: err, tap: async i => { await err.previousElementSibling.kids[1].kids[i].fire('click'); await new Promise(r => setTimeout(r, 20)); return line.textContent; } };
 }
 const OK = [200, { ok: true }];
 test('playbook: a normal sign-up: one request that survives leaving the page', async () => { const x = await signUp([OK]); assert.equal(x.posts.length, 1); assert.equal(x.posts[0].keepalive, true); assert.match(x.line, /on its way to your inbox/); });
@@ -50,3 +50,8 @@ test('playbook: refused (400) or too many (429): no second try', async () => { f
 test('playbook: nothing works: asks for one more tap, then opens and says that no email went out', async () => { const x = await signUp([]); assert.equal(x.posts.length, 2); assert.equal(x.line, ''); assert.match(x.err, /tap once more/); const y = await signUp([], { taps: 2 }); assert.equal(y.posts.length, 4); assert.match(y.line, /didn't go out/); });
 test('playbook: a typo: nothing is sent before the tap, then the corrected address', async () => { const x = await signUp([OK], { email: 'ann@gmial.com,' }); assert.equal(x.posts.length, 0); assert.match(await x.tap(0), /on its way/); assert.equal(x.posts[0].body.email, 'ann@gmail.com'); });
 test('playbook: the helper file did not load: the form works', async () => { assert.equal((await signUp([OK], { helper: false })).posts.length, 1); });
+test('playbook: still not saved: it tries again while they read, and at once when the connection is back; saved once, then it stops', async () => {
+  const x = await signUp(['down', 'down', 'down', 'down', 'down', [503, {}], OK, OK], { taps: 2 }); await x.w.tick(); await x.w.tick(); assert.equal(x.posts.length, 6); assert.match(x.now(), /didn't go out/);
+  await x.w.wins.online(); assert.equal(x.posts.length, 7); assert.match(x.now(), /on its way to your inbox/); assert.deepEqual([x.w.tick, x.w.wins.online], [null, undefined]);
+  const y = await signUp([], { taps: 2 }); for (let i = 0; i < 40; i++) await y.w.tick(); assert.equal(y.posts.length, 34);
+});
