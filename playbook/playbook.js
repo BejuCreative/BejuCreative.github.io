@@ -63,6 +63,7 @@
   }
 
   const t0 = performance.now();
+  let want = "c3";                                             // the chapter they tapped in the list: that's where the second form leads
   const EMAIL = /^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]{2,}$/;
   document.querySelectorAll("form.gate").forEach(form => {
     let seen = false;
@@ -122,8 +123,12 @@
         };
         const timer = setInterval(again, 20000); addEventListener("online", again);
       }
-      const target = document.getElementById(fromCover ? "start" : "c3");
-      if (target) { target.scrollIntoView({ block: "start" }); const h = target.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+      const target = document.getElementById(fromCover ? "start" : want);
+      if (target) {
+        const h = target.querySelector("h2");
+        if (h && line && (!sent || before)) h.after(line, ...document.querySelectorAll(".welcome [data-pdf]"));      // no email comes: the line that says so and the PDF link stand where they land, not up on the cover
+        target.scrollIntoView({ block: "start" }); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+      }
     });
   });
 
@@ -131,7 +136,7 @@
   document.querySelector(".toc")?.addEventListener("click", e => {
     const a = e.target.closest("a"), gate = document.getElementById("more");
     if (opened || !a || document.getElementById(a.hash.slice(1))) return;
-    e.preventDefault();
+    e.preventDefault(); want = a.hash.slice(1);
     gate.scrollIntoView({ block: "start" });
     const h = gate.querySelector("h2"); h.tabIndex = -1; h.focus({ preventScroll: true });
   });

@@ -85,6 +85,9 @@ html.pb-open .welcome{display:block}
   .score .ch-n{display:none}
 }
 .opener h2{max-width:16ch}
+.opener .welcome-line,.opener .welcome-line+.lm-link{grid-column:-2/-1;justify-self:start}
+.sheet .welcome-line{margin-top:16px}
+.sheet .welcome-line+.lm-link{display:inline-block}
 
 .gate-plate{padding-top:96px;padding-bottom:96px}
 .gate-plate h2{max-width:12ch}
@@ -213,7 +216,7 @@ html.pb-open .welcome{display:block}
   html,html:has(.pb-page),body{background:#fff!important}
   .pb-page{font-size:10.5pt;--pad:0}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .pb-top,.skip,.gate,.peek,.welcome,.gate-plate,.pb-foot,.pdf-line,.pb-pdf{display:none!important}
+  .pb-top,.skip,.gate,.peek,.welcome,.gate-plate,.pb-foot,.pdf-line,.pb-pdf,.welcome-line,.welcome-line+.lm-link{display:none!important}
   .pb{padding:0;display:block}
   .plate{color:var(--ink)}
   /* full-bleed gradient pages: cover, case study, score, close */

@@ -155,7 +155,7 @@ f.addEventListener('submit', async e => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     if (!f.elements.website_url.value) T('lead_submit', { step: 'guide', email: f.elements.email.value.trim() });
-    f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
+    f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
     // like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form was sent
     const book = document.getElementById('book'), cal = new URL(book.href);
     cal.searchParams.set('name', f.elements.name.value.trim()); cal.searchParams.set('email', f.elements.email.value.trim()); book.href = cal;
