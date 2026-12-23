@@ -1038,7 +1038,8 @@ html{--lm-base:#0D0E08}
       : "We send it to <b>" + esc(a.email) + "</b> as soon as it's ready.";
     if (a.review || how) { $("#h-done").textContent = f ? `Thank you, ${f}. Your request is in.` : "Your request is in."; $("#doneNext").hidden = true; }
     if (how === "again") $("#h-done").textContent = f ? `Thank you, ${f}.` : "Thank you.";
-    if (how) $("#doneLede").innerHTML = (how === "again" ? "Your request is already with us, and we answer by email to <b>" : "Our team has it and answers by email to <b>") + esc(a.email) + "</b>.";
+    if (how) $("#doneLede").innerHTML = (how === "again" ? "Your request is already with us, and we answer by email to <b>" : "Our team has it and answers by email to <b>") + esc(a.email) + "</b>."
+      + (Date.now() > Date.UTC(2026, 11, 24, 10) && Date.now() < Date.UTC(2026, 11, 28, 5) ? " Over Christmas our answer can take until Tuesday, 29 December." : "");   // 24 Dec 12:00 to 28 Dec 7:00 Vilnius
     const cal = new URLSearchParams({ name: a.name, email: a.email, notes: "First Short order" });
     const btn = $("#calBtn"); btn.href = CAL + "?" + cal;
     btn.addEventListener("click", () => T("book_click", { email: a.email, ...aid() }), { once: true });
