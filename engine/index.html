@@ -39,8 +39,15 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
 .row{display:flex;flex-wrap:wrap;gap:12px}
 @media(max-width:640px){.row .btn,#go{width:100%;justify-content:center}}
 .done{text-align:center;justify-items:center}
+.done .row{justify-content:center;align-items:flex-start}
+.step{display:grid;gap:10px;font-size:15px;text-wrap:balance}
+.step .btn{justify-content:center}
+@media(max-width:640px){.step{width:100%}.done .btn{padding:0 16px}}
+.talk{font-size:15px}
+.talk a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration-color:var(--gold);text-underline-offset:4px;outline-offset:1px}
 .tick{width:84px;height:84px;border-radius:50%;background:var(--signal);color:var(--signal-ink);display:grid;place-items:center;animation:pop 1.1s var(--spring)}
 @keyframes pop{from{transform:scale(0)}}
+@media(prefers-reduced-motion:reduce){.tick{animation:none}}
 </style>
 </head>
 <body>
@@ -65,11 +72,12 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
   <section class="panel done" id="done" hidden aria-live="polite">
     <div class="tick" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
     <h2 tabindex="-1" id="thanks">It's yours.</h2>
-    <p class="lede">Download the guide below. We also send it by email, and it may land in Promotions. Want us to build and run the engine for you? Book a growth plan call.</p>
+    <p class="lede">Download the guide below. We also send it by email, and it may land in Promotions.</p>
     <div class="row">
       <a class="btn primary" id="pdf" href="/engine/from-views-to-booked-calls.pdf" download>Download the guide (PDF)</a>
-      <a class="btn glass" id="book" href="https://cal.com/beju-creative/growth-plan-call?utm_source=optin&amp;utm_medium=web&amp;utm_campaign=V001-ENGINE">Book a growth plan call</a>
+      <div class="step"><a class="btn glass" id="sample" href="/sample/?src=engine">See it on your own video</a><p>We make your first Short from it, on us.</p></div>
     </div>
+    <p class="talk">Rather talk it through? <a id="book" href="https://cal.com/beju-creative/growth-plan-call?utm_source=optin&amp;utm_medium=web&amp;utm_campaign=V001-ENGINE">Book a 30-minute call</a>.</p>
   </section>
 </div></main>
 <script>
@@ -130,6 +138,7 @@ document.getElementById('book').href = `https://cal.com/beju-creative/growth-pla
 const T = (ev, x) => { try { window.bejuTrack && window.bejuTrack(ev, x); } catch (_) {} };
 document.getElementById('pdf').addEventListener('click', () => T('pdf_click', { step: 'guide' }));
 document.getElementById('book').addEventListener('click', () => T('book_click', { step: 'guide' }));
+document.getElementById('sample').addEventListener('click', () => T('sample_click', { step: 'guide' }));   // same tab: /sample/ keeps the real source (yt, tt, ig) and the film
 f.addEventListener('submit', async e => {
   e.preventDefault(); say('');
   f.elements.name.value = f.elements.name.value.trim();   // only spaces is not a name
@@ -147,6 +156,9 @@ f.addEventListener('submit', async e => {
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     if (!f.elements.website_url.value) T('lead_submit', { step: 'guide', email: f.elements.email.value.trim() });
     f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus();
+    // like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form was sent
+    const book = document.getElementById('book'), cal = new URL(book.href);
+    cal.searchParams.set('name', f.elements.name.value.trim()); cal.searchParams.set('email', f.elements.email.value.trim()); book.href = cal;
   } catch (err) {
     const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email hello@bejucreative.digital.");
   } finally { go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }

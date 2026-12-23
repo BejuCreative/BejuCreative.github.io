@@ -103,6 +103,9 @@
       if (sent) track("lead_submit", { step: form.id }); track("playbook_unlock", { step: form.id });
       const fromCover = form.id === "gate1";
       reveal();
+      // like on /audit/: nobody types name and email twice. The one exception to the rule at the top: only the cal.com link gets them, and only after a sign-up that went through
+      const call = sent && document.querySelector('[data-cta="call"]');
+      if (call) { const u = new URL(call.href); u.searchParams.set("name", first); u.searchParams.set("email", email); call.href = u; }
       const line = document.getElementById("welcomeLine");
       if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (before ? ". We sent the PDF to this email before. You can also download it here." : sent ? ", and the PDF is on its way to your inbox." : ". Our email didn't go out, so please download the PDF here.");
       // still not saved: keep trying while they read, and at once when the connection is back
@@ -122,6 +125,15 @@
       const target = document.getElementById(fromCover ? "start" : "c3");
       if (target) { target.scrollIntoView({ block: "start" }); const h = target.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
     });
+  });
+
+  /* ---------- chapter list: 3 to 8 are not on the page before the sign-up, so a tap on them goes to the second form ---------- */
+  document.querySelector(".toc")?.addEventListener("click", e => {
+    const a = e.target.closest("a"), gate = document.getElementById("more");
+    if (opened || !a || document.getElementById(a.hash.slice(1))) return;
+    e.preventDefault();
+    gate.scrollIntoView({ block: "start" });
+    const h = gate.querySelector("h2"); h.tabIndex = -1; h.focus({ preventScroll: true });
   });
 
   /* ---------- PDF + CTA clicks ---------- */
