@@ -830,7 +830,9 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       b.innerHTML = "That's me, continue";
     } catch (e) {
       const m = e.message;
-      err(m === "not_found" ? "We couldn't find that channel. Check the link, or paste the link to one of your videos." :
+      if (m === "youtube") { setNoYt(true); viewsIn.focus(); } // YouTube refuses our server for now: their typical views are enough for a report
+      err(m === "youtube" ? "YouTube isn't answering us right now. Add your typical views per video and you still get your report." :
+          m === "not_found" ? "We couldn't find that channel. Check the link, or paste the link to one of your videos." :
           m === "slow" ? "Too many tries in a short time. Please wait a few minutes." :
           m === "timeout" || m === "network" ? "We couldn't reach YouTube just now. Check your connection and try again." :
           "Something went wrong. Please try again.");
@@ -1132,16 +1134,17 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     busy = true; const b = $("#gateBtn"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Opening your report`;
     S.first = nm.split(" ")[0].replace(/^./, c => c.toUpperCase()).slice(0, 30);
     S.email = email; save();
-    const r = S.report; let full = null;
+    const r = S.report; let full = null, saved = false;
     const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
     try {
       const d = await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
         answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.top ? r.top.low : r.math.low.money, headline_leak: r.headline_leak,
         video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib() }, 15000);
+      saved = true;
       full = d && d.report && !d.report.locked ? d.report : null;
       if (!full) { const d2 = await call({ action: "report", id: r.id }, 12000); full = d2.report && !d2.report.locked ? d2.report : null; }
     } catch (_) { /* handled below */ }
-    if (!full) { busy = false; b.disabled = false; b.textContent = "Show my report"; $("#gateErr").textContent = "We couldn't open your report. Please try again."; return; }
+    if (!full) { busy = false; b.disabled = false; b.textContent = "Show my report"; $("#gateErr").textContent = saved ? "Your report is on its way to your inbox." : "We couldn't open your report. Please try again."; return; }
     S.report = full; S.unlocked = true; save();
     T("lead_submit", { email, ...aid() });
     renderReport(); busy = false; b.disabled = false; b.textContent = "Show my report";
