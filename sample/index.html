@@ -7,7 +7,7 @@
 <link rel="canonical" href="https://bejucreative.digital/sample/">
 <title>Your first Short · BEJÚ Creative</title>
 <meta name="description" content="Your first Short, on us: made from one of your own videos, in the style you pick. No payment, no card.">
-<meta name="theme-color" content="#232A10">
+<meta name="theme-color" content="#0D0E08">
 <meta property="og:title" content="Your first Short · BEJÚ Creative">
 <meta property="og:description" content="Made from one of your own videos, in the style you pick.">
 <meta property="og:type" content="website">
@@ -27,19 +27,19 @@
 <script src="/lm/lm.js" defer></script>
 <script>
 /* cold-email links (?src=cold, or a link that carries ?e= without one of our own sources) keep the old form.
-   Everyone else gets the one-screen form: class "short", set before the first paint. */
+   Everyone else gets the quiz: class "short", set before the first paint. */
 (() => { const q = new URLSearchParams(location.search), src = (q.get("src") || "").trim().slice(0, 20).toLowerCase().replace(/[^a-z]/g, "");
   const ours = /^(audit|social|home|ig|dm|yt|tt|li|fb|x|playbook|engine|guide|apply|sample)$/.test(src) || q.has("r");
   const cold = !(src === "audit" || q.has("r")) && (src === "cold" || (/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test((q.get("e") || "").trim()) && !ours));
-  if (!cold) { document.documentElement.classList.add("short"); document.querySelector('meta[name="theme-color"]').content = "#070805"; } })();
+  if (!cold) { document.documentElement.classList.add("short"); } })();
 </script>
 <style>
 /* SAMPLE quiz v3 (12-21): the order page for a first Short, on the shared lead-magnet system (/lm/lm.css: grainy olive
    gradient, one frosted panel per question, rows like the site's lists, a cream sheet for the confirmation).
    This block only adds layout. One page, two forms picked by the URL (12-22):
      cold    ?src=cold or a link with ?e= (cold-email yes, and old /your-style/ links): style brief only, optional.
-     short   everyone else (site, social, audit): one screen with channel, offer, name, email. The style questions come
-             after the order, below the thank-you, and are optional. ?src=audit or ?r=<audit id> fills in what the audit knows.
+     short   everyone else (site, social, audit): a quiz of five steps (12-23, Benas): channel, offer, video, style, name + email = the
+             order. The finer style questions come after it, below the thank-you, and are optional. ?src=audit or ?r=<audit id> fills in what the audit knows.
    Data paths: Google Form (same entry ids, forms_responses.py), brief-intake (CRM briefs) and sample-order (Samples row,
    GHL tags, founder alerts). Channel + report reads call missed-money-audit (actions "channel" and "report"). */
 :root{--w:600px;--pad:20px}
@@ -47,16 +47,16 @@
 /* ---------- the sample's own light (12-21, Benas: richer, like the homepage hero, with visible grain). Same olive base and
    drift as /lm/, different glow: warm gold dawn high on the right, an ember low on the left, forest between. Text stays AA
    (the brightest glow sits behind the top bar, never behind body copy at full strength). ---------- */
+/* 12-23 (Benas: "ugly gradient"): the homepage hero itself. Night at the top, olive through the middle, the warm rose-gold light rising
+   from below. Drawn in wide soft layers, so no band and no muddy grey anywhere */
 .lm-bg::before{
-  /* hero palette (rose #BD424F, ember, gold, olive), mirrored from the audit: the warm light rises from the lower LEFT here */
   background:
-    radial-gradient(52% 40% at 20% 92%,rgba(189,66,79,.62),rgba(189,66,79,0) 72%),
-    radial-gradient(42% 32% at 42% 100%,rgba(226,132,70,.50),rgba(226,132,70,0) 72%),
-    radial-gradient(28% 22% at 12% 74%,rgba(217,180,90,.32),rgba(217,180,90,0) 72%),
-    radial-gradient(40% 30% at 84% 18%,rgba(217,180,90,.22),rgba(217,180,90,0) 72%),
-    radial-gradient(60% 46% at 76% 46%,rgba(126,154,54,.30),rgba(126,154,54,0) 72%),
-    linear-gradient(186deg,#252C11 0%,#1D230E 46%,#24280F 72%,#36321A 100%)}
-.lm-bg::after{background:radial-gradient(32% 28% at 74% 70%,rgba(126,154,54,.22),rgba(126,154,54,0) 70%)}
+    radial-gradient(46% 30% at 22% 96%,rgba(226,132,70,.62),rgba(226,132,70,0) 74%),
+    radial-gradient(64% 36% at 74% 104%,rgba(200,70,82,.80),rgba(200,70,82,0) 76%),
+    radial-gradient(40% 26% at 88% 66%,rgba(217,180,90,.34),rgba(217,180,90,0) 74%),
+    radial-gradient(56% 34% at 12% 58%,rgba(138,142,52,.46),rgba(138,142,52,0) 76%),
+    linear-gradient(180deg,#0B0C07 0%,#12150A 20%,#262C13 42%,#4A4B20 66%,#6A5F2A 84%,#7D5630 100%)}
+.lm-bg::after{background:radial-gradient(70% 38% at 82% 12%,rgba(217,180,90,.15) 0%,rgba(217,180,90,.07) 38%,rgba(217,180,90,0) 72%)}
 /* clean grain (Benas 12-21 correction): very fine, even, felt more than seen. One pre-baked tile everywhere, no blend mode
    (cheap on phones, identical on every screen); 128 px tile drawn at 64 px so each speck is one device pixel on retina. */
 .lm-grain{mix-blend-mode:normal;opacity:1;background:url(/sample/grain.webp) 0 0/64px 64px repeat;
@@ -121,7 +121,8 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 .lm-row.vid .ic{display:grid;place-items:center;color:var(--ink)}
 .lm-row.vid .ic svg{width:20px;height:20px}
 .lm-row.vid .t{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px}
-@media (max-width:420px){.lm-row.vid .th,.lm-row.vid .ic{width:88px}}
+@media (max-width:420px){.lm-row.vid{gap:12px;padding-left:0;padding-right:0}.lm-row.vid .th,.lm-row.vid .ic{width:104px}.lm-row.vid .t{-webkit-line-clamp:3;font-size:15.5px}}
+@media (hover:none) and (max-width:420px){.lm-row.vid:not([aria-checked=true]) kbd{display:none}}
 
 /* style cards: one 9:16 example frame each (real stills in /sample/style/<key>.webp; the drawn mock shows until one loads) */
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px}
@@ -137,7 +138,7 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 .card kbd::after{content:"";position:absolute;left:10px;top:6px;width:6px;height:11px;border:solid #16200C;border-width:0 2px 2px 0;transform:rotate(45deg) scale(.4);opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease)}
 .card[aria-checked=true] kbd{background:#F7F5EC;color:transparent;box-shadow:none}
 .card[aria-checked=true] kbd::after{opacity:1;transform:rotate(45deg) scale(1)}
-@media (hover:none){.card kbd{color:transparent}}
+@media (hover:none){.card kbd{color:transparent}.card:not([aria-checked=true]) kbd{display:none}}
 .card:focus-visible{outline:none}.card:focus-visible .fr{box-shadow:0 0 0 2px var(--ink),0 0 0 5px rgba(247,245,236,.2)}
 .fr{position:relative;container-type:inline-size;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#1E2B25;isolation:isolate}
 .fr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;animation:lm-in .4s var(--ease) both}
@@ -196,60 +197,72 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 footer{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;padding:0 var(--pad) 40px;font-size:14px;color:var(--muted)}
 footer a{color:inherit}
 
-/* ---------- the one-screen form (12-22): the homepage's night background and gold. Everything here needs html.short,
-   so the cold-email form keeps its own look ---------- */
-.one,.after{display:none}
-.short{--lm-base:#070805;--gold-hi:#FFD35C;accent-color:var(--gold-hi)}
-.short .lm-bg::before{background:radial-gradient(110% 62% at 50% 104%,rgba(189,66,79,.62) 0%,rgba(94,92,36,.72) 30%,rgba(36,42,17,.72) 56%,rgba(7,8,5,0) 82%),#070805}
-.short .lm-bg::after{background:radial-gradient(40% 24% at 84% 12%,rgba(217,180,90,.13),rgba(217,180,90,0) 72%)}
-.short .top.lined{background:#070805;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* ---------- the quiz (12-23). Everything here needs html.short, so the cold-email form keeps its own steps ---------- */
+.after{display:none}
+html{--lm-base:#0D0E08}
+.short{--gold-hi:#FFD35C;accent-color:var(--gold-hi)}
 .short .intro{display:none}
-.short .one{display:block;max-width:var(--w);margin:0 auto;padding-top:8px}
-@media (min-width:700px){.short .one{padding-top:4vh}}
-.short.sent .one{display:none}
 .short.sent .done,.short.sent .after:not([hidden]){display:block}
-.short:not(.sent) #callBox,.short:not(.sent) .also{display:none}
-.one h1{font-size:clamp(38px,10.4vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380}
-.one h1 em{font-style:normal;color:var(--gold-hi)}
-.one .lede{margin-top:12px;font-size:16.5px;line-height:1.45;color:var(--body);max-width:34em}
-.one form{margin-top:18px;display:grid;gap:14px}
-.one .f{display:grid;gap:8px;min-width:0;border:0;padding:0}
-.one label.l,.one legend{font-size:15px;line-height:1.4;font-weight:500;color:var(--ink);padding:0}
-.one legend{margin-bottom:8px}
-.one .lm-input{height:52px;background:rgba(247,245,236,.07)}
-.one .lm-input::placeholder{color:rgba(247,245,236,.55)}
-.one .lm-input:focus{box-shadow:inset 0 0 0 1.5px var(--gold-hi),0 0 0 4px rgba(255,211,92,.16)}
-.one .lm-input[aria-invalid=true]{box-shadow:inset 0 0 0 1.5px var(--warn)}
-.one .two{display:grid;gap:14px}
-@media (min-width:600px){.one .two{grid-template-columns:1fr 1fr}}
-.one .err{margin:0;font-size:14.5px;line-height:1.4}
+.short:not(.sent) :is(#callBox,.also){display:none}
+.short .lm-progress i{background:var(--gold-hi)}
+/* glass over the glow: dark enough for the text at every height of the gradient */
+.lm-panel{background:linear-gradient(180deg,rgba(18,21,10,.62),rgba(18,21,10,.50))}
+@media (pointer:coarse){.lm-panel{background:rgba(20,24,12,.72)}}
+.short .screen.q{padding-top:clamp(20px,5vh,56px)}
+.short .lm-rows{margin-top:24px}
+.short .lm-row[aria-checked=true] kbd,.short .card[aria-checked=true] kbd{background:var(--gold-hi)}
+.short .card[aria-checked=true] .fr{box-shadow:0 0 0 2px var(--gold-hi)}
+.short .lm-input:focus{box-shadow:inset 0 0 0 1.5px var(--gold-hi),0 0 0 4px rgba(255,211,92,.16)}
+.short :is(a,button):focus-visible{outline-color:var(--gold-hi)}
+.short .err{margin:0;font-size:15px}
+/* step 1 */
+.link{padding-top:clamp(28px,9vh,112px)}
+.link h1{font-size:clamp(46px,12.6vw,76px);line-height:.98;letter-spacing:-.04em;font-weight:360}
+.link h1 em{font-style:normal;color:var(--gold-hi)}
+.link .lede{margin-top:20px;font-size:18px}
+.link .lm-input,#oneForm .lm-input{height:60px;background:rgba(12,14,7,.46);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+@media (pointer:coarse){.link .lm-input,#oneForm .lm-input{-webkit-backdrop-filter:none;backdrop-filter:none}}
+.link .lm-input::placeholder,#oneForm .lm-input::placeholder{color:rgba(247,245,236,.62)}
+.short .lm-btn[type=submit]{width:100%;min-height:60px;justify-content:space-between;margin-top:8px}
+.short .lm-btn.busy{justify-content:center;opacity:1}
+.link .lm-trust{margin-top:16px;color:var(--body)}
+.seen{margin-top:clamp(36px,7vh,64px);padding-top:20px;border-top:1px solid var(--hair-2)}
+.seen p{font-size:14px;color:var(--body)}
+.seen div{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+.seen span{display:grid;gap:6px;align-content:start}
+.seen img{height:20px;width:auto;margin:4px 0;filter:brightness(0) invert(.96)}
+.seen b{font:500 21px/28px var(--sans);letter-spacing:-.02em;color:var(--ink)}
+.seen small{font-size:14px;color:var(--body)}
 /* one line of fixed height under the link: help, then the live result of the channel check. Nothing below it moves */
-.stat{display:flex;align-items:center;gap:8px;min-height:22px;font-size:14.5px;line-height:1.4;color:var(--muted)}
+.stat{display:flex;align-items:center;gap:8px;min-height:24px;font-size:15px;line-height:1.4;color:var(--body)}
 .stat span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stat img{width:20px;height:20px;border-radius:50%;flex:none}
+.stat img{width:22px;height:22px;border-radius:50%;flex:none}
 .stat svg{width:14px;height:14px;flex:none}
 .stat .spin{width:14px;height:14px;flex:none}
 .stat.ok{color:var(--ok)}
 .stat.bad{color:var(--warn)}
 .stat.bad span{white-space:normal}
-.picks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media (min-width:600px){.picks{grid-template-columns:repeat(3,1fr)}}
-.pick{position:relative;display:block;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.pick span{display:flex;align-items:center;min-height:48px;height:100%;padding:6px 30px 6px 14px;border-radius:14px;background:rgba(247,245,236,.07);box-shadow:inset 0 0 0 1px var(--hair-2);
-  font:450 15px/1.25 var(--sans);color:var(--ink);transition:box-shadow var(--t) var(--ease),background-color var(--t) var(--ease)}
-.pick span::after{content:"";position:absolute;right:14px;top:50%;width:6px;height:11px;margin-top:-8px;border:solid var(--gold-hi);border-width:0 2px 2px 0;transform:rotate(45deg);opacity:0}
-.pick input:checked+span{background:rgba(255,211,92,.13);box-shadow:inset 0 0 0 1.5px var(--gold-hi)}
-.pick input:checked+span::after{opacity:1}
-.pick input:focus-visible+span{outline:2px solid var(--gold-hi);outline-offset:2px}
-.picks.bad .pick span{box-shadow:inset 0 0 0 1.5px var(--warn)}
-.one .lm-btn{width:100%;justify-content:space-between;margin-top:4px}
-.one .lm-btn.busy{justify-content:center;opacity:1}
-.one .priv{margin-top:14px;font-size:14px}
-.soon{font-size:14.5px;color:var(--muted)}
-.talk{margin-top:6px;font-size:15px;color:var(--muted)}
+/* waiting for their videos: three quiet rows, same height as the real ones */
+.skel{height:79px;border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:16px;padding-left:8px}
+.skel::before{content:"";width:104px;aspect-ratio:16/9;border-radius:10px;background:var(--tint)}
+.skel::after{content:"";height:14px;flex:1;max-width:220px;border-radius:7px;background:var(--tint)}
+.skel{animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.5}to{opacity:1}}
+.short:not(.sent) .card .fr{aspect-ratio:4/5}
+.short:not(.sent) .cards{margin-top:24px;gap:16px 12px}
+/* last step: what they chose */
+.sum{display:flex;align-items:center;gap:14px;margin-top:20px;padding:10px;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair)}
+.sum img{width:96px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none}
+.sum img.ava{width:48px;aspect-ratio:1;border-radius:50%}
+.sum div{min-width:0}
+.sum b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;font-size:15.5px;line-height:1.3;color:var(--ink)}
+.sum small{font-size:14px;color:var(--muted)}
+#oneForm .field{margin-top:20px}
+#oneForm .lm-btn{margin-top:24px}
+.soon{margin-top:16px;font-size:15px;color:var(--body)}
+.short .priv{margin-top:14px;font-size:14px}
+.talk{margin-top:16px;font-size:15px;color:var(--body);text-align:center}
 .talk a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration-color:var(--gold);text-underline-offset:4px}
-.short :is(a,button):focus-visible{outline-color:var(--gold-hi)}
 /* after the order: the cream thank-you, then the optional questions one at a time, then the call */
 .short .done.lm-sheet{padding:28px 24px}
 .short .done .seal{width:40px;height:40px}
@@ -267,7 +280,7 @@ footer a{color:inherit}
 .after-row .back.on{display:block}
 #aSaved{margin-left:auto}
 #aSaved.ok{color:var(--ok)}
-.after .screen{padding-top:4px}
+.after .screen,.short.sent .after .screen.q{padding-top:4px}
 .after .lm-panel{padding:24px 20px;border-radius:24px}
 .after .q h2{font-size:clamp(24px,6.4vw,30px)}
 .after .q .hint{margin-top:8px;font-size:16px}
@@ -275,9 +288,6 @@ footer a{color:inherit}
 .after .field{margin-top:20px}
 .after .lm-row{min-height:56px}
 .after .card .fr{aspect-ratio:4/5}
-.after .lm-row[aria-checked=true] kbd,.after .card[aria-checked=true] kbd{background:var(--gold-hi)}
-.after .card[aria-checked=true] .fr{box-shadow:0 0 0 2px var(--gold-hi)}
-@media (pointer:coarse){.after .lm-panel{background:rgba(22,26,14,.86)}}
 .short main>.callout{max-width:var(--w);margin:40px auto 0}
 .short main>.also{max-width:var(--w);margin:16px auto 0}
 .again{max-width:var(--w);margin:8px auto 0;font-size:15px;color:var(--muted)}
@@ -310,50 +320,58 @@ footer a{color:inherit}
     </div>
   </section>
 
-  <!-- the one-screen form: the whole order. The channel check runs while they fill in the rest -->
-  <section class="one" data-s="one" aria-labelledby="h-one">
-    <h1 id="h-one">Your first Short, <em>on us.</em></h1>
-    <p class="lede" id="oneLede">Made from your own video by our editors. No payment, no card.</p>
-    <form id="oneForm" novalidate>
-      <div class="f">
-        <label class="l" for="oChan">Link to your channel or one video</label>
-        <input class="lm-input" id="oChan" name="channel" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
+  <!-- quiz, step 1: the channel. The check runs while they go on -->
+  <section class="screen link" data-s="link" aria-labelledby="h-one">
+    <form class="lm-rise" id="linkForm" novalidate>
+      <h1 id="h-one">Your first Short, <em>on us.</em></h1>
+      <p class="lede" id="oneLede">Made from your own video by our editors.</p>
+      <div class="field">
+        <label for="oChan">Your channel, or one video</label>
+        <input class="lm-input" id="oChan" name="channel" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
         <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram</span></p>
         <p class="err" id="oChanErr" role="alert"></p>
+        <button class="lm-btn" type="submit" id="linkGo">Make my Short<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
       </div>
-      <fieldset class="f" id="oSells" aria-describedby="oSellsErr">
-        <legend>What do you mainly sell?</legend>
-        <div class="picks">
-          <label class="pick"><input type="radio" name="sells" value="coaching"><span>Coaching</span></label>
-          <label class="pick"><input type="radio" name="sells" value="course"><span>A course or program</span></label>
-          <label class="pick"><input type="radio" name="sells" value="consulting"><span>Consulting or done-for-you</span></label>
-          <label class="pick"><input type="radio" name="sells" value="membership"><span>A membership or community</span></label>
-          <label class="pick"><input type="radio" name="sells" value="product"><span>A product</span></label>
-          <label class="pick"><input type="radio" name="sells" value="nothing"><span>Nothing yet</span></label>
-        </div>
-        <p class="err" id="oSellsErr" role="alert"></p>
-      </fieldset>
-      <div class="two">
-        <div class="f">
-          <label class="l" for="oFirst">First name</label>
-          <input class="lm-input" id="oFirst" name="given-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="next" maxlength="60" aria-required="true" aria-describedby="oFirstErr">
-          <p class="err" id="oFirstErr" role="alert"></p>
-        </div>
-        <div class="f">
-          <label class="l" for="oEmail">Email</label>
-          <input class="lm-input" id="oEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourbusiness.com" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="120" aria-required="true" aria-describedby="oEmailErr">
-          <p class="err" id="oEmailErr" role="alert"></p>
-        </div>
-      </div>
-      <div class="f">
-        <button class="lm-btn" type="submit" id="oGo">Make my Short<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
-        <p class="err" id="oErr" role="alert"></p>
-        <p class="soon">A person on our team looks at your channel and writes back by email, either way.</p>
-        <p class="soon">Our team has edited for Sam Zia's team (1.1 million on TikTok) and BASED (4.6 million on TikTok).</p>
-      </div>
+      <p class="lm-trust">No payment · No card · One minute</p>
+      <div class="seen"><p>We've edited for</p><div><span><img src="/assets/based-wordmark.svg" alt="BASED" width="88" height="20"><small>4.6 million on TikTok</small></span><span><b>Sam Zia</b><small>1.1 million on TikTok</small></span></div></div>
     </form>
-    <p class="talk">Rather talk first? <a id="oCall" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-minute call</a></p>
+  </section>
+
+  <!-- quiz: what they sell -->
+  <section class="screen q" data-s="sells" aria-labelledby="h-sells">
+    <div class="lm-panel">
+    <h2 id="h-sells">What do you mainly sell?</h2>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-sells" data-key="sells" id="oSells">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="coaching"><span class="t">Coaching</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="course"><span class="t">A course or program</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="consulting"><span class="t">Consulting or <span style="white-space:nowrap">done-for-you</span></span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="membership"><span class="t">A membership or community</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="product"><span class="t">A product</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="nothing"><span class="t">Nothing yet</span><kbd>6</kbd></button>
+    </div>
+    <p class="err" id="oSellsErr" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- quiz, last step: where to send it. This places the order -->
+  <section class="screen q" data-s="send" aria-labelledby="h-send">
+    <div class="lm-panel">
+    <h2 id="h-send">Where should we send your Short?</h2>
+    <div class="sum" id="sum" hidden></div>
+    <form id="oneForm" novalidate>
+      <div class="field"><label for="oFirst">First name</label>
+        <input class="lm-input" id="oFirst" name="given-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="next" maxlength="60" aria-required="true" aria-describedby="oFirstErr">
+        <p class="err" id="oFirstErr" role="alert"></p></div>
+      <div class="field"><label for="oEmail">Email</label>
+        <input class="lm-input" id="oEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourbusiness.com" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="120" aria-required="true" aria-describedby="oEmailErr">
+        <p class="err" id="oEmailErr" role="alert"></p></div>
+      <button class="lm-btn" type="submit" id="oGo">Send my request<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      <p class="err" id="oErr" role="alert"></p>
+      <p class="soon">A person on our team looks at your channel and writes back by email, either way.</p>
+    </form>
     <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4"/></svg>For your Short, and a few short emails about it. Stop any time.</p>
+    </div>
+    <p class="talk">Rather talk first? <a id="oCall" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-minute call</a></p>
   </section>
 
   <!-- video: their latest long uploads -->
@@ -575,8 +593,8 @@ footer a{color:inherit}
   const FLOWS = {
     cold:    ["intro", "you", "style", "graphics", "captions", "cta", "extras"],   // 12-22: short and optional; "you" only without an email in the link, the reach field sits on extras
   };
-  const AFTER = ["style", "video", "graphics", "captions", "cta", "extras", "reach", "revenue"];   // short form: optional, one at a time, below the thank-you
-  FLOWS.inbound = FLOWS.audit = AFTER;
+  const PRE = ["link", "sells", "video", "style", "send"];       // 12-23, Benas: a quiz again. "send" (name + email) places the order
+  const AFTER = ["style", "video", "graphics", "captions", "cta", "extras", "reach", "revenue"];   // optional, one at a time, below the thank-you; without what the quiz asked
   const SHORT = document.documentElement.classList.contains("short");   // set in the head: everyone except cold-email links
   const CHECK_WAIT = 4000, KEEP_ORDER = 864e5;               // the button waits at most this long for the channel check; a reload shows the thank-you for a day
   const HOT_REV = ["10-50k", "50k+"];                         // same rule as the audit
@@ -659,11 +677,17 @@ footer a{color:inherit}
   if (known.channel && !S.link) S.link = known.channel;
   if (SHORT && known.video && !S.link) S.link = known.video;
 
+  let probe = null, sendAnyway = "";                           // the channel check of one link; a link we couldn't find goes through on the second tap
+
   // ---------- screens in play ----------
   // fixed at boot: answering a screen must never make it "skipped" (that would break next/back)
   const YOU_KNOWN = EMAIL.test(known.email);
-  const skipped = name => name === "you" ? YOU_KNOWN : name === "video" ? SHORT && !!S.oneVideo : fromAudit.has(name);
-  const flow = () => FLOWS[MODE].filter(n => !skipped(n));
+  const LINK_KNOWN = MODE === "audit" && !!S.channel && !!S.link;
+  const seq = () => !SHORT ? FLOWS.cold : S.order ? AFTER : PRE;
+  const skipped = name => name === "you" ? YOU_KNOWN : name === "link" ? LINK_KNOWN && !(probe && probe.state === "none")
+    : name === "video" && SHORT && (S.oneVideo || (!S.order && S.link && !looksYt(S.link))) ? true   // a podcast or Instagram link: no list to pick from
+    : S.order && (S.asked || []).includes(name) ? true : fromAudit.has(name);
+  const flow = () => seq().filter(n => !skipped(n));
   const questions = () => flow().filter(n => n !== "intro");
   const isLast = n => { const f = flow(); return f[f.length - 1] === n; };
 
@@ -687,23 +711,23 @@ footer a{color:inherit}
       to.classList.add("on");
       cur = name; S.screen = name; save(); chrome(); enter(name);
       if (quiet) return;
-      if (SHORT) { const y = $("#after").getBoundingClientRect().top - 72; if (y < 0) window.scrollTo({ top: scrollY + y, behavior: REDUCED ? "auto" : "smooth" }); }
+      if (SHORT && S.order) { const y = $("#after").getBoundingClientRect().top - 72; if (y < 0) window.scrollTo({ top: scrollY + y, behavior: REDUCED ? "auto" : "smooth" }); }
       else window.scrollTo(0, 0);
       const h = $("h1,h2", to); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
       const inp = $(".field:not([hidden]) input", to);
-      if (inp && matchMedia("(hover:hover)").matches && !["video"].includes(name)) setTimeout(() => inp.focus({ preventScroll: true }), 60);
+      if (inp && matchMedia("(hover:hover)").matches && !["video", "link"].includes(name)) setTimeout(() => inp.focus({ preventScroll: true }), 60);
     };
     if (from && !REDUCED) { from.classList.add("out"); setTimeout(swap, 180); } else swap();
   }
-  const STEP_NAME = { you: "Your details", style: "Your style", graphics: "On screen", captions: "Captions", cta: "The ending", extras: "Notes" };
+  const STEP_NAME = { link: "Your channel", sells: "Your offer", video: "Your video", send: "Last step", you: "Your details", style: "Your style", graphics: "On screen", captions: "Captions", cta: "The ending", extras: "Notes" };
   function chrome() {
     const Q = questions(), qi = Q.indexOf(cur);
-    if (SHORT) {
+    if (SHORT && S.order) {
       $("#aStep").textContent = qi >= 0 ? `Question ${qi + 1} of ${Q.length}` : "";
       $("#back").classList.toggle("on", S.hist.length > 0);
       return;
     }
-    const pct = cur === "intro" ? 0 : cur === "done" ? 100 : Math.round(((qi + 1) / (Q.length + 1)) * 100);
+    const pct = cur === "intro" ? 0 : cur === "done" ? 100 : SHORT ? Math.round((qi / Q.length) * 100) || 4 : Math.round(((qi + 1) / (Q.length + 1)) * 100);
     $("#bar").style.transform = `scaleX(${pct / 100})`; $("#barWrap").setAttribute("aria-valuenow", pct);
     $("#barRow").hidden = cur === "intro" || cur === "done";
     $("#stepn").textContent = qi >= 0 ? `${STEP_NAME[cur] || "Step"} · ${qi + 1} of ${Q.length}` : "";
@@ -715,10 +739,11 @@ footer a{color:inherit}
     });
   }
   addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
-  const nextOf = name => { const all = FLOWS[MODE]; for (let i = all.indexOf(name) + 1; i < all.length; i++) if (!skipped(all[i])) return all[i]; return SHORT ? "thanks" : "done"; };
+  const nextOf = name => { const all = seq(); for (let i = all.indexOf(name) + 1; i < all.length; i++) if (!skipped(all[i])) return all[i]; return !SHORT ? "done" : S.order ? "thanks" : "send"; };
   function advance(from) {
     lastStep = from;
     T("sample_step", { step: from, ...who(), ...aid() });   // after the email screen, each step carries the email: a half order is still a lead
+    if (SHORT && !S.order && from !== "link" && probe && probe.state === "none" && sendAnyway !== probe.link) return wrongLink();
     if (SHORT) saveAnswers(); else if (isLast(from)) return submit();
     show(nextOf(from));
   }
@@ -733,7 +758,7 @@ footer a{color:inherit}
     $("#waOk").closest(".check").hidden = !on; if (!on) $("#waOk").checked = false;
   }
   // ---------- every question can be skipped; in the cold form the last screen also takes the Instagram or phone field ----------
-  (SHORT ? ["style", "video", "graphics", "captions", "cta", "revenue"] : ["style", "graphics", "captions", "cta"]).forEach(n => {
+  (SHORT ? ["style", "graphics", "captions", "cta", "revenue"] : ["style", "graphics", "captions", "cta"]).forEach(n => {
     const row = document.createElement("div"), opts = $(`[data-s="${n}"] .opts`); row.className = "row";
     row.innerHTML = `<button class="lm-link" type="button">Skip</button>`;
     row.firstChild.addEventListener("click", () => { if (busy || cur !== n) return; S.a[opts.dataset.key] = ""; save(); advance(n); });
@@ -755,6 +780,8 @@ footer a{color:inherit}
       $$(".opt", g).forEach(o => o.setAttribute("aria-checked", String(vals.includes(o.dataset.v))));
     });
     if (name === "video") renderVideo();
+    if (name === "link") paintStat();
+    if (name === "send") summary();
     if (name === "style") loadExamples();
     if (name === "you") { $("#first").value = S.first || ""; $("#email").value = S.email || ""; }
     if (name === "extras") {
@@ -797,6 +824,8 @@ footer a{color:inherit}
   const STAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6H20l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8L4 8.6h6.1z"/></svg>`;
   const LNK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`;
   function renderVideo() {
+    if (SHORT && !S.order && probe && probe.state === "run") {                      // the channel check is still on its way
+      $("#vidOpts").innerHTML = `<div class="skel"></div>`.repeat(3); $("#videoHint").hidden = false; $("#videoHint").textContent = "Loading your latest videos."; $("#vlinkWrap").hidden = $("#videoRow").hidden = true; return; }
     const c = S.channel, list = longs(c).slice(0, 3), opts = [];
     if (known.video_id && !list.some(v => v.id === known.video_id)) opts.push({ v: known.video_id, img: thumb(known.video_id), t: MODE === "cold" ? "The video from our email" : "The video you shared" });
     list.forEach(v => opts.push({ v: v.id, img: thumb(v.id), t: v.title || "Your latest video" }));
@@ -873,7 +902,7 @@ footer a{color:inherit}
   $$("input").forEach(i => i.addEventListener("input", () => { i.removeAttribute("aria-invalid"); }));
   document.addEventListener("keydown", e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-    if (SHORT && !S.order) return;                             // the one-screen form handles its own keys
+    if (SHORT && !S.order && e.target.matches("#linkForm input,#oneForm input")) return;       // these two are real forms
     if (e.target.matches("input") && e.key === "Enter") {
       e.preventDefault();
       if (e.target.id === "first") return $("#email").focus();
@@ -1016,8 +1045,7 @@ footer a{color:inherit}
     return "";
   }
   const newId = () => self.crypto && crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");   // long and random: who knows it can add answers
-  const chan = $("#oChan"), oFirst = $("#oFirst"), oEmail = $("#oEmail"), go = $("#oGo"), GO_HTML = go.innerHTML, picks = $$('#oSells input');
-  let probe = null, sendAnyway = "";                           // the channel check of one link; a link we couldn't find goes through on the second tap
+  const chan = $("#oChan"), oFirst = $("#oFirst"), oEmail = $("#oEmail"), go = $("#oGo"), GO_HTML = go.innerHTML, linkGo = $("#linkGo"), LINK_HTML = linkGo.innerHTML;
 
   function paintStat() {
     const el = $("#oStat"), on = probe && probe.link === fullLink(pullLink(chan.value)) ? probe : null, st = on ? on.state : "";
@@ -1038,7 +1066,7 @@ footer a{color:inherit}
     const me = probe = { link, state: "run", channel: null };
     paintStat();
     me.p = call({ action: "channel", link }, 20000).then(d => { me.channel = d.channel || null; me.state = d.channel ? "ok" : "down"; }, e => { me.state = e.message === "not_found" ? "none" : "down"; })
-      .then(() => { if (probe !== me) return; if (me.channel) { S.channel = me.channel; S.chanOf = me.link; save(); if (S.order) lateChannel(); } paintStat(); });
+      .then(() => { if (probe !== me) return; if (me.channel) { S.channel = me.channel; S.chanOf = me.link; save(); if (S.order) lateChannel(); } paintStat(); if (S.order) return; if (me.state === "none" && !["link", null].includes(cur)) wrongLink(); else if (cur === "video") renderVideo(); });
     return me;
   }
   // the answer came after the order went out: send the channel along, and offer their videos
@@ -1054,71 +1082,87 @@ footer a{color:inherit}
   const goodEmail = e => EMAIL.test(e) && !/[,;:()<>"]/.test(e);
   const oneErr = (id, el, m) => { $(id).textContent = m; if (el) m ? el.setAttribute("aria-invalid", "true") : el.removeAttribute("aria-invalid"); return !m; };
 
+  // they pasted one video instead of the channel: that's the one, and we don't ask again (a channel's /shorts tab is not a video)
+  function setVideo() {
+    const id = ytId(S.link), one = !!id || (!looksYt(S.link) && isVideoUrl(S.link)), full = fullLink(S.link);
+    if (one) { S.a.video_pick = id || "link"; S.vlink = id ? "" : full; } else if (S.oneVideo || (S.picksOf && S.picksOf !== full)) { S.a.video_pick = ""; S.vlink = ""; }
+    S.oneVideo = one; S.picksOf = full;
+  }
+  const NOT_FOUND = "We can't find this channel. Fix the link, or tap the button again to send it as it is.";
+  function wrongLink() { sendAnyway = probe.link; S.hist = []; show("link", { push: false }); oneErr("#oChanErr", chan, NOT_FOUND); }
+  const busyBtn = (b, m) => { b.disabled = true; b.classList.add("busy"); b.innerHTML = `<span class="spin" aria-hidden="true"></span>${m}`; };
+  const freeBtn = (b, html) => { b.disabled = false; b.classList.remove("busy"); b.innerHTML = html; };
+
+  async function linkNext(e) {
+    e.preventDefault(); if (busy || cur !== "link") return;
+    readOne(); if (!oneErr("#oChanErr", chan, linkProblem(S.link))) return chan.focus();
+    setVideo(); step("link");
+    const c = checkChannel();
+    if (c && c.state === "run") { busy = true; busyBtn(linkGo, "Finding your channel"); await Promise.race([c.p, wait(1800)]); busy = false; freeBtn(linkGo, LINK_HTML); }   // most checks end here; the rest goes on behind the next question
+    if (cur !== "link") return;
+    if (c && c.state === "none" && sendAnyway !== c.link) { sendAnyway = c.link; oneErr("#oChanErr", chan, NOT_FOUND); return chan.focus(); }
+    save(); show(nextOf("link"));
+  }
+
+  // the last step shows what they chose: their own video or channel, and the style
+  function summary() {
+    const c = S.channel, id = /^[\w-]{11}$/.test(S.a.video_pick || "") ? S.a.video_pick : "", v = longs(c).find(x => x.id === id);
+    const title = v && v.title || (id ? "The video you shared" : S.a.video_pick === "team" && c ? "The best one from " + c.name : c ? c.name : "");
+    $("#sum").hidden = !title;
+    $("#sum").innerHTML = (id ? `<img src="${esc(thumb(id))}" alt="" width="320" height="180">` : c && c.avatar ? `<img class="ava" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : "") +
+      `<div><b>${esc(title)}</b>${S.a.style ? `<small>${esc(S.a.style)}</small>` : ""}</div>`;
+  }
+
   function bootOne() {
     const fr = S.first ? cap1(S.first.split(/\s+/)[0]) : "";
-    if (MODE === "audit") {
-      if (fr) $("#h-one").textContent = `${fr}, let's make your first Short.`;
-      if (S.channel && S.email && S.first && (S.a.sells || []).length) $("#oneLede").textContent = "Your details are in. Check them, then tap the button. No payment, no card.";
-    }
+    if (MODE === "audit" && fr) $("#h-one").textContent = `${fr}, let's make your first Short.`;
     chan.value = S.link || ""; oFirst.value = S.first || ""; oEmail.value = S.email || "";
-    picks.forEach(p => { p.checked = p.value === [].concat(S.a.sells || [])[0]; });
     if (S.channel && S.link) { S.chanOf = fullLink(S.link); probe = { link: S.chanOf, state: "ok", channel: S.channel }; }
-    paintStat(); if (S.link) checkChannel();
+    if (S.link && !S.order) { setVideo(); checkChannel(); }
+    paintStat();
 
-    let typing = 0, byHand = 0;
+    let typing = 0;
     chan.addEventListener("input", e => {
       readOne(); oneErr("#oChanErr", chan, ""); paintStat();
-      clearTimeout(typing); typing = setTimeout(checkChannel, /paste|replacement/i.test(e.inputType || "") ? 0 : 1200);
+      clearTimeout(typing); typing = setTimeout(checkChannel, /paste|replacement/i.test(e.inputType || "") ? 0 : 900);
     });
-    chan.addEventListener("change", () => { clearTimeout(typing); checkChannel(); if (!linkProblem(S.link)) step("link"); });
+    chan.addEventListener("change", () => { clearTimeout(typing); checkChannel(); });
     chan.addEventListener("blur", paintStat);
-    $("#oSells").addEventListener("pointerdown", () => { byHand = Date.now(); });
-    picks.forEach(p => p.addEventListener("change", () => {
-      S.a.sells = [p.value]; save(); oneErr("#oSellsErr", null, ""); $("#oSells .picks").classList.remove("bad"); step("sells");
-      if (Date.now() - byHand < 1000 && !oFirst.value.trim()) oFirst.focus();       // a tap moves on to the name; arrow keys stay in the list
-    }));
+    $("#linkForm").addEventListener("submit", linkNext);
     oFirst.addEventListener("input", () => { readOne(); oneErr("#oFirstErr", oFirst, ""); });
     oEmail.addEventListener("input", () => { readOne(); oneErr("#oEmailErr", oEmail, ""); });
     oEmail.addEventListener("change", () => { if (goodEmail(S.email)) step("you", "you:" + S.email.toLowerCase()); });   // from here a half-finished order is a lead
-    const form = $("#oneForm");
-    ["input", "change"].forEach(ev => form.addEventListener(ev, () => T("sample_start", { ...aid() }, "sample_start")));
-    form.addEventListener("keydown", e => {
-      if (e.key !== "Enter" || e.isComposing) return;
-      if (e.target === chan) { e.preventDefault(); (picks.find(p => p.checked) || picks[0]).focus(); }
-      else if (e.target === oFirst) { e.preventDefault(); oEmail.focus(); }
-    });
-    form.addEventListener("submit", placeOrder);
+    const start = () => T("sample_start", { ...aid() }, "sample_start");
+    $("#app").addEventListener("input", start); $("#app").addEventListener("click", e => { if (e.target.closest(".opt,button")) start(); });
+    $("#oneForm").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.target === oFirst) { e.preventDefault(); oEmail.focus(); } });
+    $("#oneForm").addEventListener("submit", placeOrder);
     $("#oCall").addEventListener("click", () => T("book_click", { step: "form", ...who(), ...aid() }));
-    if (matchMedia("(hover:hover)").matches && !S.link) chan.focus({ preventScroll: true });
+    if (S.order) return;
+    $('[data-s="intro"]').classList.remove("on");
+    const f = flow(), at = f.includes(S.screen) && S.link && !linkProblem(S.link) ? S.screen : f[0];      // a refresh stays on its question
+    if (at === f[0]) S.hist = [];
+    show(at, { push: false, quiet: true });
+    if (at === "link" && matchMedia("(hover:hover)").matches && !S.link) chan.focus({ preventScroll: true });
   }
 
   async function placeOrder(e) {
     e.preventDefault(); if (sending || S.order) return;
     readOne(); T("sample_start", { ...aid() }, "sample_start");
-    const sells = [].concat(S.a.sells || []);
-    const ok = [oneErr("#oChanErr", chan, linkProblem(S.link)),
-      oneErr("#oSellsErr", null, sells.length ? "" : "Pick the one that fits best."),
-      oneErr("#oFirstErr", oFirst, S.first && !S.first.includes("@") ? "" : "Add your first name."),
+    if (linkProblem(S.link)) { show("link"); return oneErr("#oChanErr", chan, linkProblem(S.link)); }
+    if (![].concat(S.a.sells || []).filter(Boolean).length) { show("sells"); return oneErr("#oSellsErr", null, "Pick the one that fits best."); }
+    const ok = [oneErr("#oFirstErr", oFirst, S.first && !S.first.includes("@") ? "" : "Add your first name."),
       oneErr("#oEmailErr", oEmail, goodEmail(S.email) ? "" : S.email ? "Check your email. It should look like you@business.com." : "Add your email, so we can send your Short.")];
-    $("#oSells .picks").classList.toggle("bad", !ok[1]);
-    const bad = ok.indexOf(false); if (bad >= 0) return [chan, picks[0], oFirst, oEmail][bad].focus();
-    const idle = m => { sending = false; go.disabled = false; go.classList.remove("busy"); go.innerHTML = GO_HTML; if (m) $("#oErr").textContent = m; };
-    const busyText = m => { go.innerHTML = `<span class="spin" aria-hidden="true"></span>${m}`; };
+    const bad = ok.indexOf(false); if (bad >= 0) return [oFirst, oEmail][bad].focus();
+    const idle = m => { sending = false; freeBtn(go, GO_HTML); if (m) $("#oErr").textContent = m; };
     if (navigator.onLine === false) return idle("You're offline. Your answers are saved here. Reconnect, then tap the button again.");
     if ($("#website_url").value) return;                                      // bot trap
-    sending = true; go.disabled = true; go.classList.add("busy"); $("#oErr").textContent = "";
+    sending = true; $("#oErr").textContent = "";
 
     const c = checkChannel();
-    if (c && c.state === "run") { busyText("Checking your channel"); await Promise.race([c.p, wait(CHECK_WAIT)]); }
-    if (c && c.state === "none" && sendAnyway !== c.link) {
-      sendAnyway = c.link; idle(); chan.focus();
-      return oneErr("#oChanErr", chan, "We can't find this channel. Fix the link, or tap the button again to send it as it is.");
-    }
-    busyText("Sending your request");
-    // they pasted one video instead of the channel: that's the one, and we don't ask again (a channel's /shorts tab is not a video)
-    const id = ytId(S.link), one = !!id || (!looksYt(S.link) && isVideoUrl(S.link));
-    if (one) { S.a.video_pick = id || "link"; S.vlink = id ? "" : fullLink(S.link); } else if (S.oneVideo) { S.a.video_pick = ""; S.vlink = ""; }
-    S.oneVideo = one;
+    if (c && c.state === "run") { busyBtn(go, "Checking your channel"); await Promise.race([c.p, wait(CHECK_WAIT)]); }
+    if (c && c.state === "none" && sendAnyway !== c.link) { idle(); return wrongLink(); }
+    busyBtn(go, "Sending your request");
+    setVideo(); S.asked = S.hist.slice();
     S.oid = S.oid || newId(); save();
     const { a, body } = payload(), key = ansKey(); let how = "";
     try {
@@ -1137,6 +1181,10 @@ footer a{color:inherit}
   // ---------- after the order: the thank-you, then the optional questions; every answer is sent as it is given ----------
   function showSent(a) {
     submitted = true; a.review = S.order.review;                              // the promise given at the order never changes
+    $("#aStep").before($("#back"));
+    $("#after").append(...AFTER.map(n => $(`[data-s="${n}"]`)), $('[data-s="thanks"]'));
+    $("#after").after($("#callBox"), $("#pbLink").parentElement);
+    $$(".screen.on").forEach(x => x.classList.remove("on", "out")); $("#barRow").hidden = true; $("#stepn").textContent = "";
     doneScreen(a, S.order.how); document.documentElement.classList.add("sent");
     $("#after").hidden = !!S.order.how;
     const at = [...flow(), "thanks"].includes(S.screen) ? S.screen : flow()[0]; cur = null;
@@ -1177,9 +1225,6 @@ footer a{color:inherit}
     } finally { ansRun = false; }
   }
   function bootAfter() {
-    $("#aStep").before($("#back"));
-    $("#after").append(...AFTER.map(n => $(`[data-s="${n}"]`)), $('[data-s="thanks"]'));
-    $("#after").after($("#callBox"), $("#pbLink").parentElement);
     $("#after").addEventListener("change", e => { if (e.target.matches("input")) { readNotes(); saveAnswers(); } });
     $('[data-key="revenue"]').addEventListener("click", () => { if (HOT_REV.includes(S.a.revenue)) $("#calBtn").classList.remove("ghost"); });
     addEventListener("online", () => { if (S.order) sendAnswers(); });
@@ -1198,7 +1243,7 @@ footer a{color:inherit}
   } else intro();
   // ?r= (or aid) without the audit in this browser: read the saved report for the channel
   if (MODE === "audit" && !S.channel && /^[0-9a-f-]{36}$/.test(known.audit_id)) {
-    call({ action: "report", id: known.audit_id }, 15000).then(d => { const c = d.report && d.report.channel; if (!c || S.channel || chan.value) return;
+    if (!S.order) call({ action: "report", id: known.audit_id }, 15000).then(d => { const c = d.report && d.report.channel; if (!c || S.channel || chan.value) return;
       if (!c.handle) return;
       chan.value = S.link = "youtube.com/" + c.handle; S.channel = c; S.chanOf = fullLink(S.link); probe = { link: S.chanOf, state: "ok", channel: c }; save(); paintStat(); }).catch(() => {});
   }
