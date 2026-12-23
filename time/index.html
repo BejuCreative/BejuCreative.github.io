@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>BEJÚ Creative</title>
+<script>
+// A call time from one of our emails: /time/?s=202612291600&c=ENGINE&m=nurture (s = the start in UTC). Looks at the public calendar once more.
+// Still free = our booking page with that time already chosen. Gone, over, or no answer after 4 seconds = the normal booking page. Books nothing.
+(function () {
+  var CAL = "https://cal.com/beju-creative/growth-plan-call", API = "https://api.cal.com/v2/slots?username=beju-creative&eventTypeSlug=growth-plan-call&timeZone=UTC";
+  var q = new URLSearchParams(location.search), s = q.get("s") || "", c = (q.get("c") || "").toUpperCase(), m = (q.get("m") || "").toLowerCase(), gone = false;
+  var utm = "utm_source=email&utm_medium=" + (/^(nurture|reply)$/.test(m) ? m : "nurture") + "&utm_campaign=" + (/^(ENGINE|AUDIT|PLAYBOOK|SAMPLE)$/.test(c) ? c : "EMAIL");
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function go(more) { if (!gone) { gone = true; location.replace(CAL + "?" + utm + (more || "")); } }
+  var p = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(s), t = p ? new Date(Date.UTC(+p[1], p[2] - 1, +p[3], +p[4], +p[5])) : null;
+  if (!t || isNaN(t) || t < new Date()) return go();
+  var month = "&month=" + t.getFullYear() + "-" + two(t.getMonth() + 1), day = month + "&date=" + t.getFullYear() + "-" + two(t.getMonth() + 1) + "-" + two(t.getDate());
+  setTimeout(function () { go(month); }, 4000);
+  try {
+    var d = p[1] + "-" + p[2] + "-" + p[3];
+    fetch(API + "&start=" + d + "&end=" + d, { headers: { "cal-api-version": "2024-09-04" } }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+      var free = Object.keys(j.data || {}).some(function (k) { return j.data[k].some(function (x) { return +new Date(x.start) === +t; }); });
+      go(free ? day + "&slot=" + encodeURIComponent(t.toISOString()) : month);
+    }).catch(function () { go(month); });
+  } catch (e) { go(month); }
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://cal.com/beju-creative/growth-plan-call?utm_source=email&utm_medium=nurture"></noscript>
+</head>
+<body><p><a href="https://cal.com/beju-creative/growth-plan-call?utm_source=email&amp;utm_medium=nurture">Pick a time for our call</a></p></body>
+</html>
