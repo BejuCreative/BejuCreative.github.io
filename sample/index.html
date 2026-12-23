@@ -25,6 +25,7 @@
 <link rel="preconnect" href="https://i.ytimg.com">
 <link rel="stylesheet" href="/lm/lm.css">
 <script src="/lm/lm.js" defer></script>
+<script src="/lm/email.js" defer></script>
 <script>
 /* cold-email links (?src=cold, or a link that carries ?e= without one of our own sources) keep the old form.
    Everyone else gets the quiz: class "short", set before the first paint. */
@@ -69,9 +70,9 @@
 
 /* ---------- top bar: brand, back, named progress ---------- */
 .top{position:sticky;top:0;z-index:5;transition:background-color var(--t) var(--ease)}
-.top.lined{background:rgba(30,36,14,.74);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
-@media (pointer:coarse){.top.lined{background:rgba(30,36,14,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
-.top.solid.lined{background:rgb(30,36,14);-webkit-backdrop-filter:none;backdrop-filter:none}
+.top.lined{background:rgba(18,21,10,.74);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
+@media (pointer:coarse){.top.lined{background:rgba(18,21,10,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.top.solid.lined{background:rgb(18,21,10);-webkit-backdrop-filter:none;backdrop-filter:none}
 .top-row{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;display:flex;align-items:center;gap:8px;min-height:64px;padding:max(8px,env(safe-area-inset-top)) var(--pad) 0}
 .brand{display:flex;align-items:center;gap:8px;margin-right:auto;text-decoration:none;color:var(--ink);font-weight:500;font-size:15px;border-radius:8px;min-height:44px}
 .brand i{width:30px;height:18px;background:var(--ink);-webkit-mask:url(/assets/beju-mark-640.png) center/contain no-repeat;mask:url(/assets/beju-mark-640.png) center/contain no-repeat}
@@ -1154,12 +1155,14 @@ html{--lm-base:#0D0E08}
 
   async function placeOrder(e) {
     e.preventDefault(); if (sending || S.order) return;
+    const E = window.bejuEmail; if (E) oEmail.value = E.clean(oEmail.value);
     readOne(); T("sample_start", { ...aid() }, "sample_start");
     if (linkProblem(S.link)) { show("link"); return oneErr("#oChanErr", chan, linkProblem(S.link)); }
     if (![].concat(S.a.sells || []).filter(Boolean).length) { show("sells"); return oneErr("#oSellsErr", null, "Pick the one that fits best."); }
     const ok = [oneErr("#oFirstErr", oFirst, S.first && !S.first.includes("@") ? "" : "Add your first name."),
       oneErr("#oEmailErr", oEmail, goodEmail(S.email) ? "" : S.email ? "Check your email. It should look like you@business.com." : "Add your email, so we can send your Short.")];
     const bad = ok.indexOf(false); if (bad >= 0) return [oFirst, oEmail][bad].focus();
+    if (E && E.ask(oEmail, $("#oEmailErr"), () => $("#oneForm").requestSubmit())) return;      // "Did you mean ann@gmail.com?"
     const idle = m => { sending = false; freeBtn(go, GO_HTML); if (m) $("#oErr").textContent = m; };
     if (navigator.onLine === false) return idle("You're offline. Your answers are saved here. Reconnect, then tap the button again.");
     if ($("#website_url").value) return;                                      // bot trap
