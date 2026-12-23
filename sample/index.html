@@ -299,7 +299,7 @@ footer a{color:inherit}
   <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
     <div class="lm-rise">
       <h1 id="h-intro">Your first Short, on us.</h1>
-      <p class="lede" id="lede">Made from your own video by our editors. No payment, no card. Takes 2 minutes, and it lands in your inbox within 24 hours.</p>
+      <p class="lede" id="lede">Made from your own video by our editors. No payment, no card. Takes 2 minutes.</p>
       <div id="knownBox"></div>
       <div class="go" id="startWrap">
         <button class="lm-btn" type="button" id="start"><span id="startT">Make my Short</span>
@@ -316,9 +316,9 @@ footer a{color:inherit}
     <p class="lede" id="oneLede">Made from your own video by our editors. No payment, no card.</p>
     <form id="oneForm" novalidate>
       <div class="f">
-        <label class="l" for="oChan">Your channel link</label>
+        <label class="l" for="oChan">Link to your channel or one video</label>
         <input class="lm-input" id="oChan" name="channel" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
-        <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram</span></p>
+        <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram. Got a video in mind? Paste that one.</span></p>
         <p class="err" id="oChanErr" role="alert"></p>
       </div>
       <fieldset class="f" id="oSells" aria-describedby="oSellsErr">
@@ -348,7 +348,7 @@ footer a{color:inherit}
       <div class="f">
         <button class="lm-btn" type="submit" id="oGo">Make my Short<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
         <p class="err" id="oErr" role="alert"></p>
-        <p class="soon">You hear from us within 24 hours.</p>
+        <p class="soon">We write back as soon as we've looked.</p>
       </div>
     </form>
     <p class="talk">Rather talk first? <a id="oCall" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-minute call</a></p>
@@ -992,8 +992,8 @@ footer a{color:inherit}
     $("#h-done").textContent = f ? `You're in, ${f}. We're making your Short now.` : "You're in. We're making your Short now.";
     $("#doneLede").innerHTML = MODE === "cold"
       ? "Your editor has your notes now. Your Short reaches <b>" + esc(a.email) + "</b> as soon as it's ready."
-      : a.review ? "Our team reviews every request and replies to <b>" + esc(a.email) + "</b> within 24 hours."
-      : "It reaches <b>" + esc(a.email) + "</b> within 24 hours.";
+      : a.review ? "Our team looks at every request, then writes to <b>" + esc(a.email) + "</b>."
+      : "We send it to <b>" + esc(a.email) + "</b> as soon as it's ready.";
     if (a.review || how) { $("#h-done").textContent = f ? `Thank you, ${f}. Your request is in.` : "Your request is in."; $("#doneNext").hidden = true; }
     if (how === "again") $("#h-done").textContent = f ? `Thank you, ${f}.` : "Thank you.";
     if (how) $("#doneLede").innerHTML = (how === "again" ? "Your request is already with us, and we answer by email to <b>" : "Our team has it and answers by email to <b>") + esc(a.email) + "</b>.";
@@ -1027,7 +1027,7 @@ footer a{color:inherit}
       el.innerHTML = (c.avatar ? `<img src="${esc(c.avatar)}" alt="" width="20" height="20" referrerpolicy="no-referrer">` : "") + `<span>${esc(c.name)}${c.subscribers ? " · " + short(c.subscribers) + " subscribers" : ""}</span>` +
         `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8.6 3.2 3.2L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     } else if (el.classList.contains("bad")) el.innerHTML = "<span>We can't find this channel. Is the link right?</span>";
-    else el.innerHTML = `<span>${st === "down" ? "Got it. Our team will open your channel." : "YouTube, podcast or Instagram"}</span>`;
+    else el.innerHTML = `<span>${st === "down" ? "Got it. Our team will open your channel." : "YouTube, podcast or Instagram. Got a video in mind? Paste that one."}</span>`;
   }
   // runs in the background; the visitor goes on typing
   function checkChannel() {
