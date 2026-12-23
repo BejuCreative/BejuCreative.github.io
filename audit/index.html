@@ -310,6 +310,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   @bottom-right{content:counter(page);font:8pt Geist,sans-serif;color:#6b7a71}}
 @page:first{@bottom-left{content:none}@bottom-right{content:none}}
 @media print{
+  :root{color-scheme:light}   /* the page is dark on screen: without this every sheet of paper gets a black frame */
   .lm-sheet{--tint:#F3F5EF}
   html,body{background:#fff!important;font-size:10.5pt;line-height:1.5}
   .top,.screen:not([data-s=report]),.doc-actions,.end,.foot,.cta .stack,#live,.side{display:none!important}
@@ -345,7 +346,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   .lever .lv{font-size:22pt}
   .lever .lsub{font-size:9.5pt}
   details.math summary{min-height:0;padding-top:8pt;font-size:9.5pt}
-  details.math summary::after{display:none}
+  details.math summary::after,details.method summary::after{display:none}
+  details.method{margin-top:8pt;break-inside:avoid}
+  details.method summary{min-height:0;padding:8pt 0 4pt;font-size:9.5pt}
+  details.method ol{padding-bottom:8pt;gap:2pt;font-size:8.5pt;line-height:1.4}
   .mrows{font-size:8.5pt}
   .mrow{padding:5pt 0}
   .mrow em{font-size:7.5pt}
@@ -606,8 +610,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <div class="leaks" id="leaks"></div>
     </div>
     <div class="sec" id="shortsSec">
-      <div class="sec-h"><h2>Five Short ideas from your own videos</h2><p class="sub">Picked from your titles and views.<span id="unseen"> We haven't seen the videos.</span></p></div>
-      <div class="shorts" id="shorts" tabindex="0" aria-label="Five Short ideas"></div>
+      <div class="sec-h"><h2>Short ideas from your own videos</h2><p class="sub">Picked from your titles and views.<span id="unseen"> We haven't seen the videos.</span></p></div>
+      <div class="shorts" id="shorts" tabindex="0" aria-label="Short ideas"></div>
     </div>
     <div class="cta">
       <h2 id="ctaH">Want us to build this with you?</h2>
@@ -714,7 +718,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     ["src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (a[k]) o[k] = a[k]; });
     const kw = a.kw || S.keyword, vid = a.vid || S.video_id; if (kw) o.kw = kw; if (vid) o.vid = vid; return o; };
 
-  let cur = null, busy = false;
+  let cur = null, busy = false, shownAt = 0;
+  const early = e => e.detail && performance.now() - shownAt < 500;   // the second half of a double tap is no answer (keys have no detail)
   // funnel events (tracker above). Email only once this visitor typed it into the gate, never on a shared report.
   const T = (ev, x, once) => { try { window.bejuTrack && window.bejuTrack(ev, x, once); } catch (_) {} };
   const mine = () => S.unlocked && !viewingShared && S.email ? { email: S.email } : {};
@@ -729,7 +734,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       if (from) from.classList.remove("on", "out");
       to.classList.toggle("wide", WIDE.includes(name));
       document.body.classList.toggle("wide", WIDE.includes(name));
-      to.classList.add("on");
+      to.classList.add("on"); shownAt = performance.now();
       cur = name; S.screen = name; save(); chrome();
       window.scrollTo(0, 0);
       const h = $("[data-focus],h1,h2", to); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
@@ -870,8 +875,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   $$(".opts").forEach(group => {
     const key = group.dataset.key, step = group.closest(".screen").dataset.s;
     if (group.dataset.multi) {
-      $$(".opt", group).forEach(b => b.addEventListener("click", () => {
-        if (busy || cur !== step) return;
+      $$(".opt", group).forEach(b => b.addEventListener("click", e => {
+        if (busy || early(e) || cur !== step) return;
         let sl = [].concat(S.answers[key] || []); const v = b.dataset.v;
         sl = sl.includes(v) ? sl.filter(x => x !== v) : v === "nothing" ? ["nothing"] : sl.filter(x => x !== "nothing").concat(v);
         $$(".opt", group).forEach(o => o.setAttribute("aria-checked", String(sl.includes(o.dataset.v))));
@@ -879,8 +884,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       }));
       return;
     }
-    $$(".opt", group).forEach(b => b.addEventListener("click", () => {
-      if (busy || cur !== step) return;
+    $$(".opt", group).forEach(b => b.addEventListener("click", e => {
+      if (busy || early(e) || cur !== step) return;
       $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
       b.setAttribute("aria-checked", "true");
       S.answers[key] = b.dataset.v; save();
@@ -1032,6 +1037,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   function renderPeek() {
     const r = S.report, el = $("#peek"); if (!r || !el) return;
     ytOnly(!!r.channel);
+    const n = (r.shorts || []).length, li = $(".toc [data-yt]"); li.hidden = !r.channel || !n; li.textContent = `${n === 5 ? "Five " : ""}Short ideas from your own videos`;   // sometimes fewer than five are left
     const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(l.title)}</b><span>${esc(String(l.evidence || "").slice(0, 90))}</span></div>`).join("");
     const sh = (r.shorts || []).slice(0, 5).filter(x => x.video_id).map(x => `<img src="${thumb(x.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">`).join("");
     el.innerHTML = `<div class="pk"><div class="pl">${lk}</div>${sh ? `<div class="ps">${sh}</div>` : ""}</div>
@@ -1134,12 +1140,12 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`;
     $("#bookBtn").href = `${BOOK}?${new URLSearchParams({ name: S.first, email: S.email, notes })}`;
     const at = attrib(), carry = {}; ["kw", "vid"].forEach(k => { if (at[k]) carry[k] = at[k]; });
-    $("#sampleBtn").href = `/sample/?${new URLSearchParams({ n: S.first, e: S.email, src: "audit", link: S.link, aid: r.id || "", ...carry })}`;
+    $("#sampleBtn").href = `/sample/?${new URLSearchParams({ src: "audit", link: S.link, aid: r.id || "", ...carry })}`;   // no name, no email: the first Short form reads them from the audit saved in this browser
   }
-  // Download PDF = the browser's print dialog with the A4 print stylesheet; every "How we got this" opens for the page.
+  // Download PDF = the browser's print dialog with the A4 print stylesheet; every "See the math" and "How we calculated this" opens for the page.
   let wasOpen = [];
-  addEventListener("beforeprint", () => { wasOpen = $$("details.math").map(d => d.open); $$("details.math").forEach(d => d.open = true); });
-  addEventListener("afterprint", () => { $$("details.math").forEach((d, i) => d.open = !!wasOpen[i]); });
+  addEventListener("beforeprint", () => { wasOpen = $$("details").map(d => d.open); $$("details").forEach(d => d.open = true); });
+  addEventListener("afterprint", () => { $$("details").forEach((d, i) => d.open = !!wasOpen[i]); });
   $$(".pdf").forEach(b => b.addEventListener("click", () => { T("pdf_click", { ...mine(), ...aid() }); window.print(); }));
   $("#bookBtn").addEventListener("click", () => T("book_click", { ...mine(), ...aid() }));
   $("#sampleBtn").addEventListener("click", () => T("sample_click", { ...mine(), ...aid() }));
