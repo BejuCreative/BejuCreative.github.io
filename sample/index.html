@@ -1190,6 +1190,7 @@ html{--lm-base:#0D0E08}
 
   // ---------- after the order: the thank-you, then the optional questions; every answer is sent as it is given ----------
   function showSent(a) {
+    $("#again").hidden = false;
     submitted = true; a.review = S.order.review;                              // the promise given at the order never changes
     $("#aStep").before($("#back"));
     $("#after").append(...AFTER.map(n => $(`[data-s="${n}"]`)), $('[data-s="thanks"]'));
@@ -1249,7 +1250,7 @@ html{--lm-base:#0D0E08}
     im.width = 540; im.height = 960; im.onload = () => f.appendChild(im); im.src = f.dataset.ex; f.removeAttribute("data-ex"); });
   if (SHORT) {
     S.t0 = S.t0 || Date.now(); bootAfter(); bootOne();
-    if (S.order) { $("#again").hidden = false; showSent(payload().a); saveAnswers(); }
+    if (S.order) { showSent(payload().a); saveAnswers(); }
   } else intro();
   // ?r= (or aid) without the audit in this browser: read the saved report for the channel
   if (MODE === "audit" && !S.channel && /^[0-9a-f-]{36}$/.test(known.audit_id)) {
