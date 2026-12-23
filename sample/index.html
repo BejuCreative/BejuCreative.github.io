@@ -232,6 +232,8 @@ html{--lm-base:#0D0E08}
 .where h2{grid-column:1/-1;font-size:26px;line-height:28px;overflow-wrap:anywhere}
 .where .lm-btn{min-height:60px}
 .where.wait .lm-btn{pointer-events:none}
+.link .where p{grid-column:1/-1;margin-top:4px}
+.err:not(:empty)~.where{margin-top:8px}
 /* one Short of ours next to the names, to see before they decide. The video loads only after a tap, in a player like the homepage's */
 .proof{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px 20px;margin-top:clamp(28px,4.5vh,48px);padding-top:20px;border-top:1px solid var(--hair-2)}
 @media (max-width:359px){.proof{grid-template-columns:88px minmax(0,1fr);column-gap:16px}.proof .seen div{gap:12px}}
@@ -239,12 +241,14 @@ html{--lm-base:#0D0E08}
 .ex .fr{display:block;box-shadow:0 0 0 1px var(--hair-2);transition:box-shadow var(--t) var(--ease),transform var(--t) var(--ease)}
 .ex:hover .fr{box-shadow:0 0 0 1px var(--hair-3)}
 .ex:active .fr{transform:scale(.98)}
+.ex .fr img{left:-26%;width:142%;max-width:none;height:142%}   /* closer on the face: the caption in the picture stays out of the small frame */
 .ex i{position:absolute;left:8px;bottom:8px;z-index:3;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--btn-bg);color:var(--btn-fg)}
 .ex i svg{width:14px;height:14px}
 .proof label{margin:-11px 0;padding:11px 0;font-size:15px;font-weight:500;line-height:1.45;color:var(--ink);cursor:pointer}
 .proof label span{white-space:nowrap}
 .player{border:0;padding:0;background:none;max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;place-items:center;overflow:hidden}
 .player:not([open]){display:none}
+html:has(.player[open]){overflow:hidden}
 .player[open]{display:grid;animation:lm-in .32s var(--ease) both}
 .player::backdrop{background:rgba(4,6,4,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .player video{max-width:92vw;max-height:86dvh;border-radius:26px;background:#000}
@@ -358,9 +362,10 @@ html{--lm-base:#0D0E08}
           <h2 id="h-where" tabindex="-1">Where is @yourname?</h2>
           <button class="lm-btn noarr" type="button" data-at="https://www.instagram.com/">Instagram</button>
           <button class="lm-btn noarr" type="button" data-at="https://www.youtube.com/@">YouTube</button>
+          <p class="lm-trust">Somewhere else? Paste the link above.</p>
         </div>
       </div>
-      <p class="lm-trust">No payment · No card · One minute</p>
+      <p class="lm-trust" id="oTrust">No payment · No card · One minute</p>
       <div class="proof">
       <button class="ex" type="button" id="exGo" aria-labelledby="exCap"><span class="fr"><img src="/assets/sam-zia.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></span><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></i></button>
       <label for="exGo" id="exCap">A Short we made. <span>Tap to watch.</span></label>
@@ -675,6 +680,8 @@ html{--lm-base:#0D0E08}
   if (linkIn && LINK.test(linkIn)) { if (isVideoUrl(linkIn)) { if (!known.video) { known.video = linkIn; known.video_id = ytId(linkIn); } } else if (!known.channel) known.channel = linkIn; }
   // ?src=audit alone (our email and PDF link, opened on another device) tells us no channel: then ask for it like the normal page
   const auditHere = (() => { try { return !!JSON.parse(localStorage.getItem("beju_audit_v1")).s.link; } catch (_) { return false; } })();
+  // the audit's button carries no name and no email: both come from the audit saved in this browser
+  if (src === "audit" && known.audit_id) try { const s = JSON.parse(localStorage.getItem("beju_audit_v1")).s; if (s.report.id === known.audit_id) { known.first = known.first || clean(s.first, 60); known.email = known.email || clean(s.email, 120); } } catch (_) {}
   const MODE = !SHORT ? "cold" : (src === "audit" && (linkIn || known.audit_id || auditHere)) || QS.has("r") ? "audit" : "inbound";
 
   // ---------- state (refresh-safe) ----------
@@ -745,14 +752,14 @@ html{--lm-base:#0D0E08}
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") abandon(); });
 
   // ---------- navigation ----------
-  let cur = null, busy = false;
+  let cur = null, busy = false, shownAt = 0;
   function show(name, { push = true, quiet = false } = {}) {
     if (name === cur) return;
     const to = $(`[data-s="${name}"]`), from = cur && $(`[data-s="${cur}"]`);
     if (push && cur && cur !== "done") S.hist.push(cur);
     const swap = () => {
       if (from) from.classList.remove("on", "out");
-      to.classList.add("on");
+      to.classList.add("on"); shownAt = performance.now();
       cur = name; S.screen = name; save(); chrome(); enter(name);
       if (quiet) return;
       if (SHORT && S.order) { const y = $("#after").getBoundingClientRect().top - 72; if (y < 0) window.scrollTo({ top: scrollY + y, behavior: REDUCED ? "auto" : "smooth" }); }
@@ -824,7 +831,7 @@ html{--lm-base:#0D0E08}
       $$(".opt", g).forEach(o => o.setAttribute("aria-checked", String(vals.includes(o.dataset.v))));
     });
     if (name === "video") renderVideo();
-    if (name === "link") paintStat();
+    if (name === "link") { askAgain(); paintStat(); }
     if (name === "send") summary();
     if (name === "style") loadExamples();
     if (name === "you") { $("#first").value = S.first || ""; $("#email").value = S.email || ""; }
@@ -905,7 +912,7 @@ html{--lm-base:#0D0E08}
     if (group.dataset.bound) return; group.dataset.bound = "1";
     const key = group.dataset.key;
     group.addEventListener("click", e => {
-      const b = e.target.closest(".opt"); if (!b || busy) return;
+      const b = e.target.closest(".opt"); if (!b || busy || e.detail && performance.now() - shownAt < 400) return;      // the second half of a double tap is no answer (keys have no detail)
       const step = group.closest(".screen").dataset.s; if (cur !== step) return;
       $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
       b.setAttribute("aria-checked", "true");
@@ -1082,10 +1089,10 @@ html{--lm-base:#0D0E08}
   // ---------- the one-screen form (everyone except cold-email links) ----------
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const fullLink = v => /^@[\w.-]{2,}$/.test(v) ? "https://www.youtube.com/" + v : /^https?:\/\//i.test(v) ? v : "https://" + v;
-  const pullLink = v => (String(v).match(/https?:\/\/\S+/i) || [v])[0].trim();      // phones share "Watch this: https://…"
-  // "@anna" or "anna.coach" says who, not where: the first step asks. Without the @, what ends like a website (anna.com, anna.co.uk) stays a link
-  const NO_NAME = /^www\.|^(youtube|instagram|tiktok|spotify|podcast|none)$|\.(com|net|org|info|biz|[a-z]{2})$|^[^a-z]*$/i;
-  const nameOf = v => { const n = v.replace(/^@|\.+$/g, ""); return /^[\w.-]{2,30}$/.test(n) && (v[0] === "@" || n.length > 2 && !NO_NAME.test(n)) ? n : ""; };
+  const pullLink = v => { v = String(v).trim(); const at = v.match(/^(?:[^/.@]*[\s:(])?@*(@[\p{L}\p{M}\p{N}_.-]{2,})/u); return (v.match(/https?:\/\/\S+/i) || [at ? at[1] : v])[0]; };      // phones share "Watch this: https://…", people type "IG @anna"
+  // "@anna" or "anna" says who, not where: the first step asks. Without the @, a word with a dot (anna.com, anna.coach) is a website and stays a link
+  const NO_NAME = /^(youtube|instagram|tiktok|spotify|podcast|none)$|^[^a-z]*$/i;
+  const nameOf = v => { const n = v.replace(/^@|\.+$/g, ""); return /^[\p{L}\p{M}\p{N}_.-]{2,30}$/u.test(n) && (v[0] === "@" || n.length > 2 && !n.includes(".") && !NO_NAME.test(n)) ? n : ""; };
   const NO_LINK = "Type your @name, or paste a link.";
   function linkProblem(v) {
     if (!v) return NO_LINK;
@@ -1140,31 +1147,38 @@ html{--lm-base:#0D0E08}
     S.oneVideo = one; S.picksOf = full;
   }
   const NOT_FOUND = "We can't find this channel. Fix the link, or tap the button again to send it as it is.";
-  function wrongLink() { sendAnyway = probe.link; S.hist = []; show("link", { push: false }); oneErr("#oChanErr", chan, NOT_FOUND); }
+  const notFound = () => { const n = nameOf(pullLink(S.typed || "")); return n ? `We can't find @${n} on YouTube. Pick again, or paste the link.` : NOT_FOUND; };
+  function wrongLink() { sendAnyway = probe.link; S.hist = []; const m = notFound(); show("link", { push: false }); oneErr("#oChanErr", chan, m); }
   const busyBtn = (b, m) => { b.disabled = true; b.classList.add("busy"); b.innerHTML = `<span class="spin" aria-hidden="true"></span>${m}`; };
   const freeBtn = (b, html) => { b.disabled = false; b.classList.remove("busy"); b.innerHTML = html; };
 
   // a bare name: "Where is @anna?" The tap writes the full link into the field, and the step goes on as if they had pasted it
   const where = $("#where");
   function ask(n) {
-    where.hidden = !n; $("#oStat").hidden = linkGo.hidden = !!n; if (!n) return;
+    where.hidden = !n; $("#oStat").hidden = linkGo.hidden = $("#oTrust").hidden = !!n; if (!n) return;
     const q = $("#h-where"); q.textContent = `Where is @${n}?`; q.focus({ preventScroll: true });
     where.classList.add("wait"); setTimeout(() => where.classList.remove("wait"), 400);      // the second half of a double tap is no answer
   }
   where.addEventListener("click", e => {
-    const b = e.target.closest("button"), n = nameOf(pullLink(chan.value));
-    if (b && n) { chan.value = b.dataset.at + n; linkNext(e); }
+    const b = e.target.closest("button"), n = nameOf(pullLink(chan.value)); if (!b || !n) return;
+    if (/instagram/.test(b.dataset.at) && /[^\w.]/.test(n)) return oneErr("#oChanErr", chan, "That can't be an Instagram name. Check it, or paste the link.");
+    S.typed = chan.value; chan.value = b.dataset.at + n; linkNext(e);
   });
+  // back on this step after the tap: the name they typed is in the field again, and the question with it
+  function askAgain() {
+    if (!S.typed) return false;
+    chan.value = S.typed; S.typed = ""; readOne(); ask(nameOf(S.link)); return true;
+  }
   async function linkNext(e) {
     e.preventDefault(); if (busy || cur !== "link") return;
     readOne(); const n = nameOf(S.link);
     if (!oneErr("#oChanErr", chan, n ? "" : linkProblem(S.link))) return chan.focus();
-    if (n) return ask(n);
+    if (n) { step("where"); return ask(n); }
     setVideo(); step("link");
     const c = checkChannel(); if (c) ask(""); else probe = null;              // not YouTube: a check still running for an older link must not bring its channel along
     if (c && c.state === "run") { busy = true; busyBtn(linkGo, "Finding your channel"); await Promise.race([c.p, wait(1800)]); busy = false; freeBtn(linkGo, LINK_HTML); }   // most checks end here; the rest goes on behind the next question
     if (cur !== "link") return;
-    if (c && c.state === "none" && sendAnyway !== c.link) { sendAnyway = c.link; oneErr("#oChanErr", chan, NOT_FOUND); return chan.focus(); }
+    if (c && c.state === "none" && sendAnyway !== c.link) { sendAnyway = c.link; oneErr("#oChanErr", chan, notFound()); return askAgain() || chan.focus(); }
     save(); show(nextOf("link"));
   }
 
@@ -1178,6 +1192,7 @@ html{--lm-base:#0D0E08}
   }
 
   function bootOne() {
+    if (saved && S.screen !== "link" && nameOf(S.link)) S.link = fullLink(S.link);      // a draft from before the question: "@anna" meant YouTube, and they are past this step
     if (MODE === "audit" && S.link && S.link !== (saved && saved.s.link) && !linkProblem(S.link)) S.link = fullLink(S.link);      // filled in by the audit: a full link from here on, so nobody is asked again
     const fr = S.first ? cap1(S.first.split(/\s+/)[0]) : "";
     if (MODE === "audit" && fr) $("#h-one").textContent = `${fr}, let's make your first Short.`;
@@ -1188,7 +1203,7 @@ html{--lm-base:#0D0E08}
 
     let typing = 0;
     chan.addEventListener("input", e => {
-      readOne(); oneErr("#oChanErr", chan, ""); ask(""); paintStat();
+      S.typed = ""; readOne(); oneErr("#oChanErr", chan, ""); ask(""); paintStat();
       clearTimeout(typing); typing = setTimeout(checkChannel, /paste|replacement/i.test(e.inputType || "") ? 0 : 900);
     });
     chan.addEventListener("change", () => { clearTimeout(typing); checkChannel(); });
@@ -1302,12 +1317,12 @@ html{--lm-base:#0D0E08}
   }
 
   // ---------- a Short of ours: asked for only after the tap, and let go again when they close it ----------
-  const player = $("#player"), film = $("video", player);
+  const player = $("#player"), film = $("video", player); let openedAt = 0;
   $("#exGo").addEventListener("click", e => {
     e.stopPropagation();                                                      // looking is not the start of an order (sample_start)
-    film.poster = "/assets/sam-zia.jpg"; film.src = "/assets/sam-zia-preview.mp4"; player.showModal(); film.play().catch(() => {});
+    film.poster = "/assets/sam-zia.jpg"; film.src = "/assets/sam-zia-preview.mp4"; player.showModal(); film.play().catch(() => {}); openedAt = performance.now();
   });
-  player.addEventListener("click", e => { if (e.target === player || e.target.closest("button")) player.close(); });
+  player.addEventListener("click", e => { if (e.target.closest("button") || e.target === player && performance.now() - openedAt > 500) player.close(); });      // a double click opens it, and it stays open
   player.addEventListener("close", () => { film.pause(); film.removeAttribute("src"); film.load(); });
 
   // ---------- boot ----------
