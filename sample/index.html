@@ -30,7 +30,7 @@
 /* cold-email links (?src=cold, or a link that carries ?e= without one of our own sources) keep the old form.
    Everyone else gets the quiz: class "short", set before the first paint. */
 (() => { const q = new URLSearchParams(location.search), src = (q.get("src") || "").trim().slice(0, 20).toLowerCase().replace(/[^a-z]/g, "");
-  const ours = /^(audit|social|home|ig|dm|yt|tt|li|fb|x|playbook|engine|guide|apply|sample)$/.test(src) || q.has("r");
+  const ours = /^(audit|social|home|ig|dm|yt|tt|li|fb|x|playbook|engine|guide|plans|apply|sample)$/.test(src) || q.has("r");
   const cold = !(src === "audit" || q.has("r")) && (src === "cold" || (/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test((q.get("e") || "").trim()) && !ours));
   if (!cold) { document.documentElement.classList.add("short"); } })();
 </script>
@@ -227,13 +227,34 @@ html{--lm-base:#0D0E08}
 .short .lm-btn[type=submit]{width:100%;min-height:60px;justify-content:space-between;margin-top:8px}
 .short .lm-btn.busy{justify-content:center;opacity:1}
 .link .lm-trust{margin-top:16px;color:var(--body)}
-.seen{margin-top:clamp(36px,7vh,64px);padding-top:20px;border-top:1px solid var(--hair-2)}
+/* "@anna" typed alone: one question in the place of the line and the button above, so nothing below it moves */
+.where{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.where h2{grid-column:1/-1;font-size:26px;line-height:28px;overflow-wrap:anywhere}
+.where .lm-btn{min-height:60px}
+/* one Short of ours next to the names, to see before they decide. The video loads only after a tap, in a player like the homepage's */
+.proof{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px 20px;margin-top:clamp(28px,4.5vh,48px);padding-top:20px;border-top:1px solid var(--hair-2)}
+@media (max-width:359px){.proof{grid-template-columns:88px minmax(0,1fr);column-gap:16px}.proof .seen div{gap:12px}}
+.ex{position:relative;grid-row:1/3;align-self:start;padding:0;border:0;border-radius:12px;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ex .fr{display:block;box-shadow:0 0 0 1px var(--hair-2);transition:box-shadow var(--t) var(--ease),transform var(--t) var(--ease)}
+.ex:hover .fr{box-shadow:0 0 0 1px var(--hair-3)}
+.ex:active .fr{transform:scale(.98)}
+.ex i{position:absolute;left:8px;bottom:8px;z-index:3;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--btn-bg);color:var(--btn-fg)}
+.ex i svg{width:14px;height:14px}
+.proof label{margin:-11px 0;padding:11px 0;font-size:15px;font-weight:500;line-height:1.45;color:var(--ink);cursor:pointer}
+.proof label span{white-space:nowrap}
+.player{border:0;padding:0;background:none;max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;place-items:center;overflow:hidden}
+.player:not([open]){display:none}
+.player[open]{display:grid;animation:lm-in .32s var(--ease) both}
+.player::backdrop{background:rgba(4,6,4,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.player video{max-width:92vw;max-height:86dvh;border-radius:26px;background:#000}
+.player button{position:fixed;top:18px;right:18px;width:48px;height:48px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;background:rgba(20,24,12,.72);color:var(--ink)}
+.player button:hover{background:var(--ink);color:var(--btn-fg)}
 .seen p{font-size:14px;color:var(--body)}
 .seen div{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
 .seen span{display:grid;gap:6px;align-content:start}
 .seen img{height:20px;width:auto;margin:4px 0;filter:brightness(0) invert(.96)}
 .seen b{font:500 21px/28px var(--sans);letter-spacing:-.02em;color:var(--ink)}
-.seen small{font-size:14px;color:var(--body)}
+.seen small{font-size:14px;color:var(--body);text-wrap:balance}
 /* one line of fixed height under the link: help, then the live result of the channel check. Nothing below it moves */
 .stat{display:flex;align-items:center;gap:8px;min-height:24px;font-size:15px;line-height:1.4;color:var(--body)}
 .stat span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -328,13 +349,22 @@ html{--lm-base:#0D0E08}
       <p class="lede" id="oneLede">Made from your own video by our editors.</p>
       <div class="field">
         <label for="oChan">Your channel, or one video</label>
-        <input class="lm-input" id="oChan" name="channel" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
+        <input class="lm-input" id="oChan" name="channel" type="url" inputmode="email" autocomplete="url" placeholder="@yourname or a link" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
         <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram</span></p>
         <p class="err" id="oChanErr" role="alert"></p>
         <button class="lm-btn" type="submit" id="linkGo">Make my Short<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+        <div class="where" id="where" role="group" aria-labelledby="h-where" hidden>
+          <h2 id="h-where" tabindex="-1">Where is @yourname?</h2>
+          <button class="lm-btn noarr" type="button" data-at="https://www.instagram.com/">Instagram</button>
+          <button class="lm-btn noarr" type="button" data-at="https://www.youtube.com/@">YouTube</button>
+        </div>
       </div>
       <p class="lm-trust">No payment · No card · One minute</p>
+      <div class="proof">
+      <button class="ex" type="button" id="exGo" aria-labelledby="exCap"><span class="fr"><img src="/assets/sam-zia.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async"></span><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></i></button>
+      <label for="exGo" id="exCap">A Short we made. <span>Tap to watch.</span></label>
       <div class="seen"><p>We've edited for</p><div><span><img src="/assets/based-wordmark.svg" alt="BASED" width="88" height="20"><small>4.6 million on TikTok</small></span><span><b>Sam Zia</b><small>1.1 million on TikTok</small></span></div></div>
+      </div>
     </form>
   </section>
 
@@ -537,6 +567,7 @@ html{--lm-base:#0D0E08}
   </section>
   <p class="again" id="again" hidden>Another channel, or a wrong address? <button class="lm-link" type="button" id="againBtn">Send a new request</button></p>
 </main>
+<dialog class="player" id="player" aria-label="A Short we made"><video playsinline controls></video><button type="button" aria-label="Close the video"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l10 10M13 3 3 13"/></svg></button></dialog>
 <footer>BEJÚ Creative · <a href="/privacy.html">Privacy</a></footer>
 <script>
 /* BEJÚ funnel tracker 12-20 (shared: identical in /audit/ and /sample/). First-party, no cookies, no libraries.
@@ -622,7 +653,7 @@ html{--lm-base:#0D0E08}
   const clean = (s, n = 300) => String(s || "").trim().slice(0, n);
   const LINK = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
   const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
-  const isVideoUrl = u => /youtu\.be\/|[?&]v=|\/(watch|shorts|live|embed|reel|reels|p|episode|episodes)\b/i.test(u);
+  const isVideoUrl = u => /youtu\.be\/|[?&]v=|\/(watch|shorts|live|embed|reel|reels|p|episode|episodes)\b(?!\.)/i.test(u);
   const ytId = u => { const m = String(u).match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/); return m ? m[1] : ""; };
   const looksYt = v => /^@[\w.-]{2,}$/.test(v) || /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v) || /^(www\.|m\.)?youtube\.com/i.test(v);
   const thumb = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
@@ -1051,10 +1082,14 @@ html{--lm-base:#0D0E08}
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const fullLink = v => /^@[\w.-]{2,}$/.test(v) ? "https://www.youtube.com/" + v : /^https?:\/\//i.test(v) ? v : "https://" + v;
   const pullLink = v => (String(v).match(/https?:\/\/\S+/i) || [v])[0].trim();      // phones share "Watch this: https://…"
+  // "@anna" or "anna.coach" says who, not where: the first step asks. Without the @, what ends like a website (anna.com, anna.co.uk) stays a link
+  const NO_NAME = /^www\.|^(youtube|instagram|tiktok|spotify|podcast|none)$|\.(com|net|org|info|biz|[a-z]{2})$|^[^a-z]*$/i;
+  const nameOf = v => { const n = v.replace(/^@|\.+$/g, ""); return /^[\w.-]{2,30}$/.test(n) && (v[0] === "@" || n.length > 2 && !NO_NAME.test(n)) ? n : ""; };
+  const NO_LINK = "Type your @name, or paste a link.";
   function linkProblem(v) {
-    if (!v) return "Paste the link to your channel, podcast or Instagram.";
+    if (!v) return NO_LINK;
     let u; try { u = new URL(fullLink(v)); } catch (_) {}
-    if (!u || u.username || !/\.[^.\d]{2,}$/.test(u.hostname)) return "That doesn't look like a link. Try youtube.com/@yourname.";
+    if (!u || u.username || !/\.[^.\d]{2,}$/.test(u.hostname)) return NO_LINK;
     if (/(^|\.)(youtube|instagram|spotify|tiktok)\.com$/.test(u.hostname) && u.pathname === "/") return "Add your name after the slash, like youtube.com/@yourname.";
     return "";
   }
@@ -1062,7 +1097,8 @@ html{--lm-base:#0D0E08}
   const chan = $("#oChan"), oFirst = $("#oFirst"), oEmail = $("#oEmail"), go = $("#oGo"), GO_HTML = go.innerHTML, linkGo = $("#linkGo"), LINK_HTML = linkGo.innerHTML;
 
   function paintStat() {
-    const el = $("#oStat"), on = probe && probe.link === fullLink(pullLink(chan.value)) ? probe : null, st = on ? on.state : "";
+    const el = $("#oStat"), v = pullLink(chan.value), name = nameOf(v), on = probe && !name && probe.link === fullLink(v) ? probe : null, st = on ? on.state : "";
+    if (!name) ask("");
     el.className = "stat" + (st === "ok" ? " ok" : st === "none" && document.activeElement !== chan ? " bad" : "");
     if (st === "run") el.innerHTML = `<i class="spin" aria-hidden="true"></i><span>Checking your channel</span>`;
     else if (st === "ok") {
@@ -1074,7 +1110,7 @@ html{--lm-base:#0D0E08}
   }
   // runs in the background; the visitor goes on typing
   function checkChannel() {
-    const v = pullLink(chan.value); if (!looksYt(v) || linkProblem(v)) return null;
+    const v = pullLink(chan.value); if (!looksYt(v) || nameOf(v) || linkProblem(v)) return null;      // a bare name waits for the tap on YouTube
     const link = fullLink(v);
     if (probe && probe.link === link && probe.state !== "down") return probe;
     const me = probe = { link, state: "run", channel: null };
@@ -1107,11 +1143,24 @@ html{--lm-base:#0D0E08}
   const busyBtn = (b, m) => { b.disabled = true; b.classList.add("busy"); b.innerHTML = `<span class="spin" aria-hidden="true"></span>${m}`; };
   const freeBtn = (b, html) => { b.disabled = false; b.classList.remove("busy"); b.innerHTML = html; };
 
+  // a bare name: "Where is @anna?" The tap writes the full link into the field, and the step goes on as if they had pasted it
+  const where = $("#where");
+  function ask(n) {
+    where.hidden = !n; $("#oStat").hidden = linkGo.hidden = !!n; if (!n) return;
+    const q = $("#h-where"); q.textContent = `Where is @${n}?`; q.focus({ preventScroll: true });
+    where.style.pointerEvents = "none"; setTimeout(() => { where.style.pointerEvents = ""; }, 400);      // the second half of a double tap is no answer
+  }
+  where.addEventListener("click", e => {
+    const b = e.target.closest("button"), n = nameOf(pullLink(chan.value));
+    if (b && n) { chan.value = b.dataset.at + n; linkNext(e); }
+  });
   async function linkNext(e) {
     e.preventDefault(); if (busy || cur !== "link") return;
-    readOne(); if (!oneErr("#oChanErr", chan, linkProblem(S.link))) return chan.focus();
+    readOne(); const n = nameOf(S.link);
+    if (!oneErr("#oChanErr", chan, n ? "" : linkProblem(S.link))) return chan.focus();
+    if (n) return ask(n);
     setVideo(); step("link");
-    const c = checkChannel();
+    const c = checkChannel(); if (c) ask(""); else probe = null;              // not YouTube: a check still running for an older link must not bring its channel along
     if (c && c.state === "run") { busy = true; busyBtn(linkGo, "Finding your channel"); await Promise.race([c.p, wait(1800)]); busy = false; freeBtn(linkGo, LINK_HTML); }   // most checks end here; the rest goes on behind the next question
     if (cur !== "link") return;
     if (c && c.state === "none" && sendAnyway !== c.link) { sendAnyway = c.link; oneErr("#oChanErr", chan, NOT_FOUND); return chan.focus(); }
@@ -1128,6 +1177,7 @@ html{--lm-base:#0D0E08}
   }
 
   function bootOne() {
+    if (MODE === "audit" && S.link && S.link !== (saved && saved.s.link) && !linkProblem(S.link)) S.link = fullLink(S.link);      // filled in by the audit: a full link from here on, so nobody is asked again
     const fr = S.first ? cap1(S.first.split(/\s+/)[0]) : "";
     if (MODE === "audit" && fr) $("#h-one").textContent = `${fr}, let's make your first Short.`;
     chan.value = S.link || ""; oFirst.value = S.first || ""; oEmail.value = S.email || "";
@@ -1137,7 +1187,7 @@ html{--lm-base:#0D0E08}
 
     let typing = 0;
     chan.addEventListener("input", e => {
-      readOne(); oneErr("#oChanErr", chan, ""); paintStat();
+      readOne(); oneErr("#oChanErr", chan, ""); ask(""); paintStat();
       clearTimeout(typing); typing = setTimeout(checkChannel, /paste|replacement/i.test(e.inputType || "") ? 0 : 900);
     });
     chan.addEventListener("change", () => { clearTimeout(typing); checkChannel(); });
@@ -1249,6 +1299,15 @@ html{--lm-base:#0D0E08}
     addEventListener("pagehide", last); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") last(); });
     $("#againBtn").addEventListener("click", () => { S.order = null; store.set({ done: true, at: Date.now() }); location.href = location.pathname + (src ? "?src=" + src : ""); });
   }
+
+  // ---------- a Short of ours: asked for only after the tap, and let go again when they close it ----------
+  const player = $("#player"), film = $("video", player);
+  $("#exGo").addEventListener("click", e => {
+    e.stopPropagation();                                                      // looking is not the start of an order (sample_start)
+    film.poster = "/assets/sam-zia.jpg"; film.src = "/assets/sam-zia-preview.mp4"; player.showModal(); film.play().catch(() => {});
+  });
+  player.addEventListener("click", e => { if (e.target === player || e.target.closest("button")) player.close(); });
+  player.addEventListener("close", () => { film.pause(); film.removeAttribute("src"); film.load(); });
 
   // ---------- boot ----------
   // real example stills (when /sample/style/<key>.webp exists) replace the drawn mock frame; nothing shows until one loads
