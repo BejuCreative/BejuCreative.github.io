@@ -237,6 +237,10 @@ test('start keeps what they type through a reload and forgets it once it is sent
   assert.equal(p.el('[name=notes]').value, 'Monday');
   assert.equal(p.el('[name=pick_for_us]').checked, true);
   assert.equal(p.el('#status').hidden, true);   // a kept draft is not a failed send
+  const other = page('start?n=Test&e=' + email + '&c=youtube.com/@other', kept);   // a newer link: its own name and channel count
+  assert.equal(other.el('[name=client]').value, 'youtube.com/@other');
+  assert.equal(other.el('[name=name]').value, 'Test');
+  other.w.close();
   p.btn.click(); await tick();
   assert.ok(p.el('#done.show'));
   assert.equal(p.w.localStorage.length, 0);

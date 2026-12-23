@@ -382,8 +382,9 @@ if(n){document.getElementById("hi").textContent=n+".";document.getElementById("h
 if(q.get("e"))f.elements.email.value=q.get("e");
 if(q.get("c"))f.elements.client.value=q.get("c");
 const submitStart = BejuForms.publicForm(f, 'start', f.querySelector('[type=submit]'), document.getElementById('status'), q.get('e') || '', { crm: false });   // paid client onboarding: Google Form only, never a new-brief ping
-/* phones reload a page when people come back with their link: what they typed stays on this device until it is sent */
-const typed = BejuForms.draft(f, 'start-typed', q.get('e') || '');
+/* phones reload a page when people come back with their link: what they typed stays on this device until it is sent.
+   Kept per link: an old draft never empties the name or the channel that a newer link brings */
+const typed = BejuForms.draft(f, 'start-typed', location.search);
 f.addEventListener('input', () => typed.save());
 /* we can't start without the email and the channel: say so next to the fields, go there, send nothing */
 const need = document.getElementById('need'), must = [f.elements.email, f.elements.client];
