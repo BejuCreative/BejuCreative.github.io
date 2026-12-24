@@ -587,6 +587,9 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
   .tb{overflow:visible}
   .tierhead{margin-top:16px}.tierhead h3{font-size:12pt}
 }
+/* 12-23: links in our own colour, "Our terms" on one line; print: the plan table stays on one page, the logo card in one piece */
+.lede a,footer a{color:var(--ink);text-decoration:underline;white-space:nowrap}
+@media print{.tb.two th .small{font-size:9.5pt}.tb.two th,.tb.two td{padding-top:3.5px!important;padding-bottom:3.5px!important}.proof-card{break-inside:avoid}#faq details{padding:6px 0}#faq details p{margin-top:2px}#faq .head{margin-bottom:10px!important}#start{padding-bottom:0!important}#start .card{padding-top:18px!important;padding-bottom:18px!important}footer{padding:12px 0 0!important;margin-top:12px!important}}
 </style>
 </head>
 
@@ -596,7 +599,7 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
     <a class="brand" href="https://bejucreative.digital/" aria-label="BEJÚ Creative"><img src="https://bejucreative.digital/assets/beju-mark-640.png" alt="BEJÚ Creative" width="44" height="26"></a>
     <div class="navbtns noprint">
       <a class="btn ghost sm" href="#plan"><span class="lg">See the plan</span><span class="sh">Plan</span></a>
-      <a class="btn ghost sm" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=1" download="Your-15-Shorts-Plan-BEJU-Creative.pdf"><span class="lg">Download PDF</span><span class="sh">PDF</span></a>
+      <a class="btn ghost sm" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=2" download="Your-15-Shorts-Plan-BEJU-Creative.pdf"><span class="lg">Download PDF</span><span class="sh">PDF</span></a>
       <a class="btn ghost sm site-btn" href="https://bejucreative.digital/">Visit our website</a>
       <a class="btn primary sm" href="https://cal.com/beju-creative/15min-call" target="_blank" rel="noopener">Book a call</a>
     </div>
@@ -606,8 +609,8 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
   <div class="wrap">
     <p class="eyebrow">Your plan · made for Judy</p>
     <h1 style="margin-top:14px">15 Shorts a month, <span class="gold">made and posted for you</span></h1>
-    <p class="ans">About four new Shorts a week, from the talks you already have. We make them, we post them, and each one invites people to book with you.</p>
-    <div class="btns noprint"><a class="btn primary" href="#plan">See your plan</a><a class="btn ghost" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=1" download="Your-15-Shorts-Plan-BEJU-Creative.pdf">Download PDF</a></div>
+    <p class="ans">About four new Shorts a week, from the session recordings you already have. We make them, we post them, and each one invites people to book with you.</p>
+    <div class="btns noprint"><a class="btn primary" href="#plan">See your plan</a><a class="btn ghost" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=2" download="Your-15-Shorts-Plan-BEJU-Creative.pdf">Download PDF</a></div>
     <div class="meta"><span>Prepared for <b>Judy</b></span><span>Your contact <b>Simas, Co-founder</b></span></div>
     <div class="toc noprint"><a href="#told"><span>01</span>What you told us</a><a href="#plan"><span>02</span>Your plan</a><a href="#road"><span>03</span>How we start</a><a href="#terms"><span>04</span>The terms</a><a href="#trust"><span>05</span>Who we work with</a><a href="#faq"><span>06</span>Questions</a></div>
   </div>
@@ -615,8 +618,8 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 
 <section style="padding-top:0" aria-label="The plan at a glance">
   <div class="wrap facts">
-    <div><b>15 Shorts a month</b><span>about four a week, from talks you already have</span></div>
-    <div><b>Posted for you</b><span>Instagram, TikTok, YouTube Shorts and Facebook</span></div>
+    <div><b>15 Shorts a month</b><span>about four a week, from your session recordings</span></div>
+    <div><b>Posted for you</b><span>LinkedIn, Instagram, Facebook and YouTube. TikTok, if you'd like it</span></div>
     <div><b>One clear next step</b><span>each Short invites people to book a call with you</span></div>
   </div>
 </section>
@@ -643,13 +646,12 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
         <span class="pill">Your plan</span>
         <h3>15 Shorts a month</h3>
         <p class="pr">$300 <small>a month</small></p>
-        <p class="sub">Posting is included. Your month starts the day you pay.</p>
-        <a class="btn primary" href="https://buy.stripe.com/00wbJ142Kg7a1v05Qu5EY0O?client_reference_id=plan-k15r4c">Start your plan · $300&nbsp;a&nbsp;month</a>
+        <p class="sub">Posting is included. Your first month is paid.</p>
         <p class="small">Month-to-month. Cancel any time by email.</p>
-        <div class="mypart"><h4>Your part</h4><ul><li>Tell us which talks we may use.</li><li>Approve the first Short.</li><li>Tell us what to change.</li></ul><p>We do the rest.</p></div>
+        <div class="mypart"><h4>Your part</h4><ul><li>You've already sent us three recordings, thank you. New ones are welcome any time.</li><li>Look at the week's Shorts: we send them on Friday, you answer by Monday.</li><li>Tell us what to change.</li></ul><p>We do the rest.</p></div>
       </div>
       <div class="incl">
-        <div><h4>Your Shorts</h4><ul><li>15 Shorts a month, about four a week</li><li>From your talks to camera, so people see your face and hear your voice</li><li>From your interviews too, when a part is strong</li><li>Each one ends with your invite to book a call</li></ul></div>
+        <div><h4>Your Shorts</h4><ul><li>15 Shorts a month, about four a week</li><li>From your session recordings, on the topics you choose</li><li>Only your own coaching parts, never a client's voice or face</li><li>Made by the team that made your first Short</li><li>Each one ends with your invite to book a call</li></ul></div>
         <div><h4>With every Short</h4><ul><li>Posted for you on the channels you choose</li><li>Title, description and hashtags</li><li>Clean captions, no copyrighted music</li></ul></div>
         <div><h4>Every week</h4><ul><li>A review of how your Shorts perform</li><li>A short note: what worked, and what we make next</li></ul></div>
       </div>
@@ -657,7 +659,7 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
     <div class="tierhead"><h3>Everything in your plan, row by row</h3></div>
     <table class="tb two">
       <tbody>
-        <tr><th scope="row"><b>Shorts</b><br><span class="small">Made from your talks to camera and your interviews, in one style that feels like you.</span></th><td data-l="Your plan">15 a month</td></tr><tr><th scope="row"><b>Pace</b><br><span class="small">A steady rhythm, so people keep seeing you.</span></th><td data-l="Your plan">About four a week</td></tr><tr><th scope="row"><b>Posting</b><br><span class="small">Instagram, TikTok, YouTube Shorts and Facebook. We post on the channels you choose.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Titles, descriptions and hashtags</b><br><span class="small">Written for each Short.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Your invite to book a call</b><br><span class="small">At the end of each Short. When your offers change, we change it.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Captions and music</b><br><span class="small">Clean captions, easy to read without sound, and no copyrighted music.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Weekly review</b><br><span class="small">Which Shorts did best, and what we make next.</span></th><td data-l="Your plan">Every week</td></tr><tr><th scope="row"><b>Changes</b><br><span class="small">Tell us what to change, and we change it.</span></th><td data-l="Your plan">Unlimited</td></tr>
+        <tr><th scope="row"><b>Shorts</b><br><span class="small">Made from your session recordings, only your own coaching parts, never a client's voice or face, in one style that feels like you.</span></th><td data-l="Your plan">15 a month</td></tr><tr><th scope="row"><b>Pace</b><br><span class="small">A steady rhythm, so people keep seeing you.</span></th><td data-l="Your plan">About four a week</td></tr><tr><th scope="row"><b>Posting</b><br><span class="small">LinkedIn, Instagram, Facebook and YouTube. TikTok, if you'd like it. We post on the channels you choose.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Titles, descriptions and hashtags</b><br><span class="small">Written for each Short.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Your first Short</b><br><span class="small">The Short we already made for you goes out too, in a clean version with your invite to book a call at the end.</span></th><td data-l="Your plan">Goes out too</td></tr><tr><th scope="row"><b>Your invite to book a call</b><br><span class="small">At the end of each Short. When your offers change, we change it.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Captions and music</b><br><span class="small">Clean captions, easy to read without sound, and no copyrighted music.</span></th><td data-l="Your plan">Included</td></tr><tr><th scope="row"><b>Weekly review</b><br><span class="small">New followers, likes and views, which Shorts did best, and what we make next.</span></th><td data-l="Your plan">Every week</td></tr><tr><th scope="row"><b>Changes</b><br><span class="small">Tell us what to change, and we change it.</span></th><td data-l="Your plan">Unlimited</td></tr>
         <tr class="tot"><th scope="row"><b>Every month</b><br><span class="small">Month-to-month. Paid in advance.</span></th><td data-l="Your plan"><b>$300</b></td></tr>
       </tbody>
     </table>
@@ -666,15 +668,15 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 
 <section id="road" aria-labelledby="road-h">
   <div class="wrap">
-    <div class="head"><p class="eyebrow"><span class="secno">03</span>How we start</p><h2 id="road-h">From payment to <span class="gold">your first Short</span></h2>
+    <div class="head"><p class="eyebrow"><span class="secno">03</span>How we start</p><h2 id="road-h">Your <span class="gold">first Shorts</span></h2>
       <p class="lede">Four steps, and your part is small.</p></div>
     <table class="tb road3">
       <thead><tr><th>Step</th><th>What our team does</th><th>Your part</th></tr></thead>
       <tbody>
-        <tr><th scope="row">1. Pay</th><td data-l="What our team does">We start as soon as your payment is in.</td><td data-l="Your part">Pay by card, or ask for an invoice.</td></tr>
-        <tr><th scope="row">2. Pick the topics</th><td data-l="What our team does">We go through your talks and choose the strongest parts on boundaries.</td><td data-l="Your part">Tell us which talks we may use, and which topics matter most to you now.</td></tr>
-        <tr><th scope="row">3. Your first Short</th><td data-l="What our team does">You see the first Short before anything goes out. The rest follow in the same style.</td><td data-l="Your part">Approve it, or tell us what to change.</td></tr>
-        <tr><th scope="row">4. We post and learn</th><td data-l="What our team does">We post for you, look at the numbers every week, and make more of what works.</td><td data-l="Your part">Connect your channels once. Your passwords stay with you.</td></tr>
+        <tr><th scope="row">1. Paid</th><td data-l="What our team does">Your first month is paid. Thank you.</td><td data-l="Your part">Nothing to do. The next payment is on January&nbsp;22.</td></tr>
+        <tr><th scope="row">2. Pick the topics</th><td data-l="What our team does">We go through your session recordings and choose the strongest parts on boundaries.</td><td data-l="Your part">Tell us which topics matter most to you now.</td></tr>
+        <tr><th scope="row">3. Your first Shorts</th><td data-l="What our team does">You see every Short first. Nothing goes out without your yes.</td><td data-l="Your part">Say yes, or tell us what to change.</td></tr>
+        <tr><th scope="row">4. We post and learn</th><td data-l="What our team does">We post for you, look at the numbers every week, and make more of what works.</td><td data-l="Your part">Nothing to do. Your five channels are connected.</td></tr>
       </tbody>
     </table>
   </div>
@@ -685,9 +687,9 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
     <div class="head"><p class="eyebrow"><span class="secno">04</span>The terms</p><h2 id="terms-h">The terms, <span class="gold">in plain words</span></h2></div>
     <table class="tb">
       <tbody>
-        <tr><th scope="row">Billing</th><td>$300 a month, paid in advance, by card or invoice. The first month starts the day you pay.</td></tr>
+        <tr><th scope="row">Billing</th><td>$300 a month. The card is charged automatically, the next time on January&nbsp;22.</td></tr>
         <tr><th scope="row">Changes</th><td>Unlimited. Tell us what to change, and we send a new version.</td></tr>
-        <tr><th scope="row">Cancel</th><td>Month-to-month. Cancel any time before your next billing date by email. You keep everything delivered. No refunds on delivered work.</td></tr>
+        <tr><th scope="row">Cancel</th><td>Month-to-month. Cancel any time by email. If you cancel before January&nbsp;22, there's no next payment. You keep everything delivered. No refunds on delivered work.</td></tr>
         <tr><th scope="row">What's yours</th><td>Your footage stays yours, and every finished Short is yours once paid.</td></tr>
         <tr><th scope="row">Not included</th><td>Filming and paid ads.</td></tr>
         <tr><th scope="row">Your word is final</th><td>If you don't like something, we change it.</td></tr>
@@ -705,10 +707,6 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
         <a class="proof-item" href="https://www.tiktok.com/@samm.zia" target="_blank" rel="noopener"><span class="proof-wordmark">Sam Zia</span><span class="tt">View on TikTok ↗</span></a>
       </div>
       <p class="small" style="max-width:34em"><b style="color:var(--ink)">BASED: 4.6 million followers on TikTok. Sam Zia: 1.1 million.</b></p>
-      <div class="proof-nums">
-        <div><b>50+</b><span>clients</span></div>
-        <div><b>97%</b><span>stay after the first month</span></div>
-      </div>
     </div>
     <div class="works noprint">
       <div class="work"><div class="phone"><video src="https://bejucreative.digital/assets/sam-zia-preview.mp4" controls playsinline preload="metadata" poster="https://bejucreative.digital/assets/sam-zia.jpg"></video></div>
@@ -724,11 +722,11 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
     <div class="head"><p class="eyebrow"><span class="secno">06</span>Good to know</p><h2 id="faq-h">Questions</h2></div>
     <div>
       <details open><summary>I'm still working on my offers. Can we start anyway?</summary><p>Yes. We start with your topic, boundaries. When you know which offer to lead with, we change the invite at the end of the next Shorts.</p></details>
-      <details><summary>Do I need to film anything new?</summary><p>No. You already have many talks on YouTube, and we start with those. New videos are welcome any time.</p></details>
-      <details><summary>Do the Shorts have to link to a full episode?</summary><p>No. Each Short works on its own and sends people straight to your booking page.</p></details>
-      <details><summary>Does posting need my passwords?</summary><p>No. You connect your channels once, in a few clicks. If you'd rather post yourself, you get the finished files.</p></details>
+      <details><summary>Do I need to film anything new?</summary><p>No. You already have your session recordings, and we start with those. New videos are welcome any time.</p></details>
+      <details><summary>Do the Shorts have to link to a full episode?</summary><p>No. Each Short works on its own and invites people to book a call with you.</p></details>
+      <details><summary>Does posting need my passwords?</summary><p>No. Everything stays in your own account, and we only need access to post. If you'd rather post yourself, you get the finished files.</p></details>
       <details><summary>What if I don't like a Short?</summary><p>Tell us what to change, and we change it. Changes are unlimited.</p></details>
-      <details><summary>Can I cancel?</summary><p>Yes. Month-to-month. Cancel any time before your next billing date by email. You keep everything delivered. No refunds on delivered work.</p></details>
+      <details><summary>Can I cancel?</summary><p>Yes. Month-to-month. Cancel any time by email. If you cancel before January&nbsp;22, there's no next payment. You keep everything delivered. No refunds on delivered work.</p></details>
     </div>
   </div>
 </section>
@@ -736,24 +734,20 @@ details>summary{min-height:44px;align-items:center;padding-top:10px;padding-bott
 <section class="close" id="start" aria-labelledby="ready">
   <div class="wrap">
     <div class="card">
-      <p class="eyebrow">Next step</p>
-      <h2 id="ready" style="margin-top:12px">Ready when you are</h2>
-      <p class="lede">Pay the first month, and we start the same day.</p>
-      <div class="btns"><a class="btn primary" href="https://buy.stripe.com/00wbJ142Kg7a1v05Qu5EY0O?client_reference_id=plan-k15r4c">Start your plan · $300&nbsp;a&nbsp;month</a></div>
+      <h2 id="ready">Your plan is running</h2>
+      <p class="lede">Questions, or something to change? Write to <a href="mailto:team@bejucreative.digital">team@bejucreative.digital</a>.</p>
       <div class="btns noprint" style="margin-top:12px">
-        <a class="btn ghost" href="mailto:bejusipe@gmail.com?subject=Invoice%20for%2015%20Shorts%20a%20month%20(k15r4c)">Request an invoice</a>
-        <a class="btn ghost" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=1" download="Your-15-Shorts-Plan-BEJU-Creative.pdf">Download PDF</a>
+        <a class="btn ghost" href="Your-15-Shorts-Plan-BEJU-Creative.pdf?v=2" download="Your-15-Shorts-Plan-BEJU-Creative.pdf">Download PDF</a>
       </div>
       <div class="call">
-        <p>Rather talk it through first?</p>
+        <p>Rather talk it through?</p>
         <a class="btn ghost" href="https://cal.com/beju-creative/15min-call" target="_blank" rel="noopener">Book a call</a>
       </div>
-      <p class="accept">Paying the first month, by card or invoice, accepts this plan and our <a href="https://bejucreative.digital/terms.html">terms</a>. Payments are processed by Stripe.</p>
     </div>
   </div>
 </section>
 
-<footer><div class="wrap"><span><img class="foot-mark" src="https://bejucreative.digital/assets/beju-mark-640.png" alt="">BEJÚ Creative · bejucreative.digital</span><span>Questions? Reply to Simas's email.</span></div></footer>
+<footer><div class="wrap"><span><img class="foot-mark" src="https://bejucreative.digital/assets/beju-mark-640.png" alt="">BEJÚ Creative · bejucreative.digital</span><span>Questions? Write to <a href="mailto:team@bejucreative.digital">team@bejucreative.digital</a>. <a href="https://bejucreative.digital/terms.html">Our terms</a></span></div></footer>
 <script>
 const openAll = () => document.querySelectorAll("details").forEach(d => d.open = true);
 if (location.search.includes("print")) openAll();
