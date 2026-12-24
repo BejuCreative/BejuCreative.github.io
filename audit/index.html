@@ -926,6 +926,17 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     waits.forEach((w, i) => { t += w; timers.push(setTimeout(() => { lis[i].className = "done"; if (lis[i + 1]) { lis[i + 1].className = "doing"; $("#loadH").textContent = steps[i + 1] + "…"; } }, t)); });
     timers.push(setTimeout(() => { if (cur === "loading" && !$("#loadErr").textContent) $("#loadH").textContent = "Almost there…"; }, t + 9000));
   }
+  // They gave their email in the Instagram chat: no second form. The server reads the address from the contact id and never sends it here; any "no" = the form.
+  async function openKnown() {
+    const cid = window.bejuCid && window.bejuCid(), r = S.report; if (!cid || !r || !r.id) return false;
+    try {
+      const d = await call({ action: "lead", known: true, audit_id: r.id, link: S.link, answers: S.answers, headline_leak: r.headline_leak,
+        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_at: new Date().toISOString(), ...attrib(), cid }, 8000);
+      if (!d || !d.report || d.report.locked) return false;
+      S.report = d.report; S.unlocked = true; S.first = S.first || ""; S.email = S.email || ""; save();
+      return true;
+    } catch (_) { return false; }
+  }
   async function runAudit() {
     if (busy) return; busy = true;
     timers.forEach(clearTimeout); timers = [];
@@ -940,8 +951,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       const minShow = REDUCED ? 0 : 2600 - (Date.now() - t0); // a cached result still gets a calm, readable loading moment
       if (minShow > 0) await new Promise(r => setTimeout(r, minShow));
       S.report = d.report; save();
+      const open = await openKnown();
       timers.forEach(clearTimeout); $$("#steps li").forEach(l => l.className = "done");
       $("#loadH").textContent = who1() ? `Done, ${who1()}.` : "Done.";
+      if (open) { setTimeout(() => { T("quiz_done", aid()); renderReport(); show("report"); countUp($("#heroNum2")); T("report_view", aid()); }, REDUCED ? 0 : 650); return; }
       setTimeout(() => { renderTop($("#heroNum")); renderPeek(); show("preview"); countUp($("#heroNum")); T("quiz_done", aid()); }, REDUCED ? 0 : 650);
     } catch (e) {
       timers.forEach(clearTimeout);
