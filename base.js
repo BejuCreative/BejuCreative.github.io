@@ -132,10 +132,12 @@ void main(){
 
   // ---- numbers that count up when seen
   const co = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return; co.unobserve(e.target);
+    if (!e.isIntersecting) return;
+    if (e.intersectionRatio < .6) { if (!calm) e.target.textContent = 0; return; }   // the HTML holds the real number (search engines, no JS)
+    co.unobserve(e.target);
     const el = e.target, to = +el.dataset.count, t0 = performance.now(), d = 1600;
     const step = now => { const x = Math.min(1, (now - t0) / d), y = 1 - Math.pow(1 - x, 4); el.textContent = Math.round(to * y); if (x < 1) requestAnimationFrame(step); };
     calm ? el.textContent = to : requestAnimationFrame(step);
-  }), { threshold: .6 });
+  }), { threshold: [0, .6] });
   document.querySelectorAll('[data-count]').forEach(el => co.observe(el));
 })();

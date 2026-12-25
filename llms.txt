@@ -5,10 +5,11 @@
 In plain words: Beju Creative is a video editing team for creators and brands. It works as a YouTube Shorts, Instagram Reels and TikTok editor, as a podcast clip editor, and as the video editor for coaches, course creators and SaaS teams. Clients send their recordings, and finished videos come back in the client's own style.
 
 Key facts:
-- Name: Beju Creative. Website: https://bejucreative.digital/
+- Name: Beju Creative, also written BEJÚ Creative. Website: https://bejucreative.digital/
+- Founders: Simas and Benas, who run the studio. See https://bejucreative.digital/about/
 - What it does: short-form video editing, long-video and podcast episode editing, launch films for SaaS and app launches, the Content Engine (a content system the studio builds and runs for a client), and ad creatives for e-commerce brands.
 - Who it is for: creators, coaches, podcasters, course creators, SaaS and app teams, e-commerce brands.
-- How it starts: apply for a free sample at https://bejucreative.digital/apply/. The studio edits one Short from a video the applicant already has. No payment and no card. Applications get a reply within one hour.
+- How it starts: apply for a free sample at https://bejucreative.digital/sample/. The studio edits one Short from a video the applicant already has. No payment and no card. Applications get a reply within one hour.
 - Pricing: quoted per channel. The price depends on how many videos are needed each month, how long they are and how much motion design goes into them.
 - Revisions: unlimited on every edit.
 - Delivery: within 24 hours once the studio has the footage and the brief, and usually faster. Launch films are planned per project.
@@ -16,10 +17,12 @@ Key facts:
 - Footage: stays private. Upload folders are shared only with the client, and raw files are deleted once the edits are approved. Payments run through Stripe.
 - Track record: 10M+ views on content the studio has edited. 50+ clients it has cut video for. 97% of clients stay after their first month.
 - How it works: 1) Apply, which takes two minutes. 2) See it on your own video: the studio edits a free sample Short. 3) The studio takes it over: you send recordings, and finished edits come back in your style within 24 hours, usually faster.
+- Client messages: "We got like 500 new followers just from those 5 videos." "It got like 30k views but the best part is I actually got 3 sales from it already."
+- Profiles: Instagram https://www.instagram.com/bejucreative/, TikTok https://www.tiktok.com/@bejucreative, YouTube https://www.youtube.com/@bejusipe
 - Contact: hello@bejucreative.digital. Calls: https://cal.com/beju-creative/15min-call
 
 ## Start
-- [Apply for a free sample](https://bejucreative.digital/apply/): four short steps, no payment, no card.
+- [Apply for a free sample](https://bejucreative.digital/sample/): four short steps, no payment, no card.
 
 ## Services
 - [Short-form video editing](https://bejucreative.digital/short-form-video-editing/): YouTube Shorts, Instagram Reels and TikToks cut from long videos in the client's own style, with hook, cuts, captions, sound and motion graphics.
@@ -39,6 +42,10 @@ Key facts:
 - How much does video editing cost? See [How video editing is priced](https://bejucreative.digital/guides/video-editing-pricing/).
 
 ## Work and guides
+- [About](https://bejucreative.digital/about/): who runs the studio, what it does and how it works.
+- [The 2027 Coach Playbook](https://bejucreative.digital/playbook/): the path from a Reel to a booked call.
+- [Missed Money Audit](https://bejucreative.digital/audit/): eight questions and a report on what a creator's videos could bring in each month.
+- [Partner program](https://bejucreative.digital/partners/): 20% of what an introduced client pays, for 12 months.
 - [Work](https://bejucreative.digital/work/): Shorts, Reels and launch films the studio has made.
 - [Guides](https://bejucreative.digital/guides/): plain video editing guides for creators, coaches and podcasters.
 - [How to turn a podcast into short clips](https://bejucreative.digital/guides/turn-podcast-into-short-clips/): a step-by-step guide to finding, framing and captioning clips from an episode.
