@@ -7,15 +7,19 @@ let n = 0;
 /* tags = {tag: days ago}; gone = tags seen earlier and taken off since */
 const person = (cf, tags, more = {}) => { const { gone = {}, ...rest } = more, at = Object.fromEntries(Object.entries(tags).map(([t, d]) => [t, iso(d)])), old = Object.fromEntries(Object.entries(gone).map(([t, d]) => [t, iso(d)])), ever = { ...at, ...old };
   return { id: 'c' + ++n, name: 'Lead ' + n, email: `lead${n}@x.example`, link: '#', cf, tags: Object.keys(tags), tag_at: at, tags_ever: Object.keys(ever).sort(), ever_at: Object.fromEntries(Object.entries(ever).filter(([t]) => t.startsWith('bj-v-'))), ...rest }; };
-function table(rows, search = '?p=inbound&w=all', withRule = true) {
+function page(rows, search = '?p=inbound&w=all', withRule = true) {
   const ctx = { window: {}, location: { search }, URLSearchParams, Intl, Date, console };
   vm.createContext(ctx);
   if (withRule) vm.runInContext(rule, ctx);
   vm.runInContext(read('inbound.js'), ctx);
-  const html = ctx.window.BEJU_SIDE_PAGES.inbound.view({ data: { rows } }, { esc: String, usd: String });
-  const sec = html.slice(html.indexOf('<h2>Per video</h2>'), html.indexOf('</section>', html.indexOf('<h2>Per video</h2>')));
+  return ctx.window.BEJU_SIDE_PAGES.inbound.view({ data: { rows } }, { esc: String, usd: String });
+}
+function table(...a) {
+  const html = page(...a), sec = html.slice(html.indexOf('<h2>Per video</h2>'), html.indexOf('</section>', html.indexOf('<h2>Per video</h2>')));
   return Object.fromEntries([...sec.matchAll(/<tr><td><b>(.*?)<\/b><\/td><td>(.*?)<\/td><td>(\d+)<\/td><td>(\d+)<\/td><td>(\d+)<\/td><\/tr>/g)].map(m => [m[1], { kw: m[2], emails: +m[3], calls: +m[4], paid: +m[5] }]));
 }
+/* the Funnel card: { 'Email captured': 3, … } */
+const card = (...a) => Object.fromEntries([...page(...a).matchAll(/<li><span>(.*?)<\/span><b>(\d+)<\/b>/g)].map(m => [m[1], +m[2]]));
 const AUDIT = { 'bj-kw-audit': 1, 'magnet:audit': 1 }, GUIDE = { 'bj-kw-engine': 1, 'bj-optin': 1 };
 
 test('an audit sign-up counts under the film in its field, without any film tag', () => {
@@ -62,4 +66,22 @@ test('a field that is no film code is no film; small letters and spaces are fine
   assert.deepEqual(table([person({ video_id: 'dQw4w9WgXcQ' }, AUDIT)]), {});
   assert.deepEqual(Object.keys(table([person({ first_video_id: 'dQw4w9WgXcQ', video_id: ' v019 ' }, AUDIT)])), ['V019']);
   assert.deepEqual(table([]), {});
+});
+test('Funnel card: guide or audit is one email per person, in the period of the first one', () => {
+  const rows = [person({}, AUDIT), person({}, GUIDE), person({}, { ...AUDIT, ...GUIDE }), person({}, { 'bj-dm-sent': 1 })];
+  assert.equal(card(rows)['Email captured'], 3); assert.equal(card(rows)['DM sent'], 1);
+  const early = person({}, { 'bj-optin': 60, 'magnet:audit': 0 });
+  assert.equal(card([early])['Email captured'], 1); assert.equal(card([early], '?p=inbound&w=week')['Email captured'], 0);
+});
+test('Funnel card: our own tests stay out of every step; ?test=1 shows them', () => {
+  const rows = [person({}, AUDIT), person({}, { ...AUDIT, 'bj-booked': 0, 'bj-dm-sent': 1 }, { email: 'bejusipe+made-up@gmail.com' }), person({}, { ...GUIDE, 'internal-test': 1 })];
+  const a = card(rows); assert.deepEqual([a['DM sent'], a['Email captured'], a['Call booked']], [0, 1, 0]);
+  const b = card(rows, '?p=inbound&w=all&test=1'); assert.deepEqual([b['DM sent'], b['Email captured'], b['Call booked']], [1, 3, 1]);
+});
+test('card and table agree for the same people, in every period; only people without a film make the card higher', () => {
+  const days = [0, 1, 3, 9, 20, 45], rows = [];
+  for (const d of days) for (const e of days) rows.push(person({ first_video_id: 'V005' }, { 'bj-optin': d, 'magnet:audit': e, 'bj-v-v001': e }), person({ video_id: 'V019' }, { 'bj-kw-audit': d, 'magnet:audit': d }), person({}, { 'bj-v-v006': d, 'bj-optin': d }));
+  for (const w of ['week', 'month', 'all']) { const s = '?p=inbound&w=' + w, sum = r => Object.values(table(r, s)).reduce((a, x) => a + x.emails, 0);
+    assert.equal(sum(rows), card(rows, s)['Email captured']);
+    const none = [person({}, { 'bj-kw-audit': 0, 'magnet:audit': 0 })]; assert.equal(card(rows.concat(none), s)['Email captured'], sum(rows.concat(none)) + 1); }
 });

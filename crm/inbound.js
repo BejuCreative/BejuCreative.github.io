@@ -6,14 +6,16 @@
 (() => {
 "use strict";
 const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", GOAL = +(window.BEJU_CRM || {}).monthlyGoal || 10000;
-const STEPS = [["bj-dm-sent", "DM sent"], ["bj-optin", "Email captured"], ["bj-nurture-done", "Nurture done"], ["bj-booked", "Call booked"], ["bj-noshow", "No-show"], ["paid", "Paid"]];
+const STEPS = [["bj-dm-sent", "DM sent"], ["email", "Email captured"], ["bj-nurture-done", "Nurture done"], ["bj-booked", "Call booked"], ["bj-noshow", "No-show"], ["paid", "Paid"]];
 const PAID = ["stripe-paid", "paid", "bj-paid", "bj-client", "client"], TEST = ["test", "internal-test"];
 const SIGNUP = ["bj-optin", "magnet:audit"];   // gave us their email: the guide, the audit
 const FUNNEL = t => t.startsWith("bj-") && t !== "bj-client";
 const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 const tAt = (r, t) => { const v = (r.tag_at || {})[t]; return v ? { at: new Date(String(v).split("|")[0]), est: /\|est$/.test(v) } : null; };
 const paidAt = r => PAID.map(t => r.tags.includes(t) ? tAt(r, t) : null).filter(Boolean).sort((a, b) => a.at - b.at)[0] || null;
-const stepAt = (r, k) => k === "paid" ? paidAt(r) : r.tags.includes(k) ? tAt(r, k) : null;
+/* 12-25: "email" = the first time they gave us their email, by guide or audit, so one person is one email (Funnel card and Per video) */
+const emailAt = r => SIGNUP.map(t => r.tags.includes(t) ? tAt(r, t) : null).filter(Boolean).sort((a, b) => a.at - b.at)[0] || null;
+const stepAt = (r, k) => k === "paid" ? paidAt(r) : k === "email" ? emailAt(r) : r.tags.includes(k) ? tAt(r, k) : null;
 /* "MM-DD-YYYY hh:mm AM" (Vilnius) -> "YYYY-MM-DD HH:mm", comparable with vNow() */
 const bookKey = s => { const m = /^(\d\d)-(\d\d)-(\d{4})\s+(\d\d?):(\d\d)\s*([AP]M)$/i.exec(String(s || "").trim()); if (!m) return "";
   let h = +m[4] % 12; if (/p/i.test(m[6])) h += 12; return `${m[3]}-${m[1]}-${m[2]} ${String(h).padStart(2, "0")}:${m[5]}`; };
@@ -47,9 +49,11 @@ function view(d, A) {
     return t.some(FUNNEL);   // existing clients with no funnel tag stay out
   });
   const has = (r, t) => r.tags.includes(t), isPaid = r => PAID.some(t => has(r, t));
+  /* our own test sign-ups stay out of both counts by the CRM's one rule (BEJU_NO_TESTS in crm.js); ?test=1 shows them */
+  const people = showTest || !window.BEJU_NO_TESTS ? rows : window.BEJU_NO_TESTS("pipeline", rows);
   /* 1. funnel */
-  const counts = STEPS.map(([k]) => rows.filter(r => inP(stepAt(r, k))).length);
-  const anyEst = rows.some(r => STEPS.some(([k]) => { const x = stepAt(r, k); return x && x.est && inP(x); }));
+  const counts = STEPS.map(([k]) => people.filter(r => inP(stepAt(r, k))).length);
+  const anyEst = people.some(r => STEPS.some(([k]) => { const x = stepAt(r, k); return x && x.est && inP(x); }));
   const pct = i => i === 0 || !counts[i - 1] ? "" : `${Math.round(100 * counts[i] / counts[i - 1])}% of ${STEPS[i - 1][1].toLowerCase()}`;
   const M = window.BEJU_METRICS, mrr = M && Array.isArray(d.retainers) ? M.mrr(d.retainers).mrr : null;
   const seg = [["week", "This week"], ["month", "This month"], ["all", "All time"]].map(([k, l]) =>
@@ -60,19 +64,18 @@ function view(d, A) {
   /* 2. per video. Astra 12-21: a contact counts once, under the first video it came from, so later videos never take its results.
      12-25: the film saved on the contact wins (first_video_id, then video_id); the tag bj-v-* counts only when both are empty: the audit form
      saves only the field, and a comment workflow once gave everybody bj-v-v001. A film is V + 3 digits, anything else in the field is no film.
-     Our own test sign-ups stay out by the CRM's one rule (BEJU_NO_TESTS in crm.js); ?test=1 shows them. */
-  const filmRows = showTest || !window.BEJU_NO_TESTS ? rows : window.BEJU_NO_TESTS("pipeline", rows);
+     Its emails can be fewer than "Email captured" above: people without a film, and (tag only) a sign-up from before the film. */
   const cfFilm = (r, k) => { const x = String((r.cf || {})[k] || "").trim().toLowerCase(); return /^v\d{3}$/.test(x) ? x : ""; };
   const fieldFilm = r => cfFilm(r, "first_video_id") || cfFilm(r, "video_id");
   const dates = r => ({ ...(r.tag_at || {}), ...(r.ever_at || {}) }), dOf = x => { const t = new Date(String(x || "").split("|")[0]); return x && !isNaN(t) ? t : null; };
   const tagFilm = r => ((r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t)).sort((a, b) => String(dates(r)[a] || "").localeCompare(String(dates(r)[b] || "")) || a.localeCompare(b))[0] || "").slice(5);
   const filmOf = r => fieldFilm(r) || tagFilm(r);
-  const vids = [...new Set(filmRows.map(filmOf).filter(Boolean))].sort();
+  const vids = [...new Set(people.map(filmOf).filter(Boolean))].sort();
   /* nothing from before the film counts. The field has no date, so there it is the first sign of this person in the funnel */
   const START = t => /^bj-kw-/.test(t) || ["bj-dm-sent", ...SIGNUP].includes(t);
   const filmAt = r => { const D = dates(r), f = filmOf(r), own = dOf(D["bj-v-" + f]); if (!fieldFilm(r)) return own;
     return [own, ...Object.keys(D).filter(START).map(t => dOf(D[t]))].filter(Boolean).sort((a, b) => a - b)[0] || null; };
-  const vrow = v => { const R = filmRows.filter(r => filmOf(r) === v), kw = {};
+  const vrow = v => { const R = people.filter(r => filmOf(r) === v), kw = {};
     R.forEach(r => (r.tags_ever || r.tags).filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
     const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
     const c = (...steps) => R.filter(r => { const va = filmAt(r);   // one person counts once per column, at the first of these steps after the film
