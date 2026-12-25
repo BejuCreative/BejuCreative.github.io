@@ -52,8 +52,9 @@ test('sample: only our order function gets the id, the CRM copy and the Google F
   await vm.runInContext(fn + ';sendOrder({ email: "ann@coach.com" }, new URLSearchParams({ e: "1" }))', c);
   assert.deepEqual(posts.map(p => [p[0], p[1].includes(CID)]).sort(), [['form', false], ['intake', false], ['order', true]]);
 });
-test('audit and engine: one request each carries the id, and no link does', () => {
+test('audit and engine: only the sign-up requests carry the id, and no link does', () => {
   const uses = p => src(p).split('\n').filter(l => /bejuCid/.test(l) && !/window\.bejuCid = /.test(l) && !/^\s*\/\//.test(l));
-  assert.equal(uses('audit').length, 1); assert.match(uses('audit')[0], /\.\.\.attrib\(\), cid: window\.bejuCid/);
+  // the audit has two ways, and a person uses one: openKnown (email given in the Instagram chat, only with an id), else the form
+  assert.equal(uses('audit').length, 2); assert.match(uses('audit')[0], /const cid = window\.bejuCid.*if \(!cid \|\|.*return false/); assert.match(uses('audit')[1], /\.\.\.attrib\(\), cid: window\.bejuCid/);
   assert.equal(uses('engine').length, 1); assert.match(uses('engine')[0], /website_url.*cid: window\.bejuCid/);
 });
