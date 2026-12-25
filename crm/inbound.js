@@ -46,7 +46,7 @@ function view(d, A) {
   const rows = (d.data.rows || []).map(r => ({ ...r, tags: r.tags || [] })).filter(r => {
     const t = r.tags, test = t.some(x => TEST.includes(x));
     if (test) return showTest;
-    return t.some(FUNNEL);   // existing clients with no funnel tag stay out
+    return t.some(FUNNEL) || t.some(x => SIGNUP.includes(x));   // existing clients with no funnel tag stay out; an audit sign-up may have no bj- tag at all
   });
   const has = (r, t) => r.tags.includes(t), isPaid = r => PAID.some(t => has(r, t));
   /* our own test sign-ups stay out of both counts by the CRM's one rule (BEJU_NO_TESTS in crm.js); ?test=1 shows them */
@@ -63,13 +63,13 @@ function view(d, A) {
     <p class="ibd-mut">${mrr != null ? `Goal: MRR ${A.usd(mrr)} of ${A.usd(GOAL)}, ${A.usd(Math.max(0, GOAL - mrr))} to go. ` : ""}${anyEst ? "Some dates are estimates: GHL keeps no tag date, so a tag seen on the first sync counts from the day the contact was added." : ""}</p></section>`;
   /* 2. per video. Astra 12-21: a contact counts once, under the first video it came from, so later videos never take its results.
      12-25: the film saved on the contact wins (first_video_id, then video_id); the tag bj-v-* counts only when both are empty: the audit form
-     saves only the field, and a comment workflow once gave everybody bj-v-v001. A film is V + 3 digits, anything else in the field is no film.
-     Its emails can be fewer than "Email captured" above: people without a film, and (tag only) a sign-up from before the film. */
+     saves only the field, and a comment workflow once gave everybody bj-v-v001. A film is V + 3 digits, anything else in the field is no film (and the tag stays out then too).
+     Its emails can be fewer than "Email captured" above, never more: people without a film, and (tag only) a first sign-up from before the film. */
   const cfFilm = (r, k) => { const x = String((r.cf || {})[k] || "").trim().toLowerCase(); return /^v\d{3}$/.test(x) ? x : ""; };
-  const fieldFilm = r => cfFilm(r, "first_video_id") || cfFilm(r, "video_id");
+  const fieldFilm = r => cfFilm(r, "first_video_id") || cfFilm(r, "video_id"), noField = r => !["first_video_id", "video_id"].some(k => String((r.cf || {})[k] || "").trim());
   const dates = r => ({ ...(r.tag_at || {}), ...(r.ever_at || {}) }), dOf = x => { const t = new Date(String(x || "").split("|")[0]); return x && !isNaN(t) ? t : null; };
   const tagFilm = r => ((r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t)).sort((a, b) => String(dates(r)[a] || "").localeCompare(String(dates(r)[b] || "")) || a.localeCompare(b))[0] || "").slice(5);
-  const filmOf = r => fieldFilm(r) || tagFilm(r);
+  const filmOf = r => fieldFilm(r) || (noField(r) ? tagFilm(r) : "");
   const vids = [...new Set(people.map(filmOf).filter(Boolean))].sort();
   /* nothing from before the film counts. The field has no date, so there it is the first sign of this person in the funnel */
   const START = t => /^bj-kw-/.test(t) || ["bj-dm-sent", ...SIGNUP].includes(t);
@@ -78,9 +78,8 @@ function view(d, A) {
   const vrow = v => { const R = people.filter(r => filmOf(r) === v), kw = {};
     R.forEach(r => (r.tags_ever || r.tags).filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
     const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
-    const c = (...steps) => R.filter(r => { const va = filmAt(r);   // one person counts once per column, at the first of these steps after the film
-      return inP(steps.map(s => stepAt(r, s)).filter(x => x && (!va || x.at >= va)).sort((a, b) => a.at - b.at)[0]); }).length;
-    return `<tr><td><b>${esc(v.toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c(...SIGNUP)}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
+    const c = s => R.filter(r => { const x = stepAt(r, s), va = filmAt(r); return inP(x) && (!va || x.at >= va); }).length;
+    return `<tr><td><b>${esc(v.toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c("email")}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
   const videos = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Per video</h2><small class="ibd-mut">${W === "all" ? "all time" : W === "month" ? "this month" : "this week"} · each contact under the first video it came from</small></div>
     ${vids.length ? `<div class="ibd-tw"><table class="ibd-t"><thead><tr><th>Video</th><th>Keyword</th><th>Emails</th><th>Calls booked</th><th>Paid</th></tr></thead><tbody>${vids.map(vrow).join("")}</tbody></table></div>` : `<p class="ibd-mut">Nobody came from a film yet.</p>`}</section>`;
   /* lists */

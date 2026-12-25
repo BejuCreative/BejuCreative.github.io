@@ -85,3 +85,23 @@ test('card and table agree for the same people, in every period; only people wit
     assert.equal(sum(rows), card(rows, s)['Email captured']);
     const none = [person({}, { 'bj-kw-audit': 0, 'magnet:audit': 0 })]; assert.equal(card(rows.concat(none), s)['Email captured'], sum(rows.concat(none)) + 1); }
 });
+test('an audit sign-up without any bj- tag counts in both places; a client with neither stays out', () => {
+  const rows = [person({ video_id: 'V019' }, { audit: 0, 'magnet:audit': 0, 'tier:hot': 0 }), person({ video_id: 'V020' }, { client: 0 })];
+  assert.deepEqual(table(rows), { V019: { kw: '—', emails: 1, calls: 0, paid: 0 } }); assert.equal(card(rows)['Email captured'], 1);
+});
+test('a filled field that is no film code: the tag does not step in; the other field still can', () => {
+  const t = { ...AUDIT, 'bj-v-v001': 1 };
+  assert.deepEqual(table([person({ video_id: 'dQw4w9WgXcQ' }, t)]), {});
+  assert.deepEqual(Object.keys(table([person({ first_video_id: 'dQw4w9WgXcQ', video_id: 'V019' }, t)])), ['V019']);
+  assert.deepEqual(Object.keys(table([person({ video_id: '  ' }, t)])), ['V001']);
+});
+test('the table never shows more emails than the card: guide long ago, then a film tag and an audit today', () => {
+  const p = person({}, { 'bj-optin': 60, 'bj-v-v002': 0, 'magnet:audit': 0 });
+  for (const w of ['week', 'month', 'all']) assert.ok(table([p], '?p=inbound&w=' + w).V002.emails <= card([p], '?p=inbound&w=' + w)['Email captured']);
+});
+test('random people: the sum of the table is never above the card, in any period', () => {
+  let z = 7; const R = k => (z = (z * 16807) % 2147483647) % k;
+  for (let i = 0; i < 150; i++) { const rows = [...Array(12)].map(() => { const t = {}; for (const k of ['bj-optin', 'magnet:audit', 'bj-kw-audit', 'bj-v-v001', 'bj-v-v002', 'bj-dm-sent']) if (R(2)) t[k] = R(70);
+      return person([{}, { video_id: 'V005' }, { first_video_id: 'V006', video_id: 'V005' }, { video_id: 'junk' }][R(4)], t); });
+    for (const w of ['week', 'month', 'all']) { const s = '?p=inbound&w=' + w; assert.ok(Object.values(table(rows, s)).reduce((a, x) => a + x.emails, 0) <= card(rows, s)['Email captured']); } }
+});
