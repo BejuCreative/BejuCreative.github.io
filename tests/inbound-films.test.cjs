@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = f => fs.readFileSync(path.join(__dirname, '../crm', f), 'utf8');
 const crm = read('crm.js'), rule = crm.slice(crm.indexOf('const isTestLead'), crm.indexOf('async function all('));   // the CRM's real rule for our own tests
-const iso = days => new Date(Date.now() - days * 864e5).toISOString();
+const NOW = Date.now(), iso = days => new Date(NOW - days * 864e5).toISOString();   // one clock for the whole file: "same time" stays the same time
 let n = 0;
 /* tags = {tag: days ago}; gone = tags seen earlier and taken off since */
 const person = (cf, tags, more = {}) => { const { gone = {}, ...rest } = more, at = Object.fromEntries(Object.entries(tags).map(([t, d]) => [t, iso(d)])), old = Object.fromEntries(Object.entries(gone).map(([t, d]) => [t, iso(d)])), ever = { ...at, ...old };
@@ -104,4 +104,80 @@ test('random people: the sum of the table is never above the card, in any period
   for (let i = 0; i < 150; i++) { const rows = [...Array(12)].map(() => { const t = {}; for (const k of ['bj-optin', 'magnet:audit', 'bj-kw-audit', 'bj-v-v001', 'bj-v-v002', 'bj-dm-sent']) if (R(2)) t[k] = R(70);
       return person([{}, { video_id: 'V005' }, { first_video_id: 'V006', video_id: 'V005' }, { video_id: 'junk' }][R(4)], t); });
     for (const w of ['week', 'month', 'all']) { const s = '?p=inbound&w=' + w; assert.ok(Object.values(table(rows, s)).reduce((a, x) => a + x.emails, 0) <= card(rows, s)['Email captured']); } }
+});
+test('our own tests stay out of the lists below too; ?test=1 shows them; the tag test-contact is a test', () => {
+  const soon = new Date(Date.now() + 2 * 864e5), p2 = x => String(x).padStart(2, '0'), start = `${p2(soon.getMonth() + 1)}-${p2(soon.getDate())}-${soon.getFullYear()} 05:00 PM`;
+  const hot = { 'bj-hot': 1 }, mk = (email, name, tags = {}) => person({}, { ...hot, ...tags }, { email, name });
+  const rows = [mk('real@x.example', 'Real Lead'), mk('bejusipe+a@gmail.com', 'Plus Address'), mk('b@x.example', 'HQTest 4'), mk('c@x.example', 'Tagged Contact', { 'test-contact': 1 }),
+    person({ booking_start_local: start }, { 'bj-booked': 1 }, { email: 'bejusipe+call@gmail.com', name: 'Test Call' }), person({}, { 'bj-noshow': 1, 'bj-bad-email': 1, 'bj-reengage': 1 }, { email: 'bejusipe+no@gmail.com', name: 'Test Noshow' })];
+  const names = ['Plus Address', 'HQTest 4', 'Tagged Contact', 'Test Call', 'Test Noshow'], h = page(rows), all = page(rows, '?p=inbound&w=all&test=1');
+  assert.ok(h.includes('Real Lead') && h.includes(' 1 funnel contacts shown')); for (const n of names) assert.ok(!h.includes(n), n);
+  for (const n of ['Real Lead', ...names]) assert.ok(all.includes(n), n); assert.ok(all.includes(' 6 funnel contacts shown'));
+});
+test('a held time (bejusipe+hold-…) shows as "Held" in Upcoming calls and counts nowhere; a cancelled or past one is gone', () => {
+  const p2 = x => String(x).padStart(2, '0'), at = days => { const d = new Date(Date.now() + days * 864e5); return `${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${d.getFullYear()} 05:00 PM`; };
+  const T = { ...AUDIT, ...GUIDE, 'bj-booked': 1, 'bj-hot': 1, 'bj-noshow': 1, 'bj-reengage': 1, paid: 1, 'bj-dm-sent': 1 };
+  const hold = (name, days, status) => person({ booking_start_local: at(days), video_id: 'V019', ...(status ? { booking_status: status } : {}) }, T, { email: `bejusipe+hold-${name}@gmail.com`, name: 'HOLD ' + name });
+  const rows = [hold('madeup', 3, 'booked'), hold('gone', 3, 'cancelled'), hold('past', -3), person({ booking_start_local: at(2), booking_status: 'booked' }, { 'bj-booked': 1 }, { name: 'Real Call' }), person({ booking_start_local: at(2) }, { 'bj-booked': 1 }, { name: 'Our Test', email: 'bejusipe+x@gmail.com' })];
+  for (const s of ['?p=inbound&w=all', '?p=inbound&w=all&test=1']) { const h = page(rows, s), t = s.includes('test=1'), up = h.slice(h.indexOf('<h2>Upcoming calls'), h.indexOf('</section>', h.indexOf('<h2>Upcoming calls')));
+    assert.match(up, /HOLD madeup[\s\S]*?05:00 PM<\/b> · Held</); assert.equal((h.match(/HOLD madeup/g) || []).length, 1); assert.equal((h.match(/· Held</g) || []).length, 1);
+    assert.ok(!h.includes('HOLD gone') && !h.includes('HOLD past')); assert.equal(up.includes('Our Test'), t); assert.ok(up.includes(`<span class="ibd-n">${t ? 2 : 1}</span>`));
+    assert.deepEqual(card(rows, s), { 'DM sent': 0, 'Email captured': 0, 'Nurture done': 0, 'Call booked': t ? 2 : 1, 'No-show': 0, Paid: 0 }); assert.deepEqual(table(rows, s), {}); assert.ok(h.includes(` ${t ? 2 : 1} funnel contacts shown`)); }
+  assert.ok(!page([person({ booking_start_local: at(2) }, { 'bj-booked': 1 }, { name: 'Hold Holden', email: 'hold-me@x.example' })]).includes('· Held'));
+});
+/* "Gave their email, audit not finished" under Needs a human: { n, names, all } */
+const HEAD = 'Gave their email, audit not finished';
+function unfinished(rows, search) { const h = page(rows, search), i = h.indexOf('<h3>' + HEAD), sec = h.slice(i, h.indexOf('<h3>', i + 4));
+  assert.ok(i > h.indexOf('<h2>Needs a human')); return { n: +/ibd-n">(\d+)</.exec(sec)[1], names: [...sec.matchAll(/<b>(.*?)<\/b>/g)].map(m => m[1]), human: +/Needs a human <span class="ibd-n">(\d+)</.exec(h)[1], sec }; }
+const CHAT = { 'bj-dm-sent': 3, 'bj-kw-audit': 3, 'bj-email-consent': 3, 'bj-v-v019': 3 };   // what the Instagram chat leaves behind when somebody types an address for the audit
+
+test('email given for the audit in the chat, nothing finished: listed after 24 hours, newest first, and counted', () => {
+  const u = unfinished([person({}, CHAT, { name: 'Old' }), person({}, { ...CHAT, 'bj-email-consent': 1.1 }, { name: 'New' }), person({}, { ...CHAT, 'bj-email-consent': 0.9 }, { name: 'Too early' })]);
+  assert.deepEqual([u.n, u.names, u.human], [2, ['New', 'Old'], 2]); assert.match(u.sec, /Email given \d+ \w+/); assert.ok(!u.sec.includes('Invalid'));
+  assert.deepEqual(unfinished([]).names, []);
+});
+test('finished, stopped, on hold, a client, a dead address, a booked call, or no email: not in the list', () => {
+  for (const t of ['magnet:audit', 'bj-dm-stop', 'bj-no-email', 'bj-hold', 'bj-bad-email', 'bj-booked', 'client', 'bj-client', 'paid', 'bj-paid', 'stripe-paid', 'client-somebody', 'internal-test', 'test-contact'])
+    assert.equal(unfinished([person({}, { ...CHAT, [t]: 2 })]).n, 0, t);
+  assert.equal(unfinished([person({}, CHAT, { email: '' })]).n, 0);
+  assert.equal(unfinished([person({}, CHAT, { email: 'bejusipe+a1@gmail.com' })]).n, 0); assert.equal(unfinished([person({}, CHAT, { name: 'HQTest 9' })]).n, 0);
+  assert.equal(unfinished([person({}, CHAT, { email: 'bejusipe+hold-ann@gmail.com' })]).n, 0);
+  assert.equal(unfinished([person({}, CHAT, { email: 'bejusipe+a1@gmail.com' })], '?p=inbound&w=all&test=1').n, 1);
+});
+test('only a comment AUDIT, without an email in the chat: not in the list, also when the consent is from the guide or the playbook', () => {
+  const no = [{ 'bj-dm-sent': 3, 'bj-kw-audit': 3 }, { 'bj-email-consent': 9, 'bj-optin': 9, 'bj-kw-engine': 9, 'bj-kw-audit': 3 }, { 'bj-email-consent': 9, playbook_2027: 9, 'bj-kw-audit': 3 }, { 'bj-kw-audit': 3 }, { 'bj-email-consent': 3, 'bj-dm-sent': 3 },
+    { 'bj-kw-audit': 5, 'bj-email-consent': 3, 'bj-optin': 3 }, { 'bj-kw-audit': 5, 'bj-email-consent': 3, playbook_2027: 3 }, { 'bj-email-consent': 9, 'bj-kw-engine': 9 }, { 'bj-kw-audit': 5, 'bj-email-consent': 3, 'bj-optin': 6 }];
+  for (const t of no) { const p = person({}, t); assert.equal(unfinished([p]).n, 0, JSON.stringify(t)); }
+  assert.equal(unfinished([person({}, CHAT, { gone: { 'bj-optin': 1 } })]).n, 0);   // the guide tag was taken off since: its date isn't on the page, so it isn't sure
+  const same = person({}, { ...CHAT }); same.tags.push('bj-optin'); same.tags_ever.push('bj-optin'); same.tag_at['bj-optin'] = same.tag_at['bj-email-consent']; assert.equal(unfinished([same]).n, 0);
+});
+test('the guide or another keyword came after the audit email: still in the list; the period above changes nothing', () => {
+  for (const t of [{ 'bj-optin': 1, 'bj-kw-engine': 1 }, { playbook_2027: 1 }, { playbook_2027: 9 }]) assert.equal(unfinished([person({}, { ...CHAT, ...t })]).n, 1);
+  assert.equal(unfinished([person({}, { 'bj-email-consent': 3, 'bj-kw-engine': 1 }, { gone: { 'bj-kw-audit': 3 } })]).n, 1);   // a new comment clears the old keyword
+  for (const w of ['week', 'month', 'all']) assert.equal(unfinished([person({}, { ...CHAT, 'bj-email-consent': 50 })], '?p=inbound&w=' + w).n, 1);
+});
+test('dates that are estimates, missing or broken never break the page', () => {
+  const est = person({}, CHAT); est.tag_at['bj-email-consent'] += '|est'; assert.equal(unfinished([est]).n, 1);
+  for (const v of [undefined, '', 'soon']) { const p = person({}, CHAT); p.tag_at['bj-email-consent'] = v; assert.equal(unfinished([p]).n, 0); }
+  const bare = person({}, CHAT); delete bare.tag_at; delete bare.tags_ever; assert.equal(unfinished([bare]).n, 0);
+});
+test('somebody in two lists of "Needs a human" counts once there', () => {
+  const u = unfinished([person({}, { ...CHAT, 'bj-noshow': 1 })]); assert.deepEqual([u.n, u.human], [1, 1]);
+});
+test('a booked call without the tag bj-booked: the booking field keeps them out; a cancelled call does not', () => {
+  const at = { booking_start_local: '12-28-2026 05:00 PM' }, n = (cf, t = {}) => unfinished([person(cf, { ...CHAT, ...t })]).n;
+  assert.equal(n({ ...at, booking_status: 'booked' }, { 'bj-email-convo': 2 }), 0); assert.equal(n({ ...at, booking_status: ' Booked ' }), 0);
+  for (const s of ['cancelled', 'noshow', '']) assert.equal(n({ ...at, booking_status: s }), 1, s);
+  assert.equal(n(undefined), 1);
+});
+test('the border is 24 hours; a finished audit or a consent whose tag was taken off since stays out', () => {
+  const h = x => unfinished([person({}, { ...CHAT, 'bj-email-consent': x / 24 })]).n;
+  assert.deepEqual([h(22), h(23.95), h(24), h(24.05), h(25)], [0, 0, 1, 1, 1]);
+  assert.equal(unfinished([person({}, CHAT, { gone: { 'magnet:audit': 1 } })]).n, 0);
+  assert.equal(unfinished([person({}, { 'bj-dm-sent': 3, 'bj-kw-audit': 3 }, { gone: { 'bj-email-consent': 3 } })]).n, 0);
+});
+test('Upcoming calls stay in the order of their time with a held time between them; a hold counts in any spelling', () => {
+  const p2 = x => String(x).padStart(2, '0'), at = days => { const d = new Date(NOW + days * 864e5); return `${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${d.getFullYear()} 05:00 PM`; };
+  const h = page([person({ booking_start_local: at(5) }, { 'bj-booked': 1 }, { name: 'Third' }), person({ booking_start_local: at(3) }, {}, { name: 'Second', email: 'BEJUSIPE+Hold-madeup@Gmail.com' }), person({ booking_start_local: at(2) }, { 'bj-booked': 1 }, { name: 'First' })]);
+  const up = h.slice(h.indexOf('<h2>Upcoming calls')); assert.ok(up.indexOf('First') < up.indexOf('Second') && up.indexOf('Second') < up.indexOf('Third')); assert.equal((h.match(/· Held</g) || []).length, 1);
 });
