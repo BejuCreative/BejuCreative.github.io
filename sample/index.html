@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://bejucreative.digital/sample/">
-<title>Your first Short · BEJÚ Creative</title>
+<title>Free Sample Short From Your Own Video | Beju Creative</title>
 <meta name="description" content="Your first Short, on us: made from one of your own videos, in the style you pick. No payment, no card.">
 <meta name="theme-color" content="#0D0E08">
 <meta property="og:title" content="Your first Short · BEJÚ Creative">
@@ -99,7 +99,7 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 
 /* ---------- intro ---------- */
 .intro{padding-top:clamp(40px,12vh,120px)}
-.intro h1{font-size:clamp(40px,10.6vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380;max-width:11em}
+.intro #h-intro{font-size:clamp(40px,10.6vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380;max-width:11em}
 .intro .lede{margin-top:24px;font-size:18px;color:var(--muted);max-width:30em}
 .intro .go{display:grid;gap:8px;margin-top:40px;max-width:560px}
 .go .lm-btn{width:100%;justify-content:space-between}
@@ -181,7 +181,7 @@ main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
 @media (min-width:700px){.screen.done.lm-sheet{padding:56px}}
 .seal{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--emerald);color:#fff}
 .seal svg{width:20px;height:20px}
-.done h1{font-size:clamp(34px,8.4vw,52px);letter-spacing:-.03em;margin-top:24px;max-width:13em}
+.done #h-done{font-size:clamp(34px,8.4vw,52px);letter-spacing:-.03em;margin-top:24px;max-width:13em}
 .done .lede{margin-top:16px;font-size:18px;max-width:30em}
 .done .lede b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .next{list-style:none;padding:0;margin:40px 0 0;border-top:1px solid var(--hair)}
@@ -274,7 +274,7 @@ html{--lm-base:#0D0E08}
 /* after the order: the cream thank-you, then the optional questions one at a time, then the call */
 .short .done.lm-sheet{padding:28px 24px}
 .short .done .seal{width:40px;height:40px}
-.short .done h1{font-size:clamp(30px,8vw,46px);margin-top:16px}
+.short .done #h-done{font-size:clamp(30px,8vw,46px);margin-top:16px}
 .short .done .lede{margin-top:12px;font-size:17px}
 .short .done .next{margin-top:24px}
 .short .done .next li{padding:11px 0}
@@ -316,7 +316,7 @@ html{--lm-base:#0D0E08}
   <!-- intro: copy set per mode in JS. Inbound starts by pasting the channel here; cold and audit get one button -->
   <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
     <div class="lm-rise">
-      <h1 id="h-intro">Your first Short, on us.</h1>
+      <h2 id="h-intro" aria-level="1">Your first Short, on us.</h2>
       <p class="lede" id="lede">Made from your own video by our editors. No payment, no card. Takes 2 minutes.</p>
       <div id="knownBox"></div>
       <div class="go" id="startWrap">
@@ -523,7 +523,7 @@ html{--lm-base:#0D0E08}
   <section class="screen done lm-sheet" data-s="done" aria-labelledby="h-done">
     <div class="lm-rise">
       <div class="seal" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.4l3.2 3.1L14 5.6"/></svg></div>
-      <h1 id="h-done">You're in. We're making your Short now.</h1>
+      <h2 id="h-done">You're in. We're making your Short now.</h2>
       <p class="lede" id="doneLede"></p>
       <ol class="next" id="doneNext">
         <li><span>01</span><div><b>We pick the moment</b></div></li>
