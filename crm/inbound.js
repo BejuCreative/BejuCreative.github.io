@@ -8,6 +8,7 @@
 const TZ = (window.BEJU_CRM || {}).timezone || "Europe/Vilnius", GOAL = +(window.BEJU_CRM || {}).monthlyGoal || 10000;
 const STEPS = [["bj-dm-sent", "DM sent"], ["bj-optin", "Email captured"], ["bj-nurture-done", "Nurture done"], ["bj-booked", "Call booked"], ["bj-noshow", "No-show"], ["paid", "Paid"]];
 const PAID = ["stripe-paid", "paid", "bj-paid", "bj-client", "client"], TEST = ["test", "internal-test"];
+const SIGNUP = ["bj-optin", "magnet:audit"];   // gave us their email: the guide, the audit
 const FUNNEL = t => t.startsWith("bj-") && t !== "bj-client";
 const when = iso => iso ? new Date(iso).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 const tAt = (r, t) => { const v = (r.tag_at || {})[t]; return v ? { at: new Date(String(v).split("|")[0]), est: /\|est$/.test(v) } : null; };
@@ -56,18 +57,29 @@ function view(d, A) {
   const funnel = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Funnel</h2><nav class="ibd-segs" aria-label="Period">${seg}</nav></div>
     <ol class="ibd-steps">${STEPS.map(([, l], i) => `<li><span>${esc(l)}</span><b>${counts[i]}</b><small>${pct(i) || "&nbsp;"}</small></li>`).join("")}</ol>
     <p class="ibd-mut">${mrr != null ? `Goal: MRR ${A.usd(mrr)} of ${A.usd(GOAL)}, ${A.usd(Math.max(0, GOAL - mrr))} to go. ` : ""}${anyEst ? "Some dates are estimates: GHL keeps no tag date, so a tag seen on the first sync counts from the day the contact was added." : ""}</p></section>`;
-  /* 2. per video */
-  const vids = [...new Set(rows.flatMap(r => (r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t))))].sort();
-  /* Astra 12-21: a contact counts once, under the first video it came from (earliest bj-v-* date), so later videos never take its results */
-  const firstVid = r => (r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t)).sort((a, b) => String((r.ever_at || r.tag_at || {})[a] || "").localeCompare(String((r.ever_at || r.tag_at || {})[b] || "")) || a.localeCompare(b))[0];
-  const vrow = v => { const R = rows.filter(r => firstVid(r) === v), kw = {};
+  /* 2. per video. Astra 12-21: a contact counts once, under the first video it came from, so later videos never take its results.
+     12-25: the film saved on the contact wins (first_video_id, then video_id); the tag bj-v-* counts only when both are empty: the audit form
+     saves only the field, and a comment workflow once gave everybody bj-v-v001. A film is V + 3 digits, anything else in the field is no film.
+     Our own test sign-ups stay out by the CRM's one rule (BEJU_NO_TESTS in crm.js); ?test=1 shows them. */
+  const filmRows = showTest || !window.BEJU_NO_TESTS ? rows : window.BEJU_NO_TESTS("pipeline", rows);
+  const cfFilm = (r, k) => { const x = String((r.cf || {})[k] || "").trim().toLowerCase(); return /^v\d{3}$/.test(x) ? x : ""; };
+  const fieldFilm = r => cfFilm(r, "first_video_id") || cfFilm(r, "video_id");
+  const dates = r => ({ ...(r.tag_at || {}), ...(r.ever_at || {}) }), dOf = x => { const t = new Date(String(x || "").split("|")[0]); return x && !isNaN(t) ? t : null; };
+  const tagFilm = r => ((r.tags_ever || r.tags).filter(t => /^bj-v-/.test(t)).sort((a, b) => String(dates(r)[a] || "").localeCompare(String(dates(r)[b] || "")) || a.localeCompare(b))[0] || "").slice(5);
+  const filmOf = r => fieldFilm(r) || tagFilm(r);
+  const vids = [...new Set(filmRows.map(filmOf).filter(Boolean))].sort();
+  /* nothing from before the film counts. The field has no date, so there it is the first sign of this person in the funnel */
+  const START = t => /^bj-kw-/.test(t) || ["bj-dm-sent", ...SIGNUP].includes(t);
+  const filmAt = r => { const D = dates(r), f = filmOf(r), own = dOf(D["bj-v-" + f]); if (!fieldFilm(r)) return own;
+    return [own, ...Object.keys(D).filter(START).map(t => dOf(D[t]))].filter(Boolean).sort((a, b) => a - b)[0] || null; };
+  const vrow = v => { const R = filmRows.filter(r => filmOf(r) === v), kw = {};
     R.forEach(r => (r.tags_ever || r.tags).filter(t => /^bj-kw-/.test(t)).forEach(t => { kw[t] = (kw[t] || 0) + 1; }));
     const k = Object.entries(kw).sort((a, b) => b[1] - a[1]).map(([t]) => t.slice(6).toUpperCase());
-    const vAt = r => { const x = String((r.ever_at || r.tag_at || {})[v] || "").split("|")[0]; return x ? new Date(x) : null; };
-    const c = s => R.filter(r => { const x = stepAt(r, s), va = vAt(r); return inP(x) && (!va || isNaN(va) || x.at >= va); }).length;   // Astra: nothing from before the video
-    return `<tr><td><b>${esc(v.slice(5).toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c("bj-optin")}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
+    const c = (...steps) => R.filter(r => { const va = filmAt(r);   // one person counts once per column, at the first of these steps after the film
+      return inP(steps.map(s => stepAt(r, s)).filter(x => x && (!va || x.at >= va)).sort((a, b) => a.at - b.at)[0]); }).length;
+    return `<tr><td><b>${esc(v.toUpperCase())}</b></td><td>${k.length ? esc(k.join(", ")) : "—"}</td><td>${c(...SIGNUP)}</td><td>${c("bj-booked")}</td><td>${c("paid")}</td></tr>`; };
   const videos = `<section class="ds-card ibd-sec"><div class="ibd-h"><h2>Per video</h2><small class="ibd-mut">${W === "all" ? "all time" : W === "month" ? "this month" : "this week"} · each contact under the first video it came from</small></div>
-    ${vids.length ? `<div class="ibd-tw"><table class="ibd-t"><thead><tr><th>Video</th><th>Keyword</th><th>Emails</th><th>Calls booked</th><th>Paid</th></tr></thead><tbody>${vids.map(vrow).join("")}</tbody></table></div>` : `<p class="ibd-mut">No video tags (bj-v-…) yet.</p>`}</section>`;
+    ${vids.length ? `<div class="ibd-tw"><table class="ibd-t"><thead><tr><th>Video</th><th>Keyword</th><th>Emails</th><th>Calls booked</th><th>Paid</th></tr></thead><tbody>${vids.map(vrow).join("")}</tbody></table></div>` : `<p class="ibd-mut">Nobody came from a film yet.</p>`}</section>`;
   /* lists */
   const nowK = vKey(new Date()), dayAgoK = vKey(new Date(Date.now() - 864e5)), bk = r => bookKey(r.cf && r.cf.booking_start_local);
   const who = r => `<a href="${esc(r.link)}" target="_blank" rel="noopener"><b>${esc(r.name)}</b></a>${r.email ? `<small>${esc(r.email)}</small>` : ""}`;
