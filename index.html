@@ -273,19 +273,24 @@
 #lbx:hover{background:var(--ink);color:#0C130F}
 @keyframes lbin{from{opacity:0;transform:scale(.96)}}
 .film{cursor:pointer}
-/* phones: the apply button follows you after the hero */
+@media(max-width:820px){.brand{padding-right:4px;margin-right:-4px}}   /* logo: 44 px wide tap area, nothing moves */
+/* phones: the apply button follows you after the hero. It sits left of the chat bubble (its frame: 104 px wide, 4 px from the right edge), on the same centre line */
 #pill{display:none}
-@media(max-width:700px){#pill{display:block;position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:28;transform:translate(-50%,160%);transition:transform .8s var(--spring)}#pill.on{transform:translate(-50%,0)}
+@media(max-width:700px){#pill{display:block;position:fixed;left:20px;bottom:calc(max(4px,env(safe-area-inset-bottom)) + 25px);z-index:28;transform:translateY(calc(100% + 60px + env(safe-area-inset-bottom)));transition:transform .8s var(--spring)}#pill.on{transform:none}
   #pill .btn{height:46px;padding:0 22px;font-size:15px;white-space:nowrap;color:var(--ink);background:rgba(22,28,20,.42);backdrop-filter:blur(18px) saturate(160%)!important;-webkit-backdrop-filter:blur(18px) saturate(160%)!important;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 0 0 1px rgba(255,255,255,.2),0 16px 40px -16px rgba(0,0,0,.85)}
-  html.menu-open #pill{transform:translate(-50%,160%)}}
+  html.menu-open #pill,body:has(iframe[data-website-chat-frame][style*="width: min(376px"]) #pill{transform:translateY(calc(100% + 60px + env(safe-area-inset-bottom)))}   /* the chat's greeting card needs the whole width */
+  html:not(.past-hero) iframe[data-website-chat-frame]:not([style*="width: 100vw"]){visibility:hidden!important}   /* chat bubble: only after the hero and its video; an open chat (100vw) always stays */
+  footer{padding-bottom:calc(112px + env(safe-area-inset-bottom))}}
+@media(max-width:350px){#pill .btn{padding:0 14px;font-size:13px}}
 @media(max-width:700px){.ring{--w:230px;--z:380px}.stage{height:560px}.cap{margin-top:-10px}}
 
 .films{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin-top:clamp(40px,6vw,72px)}
 .film{position:relative;margin:0;border-radius:var(--r-m);overflow:hidden;aspect-ratio:16/9;background:var(--panel);box-shadow:inset 0 0 0 1px var(--hair-2);transition:transform 1s var(--spring)}
 .film:hover{transform:scale(1.02)}
 .film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.film figcaption{position:absolute;left:14px;bottom:12px;font-size:15px;color:var(--ink);padding:8px 14px;border-radius:999px;background:rgba(8,12,10,.62)}
+/* label at the top: the films' own captions sit low in the frame */
+.film figcaption{position:absolute;left:14px;top:12px;font-size:15px;color:var(--ink);padding:8px 14px;border-radius:999px;background:rgba(8,12,10,.62)}
 
 /* results: bare numerals, then framed proof */
 .nums{display:grid;grid-template-columns:1fr;border-top:1px solid var(--hair)}
@@ -307,6 +312,8 @@
 .shot{scroll-snap-align:start;margin:0;border-radius:24px;overflow:hidden;aspect-ratio:9/14;background:#0B0F0D;box-shadow:inset 0 0 0 1px var(--hair-2);filter:grayscale(.4) brightness(.9);transition:filter .6s,transform 1s var(--spring)}
 .shot:hover{filter:none;transform:translateY(-6px)}
 .shot img,.shot video{width:100%;height:100%;object-fit:cover;object-position:top}
+/* phones: every message full width and uncropped, the two videos side by side above them */
+@media(max-width:700px){.shots{grid-auto-flow:row dense;grid-template-columns:1fr 1fr;grid-auto-columns:auto;overflow:visible;padding-bottom:0}.shot:has(img){grid-column:1/-1;aspect-ratio:auto}.shot img{height:auto}}
 
 /* services as a list */
 .list{border-top:1px solid var(--hair)}
@@ -494,10 +501,10 @@
       <p class="more">“One of the vids actually blew up, and pushed a ton of viewers to my main YT channel.”<cite>From a client's message after a weekly Reels package</cite></p></blockquote>
     <div class="shots rv" style="--i:1">
       <figure class="shot" data-play><video muted loop playsinline preload="none" poster="/results/testimonial-6-poster.jpg" src="/results/testimonial-6.mp4" aria-label="Video testimonial: a client talks to camera about her results with Beju Creative"></video></figure>
-      <figure class="shot"><img width="460" height="716" src="/results/testimonial-4.png" alt="Client message: the video got about 30k views and three sales" loading="lazy"></figure>
-      <figure class="shot"><img width="460" height="716" src="/results/testimonial-3.jpeg" alt="Client message: 500 new followers from five videos" loading="lazy"></figure>
+      <figure class="shot"><img width="738" height="862" src="/results/client-message-30k-views.png" alt="Client message: the video got about 30k views and three sales" loading="lazy"></figure>
+      <figure class="shot"><img width="1179" height="783" src="/results/client-message-500-followers.jpeg" alt="Client message: 500 new followers from five videos" loading="lazy"></figure>
       <figure class="shot" data-play><video muted loop playsinline preload="none" poster="/results/testimonial-1-poster.jpg" src="/results/testimonial-1.mp4" aria-label="Video testimonial: a client talks to camera about working with Beju Creative"></video></figure>
-      <figure class="shot"><img width="460" height="716" src="/results/testimonial-2.jpeg" alt="Client message: one video pushed a lot of viewers to the main channel" loading="lazy"></figure>
+      <figure class="shot"><img width="1179" height="890" src="/results/client-message-main-channel.jpeg" alt="Client message: one video pushed a lot of viewers to the main channel" loading="lazy"></figure>
     </div>
   </div>
 </div></section>
@@ -555,7 +562,7 @@
 <section id="faq"><div class="wrap cols">
   <div class="head" style="margin:0"><h2 class="split">Questions.</h2></div>
   <div class="faq rv">
-    <details open><summary>How does pricing work?</summary><p>We quote per channel. The price depends on how many videos you need each month, how long they are and how much motion design goes into them. Your first Short is on us, so you see the work before you see a quote. Our guide explains <a href="/guides/video-editing-pricing/">how video editing is priced</a>.</p></details>
+    <details open><summary>How does pricing work?</summary><p>We quote per channel. The price depends on how many videos you need each month, how long they are and how much motion design goes into them. Your first Short is on us, so you see the work before you see a quote. Our guide explains <a style="padding:12px 0" href="/guides/video-editing-pricing/">how video editing is priced</a>.</p></details>
     <details><summary>How fast do you reply?</summary><p>We reply to every application within one hour.</p></details>
     <details><summary>How fast do you deliver?</summary><p>We deliver everything within 24 hours once we have your footage and brief, and usually faster. That includes weekends.</p></details>
     <details><summary>What if I want changes?</summary><p>Ask for them. Revisions are unlimited, and we keep editing until you're happy with the result.</p></details>
@@ -632,14 +639,17 @@ document.getElementById('watch').addEventListener('click', playFront);
 stage.addEventListener('pointerup', e => { if (moved > 8 || front < 0) return; const r = figs[front].getBoundingClientRect(); if (e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) playFront(); });
 document.querySelectorAll('.film').forEach(f => f.addEventListener('click', () => openLb(f.querySelector('video').getAttribute('src'))));
 
-// phones: the apply button appears after the hero and steps aside for the closing section
-const pill = document.getElementById('pill'), closing = document.querySelector('.close');
-const pillSet = () => { const c = closing.getBoundingClientRect(); pill.classList.toggle('on', scrollY > innerHeight * .9 && c.top > innerHeight * .9); };
+// phones: the apply button and the chat bubble appear after the hero and its video; the button steps aside while a main button, the closing section or the footer is on screen
+const pill = document.getElementById('pill'), heroFilm = document.querySelector('.vsl'), busy = new Set();
+const pillSet = () => { const past = heroFilm.getBoundingClientRect().bottom < 80; document.documentElement.classList.toggle('past-hero', past); pill.classList.toggle('on', past && !busy.size); };
+const bo = new IntersectionObserver(es => { es.forEach(e => busy[e.isIntersecting ? 'add' : 'delete'](e.target)); pillSet(); });
+document.querySelectorAll('main .btn, .close, footer').forEach(el => bo.observe(el));
 addEventListener('scroll', pillSet, { passive: true }); pillSet();
 
-// clips play while they are on screen (works on touch, where there is no hover)
+// clips play while they are on screen, one at a time (works on touch, where there is no hover); a clip that stops for another goes back to its poster, not to a dark first frame
 const clips = [...document.querySelectorAll('[data-play] video')];
-const po = new IntersectionObserver(es => es.forEach(e => { const v = e.target.querySelector('video'); if (e.isIntersecting) { clips.forEach(o => o !== v && o.pause()); v.play().catch(() => {}); } else v.pause(); }), { threshold: .6 });
+const po = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting || e.target.querySelector('video').pause()); const on = es.filter(e => e.isIntersecting).pop(); if (!on) return;
+  const v = on.target.querySelector('video'); clips.forEach(o => { if (o !== v && !o.paused) { o.pause(); o.load(); } }); v.play().catch(() => {}); }, { threshold: .6 });
 document.querySelectorAll('[data-play]').forEach(el => po.observe(el));
 
 // engine film plays with sound on click
