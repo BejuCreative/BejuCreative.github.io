@@ -1,0 +1,1405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,follow">
+<title>Your First Short, On Us | BEJÚ Creative</title>
+<meta name="description" content="Your first Short, on us: made from one of your own videos, in the style you pick. No payment, no card.">
+<meta name="theme-color" content="#0D0E08">
+<meta property="og:title" content="Your first Short · BEJÚ Creative">
+<meta property="og:description" content="Made from one of your own videos, in the style you pick.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://bejucreative.digital/free-short/">
+<meta property="og:image" content="https://bejucreative.digital/sample/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://bejucreative.digital/sample/og.jpg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://zfnpvcrnujxlycmqukqs.supabase.co" crossorigin>
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="stylesheet" href="/lm/lm.css">
+<script src="/lm/lm.js" defer></script>
+<script src="/lm/email.js" defer></script>
+<script>/* page for our ads: made from /sample/, always the quiz */document.documentElement.classList.add("short");</script>
+<style>
+/* SAMPLE quiz v3 (12-21): the order page for a first Short, on the shared lead-magnet system (/lm/lm.css: grainy olive
+   gradient, one frosted panel per question, rows like the site's lists, a cream sheet for the confirmation).
+   This block only adds layout. One page, two forms picked by the URL (12-22):
+     cold    ?src=cold or a link with ?e= (cold-email yes, and old /your-style/ links): style brief only, optional.
+     short   everyone else (site, social, audit): a quiz of five steps (12-23, Benas): channel, offer, video, style, name + email = the
+             order. The finer style questions come after it, below the thank-you, and are optional. ?src=audit or ?r=<audit id> fills in what the audit knows.
+   Data paths: Google Form (same entry ids, forms_responses.py), brief-intake (CRM briefs) and sample-order (Samples row,
+   GHL tags, founder alerts). Channel + report reads call missed-money-audit (actions "channel" and "report"). */
+:root{--w:600px;--pad:20px}
+
+/* ---------- the sample's own light (12-21, Benas: richer, like the homepage hero, with visible grain). Same olive base and
+   drift as /lm/, different glow: warm gold dawn high on the right, an ember low on the left, forest between. Text stays AA
+   (the brightest glow sits behind the top bar, never behind body copy at full strength). ---------- */
+/* 12-23 (Benas: "ugly gradient"): the homepage hero itself. Night at the top, olive through the middle, the warm rose-gold light rising
+   from below. Drawn in wide soft layers, so no band and no muddy grey anywhere */
+.lm-bg::before{
+  background:
+    radial-gradient(46% 30% at 22% 96%,rgba(226,132,70,.62),rgba(226,132,70,0) 74%),
+    radial-gradient(64% 36% at 74% 104%,rgba(200,70,82,.80),rgba(200,70,82,0) 76%),
+    radial-gradient(40% 26% at 88% 66%,rgba(217,180,90,.34),rgba(217,180,90,0) 74%),
+    radial-gradient(56% 34% at 12% 58%,rgba(138,142,52,.46),rgba(138,142,52,0) 76%),
+    linear-gradient(180deg,#0B0C07 0%,#12150A 20%,#262C13 42%,#4A4B20 66%,#6A5F2A 84%,#7D5630 100%)}
+.lm-bg::after{background:radial-gradient(70% 38% at 82% 12%,rgba(217,180,90,.15) 0%,rgba(217,180,90,.07) 38%,rgba(217,180,90,0) 72%)}
+/* clean grain (Benas 12-21 correction): very fine, even, felt more than seen. One pre-baked tile everywhere, no blend mode
+   (cheap on phones, identical on every screen); 128 px tile drawn at 64 px so each speck is one device pixel on retina. */
+.lm-grain{mix-blend-mode:normal;opacity:1;background:url(/sample/grain.webp) 0 0/64px 64px repeat;
+  /* the grain itself fades (Benas 12-21): strongest inside the warm glow low-left, a breath of it in the gold top-right,
+     near zero across the calm middle where the text sits */
+  -webkit-mask:radial-gradient(75% 60% at 14% 100%,#000 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.08) 100%),radial-gradient(45% 35% at 92% 0%,rgba(0,0,0,.45),transparent 100%);
+  mask:radial-gradient(75% 60% at 14% 100%,#000 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.08) 100%),radial-gradient(45% 35% at 92% 0%,rgba(0,0,0,.45),transparent 100%)}
+[tabindex="-1"]:focus{outline:none}
+[hidden]{display:none!important}
+
+/* ---------- top bar: brand, back, named progress ---------- */
+.top{position:sticky;top:0;z-index:5;transition:background-color var(--t) var(--ease)}
+.top.lined{background:rgba(18,21,10,.74);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
+@media (pointer:coarse){.top.lined{background:rgba(18,21,10,.94);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.top.solid.lined{background:rgb(18,21,10);-webkit-backdrop-filter:none;backdrop-filter:none}
+.top-row{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;display:flex;align-items:center;gap:8px;min-height:64px;padding:max(8px,env(safe-area-inset-top)) var(--pad) 0}
+.brand{display:flex;align-items:center;gap:8px;margin-right:auto;text-decoration:none;color:var(--ink);font-weight:500;font-size:15px;border-radius:8px;min-height:44px}
+.brand i{width:30px;height:18px;background:var(--ink);-webkit-mask:url(/assets/beju-mark-640.png) center/contain no-repeat;mask:url(/assets/beju-mark-640.png) center/contain no-repeat}
+@media (max-width:520px){.brand b{display:none}}
+.back{border:0;background:none;color:var(--muted);font-size:15px;cursor:pointer;padding:8px 12px;border-radius:999px;visibility:hidden;min-height:44px;transition:color var(--t) var(--ease)}
+.back.on{visibility:visible}
+.back:hover{color:var(--ink)}
+.step-n{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.bar{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;padding:8px var(--pad) 0}
+
+/* ---------- screens + motion ---------- */
+main{padding:0 var(--pad) calc(64px + env(safe-area-inset-bottom))}
+.screen{display:none;max-width:var(--w);margin:0 auto;padding-top:clamp(24px,6vh,64px)}
+.screen.on{display:block;animation:lm-in .32s var(--ease) both}
+.screen.out{display:block;animation:lm-out .18s ease-in both;pointer-events:none}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:lm-spin .8s linear infinite}
+.enter{font-size:14px;color:var(--muted)}
+@media (hover:none){.enter{display:none}}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:32px}
+.q .row .lm-btn{min-width:160px}
+@media (max-width:520px){.lm-panel .row .lm-btn{flex:1 1 100%}.lm-panel .row .lm-link{margin:0 auto}}
+.err{color:var(--warn);font-size:15px;min-height:22px;margin-top:8px}
+.err:empty{min-height:0;margin-top:0}
+
+/* ---------- intro ---------- */
+.intro{padding-top:clamp(40px,12vh,120px)}
+.intro #h-intro{font-size:clamp(40px,10.6vw,60px);line-height:1;letter-spacing:-.035em;font-weight:380;max-width:11em}
+.intro .lede{margin-top:24px;font-size:18px;color:var(--muted);max-width:30em}
+.intro .go{display:grid;gap:8px;margin-top:40px;max-width:560px}
+.go .lm-btn{width:100%;justify-content:space-between}
+@media (min-width:600px){.go .lm-btn{width:auto}}
+.intro .lm-trust{margin-top:16px}
+.known{margin-top:32px;display:flex;gap:16px;align-items:center;padding:16px;max-width:560px}
+.known b{display:block;color:var(--ink);font-weight:500;font-size:16px;line-height:1.3}
+.known small{color:var(--muted);font-size:14px}
+.ava{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:var(--tint)}
+
+/* ---------- questions: one panel, one layout for every step ---------- */
+.q h2{font-size:clamp(30px,7.6vw,44px);max-width:14em}
+.q .hint{margin-top:16px;color:var(--muted);font-size:17px;max-width:32em}
+.lm-row .t small{display:block;font-size:14.5px;font-weight:400;color:var(--muted);margin-top:4px;line-height:1.4}
+
+/* video pick: their own uploads, thumbnail first */
+.lm-row.vid{justify-content:flex-start;padding:8px 12px 8px 8px}
+.lm-row.vid .th,.lm-row.vid .ic{flex:none;width:112px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--tint)}
+.lm-row.vid .th img{width:100%;height:100%;object-fit:cover}
+.lm-row.vid .ic{display:grid;place-items:center;color:var(--ink)}
+.lm-row.vid .ic svg{width:20px;height:20px}
+.lm-row.vid .t{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px}
+@media (max-width:420px){.lm-row.vid{gap:12px;padding-left:0;padding-right:0}.lm-row.vid .th,.lm-row.vid .ic{width:104px}.lm-row.vid .t{-webkit-line-clamp:3;font-size:15.5px}}
+@media (hover:none) and (max-width:420px){.lm-row.vid:not([aria-checked=true]) kbd{display:none}}
+
+/* style cards: one 9:16 example frame each (real stills in /sample/style/<key>.webp; the drawn mock shows until one loads) */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px}
+@media (min-width:700px){.lm-panel .cards{grid-template-columns:repeat(4,1fr);gap:12px}}
+.card{position:relative;display:flex;flex-direction:column;gap:12px;padding:0 0 8px;border:0;border-radius:var(--r);background:none;text-align:left;cursor:pointer;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.card .fr{box-shadow:0 0 0 1px var(--hair);transition:box-shadow var(--t) var(--ease),transform var(--t) var(--ease)}
+.card:hover .fr{box-shadow:0 0 0 1px var(--hair-3)}
+.card:active .fr{transform:scale(.98)}
+.card[aria-checked=true] .fr{box-shadow:0 0 0 2px var(--ink)}
+.card .t{font:450 16px/1.3 var(--sans);color:var(--ink);padding:0 4px}
+.card .t small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:4px;line-height:1.4}
+.card kbd{position:absolute;top:8px;right:8px;z-index:3;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(20,26,8,.55);box-shadow:inset 0 0 0 1px rgba(247,245,236,.3);font:500 12px/1 var(--sans);color:#F7F5EC}
+.card kbd::after{content:"";position:absolute;left:10px;top:6px;width:6px;height:11px;border:solid #16200C;border-width:0 2px 2px 0;transform:rotate(45deg) scale(.4);opacity:0;transition:opacity var(--t) var(--ease),transform var(--t) var(--ease)}
+.card[aria-checked=true] kbd{background:#F7F5EC;color:transparent;box-shadow:none}
+.card[aria-checked=true] kbd::after{opacity:1;transform:rotate(45deg) scale(1)}
+@media (hover:none){.card kbd{color:transparent}.card:not([aria-checked=true]) kbd{display:none}}
+.card:focus-visible{outline:none}.card:focus-visible .fr{box-shadow:0 0 0 2px var(--ink),0 0 0 5px rgba(247,245,236,.2)}
+.fr{position:relative;container-type:inline-size;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#1E2B25;isolation:isolate}
+.fr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;animation:lm-in .4s var(--ease) both}
+.fr .ln{position:absolute;left:12%;right:12%;height:7px;border-radius:4px;background:rgba(255,255,255,.88)}
+.fr.clean{background:#2A332E}
+.fr.clean .ln{bottom:22%;left:24%;right:24%;height:6px;background:rgba(255,255,255,.75)}
+.fr.clean .ln+.ln{bottom:16%;left:32%;right:32%;opacity:.7}
+.fr.bold{background:#1A2420}
+.fr.bold .w{position:absolute;left:10%;right:10%;bottom:20%;font:700 13cqi/1 var(--sans);letter-spacing:-.02em;color:#fff;text-transform:uppercase;text-align:center}
+.fr.bold .w i{font-style:normal;color:#F2C94C}
+.fr.bold .hk{position:absolute;top:26%;left:10%;right:10%;padding:6px 8px;border-radius:6px;background:#F7F5EC;color:#123A2A;font:600 6.6cqi/1.2 var(--sans);text-align:center}
+.fr.story{background:#151B18}
+.fr.story .w{position:absolute;left:12%;right:12%;bottom:24%;font:italic 400 10cqi/1.15 var(--serif);color:#F7F5EC;text-align:center}
+.fr.explain{background:#F7F5EC}
+.fr.explain .bars{position:absolute;left:16%;right:16%;bottom:24%;height:46%;display:flex;align-items:flex-end;gap:10%}
+.fr.explain .bars i{flex:1;border-radius:4px 4px 0 0;background:#123A2A}
+.fr.explain .bars i:last-child{background:#1C8A57}
+.fr.explain .lbl{position:absolute;top:12%;left:14%;right:14%;font:600 8cqi/1.25 var(--sans);color:#123A2A}
+.fr.explain .ln{bottom:12%;left:22%;right:22%;height:5px;background:rgba(18,58,42,.32)}
+
+/* on-screen level meter */
+.meter{display:flex;gap:4px;flex:none;margin-left:auto}
+.meter i{width:6px;height:18px;border-radius:2px;background:var(--hair-2)}
+.meter i.f{background:var(--ink)}
+
+/* fields */
+.field{margin-top:32px;display:grid;gap:8px}
+.q .field+.field{margin-top:16px}
+.field label{font-size:15px;color:var(--body);font-weight:500}
+.field label small{font-weight:400;color:var(--muted)}
+.check{display:flex;gap:12px;align-items:flex-start;margin-top:24px;font-size:15px;color:var(--body);cursor:pointer;min-height:44px}
+.check input{width:20px;height:20px;margin-top:2px;flex:none}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.priv{display:flex;gap:8px;align-items:flex-start;margin-top:24px;font-size:15px;color:var(--muted);line-height:1.5}
+.priv svg{width:14px;height:14px;flex:none;margin-top:3px;color:var(--ok)}
+
+/* ---------- done: the cream sheet ---------- */
+.screen.done.lm-sheet{padding:40px 24px;margin-top:8px}
+@media (min-width:700px){.screen.done.lm-sheet{padding:56px}}
+.seal{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--emerald);color:#fff}
+.seal svg{width:20px;height:20px}
+.done #h-done{font-size:clamp(34px,8.4vw,52px);letter-spacing:-.03em;margin-top:24px;max-width:13em}
+.done .lede{margin-top:16px;font-size:18px;max-width:30em}
+.done .lede b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
+.next{list-style:none;padding:0;margin:40px 0 0;border-top:1px solid var(--hair)}
+.next li{display:flex;gap:16px;padding:16px 0;border-bottom:1px solid var(--hair)}
+.next li span{flex:none;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px;min-width:20px}
+.next li b{display:block;color:var(--ink);font-weight:500}
+.callout{margin-top:40px}
+.callout h2{font-size:clamp(24px,5.6vw,30px)}
+.callout p{margin-top:8px;color:var(--muted);font-size:16px;max-width:30em}
+.callout .lm-btn{margin-top:24px}
+.also{margin-top:24px}
+.also .lm-link{display:inline-flex;align-items:center}
+@media (max-width:520px){.callout .lm-btn{width:100%;justify-content:space-between}}
+footer{max-width:calc(var(--w) + 2 * var(--pad));margin:0 auto;padding:0 var(--pad) 40px;font-size:14px;color:var(--muted)}
+footer a{color:inherit}
+
+/* ---------- the quiz (12-23). Everything here needs html.short, so the cold-email form keeps its own steps ---------- */
+.after{display:none}
+html{--lm-base:#0D0E08}
+.short{--gold-hi:#FFD35C;accent-color:var(--gold-hi)}
+.short .intro{display:none}
+.short.sent .done,.short.sent .after:not([hidden]){display:block}
+.short:not(.sent) :is(#callBox,.also){display:none}
+.short .lm-progress i{background:var(--gold-hi)}
+/* glass over the glow: dark enough for the text at every height of the gradient */
+.lm-panel{background:linear-gradient(180deg,rgba(18,21,10,.62),rgba(18,21,10,.50))}
+@media (pointer:coarse){.lm-panel{background:rgba(20,24,12,.72)}}
+.short .screen.q{padding-top:clamp(20px,5vh,56px)}
+.short .lm-rows{margin-top:24px}
+.short .lm-row[aria-checked=true] kbd,.short .card[aria-checked=true] kbd{background:var(--gold-hi)}
+.short .card[aria-checked=true] .fr{box-shadow:0 0 0 2px var(--gold-hi)}
+.short .lm-input:focus{box-shadow:inset 0 0 0 1.5px var(--gold-hi),0 0 0 4px rgba(255,211,92,.16)}
+.short :is(a,button):focus-visible{outline-color:var(--gold-hi)}
+.short .err{margin:0;font-size:15px}
+/* step 1 */
+.link{padding-top:clamp(28px,9vh,112px)}
+.link h1{font-size:clamp(46px,12.6vw,76px);line-height:.98;letter-spacing:-.04em;font-weight:360}
+.link h1 em{font-style:normal;color:var(--gold-hi)}
+.link .lede{margin-top:20px;font-size:18px}
+.link .lm-input,#oneForm .lm-input{height:60px;background:rgba(12,14,7,.46);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+@media (pointer:coarse){.link .lm-input,#oneForm .lm-input{-webkit-backdrop-filter:none;backdrop-filter:none}}
+.link .lm-input::placeholder,#oneForm .lm-input::placeholder{color:rgba(247,245,236,.62)}
+.short .lm-btn[type=submit]{width:100%;min-height:60px;justify-content:space-between;margin-top:8px}
+.short .lm-btn.busy{justify-content:center;opacity:1}
+.link .lm-trust{margin-top:16px;color:var(--body)}
+/* "@anna" typed alone: one question in the place of the line and the button above, so nothing below it moves */
+.where{display:grid;grid-template-columns:1fr 1fr;gap:12px;-webkit-user-select:none;user-select:none}
+.where h2{grid-column:1/-1;font-size:26px;line-height:28px;overflow-wrap:anywhere}
+.where .lm-btn{min-height:60px}
+.where.wait .lm-btn{pointer-events:none}
+.link .where p{grid-column:1/-1;margin-top:4px}
+.err:not(:empty)~.where{margin-top:8px}
+.proof{margin-top:clamp(28px,4.5vh,48px);padding-top:20px;border-top:1px solid var(--hair-2)}
+.seen p{font-size:14px;color:var(--body)}
+.seen div{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+.seen span{display:grid;gap:6px;align-content:start}
+.seen img{height:20px;width:auto;margin:4px 0;filter:brightness(0) invert(.96)}
+.seen b{font:500 21px/28px var(--sans);letter-spacing:-.02em;color:var(--ink)}
+.seen small{font-size:14px;color:var(--body);text-wrap:balance}
+/* one line of fixed height under the link: help, then the live result of the channel check. Nothing below it moves */
+.stat{display:flex;align-items:center;gap:8px;min-height:24px;font-size:15px;line-height:1.4;color:var(--body)}
+.stat span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat img{width:22px;height:22px;border-radius:50%;flex:none}
+.stat svg{width:14px;height:14px;flex:none}
+.stat .spin{width:14px;height:14px;flex:none}
+.stat.ok{color:var(--ok)}
+.stat.bad{color:var(--warn)}
+.stat.bad span{white-space:normal}
+/* waiting for their videos: three quiet rows, same height as the real ones */
+.skel{height:79px;border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:16px;padding-left:8px}
+.skel::before{content:"";width:104px;aspect-ratio:16/9;border-radius:10px;background:var(--tint)}
+.skel::after{content:"";height:14px;flex:1;max-width:220px;border-radius:7px;background:var(--tint)}
+.skel{animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.5}to{opacity:1}}
+.short:not(.sent) .card .fr{aspect-ratio:4/5}
+.short:not(.sent) .cards{margin-top:24px;gap:16px 12px}
+/* last step: what they chose */
+.sum{display:flex;align-items:center;gap:14px;margin-top:20px;padding:10px;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--hair)}
+.sum img{width:96px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none}
+.sum img.ava{width:48px;aspect-ratio:1;border-radius:50%}
+.sum div{min-width:0}
+.sum b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;font-size:15.5px;line-height:1.3;color:var(--ink)}
+.sum small{font-size:14px;color:var(--muted)}
+#oneForm .field{margin-top:20px}
+#oneForm .lm-btn{margin-top:24px}
+.soon{margin-top:16px;font-size:15px;color:var(--body)}
+.short .priv{margin-top:14px;font-size:14px}
+.talk{margin-top:16px;font-size:15px;color:var(--body);text-align:center}
+.talk a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration-color:var(--gold);text-underline-offset:4px}
+/* after the order: the cream thank-you, then the optional questions one at a time, then the call */
+.short .done.lm-sheet{padding:28px 24px}
+.short .done .seal{width:40px;height:40px}
+.short .done #h-done{font-size:clamp(30px,8vw,46px);margin-top:16px}
+.short .done .lede{margin-top:12px;font-size:17px}
+.short .done .next{margin-top:24px}
+.short .done .next li{padding:11px 0}
+.short .done .next li:last-child{border-bottom:0;padding-bottom:0}
+@media (min-width:700px){.short .done.lm-sheet{padding:48px}}
+.after{max-width:var(--w);margin:32px auto 0;scroll-margin-top:72px}
+.after>h2{font-size:clamp(26px,7vw,34px)}
+.after>h2 small{font:400 16px/1.4 var(--sans);letter-spacing:0;color:var(--muted);white-space:nowrap}
+.after-row{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:4px;font-size:14.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.after-row .back{display:none;padding:8px 12px 8px 0}
+.after-row .back.on{display:block}
+#aSaved{margin-left:auto}
+#aSaved.ok{color:var(--ok)}
+.after .screen,.short.sent .after .screen.q{padding-top:4px}
+.after .lm-panel{padding:24px 20px;border-radius:24px}
+.after .q h2{font-size:clamp(24px,6.4vw,30px)}
+.after .q .hint{margin-top:8px;font-size:16px}
+.after .lm-rows,.after .cards,.after .q .row{margin-top:20px}
+.after .field{margin-top:20px}
+.after .lm-row{min-height:56px}
+.after .card .fr{aspect-ratio:4/5}
+.short main>.callout{max-width:var(--w);margin:40px auto 0}
+.short main>.also{max-width:var(--w);margin:16px auto 0}
+.again{max-width:var(--w);margin:8px auto 0;font-size:15px;color:var(--muted)}
+/* ---------- ads page only: films, steps, client messages, questions. Visible on the first step only ---------- */
+.more{display:none;max-width:var(--w);margin:56px auto 0;padding:0 var(--pad) 64px}
+body:has(.screen.link.on) .more{display:block}
+.sent .more{display:none!important}
+.more h2{font:400 32px/38px var(--serif);letter-spacing:-.015em;color:var(--ink);margin:0 0 20px;text-wrap:balance}
+.more section+section{margin-top:56px}
+.films{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.films button{position:relative;padding:0;border:0;background:#0B0C07;border-radius:14px;overflow:hidden;aspect-ratio:9/16;cursor:pointer}
+.films video{width:100%;height:100%;object-fit:cover;display:block}
+.films figure{margin:0}.films button{display:block;width:100%}.films figcaption{margin-top:10px;font-size:14px;color:var(--body)}
+.films button:focus-visible{outline:2px solid #FFD35C;outline-offset:3px}
+.steps{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair-2)}
+.steps li{display:grid;grid-template-columns:44px 1fr;padding:18px 0;border-bottom:1px solid var(--hair-2);color:var(--body)}
+.steps b{display:block;color:var(--ink);font-weight:500;font-size:18px;line-height:26px}
+.steps i{font:400 24px/26px var(--serif);color:#FFD35C}
+.said{display:grid;gap:14px;margin:0}
+.said figure{margin:0;padding:20px;border:1px solid var(--hair-2);border-radius:16px;background:rgba(11,12,7,.34)}
+.said blockquote{margin:0;font:400 22px/30px var(--serif);color:var(--ink)}
+.said figcaption{margin-top:10px;font-size:14px;color:var(--body)}
+.qs details{border-top:1px solid var(--hair-2)}.qs details:last-of-type{border-bottom:1px solid var(--hair-2)}
+.qs summary{cursor:pointer;padding:18px 0;color:var(--ink);font-weight:500;min-height:44px}
+.qs p{margin:0 0 18px;color:var(--body)}
+.more .lm-btn{margin-top:32px}
+.askbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:20;max-width:560px;margin:0 auto;background:#F7F5EC;color:#14201B;border-radius:18px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:15px;line-height:22px}
+.askbar p{margin:0 0 12px}.askbar a{color:inherit}
+.askbar div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.askbar button{min-height:46px;border-radius:999px;border:1px solid #14201B;background:none;color:#14201B;font:500 15px/1 var(--sans);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="lm-bg" aria-hidden="true"></div><div class="lm-grain" aria-hidden="true"></div>
+<header class="top" id="top">
+  <div class="top-row">
+    <a class="brand" href="/"><i aria-hidden="true"></i><b>BEJÚ Creative</b></a>
+    <button class="back" id="back" type="button">← Back</button>
+    <span class="step-n" id="stepn"></span>
+  </div>
+  <div class="bar" id="barRow" hidden><div role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barWrap" class="lm-progress"><i id="bar"></i></div></div>
+</header>
+
+<main id="app">
+  <!-- intro: copy set per mode in JS. Inbound starts by pasting the channel here; cold and audit get one button -->
+  <section class="screen intro on" data-s="intro" aria-labelledby="h-intro">
+    <div class="lm-rise">
+      <h2 id="h-intro" aria-level="1">Your first Short, on us.</h2>
+      <p class="lede" id="lede">Made from your own video by our editors. No payment, no card. Takes 2 minutes.</p>
+      <div id="knownBox"></div>
+      <div class="go" id="startWrap">
+        <button class="lm-btn" type="button" id="start"><span id="startT">Make my Short</span>
+          <span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      </div>
+      <p class="err" id="introErr" role="alert"></p>
+      <p class="lm-trust" id="fine">No card · No call · 2 minutes</p>
+    </div>
+  </section>
+
+  <!-- quiz, step 1: the channel. The check runs while they go on -->
+  <section class="screen link" data-s="link" aria-labelledby="h-one">
+    <form class="lm-rise" id="linkForm" novalidate>
+      <h1 id="h-one">Send us one video. <em>Your first Short is on us.</em></h1>
+      <p class="lede" id="oneLede">We find the strongest part, cut it and add captions. You watch it first, then you decide.</p>
+      <div class="field">
+        <label for="oChan">Your channel, or one video</label>
+        <input class="lm-input" id="oChan" name="channel" type="url" inputmode="email" autocomplete="url" placeholder="@yourname or a link" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="500" aria-required="true" aria-describedby="oStat oChanErr">
+        <p class="stat" id="oStat" role="status"><span>YouTube, podcast or Instagram</span></p>
+        <p class="err" id="oChanErr" role="alert"></p>
+        <button class="lm-btn" type="submit" id="linkGo">Make my Short<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+        <div class="where" id="where" role="group" aria-labelledby="h-where" hidden>
+          <h2 id="h-where" tabindex="-1">Where is @yourname?</h2>
+          <button class="lm-btn noarr" type="button" data-at="https://www.instagram.com/">Instagram</button>
+          <button class="lm-btn noarr" type="button" data-at="https://www.youtube.com/@">YouTube</button>
+          <p class="lm-trust">Somewhere else? Paste the link above.</p>
+        </div>
+      </div>
+      <p class="lm-trust" id="oTrust">No payment · No card · One minute</p>
+      <div class="proof">
+      <div class="seen"><p>We've edited for</p><div><span><img src="/assets/based-wordmark.svg" alt="BASED" width="88" height="20"><small>4.6 million on TikTok</small></span><span><b>Sam Zia</b><small>1.1 million on TikTok</small></span></div></div>
+      </div>
+    </form>
+  </section>
+
+  <!-- quiz: what they sell -->
+  <section class="screen q" data-s="sells" aria-labelledby="h-sells">
+    <div class="lm-panel">
+    <h2 id="h-sells">What do you mainly sell?</h2>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-sells" data-key="sells" id="oSells">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="coaching"><span class="t">Coaching</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="course"><span class="t">A course or program</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="consulting"><span class="t">Consulting or <span style="white-space:nowrap">done-for-you</span></span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="membership"><span class="t">A membership or community</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="product"><span class="t">A product</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="nothing"><span class="t">Nothing yet</span><kbd>6</kbd></button>
+    </div>
+    <p class="err" id="oSellsErr" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- quiz, last step: where to send it. This places the order -->
+  <section class="screen q" data-s="send" aria-labelledby="h-send">
+    <div class="lm-panel">
+    <h2 id="h-send">Where should we send your Short?</h2>
+    <div class="sum" id="sum" hidden></div>
+    <form id="oneForm" novalidate>
+      <div class="field"><label for="oFirst">First name</label>
+        <input class="lm-input" id="oFirst" name="given-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="next" maxlength="60" aria-required="true" aria-describedby="oFirstErr">
+        <p class="err" id="oFirstErr" role="alert"></p></div>
+      <div class="field"><label for="oEmail">Email</label>
+        <input class="lm-input" id="oEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourbusiness.com" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="120" aria-required="true" aria-describedby="oEmailErr">
+        <p class="err" id="oEmailErr" role="alert"></p></div>
+      <button class="lm-btn" type="submit" id="oGo">Send my request<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
+      <p class="err" id="oErr" role="alert"></p>
+      <p class="soon">A person on our team looks at your channel and writes back by email, either way.</p>
+    </form>
+    <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4"/></svg>For your Short, and a few short emails about it. Stop any time.</p>
+    </div>
+    <p class="talk">Rather talk first? <a id="oCall" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-minute call</a></p>
+  </section>
+
+  <!-- video: their latest long uploads -->
+  <section class="screen q" data-s="video" aria-labelledby="h-video">
+    <div class="lm-panel">
+    <h2 id="h-video">Which video should we make it from?</h2>
+    <p class="hint" id="videoHint" hidden></p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-video" data-key="video_pick" id="vidOpts"></div>
+    <div class="field" id="vlinkWrap" hidden><label for="vlink">Video link</label>
+      <input class="lm-input" id="vlink" type="url" inputmode="url" placeholder="youtube.com/watch?v=… or any public video" spellcheck="false" autocapitalize="off" enterkeyhint="go"></div>
+    <p class="err" id="videoErr" role="alert"></p>
+    <div class="row" id="videoRow" hidden><button class="lm-btn noarr" type="button" data-next>Continue</button><span class="enter">or press Enter ↵</span></div>
+    </div>
+  </section>
+
+  <!-- you: email early, so a half-finished order is still a lead -->
+  <section class="screen q" data-s="you" aria-labelledby="h-you">
+    <div class="lm-panel">
+    <h2 id="h-you">Where should we send your Short?</h2>
+    <div class="field"><label for="first">First name</label>
+      <input class="lm-input" id="first" type="text" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" maxlength="60"></div>
+    <div class="field"><label for="email">Email</label>
+      <input class="lm-input" id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@yourbusiness.com" spellcheck="false" autocapitalize="off" enterkeyhint="go" maxlength="120"></div>
+    <p class="err" id="youErr" role="alert"></p>
+    <div class="row"><button class="lm-btn noarr" type="button" data-next>Continue</button><span class="enter">or press Enter ↵</span></div>
+    <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.6" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4"/></svg>For your Short, and a few short emails about it. Stop any time.</p>
+    </div>
+  </section>
+
+  <!-- style -->
+  <section class="screen q" data-s="style" aria-labelledby="h-style">
+    <div class="lm-panel">
+    <h2 id="h-style">Which style feels most like you?</h2>
+    <div class="opts cards" role="radiogroup" aria-labelledby="h-style" data-key="style">
+      <button class="opt card" type="button" role="radio" aria-checked="false" data-v="Clean and premium"><span class="fr clean" data-ex="/sample/style/clean.webp" data-alt="Example frame of a clean, premium Short"><span class="ln"></span><span class="ln"></span></span><span class="t">Clean and premium<small>Calm pace, simple captions</small></span><kbd>1</kbd></button>
+      <button class="opt card" type="button" role="radio" aria-checked="false" data-v="Bold and energetic"><span class="fr bold" data-ex="/sample/style/bold.webp" data-alt="Example frame of a bold, energetic Short"><span class="ln" style="bottom:30%;height:12px;left:20%;right:20%"></span><span class="ln" style="bottom:24%;height:12px;left:28%;right:28%;background:#F2C94C"></span></span><span class="t">Bold and energetic<small>Fast pace, a big hook</small></span><kbd>2</kbd></button>
+      <button class="opt card" type="button" role="radio" aria-checked="false" data-v="Story and cinematic"><span class="fr story" data-ex="/sample/style/story.webp" data-alt="Example frame of a cinematic story Short"><span class="ln" style="bottom:28%;height:5px;left:26%;right:26%;background:rgba(247,245,236,.7)"></span><span class="ln" style="bottom:24%;height:5px;left:34%;right:34%;background:rgba(247,245,236,.5)"></span></span><span class="t">Story and cinematic<small>Mood, music, a building story</small></span><kbd>3</kbd></button>
+      <button class="opt card" type="button" role="radio" aria-checked="false" data-v="Clear explainer"><span class="fr explain" data-ex="/sample/style/explain.webp" data-alt="Example frame of a clear explainer Short"><span class="ln" style="top:12%;bottom:auto;height:7px;left:14%;right:40%;background:#123A2A"></span><span class="bars"><i style="height:38%"></i><i style="height:64%"></i><i style="height:100%"></i></span><span class="ln"></span></span><span class="t">Clear explainer<small>Graphics that teach the idea</small></span><kbd>4</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- graphics: FORM IS LAW field, 1-5 -->
+  <section class="screen q" data-s="graphics" aria-labelledby="h-gfx">
+    <div class="lm-panel">
+    <h2 id="h-gfx">How much should happen on screen?</h2>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-gfx" data-key="graphics">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="1"><span class="t">Just me<small>You and captions</small></span><span class="meter" aria-hidden="true"><i class="f"></i><i></i><i></i><i></i><i></i></span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2"><span class="t">Light touch<small>A headline, key words</small></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i></i><i></i><i></i></span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="3"><span class="t">Balanced<small>Graphics where they help</small></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="4"><span class="t">Rich<small>Visuals most of the way</small></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i></span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5"><span class="t">Full motion<small>Best for audio-only shows</small></span><span class="meter" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span><kbd>5</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- captions -->
+  <section class="screen q" data-s="captions" aria-labelledby="h-cap">
+    <div class="lm-panel">
+    <h2 id="h-cap">How should the captions look?</h2>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-cap" data-key="captions">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Bold, word by word"><span class="t">Bold, word by word</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Clean subtitles"><span class="t">Clean subtitles</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Minimal"><span class="t">Minimal, key words only</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="No captions"><span class="t">No captions</span><kbd>4</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- cta -->
+  <section class="screen q" data-s="cta" aria-labelledby="h-cta">
+    <div class="lm-panel">
+    <h2 id="h-cta">What should viewers do next?</h2>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-cta" data-key="cta">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Book a call"><span class="t">Book a call</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Visit my website"><span class="t">Visit my website</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Join my email list"><span class="t">Join my email list</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Buy my program or product"><span class="t">Buy my program or product</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Comment a keyword"><span class="t">Comment a keyword</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Follow for more"><span class="t">Follow for more</span><kbd>6</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="Watch the full episode"><span class="t">Watch the full episode</span><kbd>7</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- extras: all optional (FORM IS LAW: the part they love, colours/fonts, reference Short, CTA detail) -->
+  <section class="screen q" data-s="extras" aria-labelledby="h-extras">
+    <div class="lm-panel">
+    <h2 id="h-extras">Anything the editor should know?</h2>
+    <p class="hint">All optional.</p>
+    <div class="field"><label for="moment">A moment you love</label>
+      <input class="lm-input" id="moment" type="text" placeholder="e.g. 12:40, or the part about pricing" maxlength="120"></div>
+    <div class="field"><label for="ctaDetail" id="ctaDetailL">Link, keyword or offer name</label>
+      <input class="lm-input" id="ctaDetail" type="text" placeholder="e.g. yoursite.com/call" maxlength="200"></div>
+    <div class="field"><label for="brand">Colours, fonts or logo</label>
+      <input class="lm-input" id="brand" type="text" placeholder="e.g. navy and gold, logo on my website" maxlength="200"></div>
+    <div class="field"><label for="reference">A Short you love (link)</label>
+      <input class="lm-input" id="reference" type="url" inputmode="url" placeholder="https://…" spellcheck="false" autocapitalize="off" maxlength="500"></div>
+    <p class="err" id="extrasErr" role="alert"></p>
+    <div class="row"><button class="lm-btn noarr" type="button" data-next>Continue</button><span class="enter">or press Enter ↵</span></div>
+    </div>
+  </section>
+
+  <section class="screen q" data-s="revenue" aria-labelledby="h-rev">
+    <div class="lm-panel">
+    <h2 id="h-rev">What does your business make a month?</h2>
+    <p class="hint">Only our team sees this.</p>
+    <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-rev" data-key="revenue">
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under2k"><span class="t num">Under $2k</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2-10k"><span class="t num">$2k to $10k</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="10-50k"><span class="t num">$10k to $50k</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="50k+"><span class="t num">$50k or more</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="na"><span class="t">Rather not say</span><kbd>5</kbd></button>
+    </div>
+    </div>
+  </section>
+
+  <!-- reach -->
+  <section class="screen q" data-s="reach" aria-labelledby="h-reach">
+    <div class="lm-panel">
+    <h2 id="h-reach">Anywhere else we can reach you?</h2>
+    <p class="hint">Only if a question comes up.</p>
+    <div class="field"><label for="igph">Instagram or phone <small>(optional)</small></label>
+      <input class="lm-input" id="igph" type="text" autocomplete="tel" placeholder="@yourname or +1 555 123 4567" spellcheck="false" autocapitalize="off" enterkeyhint="send" maxlength="80"></div>
+    <label class="check"><input type="checkbox" id="updates"> Send me BEJÚ tips now and then.</label>
+    <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" id="website_url" tabindex="-1" autocomplete="off"></label></div>
+    <p class="err" id="reachErr" role="alert"></p>
+    <div class="row"><button class="lm-btn noarr" type="button" data-next>Continue</button></div>
+    </div>
+  </section>
+
+  <!-- done: the cream sheet -->
+  <section class="screen done lm-sheet" data-s="done" aria-labelledby="h-done">
+    <div class="lm-rise">
+      <div class="seal" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.4l3.2 3.1L14 5.6"/></svg></div>
+      <h2 id="h-done">You're in. We're making your Short now.</h2>
+      <p class="lede" id="doneLede"></p>
+      <ol class="next" id="doneNext">
+        <li><span>01</span><div><b>We pick the moment</b></div></li>
+        <li><span>02</span><div><b>We edit it in your style</b></div></li>
+        <li><span>03</span><div><b>It lands in your inbox</b></div></li>
+      </ol>
+      <div class="callout" id="callBox">
+        <h2>Want the full plan?</h2>
+        <p>An optional 30-minute call on what daily Shorts could do for you.</p>
+        <a class="lm-btn ghost" id="calBtn" href="https://cal.com/beju-creative/growth-plan-call" target="_blank" rel="noopener">Book a 30-min call<span class="arr" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+      </div>
+      <p class="also"><a class="lm-link" id="pbLink" href="/playbook/?src=sample">While you wait: read the 2027 Coach Playbook</a></p>
+    </div>
+  </section>
+
+  <!-- after the order (short form only): the questions above are moved in here and shown one at a time -->
+  <section class="after" id="after" aria-labelledby="h-after">
+    <h2 id="h-after">Help us match your style <small>(one minute, optional)</small></h2>
+    <div class="after-row"><span id="aStep"></span><span id="aSaved" role="status"></span></div>
+    <section class="screen q" data-s="thanks" aria-labelledby="h-thanks">
+      <div class="lm-panel">
+      <h2 id="h-thanks">That's everything. Thank you.</h2>
+      <p class="hint" id="thanksHint">You can close this page.</p>
+      </div>
+    </section>
+  </section>
+  <p class="again" id="again" hidden>Another channel, or a wrong address? <button class="lm-link" type="button" id="againBtn">Send a new request</button></p>
+</main>
+<div class="more" id="more">
+  <section aria-labelledby="m-films"><h2 id="m-films">A few Shorts we made</h2>
+    <div class="films">
+      <figure><button type="button" data-film aria-label="Play with sound: business podcast Short"><video muted loop playsinline preload="none" poster="/rail-01.jpg" src="/rail-01-preview.mp4"></video></button><figcaption>Podcast</figcaption></figure>
+      <figure><button type="button" data-film aria-label="Play with sound: climbing coach Short"><video muted loop playsinline preload="none" poster="/work/samples/roap-climbing-coach.jpg" src="/work/samples/roap-climbing-coach-loop.mp4"></video></button><figcaption>Coach</figcaption></figure>
+      <figure><button type="button" data-film aria-label="Play with sound: podcast story Short"><video muted loop playsinline preload="none" poster="/work/02.jpg" src="/work/02-preview.mp4"></video></button><figcaption>Story</figcaption></figure>
+    </div></section>
+  <section aria-labelledby="m-how"><h2 id="m-how">How it works</h2>
+    <ol class="steps">
+      <li><i>1</i><div><b>Send your channel or one video</b>A podcast, a talk, a lesson or a webinar.</div></li>
+      <li><i>2</i><div><b>We make the Short</b>We pick the part that stands on its own, cut it and add captions.</div></li>
+      <li><i>3</i><div><b>You watch it first</b>If you want more after that, we have packs and monthly plans.</div></li>
+    </ol></section>
+  <section aria-labelledby="m-said"><h2 id="m-said">What clients wrote to us</h2>
+    <div class="said">
+      <figure><blockquote>“It got like 30k views but the best part is I actually got 3 sales from it already.”</blockquote><figcaption>A client, about one video</figcaption></figure>
+      <figure><blockquote>“We got like 500 new followers just from those 5 videos.”</blockquote><figcaption>A client, after their first pack</figcaption></figure>
+    </div></section>
+  <section class="qs" aria-labelledby="m-qs"><h2 id="m-qs">Before you send it</h2>
+    <details><summary>Do I need to pay or add a card?</summary><p>No. The first Short is on us, and we don't ask for a card.</p></details>
+    <details><summary>Which videos work best?</summary><p>Videos where you explain something or tell a story, from about ten minutes up.</p></details>
+    <details><summary>Will you post it for me?</summary><p>The first one goes to you, and you choose what happens with it. If you work with us monthly, we can post for you too.</p></details>
+    <a class="lm-btn noarr" href="#top" id="toTop">Send my video</a></section>
+</div>
+<footer>BEJÚ Creative · <a href="/privacy.html">Privacy</a></footer>
+<script>
+/* Meta pixel for the ads page. PIXEL empty = nothing from Meta loads.
+   - Time zone in Europe: loads only after "Yes". The answer stays in this browser.
+   - Do Not Track or Global Privacy Control: never loads, never asks.
+   - Sends only page view, channel given, request sent, good fit. Never a name, email, channel or video. */
+(() => {
+  const PIXEL = "4709126076000377";
+  const q = new URLSearchParams(location.search), live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const id = live ? PIXEL : (q.get("pixeltest") || "").replace(/\D/g, "");
+  const no = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+  const KEY = "beju_ads_ok", mem = { get() { try { return localStorage.getItem(KEY); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch (_) {} } };
+  let on = false; const wait = [];
+  window.bejuAd = (kind, name, eid) => { if (on) fbq(kind, name, {}, eid ? { eventID: eid } : {}); else if (id && !no) wait.push([kind, name, eid]); };
+  if (!/^\d{8,20}$/.test(id) || no) return;
+  const start = () => {
+    if (on) return;
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    fbq("set", "autoConfig", false, id);          // no automatic reading of buttons and forms
+    fbq("init", id); on = true; fbq("track", "PageView"); wait.splice(0).forEach(w => window.bejuAd(...w));
+  };
+  let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) {}
+  const ask = !tz || /^(Europe|Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe))/.test(tz) || q.has("asktest");
+  if (!ask) return start();
+  if (mem.get() === "yes") return start();
+  if (mem.get() === "no") return;
+  const bar = document.createElement("div"); bar.className = "askbar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Ad measurement");
+  bar.innerHTML = '<p>May we use a Meta cookie to see which of our ads work? The page works the same either way. <a href="/privacy.html#sec-11">Privacy</a></p><div><button type="button" data-a="no">No</button><button type="button" data-a="yes">Yes</button></div>';
+  bar.addEventListener("click", e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return; mem.set(a); bar.remove(); if (a === "yes") start(); else wait.length = 0; });
+  document.body.append(bar);
+})();
+/* films: play quietly when seen, a tap turns the sound on */
+(() => {
+  const all = [...document.querySelectorAll("[data-film]")], calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!calm && "IntersectionObserver" in window) { const io = new IntersectionObserver(es => es.forEach(e => { const v = e.target.firstElementChild; if (e.isIntersecting) v.play().catch(() => {}); else { v.pause(); v.muted = true; } }), { threshold: .4 }); all.forEach(b => io.observe(b)); }
+  all.forEach(b => b.addEventListener("click", () => { const v = b.querySelector("video"), loud = v.muted || v.paused; all.forEach(x => { x.firstElementChild.muted = true; }); v.muted = !loud; if (loud) { v.currentTime = 0; v.play().catch(() => {}); } }));
+  document.getElementById("toTop").addEventListener("click", e => { e.preventDefault(); scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); document.getElementById("oChan").focus({ preventScroll: true }); });
+})();
+</script>
+<script>
+/* BEJÚ funnel tracker 12-20 (shared: identical in /audit/ and /sample/). First-party, no cookies, no libraries.
+   Session id + attribution (?kw ?vid ?src ?utm_*, referrer host) kept in sessionStorage. Sends nothing when
+   Do-Not-Track or GPC is set, or off the live site (or with ?test) unless ?track=1. Never blocks the page, never throws.
+   Email is only ever added by the page, after the visitor typed it into a form. */
+(() => {
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  const OWN = /^(home|engine|playbook|audit|sample|apply|plans)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
+  ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  // ?cid= (Instagram answers): only the sign-up gets it (window.bejuCid). It leaves the address bar at once, never goes into a beacon or a log.
+  let cid = ss.get("beju_cid") || undefined; delete attr.cid;   // undefined = the field is left out of the request
+  if (q.has("cid")) {
+    const c = q.get("cid"); if (/^[A-Za-z0-9]{20}$/.test(c)) ss.set("beju_cid", cid = c);
+    q.delete("cid"); try { history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); } catch (_) {}
+  }
+  window.bejuCid = () => cid;
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+  // ---------- config (change copy/flows here) ----------
+  const LIVE = ["bejucreative.digital", "www.bejucreative.digital"].includes(location.hostname);
+  const QS = new URLSearchParams(location.search);
+  const TEST = QS.has("test") || !LIVE;                      // anywhere but the live site: post nothing, log the payload
+  const API = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/missed-money-audit";   // channel + report reads only
+  const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSc-K_EOzSqUhp1LTLyuppUm-vBA6iLhGjQW8FS0xcktRXr1Gw/formResponse";
+  const INTAKE = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/brief-intake";
+  const CAL = "https://cal.com/beju-creative/growth-plan-call";
+  const ENTRY = { video: "entry.2069245241", timestamp: "entry.1215761112", name: "entry.1199884014", email: "entry.650170257", updates: "entry.1480759237",
+    goal: "entry.420780976", captions: "entry.1387353753", graphics: "entry.1246142521", brand: "entry.426765624", reference: "entry.1622671538",
+    phone: "entry.1810977715", channel_url: "entry.571129894", sells: "entry.354942050", cadence: "entry.684852766", need: "entry.330572004", source: "entry.312196233" };
+  const STORE = "beju_sample_v2";
+  const FLOWS = {
+    cold:    ["intro", "you", "style", "graphics", "captions", "cta", "extras"],   // 12-22: short and optional; "you" only without an email in the link, the reach field sits on extras
+  };
+  const PRE = ["link", "sells", "video", "style", "send"];       // 12-23, Benas: a quiz again. "send" (name + email) places the order
+  const AFTER = ["style", "video", "graphics", "captions", "cta", "extras", "reach", "revenue"];   // optional, one at a time, below the thank-you; without what the quiz asked
+  const SHORT = document.documentElement.classList.contains("short");   // set in the head: everyone except cold-email links
+  const CHECK_WAIT = 4000, KEEP_ORDER = 864e5;               // the button waits at most this long for the channel check; a reload shows the thank-you for a day
+  const HOT_REV = ["10-50k", "50k+"];                         // same rule as the audit
+  const AUTO_SUBS = 5000;                                     // auto-accept = sells something AND 5k+ subscribers (Benas 12-20)
+  const ORDER_FN = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/sample-order";   // Samples row, GHL tags, Slack alerts
+  const SELLS = { coaching: "Coaching", course: "A course or program", consulting: "Consulting or done-for-you", membership: "A membership or community", product: "A product", nothing: "Nothing yet" };
+  const PRICE = { under150: "Under $150", "150-299": "$150–299", "300-499": "$300–499", under500: "Under $500", "500-2k": "$500–2,000", "2k-5k": "$2,000–5,000", "5k+": "$5,000+", none: "Nothing yet" };
+  const REVENUE = { under2k: "Under $2k/mo", "2-10k": "$2k–10k/mo", "10-50k": "$10k–50k/mo", "50k+": "$50k+/mo", na: "Rather not say" };
+  const EDITOR = { self: "Handles it themselves", freelancer: "A freelancer", team: "In-house team", agency: "An agency" };
+  const POSTING = { "weekly+": "Weekly or more", "2-3mo": "2–3 a month", monthly: "About monthly", rarely: "Less than monthly" };
+  const DEST_CTA = { booking: "Book a call", website: "Visit my website", email: "Join my email list" };
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const clean = (s, n = 300) => String(s || "").trim().slice(0, n);
+  const LINK = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
+  const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+  const isVideoUrl = u => /youtu\.be\/|[?&]v=|\/(watch|shorts|live|embed|reel|reels|p|episode|episodes)\b(?!\.)/i.test(u);
+  const ytId = u => { const m = String(u).match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})/); return m ? m[1] : ""; };
+  const looksYt = v => /^@[\w.-]{2,}$/.test(v) || /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v) || /^(www\.|m\.)?youtube\.com/i.test(v);
+  const thumb = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  const short = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(Math.round(n));
+  const cap1 = s => s.replace(/^./, c => c.toUpperCase());
+
+  // ---------- what the link tells us ----------
+  const src = clean(QS.get("src"), 20).toLowerCase().replace(/[^a-z]/g, "");
+  const linkIn = clean(QS.get("link"), 500);
+  const vIn = clean(QS.get("v"), 500);
+  const known = { first: clean(QS.get("n"), 60), email: clean(QS.get("e"), 120), video: "", video_id: "", channel: clean(QS.get("c"), 500),
+    moment: clean(QS.get("t"), 120), source: clean(QS.get("s"), 80),
+    audit_id: (clean(QS.get("r"), 80) || clean(QS.get("aid"), 80)).toLowerCase().replace(/[^\w-]/g, "") };
+  if (vIn) {
+    if (/^[\w-]{11}$/.test(vIn)) { known.video_id = vIn; known.video = "https://www.youtube.com/watch?v=" + vIn; }
+    else if (LINK.test(vIn)) { known.video = vIn; known.video_id = ytId(vIn); }          // older links put the full url in ?v=
+  }
+  if (linkIn && LINK.test(linkIn)) { if (isVideoUrl(linkIn)) { if (!known.video) { known.video = linkIn; known.video_id = ytId(linkIn); } } else if (!known.channel) known.channel = linkIn; }
+  // ?src=audit alone (our email and PDF link, opened on another device) tells us no channel: then ask for it like the normal page
+  const auditHere = (() => { try { return !!JSON.parse(localStorage.getItem("beju_audit_v1")).s.link; } catch (_) { return false; } })();
+  // the audit's button carries no name and no email: both come from the audit saved in this browser
+  if (src === "audit" && known.audit_id) try { const s = JSON.parse(localStorage.getItem("beju_audit_v1")).s; if (s.report.id === known.audit_id) { known.first = known.first || clean(s.first, 60); known.email = known.email || clean(s.email, 120); } } catch (_) {}
+  const MODE = !SHORT ? "cold" : (src === "audit" && (linkIn || known.audit_id || auditHere)) || QS.has("r") ? "audit" : "inbound";
+
+  // ---------- state (refresh-safe) ----------
+  let S = { first: "", email: "", link: "", channel: null, a: {}, vlink: "", hist: [], screen: "intro" };
+  const fromAudit = new Set();                               // answer keys we took from the audit (screen skipped)
+  const store = { get() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch (_) { return null; } },
+    set(o) { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (_) {} } };
+  let saved = store.get();
+  if (saved && (saved.done || saved.mode !== MODE)) saved = null;
+  if (saved && saved.s.order && Date.now() - saved.s.order.at > KEEP_ORDER) saved = null;
+  if (saved && known.email && (saved.s.email || "").toLowerCase() !== known.email.toLowerCase()) saved = null;   // drafts only for the same lead
+  // 12-23: a channel or video named in this page's own link wins over a draft or an audit of another one
+  const bare = l => String(l || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^(www|m)\./, "").replace(/\/+$/, "");
+  const other = l => !!(l && linkIn && LINK.test(linkIn) && bare(l) !== bare(linkIn));
+  if (saved && !saved.s.order && other(saved.s.link)) saved = null;
+  if (saved) S = { ...S, ...saved.s };
+  const save = () => store.set({ v: 2, mode: MODE, s: S, at: Date.now() });
+  if (known.first) S.first = known.first;
+  if (EMAIL.test(known.email)) S.email = known.email;
+  if (known.moment && !S.a.moment) S.a.moment = known.moment;
+
+  // the audit this lead took in this browser: reuse its channel and answers, never ask twice
+  if (MODE === "audit") {
+    try {
+      const s = (JSON.parse(localStorage.getItem("beju_audit_v1") || "null") || {}).s;
+      const same = s && !other(s.link) && (!S.email || !s.email || s.email.toLowerCase() === S.email.toLowerCase());
+      if (same) {
+        if (s.channel && !S.channel) S.channel = s.channel;
+        if (s.link && !S.link) S.link = s.link;
+        if (!S.first && s.first) S.first = s.first;
+        if (!S.email && s.email) S.email = s.email;
+        if (!known.audit_id && s.report && s.report.id) known.audit_id = String(s.report.id).replace(/[^\w-]/g, "").slice(0, 80);
+        const a = s.answers || {};
+        const sl = [].concat(a.sells || []).filter(v => SELLS[v]);
+        if (sl.length) { S.a.sells = sl; fromAudit.add("sells"); }
+        if (PRICE[a.price]) { S.a.price = a.price; fromAudit.add("price"); }
+        if (REVENUE[a.revenue]) { S.a.revenue = a.revenue; fromAudit.add("revenue"); }
+        if (EDITOR[a.editor]) { S.a.editor = a.editor; fromAudit.add("editor"); }
+        if (POSTING[a.posting]) S.a.cadence = POSTING[a.posting];
+        if (!S.a.cta && DEST_CTA[a.destination]) S.a.cta = DEST_CTA[a.destination];   // a head start, still asked
+      }
+    } catch (_) {}
+  }
+  if (known.channel && !S.link) S.link = known.channel;
+  if (SHORT && known.video && !S.link) S.link = known.video;
+
+  let probe = null, sendAnyway = "";                           // the channel check of one link; a link we couldn't find goes through on the second tap
+
+  // ---------- screens in play ----------
+  // fixed at boot: answering a screen must never make it "skipped" (that would break next/back)
+  const YOU_KNOWN = EMAIL.test(known.email);
+  const LINK_KNOWN = MODE === "audit" && !!S.channel && !!S.link;
+  const seq = () => !SHORT ? FLOWS.cold : S.order ? AFTER : PRE;
+  const skipped = name => name === "you" ? YOU_KNOWN : name === "link" ? LINK_KNOWN && !(probe && probe.state === "none")
+    : name === "video" && SHORT && (S.oneVideo || (!S.order && S.link && !looksYt(S.link))) ? true   // a podcast or Instagram link: no list to pick from
+    : S.order && (S.asked || []).includes(name) ? true : fromAudit.has(name);
+  const flow = () => seq().filter(n => !skipped(n));
+  const questions = () => flow().filter(n => n !== "intro");
+  const isLast = n => { const f = flow(); return f[f.length - 1] === n; };
+
+  // ---------- funnel events (tracker above; only sample_* events pass its allow-list) ----------
+  let gave = false;
+  const T = (ev, x, once) => { try { if (!gave && ev === "sample_step" && x && x.step === "link") { gave = true; window.bejuAd("trackCustom", "ChannelGiven"); } window.bejuTrack && window.bejuTrack(ev, x, once); } catch (_) {} };
+  const who = () => EMAIL.test(S.email) ? { email: S.email } : {};
+  const aid = () => known.audit_id ? { audit_id: known.audit_id } : {};
+  let submitted = false, sending = false, lastStep = "";
+  const abandon = () => { if (!lastStep || submitted || sending) return; T("sample_abandon", { step: lastStep, ...who(), ...aid() }, "sample_abandon"); };
+  addEventListener("pagehide", abandon);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") abandon(); });
+
+  // ---------- navigation ----------
+  let cur = null, busy = false, shownAt = 0;
+  function show(name, { push = true, quiet = false } = {}) {
+    if (name === cur) return;
+    const to = $(`[data-s="${name}"]`), from = cur && $(`[data-s="${cur}"]`);
+    if (push && cur && cur !== "done") S.hist.push(cur);
+    const swap = () => {
+      if (from) from.classList.remove("on", "out");
+      to.classList.add("on"); shownAt = performance.now();
+      cur = name; S.screen = name; save(); chrome(); enter(name);
+      if (quiet) return;
+      if (SHORT && S.order) { const y = $("#after").getBoundingClientRect().top - 72; if (y < 0) window.scrollTo({ top: scrollY + y, behavior: REDUCED ? "auto" : "smooth" }); }
+      else window.scrollTo(0, 0);
+      const h = $("h1,h2", to); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+      const inp = $(".field:not([hidden]) input", to);
+      if (inp && matchMedia("(hover:hover)").matches && !["video", "link"].includes(name)) setTimeout(() => inp.focus({ preventScroll: true }), 60);
+    };
+    if (from && !REDUCED) { from.classList.add("out"); setTimeout(swap, 180); } else swap();
+  }
+  const STEP_NAME = { link: "Your channel", sells: "Your offer", video: "Your video", send: "Last step", you: "Your details", style: "Your style", graphics: "On screen", captions: "Captions", cta: "The ending", extras: "Notes" };
+  function chrome() {
+    const Q = questions(), qi = Q.indexOf(cur);
+    if (SHORT && S.order) {
+      $("#aStep").textContent = qi >= 0 ? `Question ${qi + 1} of ${Q.length}` : "";
+      $("#back").classList.toggle("on", S.hist.length > 0);
+      return;
+    }
+    const pct = cur === "intro" ? 0 : cur === "done" ? 100 : SHORT ? Math.round((qi / Q.length) * 100) || 4 : Math.round(((qi + 1) / (Q.length + 1)) * 100);
+    $("#bar").style.transform = `scaleX(${pct / 100})`; $("#barWrap").setAttribute("aria-valuenow", pct);
+    $("#barRow").hidden = cur === "intro" || cur === "done";
+    $("#stepn").textContent = qi >= 0 ? `${STEP_NAME[cur] || "Step"} · ${qi + 1} of ${Q.length}` : "";
+    $("#back").classList.toggle("on", cur !== "intro" && cur !== "done" && S.hist.length > 0);
+    // the last screen places the order
+    $$(".screen [data-next]").forEach(b => {
+      const n = b.closest(".screen").dataset.s;
+      b.textContent = isLast(n) ? "Send to my editor" : "Continue";
+    });
+  }
+  addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
+  const nextOf = name => { const all = seq(); for (let i = all.indexOf(name) + 1; i < all.length; i++) if (!skipped(all[i])) return all[i]; return !SHORT ? "done" : S.order ? "thanks" : "send"; };
+  function advance(from) {
+    lastStep = from;
+    T("sample_step", { step: from, ...who(), ...aid() });   // after the email screen, each step carries the email: a half order is still a lead
+    if (SHORT && !S.order && from !== "link" && probe && probe.state === "none" && sendAnyway !== probe.link) return wrongLink();
+    if (SHORT) saveAnswers(); else if (isLast(from)) return submit();
+    show(nextOf(from));
+  }
+  $("#back").addEventListener("click", () => { const p = S.hist.pop(); if (p) show(p, { push: false }); });
+  // a refresh mid-order resumes at the saved screen (only if that screen is still in this flow)
+  const resumeAt = saved && saved.s && !["intro", "done"].includes(saved.s.screen) && flow().includes(saved.s.screen) ? saved.s.screen : "";
+  $("#start").addEventListener("click", () => { T("sample_start", { ...aid() }, "sample_start"); show(resumeAt || flow()[1]); });
+  // the WhatsApp box shows only while the field holds a phone number; without one it is hidden and unticked
+  const WA_BOX = false;   // set to true once both founders say yes to the WhatsApp box
+  function syncWa() {
+    const on = WA_BOX && /(^|[\s(+:,])\d([\s().-]*\d){6,}/.test($("#igph").value);
+    $("#waOk").closest(".check").hidden = !on; if (!on) $("#waOk").checked = false;
+  }
+  // ---------- every question can be skipped; in the cold form the last screen also takes the Instagram or phone field ----------
+  (SHORT ? ["style", "graphics", "captions", "cta", "revenue"] : ["style", "graphics", "captions", "cta"]).forEach(n => {
+    const row = document.createElement("div"), opts = $(`[data-s="${n}"] .opts`); row.className = "row";
+    row.innerHTML = `<button class="lm-link" type="button">Skip</button>`;
+    row.firstChild.addEventListener("click", () => { if (busy || cur !== n) return; S.a[opts.dataset.key] = ""; save(); advance(n); });
+    opts.after(row);
+  });
+  if (MODE === "cold") {
+    $(".top").classList.add("solid");
+    const wa = document.createElement("label"); wa.className = "check"; wa.hidden = true;
+    wa.innerHTML = `<input type="checkbox" id="waOk"> Yes, message me on WhatsApp about my Short`;
+    $("#extrasErr").before($("#igph").closest(".field"), wa);
+    $("#igph").addEventListener("input", syncWa);
+  }
+  $(`[data-s="extras"] .enter`).hidden = true;                 // Enter goes field to field here, so it can't send the form early
+
+  // ---------- per-screen setup ----------
+  function enter(name) {
+    $$(".opts", $(`[data-s="${name}"]`)).forEach(g => {
+      const v = S.a[g.dataset.key], vals = [].concat(v ?? []);
+      $$(".opt", g).forEach(o => o.setAttribute("aria-checked", String(vals.includes(o.dataset.v))));
+    });
+    if (name === "video") renderVideo();
+    if (name === "link") { askAgain(); paintStat(); }
+    if (name === "send") summary();
+    if (name === "style") loadExamples();
+    if (name === "you") { $("#first").value = S.first || ""; $("#email").value = S.email || ""; }
+    if (name === "extras") {
+      $("#moment").value = S.a.moment || ""; $("#ctaDetail").value = S.a.cta_detail || ""; $("#brand").value = S.a.brand || ""; $("#reference").value = S.a.reference || "";
+      const c = S.a.cta || "";
+      $("#ctaDetailL").textContent = c === "Comment a keyword" ? "The keyword" : c === "Book a call" ? "Your booking link" : c === "Join my email list" ? "Your signup link or freebie" : "Link or offer name";
+      $("#ctaDetail").placeholder = c === "Comment a keyword" ? "e.g. GUIDE" : c === "Buy my program or product" ? "e.g. The 90-Day Program" : "e.g. yoursite.com/call";
+    }
+    if (name === "reach" || (name === "extras" && MODE === "cold")) { $("#igph").value = S.a.reach || ""; $("#updates").checked = !!S.a.updates; if (MODE === "cold") { $("#waOk").checked = !!S.a.whatsapp; syncWa(); } }
+  }
+
+  // ---------- cold: intro copy ----------
+  function intro() {
+    const f = S.first ? cap1(S.first.split(/\s+/)[0]) : "";
+    $("#h-intro").textContent = f ? `${f}, your Short is already in the works.` : "Your Short is already in the works.";
+    $("#lede").textContent = "We're making it either way. A few taps make it look like you.";
+    $("#startT").textContent = "Set my style";
+    $("#fine").textContent = `Optional · ${questions().length} quick questions · About one minute`;
+    knownCard();
+  }
+  function knownCard() {
+    const c = S.channel;
+    $("#knownBox").innerHTML = c ? `<div class="known lm-verified">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.subscribers ? short(c.subscribers) + " subscribers" : "Your channel"}</small></div></div>` : "";
+  }
+
+  // ---------- channel (calls the audit function, same action) ----------
+  async function call(body, ms) {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ac.signal });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "server");
+      return d;
+    } catch (e) { throw new Error(e.name === "AbortError" ? "timeout" : (e.message === "Failed to fetch" ? "network" : e.message)); }
+    finally { clearTimeout(t); }
+  }
+  const avatar = c => c && c.avatar ? `<img class="ava" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<div class="ava"></div>`;
+  const longs = c => !c ? [] : (c.latest_long && c.latest_long.length ? c.latest_long : (c.latest || []).filter(v => v.short !== true)).filter(v => v && v.id);
+  // ---------- video pick ----------
+  const STAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6H20l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8L4 8.6h6.1z"/></svg>`;
+  const LNK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`;
+  function renderVideo() {
+    if (SHORT && !S.order && probe && probe.state === "run") {                      // the channel check is still on its way
+      $("#vidOpts").innerHTML = `<div class="skel"></div>`.repeat(3); $("#videoHint").hidden = false; $("#videoHint").textContent = "Loading your latest videos."; $("#vlinkWrap").hidden = $("#videoRow").hidden = true; return; }
+    const c = S.channel, list = longs(c).slice(0, 3), opts = [];
+    if (known.video_id && !list.some(v => v.id === known.video_id)) opts.push({ v: known.video_id, img: thumb(known.video_id), t: MODE === "cold" ? "The video from our email" : "The video you shared" });
+    list.forEach(v => opts.push({ v: v.id, img: thumb(v.id), t: v.title || "Your latest video" }));
+    const canTeam = !!(c || S.link || known.video || MODE === "cold");
+    if (canTeam) opts.push({ v: "team", ic: STAR, t: "You pick the best one" });
+    opts.push({ v: "link", ic: LNK, t: "Another video (link)" });
+    $("#vidOpts").innerHTML = opts.map((o, i) => `<button class="opt lm-row vid" type="button" role="radio" aria-checked="${S.a.video_pick === o.v}" data-v="${esc(o.v)}">` +
+      (o.img ? `<span class="th"><img src="${esc(o.img)}" alt="" width="320" height="180" decoding="async"></span>` : `<span class="ic" aria-hidden="true">${o.ic}</span>`) +
+      `<span class="t">${esc(o.t)}</span><kbd>${i + 1}</kbd></button>`).join("");
+    $("#videoHint").hidden = !!(list.length || known.video_id); $("#videoHint").textContent = canTeam ? "Paste a link, or let us pick." : "Paste a link to the video.";
+    if (!canTeam && !S.a.video_pick) S.a.video_pick = "link";
+    syncVlink();
+    bindOpts($("#vidOpts"));
+  }
+  function syncVlink() {
+    const on = S.a.video_pick === "link";
+    $("#vlinkWrap").hidden = !on; $("#videoRow").hidden = !on;
+    if (on) { $("#vlink").value = S.vlink || ""; if (matchMedia("(hover:hover)").matches) setTimeout(() => $("#vlink").focus({ preventScroll: true }), 60); }
+  }
+  function videoNext() {
+    const v = $("#vlink").value.trim(); $("#videoErr").textContent = "";
+    if (S.a.video_pick === "link") {
+      if (!v || !LINK.test(v)) { $("#videoErr").textContent = "Paste the full video address, or pick an option above."; $("#vlink").setAttribute("aria-invalid", "true"); return; }
+      S.vlink = v; save();
+    }
+    if (!S.a.video_pick) { $("#videoErr").textContent = "Pick one to continue."; return; }
+    advance("video");
+  }
+  $("#vlink").addEventListener("input", () => $("#vlink").removeAttribute("aria-invalid"));
+
+  // ---------- options (single = tap moves on; multi = Continue) ----------
+  function bindOpts(group) {
+    if (group.dataset.bound) return; group.dataset.bound = "1";
+    const key = group.dataset.key;
+    group.addEventListener("click", e => {
+      const b = e.target.closest(".opt"); if (!b || busy || e.detail && performance.now() - shownAt < 500) return;      // the second half of a double tap is no answer (keys have no detail)
+      const step = group.closest(".screen").dataset.s; if (cur !== step) return;
+      $$(".opt", group).forEach(o => o.setAttribute("aria-checked", "false"));
+      b.setAttribute("aria-checked", "true");
+      S.a[key] = b.dataset.v; save();
+      if (key === "video_pick") { syncVlink(); if (b.dataset.v === "link") return; }
+      busy = true;
+      setTimeout(() => { busy = false; advance(step); }, REDUCED ? 0 : 180);
+    });
+  }
+  $$(".opts").forEach(bindOpts);
+
+  // ---------- Continue buttons ----------
+  function next() {
+    if (busy || sending) return;
+    const err = (id, f, m) => { $(id).textContent = m; if (f) { f.setAttribute("aria-invalid", "true"); f.focus(); } };
+    const readReach = errId => {
+      const r = $("#igph").value.trim(), digits = (r.match(/\d/g) || []).length;
+      if (r && /^[+\d(]/.test(r) && digits < 7) { err(errId, $("#igph"), "Add the full number with the country code, or leave it empty."); return false; }
+      S.a.reach = r.slice(0, 80); S.a.updates = $("#updates").checked; if (MODE === "cold") S.a.whatsapp = $("#waOk").checked; $(errId).textContent = ""; return true;
+    };
+    if (cur === "video") return videoNext();
+    if (cur === "you") {
+      const f = $("#first").value.trim(), e = $("#email").value.trim();
+      if (!f) return err("#youErr", $("#first"), "Add your first name.");
+      if (!EMAIL.test(e)) return err("#youErr", $("#email"), "Please check your email address.");
+      S.first = f.slice(0, 60); S.email = e.slice(0, 120); $("#youErr").textContent = ""; save(); return advance("you");
+    }
+    if (cur === "extras") {
+      const ref = $("#reference").value.trim();
+      if (ref && !LINK.test(ref)) return err("#extrasErr", $("#reference"), "Please check the Short link, or leave it empty.");
+      if (MODE === "cold" && !readReach("#extrasErr")) return;
+      S.a.moment = clean($("#moment").value, 120); S.a.cta_detail = clean($("#ctaDetail").value, 200); S.a.brand = clean($("#brand").value, 200); S.a.reference = ref.slice(0, 500);
+      $("#extrasErr").textContent = ""; save(); return advance("extras");
+    }
+    if (cur === "reach") { if (!readReach("#reachErr")) return; save(); return advance("reach"); }
+  }
+  $$("[data-next]").forEach(b => b.addEventListener("click", next));
+  $$("input").forEach(i => i.addEventListener("input", () => { i.removeAttribute("aria-invalid"); }));
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (SHORT && !S.order && e.target.matches("#linkForm input,#oneForm input")) return;       // these two are real forms
+    if (e.target.matches("input") && e.key === "Enter") {
+      e.preventDefault();
+      if (e.target.id === "first") return $("#email").focus();
+      if (cur === "extras") { const f = $$('[data-s="extras"] input').filter(i => !i.closest("[hidden]")), n = f[f.indexOf(e.target) + 1]; if (n) return n.focus(); }
+      return next();
+    }
+    if (e.target.matches("input,textarea")) return;
+    const opts = $$(`[data-s="${cur}"] .opt`);
+    if (opts.length && /^[1-9]$/.test(e.key) && opts[+e.key - 1]) { e.preventDefault(); opts[+e.key - 1].click(); return; }
+    const bare = !e.target.matches("button,a,summary");
+    if (e.key === "Enter" && bare) {
+      if (cur === "intro") { e.preventDefault(); $("#start").click(); return; }
+      if (cur === "extras" || cur === "reach" || cur === "you") { e.preventDefault(); next(); return; }
+      const on = opts.find(o => o.getAttribute("aria-checked") === "true"); if (on) { e.preventDefault(); on.click(); }
+    }
+  });
+
+  // ---------- tier + payload ----------
+  function tier() {
+    const hot = HOT_REV.includes(S.a.revenue);
+    const sl = [].concat(S.a.sells || []);
+    const subs = S.channel && S.channel.subscribers;
+    const review = MODE !== "cold" && !(sl.some(v => v !== "nothing") && subs >= AUTO_SUBS);   // accepted, flagged for a founder look, never told no
+    return { tier: hot ? "hot" : MODE === "cold" ? "cold" : "warm", review };
+  }
+  const T0 = Date.now() - (resumeAt ? 60000 : 0);            // a resumed order already took its time
+  let acts = 0;                                              // taps and keys by a real hand: lets the server tell a fast person (autofill) from a robot
+  ["pointerdown", "keydown", "input"].forEach(ev => addEventListener(ev, e => { if (e.isTrusted) acts++; }, true));
+  function payload() {
+    const c = S.channel, pick = S.a.video_pick || (MODE === "cold" ? known.video_id : "");   // cold never asks: it is the video from our email
+    const chanUrl = (c && c.handle ? "https://www.youtube.com/" + c.handle : "") || (SHORT && S.link ? fullLink(S.link) : S.link) || known.channel;
+    const video = pick === "link" ? S.vlink : pick === "team" ? "" : pick ? "https://www.youtube.com/watch?v=" + pick : MODE === "cold" ? known.video : "";
+    const vidTitle = (longs(c).find(v => v.id === pick) || {}).title || "";
+    const t = tier();
+    const sellsL = [].concat(S.a.sells || []).map(v => SELLS[v]).filter(Boolean).join(", ");
+    const span = c => c.last_uploads ? `their last ${c.last_uploads} uploads` : "the last 90 days";   // set = the audit could not read all 90 days
+    const cadence = S.a.cadence || (c && c.long_last_90d != null ? `${c.long_last_90d} long videos in ${span(c)}` : "");
+    const a = {
+      // fields v1 and /your-style/ already send (same names)
+      name: S.first, email: S.email,
+      video: video || chanUrl || known.video,                                     // no video picked: the team picks from the channel
+      timestamp: S.a.moment || (!video ? "No video picked. Our team picks the strongest part of the channel." : ""),
+      channel_url: chanUrl, goal: (S.a.cta || "") + (S.a.cta_detail ? " (" + S.a.cta_detail + ")" : ""), captions: S.a.captions || "", graphics: S.a.graphics || "", brand: S.a.brand || "", reference: S.a.reference || "",
+      sells: sellsL, cadence, need: "Shorts and Reels",
+      phone: S.a.reach || "not given",
+      source: known.source || (MODE === "audit" ? "Missed Money Audit" : MODE === "cold" ? "Email from BEJÚ" : src === "social" ? "Social post" : "SAMPLE quiz"),
+      updates: S.a.updates ? "Yes" : "",
+      cta: S.a.cta || "", cta_detail: S.a.cta_detail || "", style: S.a.style || "", price: PRICE[S.a.price] || "",
+      shorts_now: c && c.shorts_last_90d != null ? `${c.shorts_last_90d} Shorts in ${span(c)}` : "", editor: EDITOR[S.a.editor] || "", timeline: "",
+      form: "sample-quiz-v2", ms: Date.now() - (SHORT ? S.t0 : T0), website: $("#website_url").value,   // bot checks in sample-order (fill time + honeypot)
+      // new in v2 (flat; brief-intake ignores keys it does not know)
+      ...(MODE === "cold" ? { whatsapp_ok: S.a.whatsapp ? "Yes" : "" } : { flow: "short", stage: S.order ? "answers" : "order", order_id: S.oid, acts }),
+      mode: MODE, revenue: REVENUE[S.a.revenue] || "", ig_or_phone: S.a.reach || "", tier: t.tier, review: t.review ? "founder" : "",
+      channel_name: c ? c.name : "", subscribers: c && c.subscribers || "", video_title: vidTitle,
+      sells_keys: [].concat(S.a.sells || []).join(","), revenue_key: S.a.revenue || "",
+      src: src || (MODE === "inbound" ? "ads" : MODE), link: linkIn, video_id: pick && !["team", "link"].includes(pick) ? pick : known.video_id, audit_id: known.audit_id,
+      ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
+    };
+    // the Google Form has no columns for the newer answers: they ride in its "goal" field so the editors still see them
+    const extra = [["Style", a.style], ["Price", a.price], ["Revenue", a.revenue],
+      ["Content", a.editor], ["Tier", a.tier], ["Review", a.review], ["Video", vidTitle], ["Shorts now", a.shorts_now], ["Mode", MODE], ["Audit", a.audit_id], ["WhatsApp", a.whatsapp_ok]]
+      .filter(x => x[1]).map(x => x[0] + ": " + x[1]).join(" · ");
+    const body = new URLSearchParams();
+    Object.keys(ENTRY).forEach(k => { const v = k === "goal" ? [a.goal, extra].filter(Boolean).join(" · ") : a[k]; if (v) body.append(ENTRY[k], v); });
+    return { a, body };
+  }
+
+  // ---------- submit ----------
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+  const post = (url, b) => fetch(url, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: b });
+  const AGAIN = "That didn't go through just now. Your answers are still here.";
+  // The answer of our own server counts. The copies for the CRM and the Google Form go out next to it, once per order: a second one would be a
+  // second row. No answer, or "not stored": one more tap sends the same order again. After the second time the copy in the Google Form is
+  // enough: the team has the request ("form"), but the server knows no order that later answers could belong to.
+  let copies = {};                                             // the copies on their way or through, so a quick second tap sends none twice
+  async function sendOrder(a, body) {
+    const b = JSON.stringify(a), key = JSON.stringify([S.first, S.email, S.link, S.vlink, S.a]);
+    if (S.copy !== key) { S.copy = key; S.gone = {}; S.missed = 0; copies = {}; }         // they changed something: the copies go out again
+    const mine = copies, copy = (n, send) => mine[n] = mine[n] || (S.gone[n] ? Promise.resolve() : send().then(() => { if (mine === copies) { S.gone[n] = 1; save(); } }));
+    const crm = copy("crm", () => post(INTAKE, b).then(r => { if (!r.ok) throw new Error("crm"); })), form = copy("form", () => timeout(fetch(FORM, { method: "POST", mode: "no-cors", keepalive: true, body }), 15000));
+    crm.catch(() => delete mine.crm); form.catch(() => delete mine.form);
+    try {
+      const r = await timeout(post(ORDER_FN, JSON.stringify({ ...a, cid: window.bejuCid && window.bejuCid() })), 12000); if (!r.ok) throw new Error("order");
+      return (await r.json().catch(() => ({}))).case === "again" ? "again" : "";
+    } catch (e) {
+      S.missed++; save(); if (S.missed < 2) throw e;
+      await form; return "form";
+    }
+  }
+  async function submit() {
+    if (sending) return;
+    if ($("#website_url").value) return;                                      // bot trap
+    const btn = $(`[data-s="${cur}"] [data-next]`), errEl = $(`[data-s="${cur}"] .err`);
+    if (navigator.onLine === false) { errEl.textContent = "You're offline. Your answers are saved here. Reconnect, then tap the button again."; return; }
+    const { a, body } = payload();
+    sending = true; btn.disabled = true; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>Placing your order`; errEl.textContent = "";
+    let how = "";
+    try {
+      if (TEST) {
+        window.__samplePayload = { intake: a, googleForm: Object.fromEntries(body) };
+        console.log("[sample-quiz TEST] nothing posted. Would send:", JSON.stringify(window.__samplePayload));
+        await new Promise((res, rej) => setTimeout(() => QS.has("fail") ? rej(new Error("test")) : res(), 500));
+      } else {
+        how = await sendOrder(a, body);
+      }
+      submitted = true; store.set({ done: true, at: Date.now() });
+      T("sample_submit", { email: a.email, ...aid() });
+      doneScreen(a, how);
+      sending = false; S.hist = []; show("done", { push: false });
+    } catch (_) {
+      sending = false; btn.disabled = false; btn.textContent = "Try again";
+      errEl.textContent = AGAIN + " Please tap Try again.";
+    }
+  }
+  // how: "again" = this person sent the form before, "form" = only the Google Form has it; both: no promise that we make it now, no later questions
+  function doneScreen(a, how = "") {
+    const f = cap1((a.name || "").split(/\s+/)[0] || "");
+    $("#h-done").textContent = f ? `You're in, ${f}. We're making your Short now.` : "You're in. We're making your Short now.";
+    $("#doneLede").innerHTML = MODE === "cold"
+      ? "Your editor has your notes now. Your Short reaches <b>" + esc(a.email) + "</b> as soon as it's ready."
+      : a.review ? "Our team looks at every request, then writes to <b>" + esc(a.email) + "</b>."
+      : "We send it to <b>" + esc(a.email) + "</b> as soon as it's ready.";
+    if (a.review || how) { $("#h-done").textContent = f ? `Thank you, ${f}. Your request is in.` : "Your request is in."; $("#doneNext").hidden = true; }
+    if (how === "again") $("#h-done").textContent = f ? `Thank you, ${f}.` : "Thank you.";
+    if (how) $("#doneLede").innerHTML = (how === "again" ? "Your request is already with us, and we answer by email to <b>" : "Our team has it and answers by email to <b>") + esc(a.email) + "</b>."
+      + (Date.now() > Date.UTC(2026, 11, 24, 10) && Date.now() < Date.UTC(2026, 11, 28, 5) ? " Over Christmas our answer can take until Tuesday, 29 December." : "");   // 24 Dec 12:00 to 28 Dec 7:00 Vilnius
+    const cal = new URLSearchParams({ name: a.name, email: a.email, notes: "First Short order" });
+    const btn = $("#calBtn"); btn.href = CAL + "?" + cal;
+    btn.addEventListener("click", () => T("book_click", { email: a.email, ...aid() }), { once: true });
+    if (a.tier === "hot") { btn.classList.remove("ghost"); $("#doneNext").before($("#callBox")); }   // hot: the call offer comes first
+  }
+
+  // ---------- the one-screen form (everyone except cold-email links) ----------
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const fullLink = v => /^@[\w.-]{2,}$/.test(v) ? "https://www.youtube.com/" + v : /^https?:\/\//i.test(v) ? v : "https://" + v;
+  const pullLink = v => { v = String(v).trim(); const at = v.match(/^(?:[^/.@]*[\s:(])?@*(@[\p{L}\p{M}\p{N}_.-]{2,})/u); return (v.match(/https?:\/\/\S+/i) || [at ? at[1] : v])[0]; };      // phones share "Watch this: https://…", people type "IG @anna"
+  // "@anna" or "anna" says who, not where: the first step asks. Without the @, a word with a dot (anna.com, anna.coach) is a website and stays a link
+  const NO_NAME = /^(youtube|instagram|tiktok|spotify|podcast|none)$|^[^a-z]*$/i;
+  const nameOf = v => { const n = v.replace(/^@|\.+$/g, ""); return /^[\p{L}\p{M}\p{N}_.-]{2,30}$/u.test(n) && (v[0] === "@" || n.length > 2 && !n.includes(".") && !NO_NAME.test(n)) ? n : ""; };
+  const NO_LINK = "Type your @name, or paste a link.";
+  function linkProblem(v) {
+    if (!v) return NO_LINK;
+    let u; try { u = new URL(fullLink(v)); } catch (_) {}
+    if (!u || u.username || !/\.[^.\d]{2,}$/.test(u.hostname)) return NO_LINK;
+    if (/(^|\.)(youtube|instagram|spotify|tiktok)\.com$/.test(u.hostname) && u.pathname === "/") return "Add your name after the slash, like youtube.com/@yourname.";
+    return "";
+  }
+  const newId = () => self.crypto && crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");   // long and random: who knows it can add answers
+  const chan = $("#oChan"), oFirst = $("#oFirst"), oEmail = $("#oEmail"), go = $("#oGo"), GO_HTML = go.innerHTML, linkGo = $("#linkGo"), LINK_HTML = linkGo.innerHTML;
+
+  function paintStat() {
+    const el = $("#oStat"), v = pullLink(chan.value), name = nameOf(v), on = probe && !name && probe.link === fullLink(v) ? probe : null, st = on ? on.state : "";
+    if (!name) ask("");
+    el.className = "stat" + (st === "ok" ? " ok" : st === "none" && document.activeElement !== chan ? " bad" : "");
+    if (st === "run") el.innerHTML = `<i class="spin" aria-hidden="true"></i><span>Checking your channel</span>`;
+    else if (st === "ok") {
+      const c = on.channel;
+      el.innerHTML = (c.avatar ? `<img src="${esc(c.avatar)}" alt="" width="20" height="20" referrerpolicy="no-referrer">` : "") + `<span>${esc(c.name)}${c.subscribers ? " · " + short(c.subscribers) + " subscribers" : ""}</span>` +
+        `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8.6 3.2 3.2L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    } else if (el.classList.contains("bad")) el.innerHTML = "<span>We can't find this channel. Is the link right?</span>";
+    else el.innerHTML = `<span>${st === "down" ? "Got it. Our team will open your channel." : "YouTube, podcast or Instagram"}</span>`;
+  }
+  // runs in the background; the visitor goes on typing
+  function checkChannel() {
+    const v = pullLink(chan.value); if (!looksYt(v) || nameOf(v) || linkProblem(v)) return null;      // a bare name waits for the tap on YouTube
+    const link = fullLink(v);
+    if (probe && probe.link === link && probe.state !== "down") return probe;
+    const me = probe = { link, state: "run", channel: null };
+    paintStat();
+    me.p = call({ action: "channel", link }, 20000).then(d => { me.channel = d.channel || null; me.state = d.channel ? "ok" : "down"; }, e => { me.state = e.message === "not_found" ? "none" : "down"; })
+      .then(() => { if (probe !== me) return; if (me.channel) { S.channel = me.channel; S.chanOf = me.link; save(); if (S.order) lateChannel(); } paintStat(); if (S.order) return; if (me.state === "none" && !["link", null].includes(cur)) wrongLink(); else if (cur === "video") renderVideo(); });
+    return me;
+  }
+  // the answer came after the order went out: send the channel along, and offer their videos
+  function lateChannel() { saveAnswers(); if (cur === "video" && !S.a.video_pick) renderVideo(); }
+
+  const step = (name, key = name) => { if (stepsSent.has(key)) return; stepsSent.add(key); lastStep = name; T("sample_step", { step: name, ...who(), ...aid() }); };
+  const stepsSent = new Set();
+  function readOne() {
+    S.link = pullLink(chan.value).slice(0, 500);
+    if (S.channel && S.chanOf !== fullLink(S.link)) S.channel = null;
+    S.first = oFirst.value.trim().slice(0, 60); S.email = oEmail.value.trim().slice(0, 120); save();
+  }
+  const goodEmail = e => EMAIL.test(e) && !/[,;:()<>"]/.test(e);
+  const oneErr = (id, el, m) => { $(id).textContent = m; if (el) m ? el.setAttribute("aria-invalid", "true") : el.removeAttribute("aria-invalid"); return !m; };
+
+  // they pasted one video instead of the channel: that's the one, and we don't ask again (a channel's /shorts tab is not a video)
+  function setVideo() {
+    const id = ytId(S.link), one = !!id || (!looksYt(S.link) && isVideoUrl(S.link)), full = fullLink(S.link);
+    if (one) { S.a.video_pick = id || "link"; S.vlink = id ? "" : full; } else if (S.oneVideo || (S.picksOf && S.picksOf !== full)) { S.a.video_pick = ""; S.vlink = ""; }
+    S.oneVideo = one; S.picksOf = full;
+  }
+  const NOT_FOUND = "We can't find this channel. Fix the link, or tap the button again to send it as it is.";
+  const notFound = () => { const n = nameOf(pullLink(S.typed || "")); return n ? `We can't find @${n} on YouTube. Pick again, or paste the link.` : NOT_FOUND; };
+  function wrongLink() { sendAnyway = probe.link; S.hist = []; const m = notFound(); show("link", { push: false }); oneErr("#oChanErr", chan, m); }
+  const busyBtn = (b, m) => { b.disabled = true; b.classList.add("busy"); b.innerHTML = `<span class="spin" aria-hidden="true"></span>${m}`; };
+  const freeBtn = (b, html) => { b.disabled = false; b.classList.remove("busy"); b.innerHTML = html; };
+
+  // a bare name: "Where is @anna?" The tap writes the full link into the field, and the step goes on as if they had pasted it
+  const where = $("#where");
+  function ask(n) {
+    where.hidden = !n; $("#oStat").hidden = linkGo.hidden = $("#oTrust").hidden = !!n; if (!n) return;
+    const q = $("#h-where"); q.textContent = `Where is @${n}?`; q.focus({ preventScroll: true });
+    where.classList.add("wait"); setTimeout(() => where.classList.remove("wait"), 800);      // the second half of a slow double tap is no answer
+  }
+  where.addEventListener("click", e => {
+    const b = e.target.closest("button"), n = nameOf(pullLink(chan.value)); if (!b || !n) return;
+    if (/instagram/.test(b.dataset.at) && /[^\w.]/.test(n)) return oneErr("#oChanErr", chan, "That can't be an Instagram name. Check it, or paste the link.");
+    S.typed = chan.value; chan.value = b.dataset.at + n; linkNext(e);
+  });
+  // back on this step after the tap: the name they typed is in the field again, and the question with it
+  function askAgain() {
+    if (!S.typed) return false;
+    chan.value = S.typed; S.typed = ""; readOne(); ask(nameOf(S.link)); return true;
+  }
+  async function linkNext(e) {
+    e.preventDefault(); if (busy || cur !== "link") return;
+    readOne(); const n = nameOf(S.link);
+    if (!oneErr("#oChanErr", chan, n ? "" : linkProblem(S.link))) return chan.focus();
+    if (n) { step("where"); return ask(n); }
+    setVideo(); step("link");
+    const c = checkChannel(); if (c) ask(""); else probe = null;              // not YouTube: a check still running for an older link must not bring its channel along
+    if (c && c.state === "run") { busy = true; busyBtn(linkGo, "Finding your channel"); await Promise.race([c.p, wait(1800)]); busy = false; freeBtn(linkGo, LINK_HTML); }   // most checks end here; the rest goes on behind the next question
+    if (cur !== "link") return;
+    if (c && c.state === "none" && sendAnyway !== c.link) { sendAnyway = c.link; oneErr("#oChanErr", chan, notFound()); return askAgain() || chan.focus(); }
+    save(); show(nextOf("link"));
+  }
+
+  // the last step shows what they chose: their own video or channel, and the style
+  function summary() {
+    const c = S.channel, id = /^[\w-]{11}$/.test(S.a.video_pick || "") ? S.a.video_pick : "", v = longs(c).find(x => x.id === id);
+    const title = v && v.title || (id ? "The video you shared" : S.a.video_pick === "team" && c ? "The best one from " + c.name : c ? c.name : "");
+    $("#sum").hidden = !title;
+    $("#sum").innerHTML = (id ? `<img src="${esc(thumb(id))}" alt="" width="320" height="180">` : c && c.avatar ? `<img class="ava" src="${esc(c.avatar)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : "") +
+      `<div><b>${esc(title)}</b>${S.a.style ? `<small>${esc(S.a.style)}</small>` : ""}</div>`;
+  }
+
+  function bootOne() {
+    if (saved && S.screen !== "link" && nameOf(S.link)) S.link = fullLink(S.link);      // a draft from before the question: "@anna" meant YouTube, and they are past this step
+    if (MODE === "audit" && S.link && S.link !== (saved && saved.s.link) && !linkProblem(S.link)) S.link = fullLink(S.link);      // filled in by the audit: a full link from here on, so nobody is asked again
+    const fr = S.first ? cap1(S.first.split(/\s+/)[0]) : "";
+    if (MODE === "audit" && fr) $("#h-one").textContent = `${fr}, let's make your first Short.`;
+    chan.value = S.link || ""; oFirst.value = S.first || ""; oEmail.value = S.email || "";
+    if (S.channel && S.link) { S.chanOf = fullLink(S.link); probe = { link: S.chanOf, state: "ok", channel: S.channel }; }
+    if (S.link && !S.order) { setVideo(); checkChannel(); }
+    paintStat();
+
+    let typing = 0;
+    chan.addEventListener("input", e => {
+      S.typed = ""; readOne(); oneErr("#oChanErr", chan, ""); ask(""); paintStat();
+      clearTimeout(typing); typing = setTimeout(checkChannel, /paste|replacement/i.test(e.inputType || "") ? 0 : 900);
+    });
+    chan.addEventListener("change", () => { clearTimeout(typing); checkChannel(); });
+    chan.addEventListener("blur", paintStat);
+    $("#linkForm").addEventListener("submit", linkNext);
+    oFirst.addEventListener("input", () => { readOne(); oneErr("#oFirstErr", oFirst, ""); });
+    oEmail.addEventListener("input", () => { readOne(); oneErr("#oEmailErr", oEmail, ""); });
+    oEmail.addEventListener("change", () => { if (goodEmail(S.email)) step("you", "you:" + S.email.toLowerCase()); });   // from here a half-finished order is a lead
+    const start = () => T("sample_start", { ...aid() }, "sample_start");
+    $("#app").addEventListener("input", start); $("#app").addEventListener("click", e => { if (e.target.closest(".opt,button")) start(); });
+    $("#oneForm").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.target === oFirst) { e.preventDefault(); oEmail.focus(); } });
+    $("#oneForm").addEventListener("submit", placeOrder);
+    $("#oCall").addEventListener("click", () => T("book_click", { step: "form", ...who(), ...aid() }));
+    if (S.order) return;
+    $('[data-s="intro"]').classList.remove("on");
+    const f = flow(), at = f.includes(S.screen) && S.link && !linkProblem(S.link) ? S.screen : f[0];      // a refresh stays on its question
+    if (at === f[0]) S.hist = [];
+    show(at, { push: false, quiet: true });
+    if (at === "link" && matchMedia("(hover:hover)").matches && !S.link) chan.focus({ preventScroll: true });
+  }
+
+  async function placeOrder(e) {
+    e.preventDefault(); if (sending || S.order) return;
+    const E = window.bejuEmail; if (E) oEmail.value = E.clean(oEmail.value);
+    readOne(); T("sample_start", { ...aid() }, "sample_start");
+    if (linkProblem(S.link)) { show("link"); return oneErr("#oChanErr", chan, linkProblem(S.link)); }
+    if (![].concat(S.a.sells || []).filter(Boolean).length) { show("sells"); return oneErr("#oSellsErr", null, "Pick the one that fits best."); }
+    const ok = [oneErr("#oFirstErr", oFirst, S.first && !S.first.includes("@") ? "" : "Add your first name."),
+      oneErr("#oEmailErr", oEmail, goodEmail(S.email) ? "" : S.email ? "Check your email. It should look like you@business.com." : "Add your email, so we can send your Short.")];
+    const bad = ok.indexOf(false); if (bad >= 0) return [oFirst, oEmail][bad].focus();
+    if (E && E.ask(oEmail, $("#oEmailErr"), () => $("#oneForm").requestSubmit())) return;      // "Did you mean ann@gmail.com?"
+    const idle = m => { sending = false; freeBtn(go, GO_HTML); if (m) $("#oErr").textContent = m; };
+    if (navigator.onLine === false) return idle("You're offline. Your answers are saved here. Reconnect, then tap the button again.");
+    if ($("#website_url").value) return;                                      // bot trap
+    sending = true; $("#oErr").textContent = "";
+
+    const c = checkChannel();
+    if (c && c.state === "run") { busyBtn(go, "Checking your channel"); await Promise.race([c.p, wait(CHECK_WAIT)]); }
+    if (c && c.state === "none" && sendAnyway !== c.link) { idle(); return wrongLink(); }
+    busyBtn(go, "Sending your request");
+    setVideo(); S.asked = S.hist.slice();
+    S.oid = S.oid || newId(); save();
+    const { a, body } = payload(), key = ansKey(); let how = "";
+    try {
+      if (TEST) await fakePost({ intake: a, googleForm: Object.fromEntries(body) }); else how = await sendOrder(a, body);
+    } catch (_) { return idle(AGAIN + " Please tap the button once more."); }
+    submitted = true; sending = false;
+    S.order = { at: Date.now(), review: a.review, tier: a.tier, how }; S.hist = []; S.screen = flow()[0];
+    T("sample_submit", { email: a.email, ...aid() });
+    if (!how) { window.bejuAd("track", "Lead", S.oid); if (!a.review) window.bejuAd("trackCustom", "GoodFit", S.oid + "-fit"); }   // ads page: no personal data
+    S.sent = key; save(); showSent(a); saveAnswers();                         // the channel check may have ended while the order was on its way
+  }
+  async function fakePost(x) {
+    (window.__sampleSent = window.__sampleSent || []).push(x); console.log("[sample TEST] nothing posted. Would send:", JSON.stringify(x));
+    await wait(500); if (QS.has("fail")) throw new Error("test");
+  }
+
+  // ---------- after the order: the thank-you, then the optional questions; every answer is sent as it is given ----------
+  function showSent(a) {
+    $("#again").hidden = false;
+    submitted = true; a.review = S.order.review;                              // the promise given at the order never changes
+    $("#aStep").before($("#back"));
+    $("#after").append(...AFTER.map(n => $(`[data-s="${n}"]`)), $('[data-s="thanks"]'));
+    $("#after").after($("#callBox"), $("#pbLink").parentElement);
+    $$(".screen.on").forEach(x => x.classList.remove("on", "out")); $("#barRow").hidden = true; $("#stepn").textContent = "";
+    doneScreen(a, S.order.how); document.documentElement.classList.add("sent");
+    $("#after").hidden = !!S.order.how;
+    const at = [...flow(), "thanks"].includes(S.screen) ? S.screen : flow()[0]; cur = null;
+    show(at, { push: false, quiet: true }); window.scrollTo(0, 0);
+    const h = $("#h-done"); h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true });
+  }
+  const readNotes = () => {
+    if (cur === "extras") { S.a.moment = clean($("#moment").value, 120); S.a.cta_detail = clean($("#ctaDetail").value, 200); S.a.brand = clean($("#brand").value, 200); S.a.reference = clean($("#reference").value, 500); }
+    if (cur === "reach") { S.a.reach = clean($("#igph").value, 80); S.a.updates = $("#updates").checked; }
+    if (cur === "video" && S.a.video_pick === "link") S.vlink = clean($("#vlink").value, 500);
+    save();
+  };
+  // the whole set of answers goes out each time (the server keeps the newest), so one lost request loses nothing
+  let ansTimer = 0, ansRun = false, ansTries = 0;
+  const mark = (m, k = "") => {
+    const el = $("#aSaved"); el.textContent = m; el.className = k;
+    $("#thanksHint").textContent = k === "ok" ? "Your answers are with our team. You can close this page." :
+      ansTries >= 5 ? "Your request is in. The extra answers didn't reach us, and that's okay. You can close this page." : "Please keep this page open until it says Saved.";
+  };
+  const ansKey = () => JSON.stringify([Object.entries(S.a).filter(x => x[1]).sort(), S.vlink, S.channel ? S.chanOf : ""]);
+  function saveAnswers() {
+    if (!S.order || S.order.how || ansKey() === S.sent) return;
+    ansTries = 0; mark("Saving"); clearTimeout(ansTimer); ansTimer = setTimeout(sendAnswers, 900);
+  }
+  async function sendAnswers() {
+    clearTimeout(ansTimer); if (ansRun) { ansTimer = setTimeout(sendAnswers, 900); return; }
+    const a = payload().a, key = ansKey(); if (S.order.how || key === S.sent) return;
+    ansRun = true;
+    try {
+      if (TEST) await fakePost({ answers: a });
+      else {
+        const r = await timeout(fetch(ORDER_FN, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(a) }), 12000);
+        if (!r.ok || !(await r.json()).updated) throw new Error("not saved");          // "Saved" only when the server says so
+      }
+      S.sent = key; save(); mark("Saved ✓", "ok");
+    } catch (_) {
+      ansTries++; mark(ansTries < 5 ? "Saving" : ""); if (ansTries < 5) ansTimer = setTimeout(sendAnswers, 8000);   // no error for the person: the order itself is in
+    } finally { ansRun = false; }
+  }
+  function bootAfter() {
+    $("#after").addEventListener("change", e => { if (e.target.matches("input")) { readNotes(); saveAnswers(); } });
+    $('[data-key="revenue"]').addEventListener("click", () => { if (HOT_REV.includes(S.a.revenue)) $("#calBtn").classList.remove("ghost"); });
+    addEventListener("online", () => { if (S.order) sendAnswers(); });
+    const last = () => { if (S.order) { readNotes(); if (!ansRun) sendAnswers(); } };                        // leaving the page mid-sentence
+    addEventListener("pagehide", last); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") last(); });
+    $("#againBtn").addEventListener("click", () => { S.order = null; store.set({ done: true, at: Date.now() }); location.href = location.pathname + (src ? "?src=" + src : ""); });
+  }
+
+
+  // ---------- boot ----------
+  // real example stills (when /sample/style/<key>.webp exists) replace the drawn mock frame; nothing shows until one loads
+  const loadExamples = () => $$(".fr[data-ex]").forEach(f => { const im = new Image(); im.decoding = "async"; im.alt = f.dataset.alt || "";
+    im.width = 540; im.height = 960; im.onload = () => f.appendChild(im); im.src = f.dataset.ex; f.removeAttribute("data-ex"); });
+  if (SHORT) {
+    S.t0 = S.t0 || Date.now(); bootAfter(); bootOne();
+    if (S.order) { showSent(payload().a); saveAnswers(); }
+  } else intro();
+  // ?r= (or aid) without the audit in this browser: read the saved report for the channel
+  if (MODE === "audit" && !S.channel && /^[0-9a-f-]{36}$/.test(known.audit_id)) {
+    if (!S.order) call({ action: "report", id: known.audit_id }, 15000).then(d => { const c = d.report && d.report.channel; if (!c || S.channel || chan.value) return;
+      if (!c.handle) return;
+      chan.value = S.link = "youtube.com/" + c.handle; S.channel = c; S.chanOf = fullLink(S.link); probe = { link: S.chanOf, state: "ok", channel: c }; save(); paintStat(); }).catch(() => {});
+  }
+  // a cold link with a channel: show their channel card and send its details with the order
+  if (MODE === "cold" && !S.channel && known.channel && looksYt(known.channel)) {
+    call({ action: "channel", link: known.channel }, 20000).then(d => { if (d.channel && !S.channel) { S.channel = d.channel; save(); knownCard(); } }).catch(() => {});
+  }
+  if (SHORT) return;
+  S.hist = []; cur = "intro"; chrome();
+  if (resumeAt) $("#startT").textContent = "Pick up where you left off";
+})();
+</script>
+</body>
+</html>
