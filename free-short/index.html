@@ -1069,7 +1069,7 @@ body:has(.screen.link.on) .more{display:block}
       mode: MODE, revenue: REVENUE[S.a.revenue] || "", ig_or_phone: S.a.reach || "", tier: t.tier, review: t.review ? "founder" : "",
       channel_name: c ? c.name : "", subscribers: c && c.subscribers || "", video_title: vidTitle,
       sells_keys: [].concat(S.a.sells || []).join(","), revenue_key: S.a.revenue || "",
-      src: src || (MODE === "inbound" ? "direct" : MODE), link: linkIn, video_id: pick && !["team", "link"].includes(pick) ? pick : known.video_id, audit_id: known.audit_id,
+      src: src || (MODE === "inbound" ? "ads" : MODE), link: linkIn, video_id: pick && !["team", "link"].includes(pick) ? pick : known.video_id, audit_id: known.audit_id,
       ...(() => { const at = window.bejuAttr ? window.bejuAttr() : {}, o = {}; ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (at[k]) o[k] = at[k]; }); return o; })(),
     };
     // the Google Form has no columns for the newer answers: they ride in its "goal" field so the editors still see them
