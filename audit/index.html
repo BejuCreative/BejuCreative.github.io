@@ -1207,7 +1207,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.top ? r.top.low : r.math.low.money, headline_leak: r.headline_leak,
         video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib(), cid: window.bejuCid && window.bejuCid() }, r.id + email);
       const a = await send.first(); silent = !a;                               // null = our server is silent
-      if (silent) send.keep(async x => { if (!x.ok) return; const f = await opened(await x.json().catch(() => ({}))); if (S.report !== r || S.unlocked) return;
+      if (silent) send.keep(async x => { if (!x || !x.ok) { if (S.report === r && !S.unlocked) await refused(x); return; } const f = await opened(await x.json().catch(() => ({}))); if (S.report !== r || S.unlocked) return;
         if (f && cur === "preview" && !busy) return openFull(f); $("#gateWay").hidden = true; $("#gateErr").textContent = "Your report is on its way to your inbox."; });
       else if (a.ok) { saved = true; full = await opened(await a.json().catch(() => ({}))); }
     } catch (_) { /* handled below */ }
@@ -1216,6 +1216,13 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (!full) { $("#gateErr").textContent = saved ? "Your report is on its way to your inbox." : "We couldn't open your report. Please try again, or write to hello@bejucreative.digital."; return; }
     openFull(full);
   });
+  // our server was silent, and the background tries ended without a sign-up. x = its refusal, null = ten tries, none got through. Name, email and button stay, so they can try again
+  async function refused(x) {
+    const d = x ? await x.json().catch(() => ({})) : {}, bad = !!d && d.error === "bad_contact";
+    $("#gateWay").hidden = true;
+    if (bad) { $("#gateErr").textContent = "That email doesn't look right. Check it and try again."; emailIn.setAttribute("aria-invalid", "true"); }
+    else $("#gateErr").innerHTML = `It didn't work this time. Please write to <a href="mailto:hello@bejucreative.digital">hello@bejucreative.digital</a> and we send you the report.`;
+  }
   // the full report from the answer to the sign-up, or read by its id
   async function opened(d) {
     if (d && d.report && !d.report.locked) return d.report;

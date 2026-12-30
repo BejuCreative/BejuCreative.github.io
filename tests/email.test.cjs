@@ -62,8 +62,38 @@ test('playbook: still not saved: it tries again while they read, and at once whe
   await sleep(90000); assert.equal(x.posts.length, 6); assert.match(x.now(), /on its way to your inbox/); assert.equal(x.w.wins.online, undefined);
   assert.equal(new Set(x.posts.map(p => p.body.try_id)).size, 1); assert.ok(x.posts[0].body.try_id);
   const y = await signUp([]); await sleep(400000); assert.equal(y.posts.length, 12);   // two at once, ten in the background, then it stops
+  assert.match(y.now(), /If no email comes, write to hello@bejucreative\.digital/); assert.doesNotMatch(y.now(), /on its way/);
 });
 test('playbook: a corrected address is a new sign-up with its own id, and the first one stops', async () => {
   const x = await signUp(['down', 'down', OK, OK]); x.form.elements.email.value = 'ann@other.com'; await x.form.fire('submit'); await sleep(60000);
   assert.deepEqual(x.posts.map(p => p.body.email), ['ann@coach.com', 'ann@coach.com', 'ann@other.com']); assert.notEqual(x.posts[0].body.try_id, x.posts[2].body.try_id);
+});
+
+// ---------- the audit's email step, with the real page code and the real lm/send.js ----------
+async function gate(answers, { report = null } = {}) {
+  const A = read('audit/index.html', 'utf8'), i = A.indexOf('  const fname = $("#fname")'), j = A.indexOf('  fname.addEventListener("keydown"', i); assert.ok(i > 0 && j > i);
+  const E = {}, $ = q => E[q] ??= Object.assign(el({ value: '', hidden: q === '#gateWay', attrs: {} }), { setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } }), posts = [], shown = [];
+  for (const q of ['#gateErr']) { let h = ''; Object.defineProperty($(q), 'textContent', { get: () => h, set: v => { h = v; } }); Object.defineProperty($(q), 'innerHTML', { get: () => h, set: v => { h = v; } }); }
+  const S = { report: { id: 'r1', top: { low: 5 }, headline_leak: 'x' }, answers: { price: '5k+' }, link: 'youtube.com/@x' };
+  const w = { console, URLSearchParams, JSON, Date: class extends Date { static now() { return performance.now() * FAST; } }, Math, String, Promise, Map, AbortController, setTimeout: (f, ms) => setTimeout(f, ms / FAST), clearTimeout, crypto: { randomUUID: () => 'id' }, addEventListener() {}, removeEventListener() {},
+    $, S, API: 'https://f.test/', busy: false, cur: 'preview', save() {}, attrib: () => ({}), T() {}, aid: () => ({}), mine: () => ({}), renderReport() {}, show: x => shown.push(x), countUp() {}, call: async () => ({ report }), document: doc(),
+    fetch: async (u, o) => { posts.push(JSON.parse(o.body)); const a = answers[posts.length - 1] ?? 'down'; if (a === 'down') throw new TypeError('Failed to fetch'); return { ok: a[0] < 400, status: a[0], json: async () => a[1] }; } };
+  w.window = w.self = w; vm.createContext(w); vm.runInContext(read('lm/send.js', 'utf8'), w); vm.runInContext(A.slice(i, j), w);
+  $('#fname').value = 'Ann'; $('#email').value = 'ann@coach.com'; const send = () => $('#gate').fire('submit'); await send();
+  return { S, posts, shown, send, email: $('#email'), btn: $('#gateBtn'), waiting: () => !$('#gateWay').hidden, says: () => $('#gateErr').textContent };
+}
+const CLOSING = /^It didn't work this time\. Please write to <a href="mailto:hello@bejucreative\.digital">hello@bejucreative\.digital<\/a> and we send you the report\.$/;
+test('audit: ten background tries fail: the waiting line goes, the closing line comes, and another try works with everything still there', async () => {
+  const x = await gate([...Array(12).fill('down'), [200, { ok: true, report: { id: 'r1' } }]]); assert.equal(x.waiting(), true); assert.equal(x.says(), '');
+  await sleep(400000); assert.equal(x.posts.length, 12); assert.equal(x.waiting(), false); assert.match(x.says(), CLOSING); assert.deepEqual(x.shown, []);
+  assert.equal(x.email.value, 'ann@coach.com'); assert.equal(x.btn.disabled, false); assert.deepEqual({ ...x.S.answers }, { price: '5k+' });
+  await x.send(); assert.equal(x.posts.length, 13); assert.equal(x.posts[12].try_id, x.posts[0].try_id); assert.deepEqual(x.shown, ['report']); assert.equal(x.says(), '');
+});
+test('audit: a late refusal: the closing line; about a wrong address: that message, and the field is marked; no more tries', async () => {
+  for (const a of [[400, { error: 'bad_json' }], [403, null], [413, {}]]) { const x = await gate(['down', 'down', a]); assert.equal(x.waiting(), true); await sleep(60000); assert.equal(x.waiting(), false); assert.match(x.says(), CLOSING); assert.equal(x.email.attrs['aria-invalid'], undefined); assert.equal(x.posts.length, 3); }
+  const y = await gate(['down', 'down', [400, { error: 'bad_contact' }]]); await sleep(60000); assert.equal(y.waiting(), false); assert.equal(y.says(), "That email doesn't look right. Check it and try again."); assert.equal(y.email.attrs['aria-invalid'], 'true'); assert.equal(y.posts.length, 3);
+});
+test('audit: a late sign-up still opens the report by itself; a restarted audit hears nothing of the old one', async () => {
+  const x = await gate(['down', 'down', [200, { ok: true, report: { id: 'r1' } }]]); await sleep(60000); assert.deepEqual(x.shown, ['report']);
+  const y = await gate([]); y.S.report = { id: 'r2' }; await sleep(400000); assert.equal(y.says(), '');
 });

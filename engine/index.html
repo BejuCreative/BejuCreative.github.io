@@ -181,7 +181,7 @@ f.addEventListener('submit', async e => {
   if (r) saved(j);
   else {   // our server is silent: the guide opens anyway, and the sign-up goes on in the background
     document.getElementById('mailed').hidden = true; document.getElementById('notMailed').hidden = false;
-    send.keep(async x => { if (x.ok) saved(await x.json().catch(() => ({}))); });
+    send.keep(async x => { if (x && x.ok) saved(await x.json().catch(() => ({}))); });
   }
   f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
 });

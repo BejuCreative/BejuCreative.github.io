@@ -105,7 +105,7 @@
       if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (before ? ". We sent the PDF to this email before. You can also download it here." : sent ? ", and the PDF is on its way to your inbox." : ". Please download the PDF here. If no email comes, write to hello@bejucreative.digital.");
       // still not saved: keep trying while they read, and at once when the connection is back
       if (!sent) send.keep(x => {
-        if (!x.ok) return;
+        if (!x || !x.ok) return;                                 // refused or given up: the line above stays true, it says where to write
         track("lead_submit", { step: form.id });
         if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
       });

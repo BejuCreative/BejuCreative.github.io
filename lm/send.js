@@ -1,7 +1,8 @@
 /* Sending a sign-up when our server is slow or silent (2026-12-30): the guide, the playbook and the audit use it. Stores nothing.
      const s = window.bejuSend(url, data, email);                // email: the same person keeps one try_id on this page, a corrected address is a new one
      const r = await s.first();                                  // the answer, or null: none within 8 s, or our server failed
-     if (!r) s.keep(r => { it went through after all });         // goes on in the background while the page is open, quietly. s.stop() ends it
+     if (!r) s.keep(r => { the end, called once });              // goes on in the background while the page is open, quietly. s.stop() ends it without a word
+     r = the final answer (r.ok: it went through after all, else refused), or null: ten more tries and none got through
    The first call is not cut off after 8 s: a slow server may still be working on it. The next try waits until it has ended.
    Every try of one person carries the same try_id, so the server counts them once. 202 = it still works on an earlier try, so we ask again later. */
 (() => {
@@ -33,7 +34,7 @@
       },
       keep(done) {
         let left = 10;
-        const look = r => { if (over) return; if (!open(r) && r.status !== 429) { stop(); done(r); } else if (left > 0) timer = setTimeout(tick, tries > 2 ? 20000 : 15000); else stop(); };
+        const look = r => { if (over) return; if (!open(r) && r.status !== 429) { stop(); done(r); } else if (left > 0) timer = setTimeout(tick, tries > 2 ? 20000 : 15000); else { stop(); done(null); } };
         tick = () => { if (over || run) return; left--; clearTimeout(timer); go().then(look); };
         addEventListener("online", tick);
         if (run) run.then(look); else timer = setTimeout(tick, 15000);
