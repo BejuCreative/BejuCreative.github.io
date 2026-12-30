@@ -1036,8 +1036,9 @@ html{--lm-base:#0D0E08}
   // The same words for everybody. Nobody who types in an address can see that we know it: ordered before, a client, on hold or on our stop list (manager + HQ, 30 December)
   function doneScreen(a) {
     const f = cap1((a.name || "").split(/\s+/)[0] || "");
-    $("#h-done").textContent = f ? `Thank you, ${f}.` : "Thank you.";
-    $("#doneLede").innerHTML = "Your request is in, and you'll hear from us at <b>" + esc(a.email) + "</b>.";
+    const cold = MODE === "cold";                                             // from our cold email: they said yes already. The link decides, never what we know about the address
+    $("#h-done").textContent = cold ? `You're in${f ? ", " + f : ""}. We're making your Short now.` : f ? `Thank you, ${f}.` : "Thank you.";
+    $("#doneLede").innerHTML = (cold ? "You'll hear from us at <b>" : "Your request is in, and you'll hear from us at <b>") + esc(a.email) + "</b>.";
     const cal = new URLSearchParams({ name: a.name, email: a.email, notes: "First Short order" });
     const btn = $("#calBtn"); btn.href = CAL + "?" + cal;
     btn.addEventListener("click", () => T("book_click", { email: a.email, ...aid() }), { once: true });
