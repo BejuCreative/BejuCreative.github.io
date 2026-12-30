@@ -2,3 +2,5 @@
 _notes/
 _t/
 crm/tests/
+
+*.md
