@@ -7,13 +7,13 @@
    Every try of one person carries the same try_id, so the server counts them once. 202 = it still works on an earlier try, so we ask again later. */
 (() => {
   "use strict";
-  const SHOW = 8000, GIVE_UP = 30000, ids = new Map(), uses = new Map();
+  const SHOW = 8000, GIVE_UP = 30000, ids = new Map();
   const newId = () => self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 12);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const open = r => !r || r.status >= 500 || r.status === 202;            // no final answer yet
   window.bejuSend = (url, data, who) => {
     const k = String(who || "").trim().toLowerCase(); if (!ids.has(k)) ids.set(k, newId());
-    const id = ids.get(k), before = uses.get(id) || 0, body = JSON.stringify({ ...data, try_id: id }); uses.set(id, before + 1);
+    const id = ids.get(k), body = JSON.stringify({ ...data, try_id: id });
     let run = null, tries = 0, timer = 0, tick = null, over = false;
     async function post() {
       const ac = new AbortController(), t = setTimeout(() => ac.abort(), GIVE_UP); tries++;
@@ -25,7 +25,6 @@
     const stop = () => { over = true; clearTimeout(timer); if (tick) removeEventListener("online", tick); };
     return {
       stop,
-      again: () => before > 0 || tries > 1,                               // was there a try before this answer?
       async first() {
         const t0 = Date.now(), late = wait(SHOW).then(() => "late");
         let r = await Promise.race([go(), late]);

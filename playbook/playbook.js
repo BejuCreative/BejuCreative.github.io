@@ -90,8 +90,6 @@
             consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, cid: window.bejuCid(), ...(live ? {} : { test: true }) }, email);
       const r = await send.first();                              // null = our server is silent: the playbook opens anyway, nothing is lost for the reader
       const ok = !r || r.status !== 400, sent = !!r && r.ok;
-      // repeat = they signed up before, so no new email goes out. After a try that failed it only means that the first one came through
-      const before = sent && !send.again() && (await r.json().catch(() => ({}))).repeat === true;
       form.classList.remove("busy"); btn.removeAttribute("aria-busy"); btn.innerHTML = label;
       if (!ok) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
       ls.set({ unlocked: true, first: first.slice(0, 40), at: new Date().toISOString() });
@@ -102,17 +100,19 @@
       const call = sent && document.querySelector('[data-cta="call"]');
       if (call) { const u = new URL(call.href); u.searchParams.set("name", first); u.searchParams.set("email", email); call.href = u; }
       const line = document.getElementById("welcomeLine");
-      if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (before ? ". We sent the PDF to this email before. You can also download it here." : sent ? ", and the PDF is on its way to your inbox." : ". Please download the PDF here. If no email comes, write to hello@bejucreative.digital.");
+      // the same words for everybody whose sign-up went through: no promise of an email, because somebody on hold, on our stop list or here for the second time gets none, and the page never shows that
+      const thanks = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and you can download the PDF here.`;
+      if (line) line.textContent = sent ? thanks : `Thanks, ${first.slice(0, 40)}. The full playbook is open. Please download the PDF here. If no email comes, write to hello@bejucreative.digital.`;
       // still not saved: keep trying while they read, and at once when the connection is back
       if (!sent) send.keep(x => {
         if (!x || !x.ok) return;                                 // refused or given up: the line above stays true, it says where to write
         track("lead_submit", { step: form.id });
-        if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
+        if (line) line.textContent = thanks;
       });
       const target = document.getElementById(fromCover ? "start" : want);
       if (target) {
         const h = target.querySelector("h2");
-        if (h && line && (!sent || before)) h.after(line, ...document.querySelectorAll(".welcome [data-pdf]"));      // no email comes: the line that says so and the PDF link stand where they land, not up on the cover
+        if (h && line) h.after(line, ...document.querySelectorAll(".welcome [data-pdf]"));      // the line and the PDF link right below it stand where they land, not up on the cover
         target.scrollIntoView({ block: "start" }); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
       }
     });

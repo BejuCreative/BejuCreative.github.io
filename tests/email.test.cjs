@@ -43,26 +43,27 @@ async function signUp(answers, { email = 'ann@coach.com', helper = true, sender 
   return { w, now: () => line.textContent, posts, line: line.textContent, err: err.textContent, form, box: err, tap: async i => { await err.previousElementSibling.kids[1].kids[i].fire('click'); await new Promise(r => setTimeout(r, 30)); return line.textContent; } };
 }
 const OK = [200, { ok: true }];
-test('playbook: a normal sign-up: one request that survives leaving the page', async () => { const x = await signUp([OK]); assert.equal(x.posts.length, 1); assert.equal(x.posts[0].keepalive, true); assert.match(x.line, /on its way to your inbox/); });
-test('playbook: signed up before: no promise of an email', async () => { const x = await signUp([[200, { ok: true, repeat: true }]]); assert.match(x.line, /We sent the PDF to this email before/); assert.doesNotMatch(x.line, /on its way/); });
-for (const first of ['down', [503, {}]]) test(`playbook: first try ${first}: a second one by itself`, async () => { const x = await signUp([first, OK]); assert.equal(x.posts.length, 2); assert.match(x.line, /on its way/); });
-test('playbook: the first try came through but its answer got lost: the second one says repeat, the email is on its way', async () => { const x = await signUp(['down', [200, { ok: true, repeat: true }]]); assert.match(x.line, /on its way/); });
+// manager + HQ, 30 December: no promise of an email, and the same words for all, so nobody on hold or on the stop list can see it
+const THANKS = /^Thanks, Ann\. The full playbook is open, and you can download the PDF here\.$/;
+test('playbook: a normal sign-up: one request that survives leaving the page', async () => { const x = await signUp([OK]); assert.equal(x.posts.length, 1); assert.equal(x.posts[0].keepalive, true); assert.match(x.line, THANKS); });
+test('playbook: signed up before, on hold or on the stop list: the same words as for everybody', async () => { for (const a of [{ ok: true, repeat: true }, { ok: true, pdf: '/x.pdf' }]) assert.match((await signUp([[200, a]])).line, THANKS); assert.doesNotMatch(read('playbook/playbook.js', 'utf8'), /on its way|your inbox|sent the PDF/); });
+for (const first of ['down', [503, {}]]) test(`playbook: first try ${first}: a second one by itself`, async () => { const x = await signUp([first, OK]); assert.equal(x.posts.length, 2); assert.match(x.line, THANKS); });
 test('playbook: refused (400) or too many (429): no second try', async () => { for (const s of [400, 429]) assert.equal((await signUp([[s, {}]])).posts.length, 1); });
 test('playbook: our server is silent: it opens after 8 s, without a promise, and says where to write', async () => {
   const t0 = performance.now(), x = await signUp([[200, { ok: true }, 200000]]), s = (performance.now() - t0) * FAST / 1000; assert.ok(s >= 7.9 && s < 14, s); assert.equal(x.posts.length, 1);
-  assert.match(x.line, /Please download the PDF here\. If no email comes, write to hello@bejucreative\.digital\./); assert.doesNotMatch(x.line, /on its way/);
+  assert.match(x.line, /Please download the PDF here\. If no email comes, write to hello@bejucreative\.digital\./); assert.doesNotMatch(x.line, THANKS);
 });
-test('playbook: the answer comes after 12 s: no second try, and the line says that the email is on its way', async () => { const x = await signUp([[200, { ok: true }, 12000]]); assert.doesNotMatch(x.line, /on its way/); await sleep(16000); assert.match(x.now(), /on its way/); await sleep(40000); assert.equal(x.posts.length, 1); });
-test('playbook: a typo: nothing is sent before the tap, then the corrected address', async () => { const x = await signUp([OK], { email: 'ann@gmial.com,' }); assert.equal(x.posts.length, 0); assert.match(await x.tap(0), /on its way/); assert.equal(x.posts[0].body.email, 'ann@gmail.com'); });
+test('playbook: the answer comes after 12 s: no second try, and the line is the one for everybody', async () => { const x = await signUp([[200, { ok: true }, 12000]]); assert.match(x.line, /If no email comes/); await sleep(16000); assert.match(x.now(), THANKS); await sleep(40000); assert.equal(x.posts.length, 1); });
+test('playbook: a typo: nothing is sent before the tap, then the corrected address', async () => { const x = await signUp([OK], { email: 'ann@gmial.com,' }); assert.equal(x.posts.length, 0); assert.match(await x.tap(0), THANKS); assert.equal(x.posts[0].body.email, 'ann@gmail.com'); });
 test('playbook: the helper file did not load: the form works', async () => { assert.equal((await signUp([OK], { helper: false })).posts.length, 1); });
 test('playbook: the sender did not load: it says so, and the button works again', async () => { const x = await signUp([OK], { sender: false }); assert.equal(x.posts.length, 0); assert.match(x.err, /refresh the page/); });
 test('playbook: still not saved: it tries again while they read, and at once when the connection is back; saved once, then it stops', async () => {
-  const x = await signUp(['down', 'down', [503, {}], [202, { ok: true }], [429, {}], OK, OK]); assert.equal(x.posts.length, 2); await sleep(17000); assert.equal(x.posts.length, 3); assert.doesNotMatch(x.now(), /on its way/);
+  const x = await signUp(['down', 'down', [503, {}], [202, { ok: true }], [429, {}], OK, OK]); assert.equal(x.posts.length, 2); await sleep(17000); assert.equal(x.posts.length, 3); assert.match(x.now(), /If no email comes/);
   await x.w.wins.online(); await x.w.wins.online(); await x.w.wins.online(); await sleep(400); assert.ok(x.posts.length >= 4);
-  await sleep(90000); assert.equal(x.posts.length, 6); assert.match(x.now(), /on its way to your inbox/); assert.equal(x.w.wins.online, undefined);
+  await sleep(90000); assert.equal(x.posts.length, 6); assert.match(x.now(), THANKS); assert.equal(x.w.wins.online, undefined);
   assert.equal(new Set(x.posts.map(p => p.body.try_id)).size, 1); assert.ok(x.posts[0].body.try_id);
   const y = await signUp([]); await sleep(400000); assert.equal(y.posts.length, 12);   // two at once, ten in the background, then it stops
-  assert.match(y.now(), /If no email comes, write to hello@bejucreative\.digital/); assert.doesNotMatch(y.now(), /on its way/);
+  assert.match(y.now(), /If no email comes, write to hello@bejucreative\.digital/); assert.doesNotMatch(y.now(), THANKS);
 });
 test('playbook: a corrected address is a new sign-up with its own id, and the first one stops', async () => {
   const x = await signUp(['down', 'down', OK, OK]); x.form.elements.email.value = 'ann@other.com'; await x.form.fire('submit'); await sleep(60000);
