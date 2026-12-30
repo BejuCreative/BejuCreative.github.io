@@ -168,7 +168,8 @@ f.addEventListener('submit', async e => {
     website_url: bot, v, src, cid: window.bejuCid && window.bejuCid() }, email);
   const r = await send.first(), j = r ? await r.json().catch(() => ({})) : {};
   go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide';
-  if (r && !(r.ok && j.ok)) { say(j.error === 'email' ? 'That email looks wrong. Please check it.' : j.error === 'slow' ? 'Too many tries. Please wait a few minutes.' : 'Something went wrong. Please try again, or email hello@bejucreative.digital.'); return; }
+  const full = !!r && r.status === 429;   // too many from one address (a film, one phone network): nothing is wrong with this visitor. The guide opens, and the page tries again by itself, like on /playbook/
+  if (r && !full && !(r.ok && j.ok)) { say(j.error === 'email' ? 'That email looks wrong. Please check it.' : 'Something went wrong. Please try again, or email hello@bejucreative.digital.'); return; }
   // saved: count it. The same line for everybody and no promise of an email: somebody on hold or on our stop list gets none, and the page never shows that. Like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form went through
   const saved = () => {
     if (!bot) T('lead_submit', { step: 'guide', email });
@@ -176,8 +177,8 @@ f.addEventListener('submit', async e => {
     const book = document.getElementById('book'), cal = new URL(book.href);
     cal.searchParams.set('name', name); cal.searchParams.set('email', email); book.href = cal;
   };
-  if (r) saved();
-  else {   // our server is silent: the guide opens anyway, and the sign-up goes on in the background
+  if (r && !full) saved();
+  else {   // our server is silent, or full: the guide opens anyway, and the sign-up goes on in the background
     document.getElementById('mailed').hidden = true; document.getElementById('notMailed').hidden = false;
     send.keep(x => { if (x && x.ok) saved(); });
   }

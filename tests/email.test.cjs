@@ -102,6 +102,23 @@ test('audit: saved, but the report does not open (at once and late): the words t
   const W = "We couldn't open your report here. If no email comes in a few minutes, write to hello@bejucreative.digital.", x = await gate([[200, { ok: true }]]); assert.equal(x.says(), W); assert.equal(x.waiting(), false);
   const y = await gate(['down', 'down', [200, { ok: true }]]); await sleep(60000); assert.equal(y.says(), W); assert.equal(y.waiting(), false); assert.doesNotMatch(read('audit/index.html', 'utf8'), /on its way to your inbox/);
 });
+// ---------- the guide's form, with the real page code and the real lm/send.js ----------
+async function guide(answers) {
+  const G = read('engine/index.html', 'utf8'), code = [...G.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes("f.addEventListener('submit'")), E = {}, posts = [], events = [];
+  const $ = i => E[i] ??= el({ hidden: ['done', 'notMailed', 'status'].includes(i), href: 'https://cal.com/x', querySelectorAll: () => [], elements: { name: el({ value: 'Ann' }), email: el({ value: 'ann@coach.com' }), website_url: { value: '' } } });
+  const w = { console, URLSearchParams, URL, JSON, Date: class extends Date { static now() { return performance.now() * FAST; } }, Math, String, Promise, Map, AbortController, setTimeout: (f, ms) => setTimeout(f, ms / FAST), clearTimeout, crypto: { randomUUID: () => 'id' }, addEventListener() {}, removeEventListener() {}, scrollTo() {}, encodeURIComponent,
+    location: { search: '' }, document: doc({ getElementById: $ }), bejuTrack: e => events.push(e), fetch: async (u, o) => { posts.push(JSON.parse(o.body)); const a = answers[posts.length - 1] ?? 'down'; if (a === 'down') throw new TypeError('Failed to fetch'); return { ok: a[0] < 400, status: a[0], json: async () => a[1] }; } };
+  w.window = w.self = w; vm.createContext(w); vm.runInContext(read('lm/send.js', 'utf8'), w); vm.runInContext(code, w); await $('f').fire('submit');
+  return { posts, events, open: () => !$('done').hidden && $('f').hidden, late: () => !$('notMailed').hidden && $('mailed').hidden, says: () => $('status').textContent };
+}
+const SLOW = [429, { ok: false, error: 'slow' }], count = x => x.events.filter(e => e === 'lead_submit').length;
+test('guide: "too many" as the very first answer: the guide opens, the page tries again quietly, and the late sign-up counts once', async () => {
+  const x = await guide([SLOW, SLOW, OK]); assert.equal(x.open(), true); assert.equal(x.late(), true); assert.equal(x.says(), ''); assert.equal(count(x), 0); assert.equal(x.posts.length, 1);
+  await sleep(90000); assert.equal(x.posts.length, 3); assert.equal(count(x), 1); assert.equal(x.late(), false); assert.ok(x.posts.every(p => p.try_id === x.posts[0].try_id));
+});
+test('guide: "too many" to the end: ten more tries, then it stops; the guide stays open and nothing is counted', async () => { const x = await guide(Array(30).fill(SLOW)); await sleep(500000); assert.equal(x.posts.length, 11); assert.equal(x.open(), true); assert.equal(count(x), 0); assert.equal(x.says(), ''); });
+test('guide: a wrong address or a refusal still keeps the form open and says so', async () => { for (const [a, t] of [[[400, { error: 'email' }], /email looks wrong/], [[403, {}], /Something went wrong/]]) { const x = await guide([a]); assert.equal(x.open(), false); assert.match(x.says(), t); assert.equal(x.posts.length, 1); } });
+test('guide: a normal sign-up and a silent server: as before', async () => { const x = await guide([OK]); assert.equal(x.open(), true); assert.equal(x.late(), false); assert.equal(count(x), 1); const y = await guide([]); assert.equal(y.open(), true); assert.equal(y.late(), true); assert.equal(count(y), 0); });
 test('guide: after the form the same line for everybody, no promise of an email; the words before the button stay', () => {
   const s = read('engine/index.html', 'utf8'), i = s.indexOf('id="done"'); assert.match(s, /id="mailed">Download the guide below\.<\/p>/); assert.doesNotMatch(s.slice(i), /We also send it|Promotions|on its way/); assert.match(s.slice(0, i), /The guide comes by email, with a few short notes after\. Unsubscribe any time\./);
 });
