@@ -170,16 +170,18 @@ f.addEventListener('submit', async e => {
   go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide';
   if (r && !(r.ok && j.ok)) { say(j.error === 'email' ? 'That email looks wrong. Please check it.' : j.error === 'slow' ? 'Too many tries. Please wait a few minutes.' : 'Something went wrong. Please try again, or email hello@bejucreative.digital.'); return; }
   // saved: count it, and say that the email comes. Like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form went through
-  const saved = () => {
+  // mail: false = saved, but no email goes out now (our database is silent, or the day is full): then we don't promise one
+  const saved = j => {
+    const mail = j.mail !== false;
     if (!bot) T('lead_submit', { step: 'guide', email });
-    document.getElementById('mailed').hidden = false; document.getElementById('notMailed').hidden = true;
+    document.getElementById('mailed').hidden = !mail; document.getElementById('notMailed').hidden = mail;
     const book = document.getElementById('book'), cal = new URL(book.href);
     cal.searchParams.set('name', name); cal.searchParams.set('email', email); book.href = cal;
   };
-  if (r) saved();
+  if (r) saved(j);
   else {   // our server is silent: the guide opens anyway, and the sign-up goes on in the background
     document.getElementById('mailed').hidden = true; document.getElementById('notMailed').hidden = false;
-    send.keep(x => { if (x.ok) saved(); });
+    send.keep(async x => { if (x.ok) saved(await x.json().catch(() => ({}))); });
   }
   f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
 });
