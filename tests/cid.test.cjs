@@ -41,7 +41,8 @@ for (const p of PAGES) {
 test('playbook: the sign-up carries the id, and without one the field is not there', async () => {
   for (const [q, want] of [[`?cid=${CID}`, CID], ['', undefined]]) {
     const form = el({ id: 'gate1', dataset: {}, elements: { first_name: el({ value: 'Ann' }), email: el({ value: 'ann@coach.com' }), website: { value: '' } }, querySelector: s => s === '.consent' ? null : el() });
-    const x = go('playbook', q, { forms: [form] }); await form.listeners.submit({ preventDefault() {} });
+    const x = world('https://bejucreative.digital/playbook/' + q, { forms: [form] }); Object.assign(x.w, { Map, Promise, AbortController, clearTimeout: () => {}, removeEventListener() {}, setTimeout: (f, ms) => ms === 1000 ? setTimeout(f, 0) : 0 });
+    vm.runInContext(read('lm/send.js', 'utf8'), x.w); vm.runInContext(tracker('playbook'), x.w); await form.listeners.submit({ preventDefault() {} });
     assert.equal(x.posts.length, 2);   // the pretend server answers 500, so the page tries once more
     for (const p of x.posts) { assert.match(p.url, /playbook-optin$/); assert.equal(p.body.cid, want); assert.equal('cid' in p.body, !!want); }
   }

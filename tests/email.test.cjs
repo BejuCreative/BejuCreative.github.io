@@ -30,16 +30,17 @@ test('the forms load it and go on without it', () => {
 });
 
 // ---------- the playbook sign-up ----------
-async function signUp(answers, { email = 'ann@coach.com', taps = 1, helper = true } = {}) {
-  const posts = [], line = el(), err = el(), btn = el(), form = el({ id: 'gate1', elements: { first_name: el({ value: 'Ann' }), email: el({ value: email }), website: { value: '' } }, querySelector: s => s === '.err' ? err : s === '.consent' ? null : btn });
-  const w = { console, URLSearchParams, URL, JSON, Date, Math, String, Promise, AbortSignal, performance: { now: () => 9000 }, setTimeout: (f) => setTimeout(f, 0), location: { search: '?test', pathname: '/playbook/', hash: '', hostname: 'bejucreative.digital' }, history: {}, wins: {}, addEventListener(t, f) { w.wins[t] = f; }, removeEventListener(t) { delete w.wins[t]; }, setInterval: f => (w.tick = f, 7), clearInterval: () => { w.tick = null; }, requestAnimationFrame() {}, scrollY: 0, innerHeight: 800,
-    sessionStorage: { getItem: () => null, setItem() {} }, localStorage: { getItem: () => null, setItem() {} }, navigator: {}, crypto: { randomUUID: () => 'sid' },
+const FAST = 200, sleep = ms => new Promise(r => setTimeout(r, ms / FAST));   // the page's clock runs 200 times faster here: 8 s are 40 ms
+async function signUp(answers, { email = 'ann@coach.com', helper = true, sender = true } = {}) {
+  let n = 0; const posts = [], line = el(), err = el(), btn = el(), form = el({ id: 'gate1', elements: { first_name: el({ value: 'Ann' }), email: el({ value: email }), website: { value: '' } }, querySelector: s => s === '.err' ? err : s === '.consent' ? null : btn });
+  const w = { console, URLSearchParams, URL, JSON, Date: class extends Date { static now() { return performance.now() * FAST; } }, Math, String, Promise, Map, AbortController, performance: { now: () => 9000 }, setTimeout: (f, ms) => setTimeout(f, ms / FAST), clearTimeout, location: { search: '?test', pathname: '/playbook/', hash: '', hostname: 'bejucreative.digital' }, history: {}, wins: {}, addEventListener(t, f) { w.wins[t] = f; }, removeEventListener(t) { delete w.wins[t]; }, requestAnimationFrame() {}, scrollY: 0, innerHeight: 800,
+    sessionStorage: { getItem: () => null, setItem() {} }, localStorage: { getItem: () => null, setItem() {} }, navigator: {}, crypto: { randomUUID: () => 'id' + ++n },
     document: doc({ referrer: '', documentElement: el({ scrollHeight: 900 }), addEventListener() {}, getElementById: i => i === 'welcomeLine' ? line : null, querySelector: () => null, querySelectorAll: s => s === 'form.gate' ? [form] : [] }),
-    fetch: async (u, o) => { posts.push({ ...o, body: JSON.parse(o.body) }); const a = answers[posts.length - 1] ?? 'down'; if (a === 'down') throw new TypeError('Failed to fetch'); return { ok: a[0] < 400, status: a[0], json: async () => a[1] }; } };
-  w.window = w.self = w; vm.createContext(w); if (helper) vm.runInContext(read('lm/email.js', 'utf8'), w); vm.runInContext(read('playbook/playbook.js', 'utf8'), w);
+    fetch: async (u, o) => { posts.push({ ...o, body: JSON.parse(o.body) }); const a = answers[posts.length - 1] ?? 'down'; if (a === 'down') throw new TypeError('Failed to fetch'); if (a[2]) await sleep(a[2]); return { ok: a[0] < 400, status: a[0], json: async () => a[1] }; } };
+  w.window = w.self = w; vm.createContext(w); if (helper) vm.runInContext(read('lm/email.js', 'utf8'), w); if (sender) vm.runInContext(read('lm/send.js', 'utf8'), w); vm.runInContext(read('playbook/playbook.js', 'utf8'), w);
   btn.on.click = [() => form.fire('submit')]; btn.click = () => form.fire('submit');
-  for (let i = 0; i < taps; i++) await form.fire('submit');
-  return { w, now: () => line.textContent, posts, line: line.textContent, err: err.textContent, form, box: err, tap: async i => { await err.previousElementSibling.kids[1].kids[i].fire('click'); await new Promise(r => setTimeout(r, 20)); return line.textContent; } };
+  await form.fire('submit');
+  return { w, now: () => line.textContent, posts, line: line.textContent, err: err.textContent, form, box: err, tap: async i => { await err.previousElementSibling.kids[1].kids[i].fire('click'); await new Promise(r => setTimeout(r, 30)); return line.textContent; } };
 }
 const OK = [200, { ok: true }];
 test('playbook: a normal sign-up: one request that survives leaving the page', async () => { const x = await signUp([OK]); assert.equal(x.posts.length, 1); assert.equal(x.posts[0].keepalive, true); assert.match(x.line, /on its way to your inbox/); });
@@ -47,11 +48,22 @@ test('playbook: signed up before: no promise of an email', async () => { const x
 for (const first of ['down', [503, {}]]) test(`playbook: first try ${first}: a second one by itself`, async () => { const x = await signUp([first, OK]); assert.equal(x.posts.length, 2); assert.match(x.line, /on its way/); });
 test('playbook: the first try came through but its answer got lost: the second one says repeat, the email is on its way', async () => { const x = await signUp(['down', [200, { ok: true, repeat: true }]]); assert.match(x.line, /on its way/); });
 test('playbook: refused (400) or too many (429): no second try', async () => { for (const s of [400, 429]) assert.equal((await signUp([[s, {}]])).posts.length, 1); });
-test('playbook: nothing works: asks for one more tap, then opens and says that no email went out', async () => { const x = await signUp([]); assert.equal(x.posts.length, 2); assert.equal(x.line, ''); assert.match(x.err, /tap once more/); const y = await signUp([], { taps: 2 }); assert.equal(y.posts.length, 4); assert.match(y.line, /didn't go out/); });
+test('playbook: our server is silent: it opens after 8 s, without a promise, and says where to write', async () => {
+  const t0 = performance.now(), x = await signUp([[200, { ok: true }, 200000]]), s = (performance.now() - t0) * FAST / 1000; assert.ok(s >= 7.9 && s < 14, s); assert.equal(x.posts.length, 1);
+  assert.match(x.line, /Please download the PDF here\. If no email comes, write to hello@bejucreative\.digital\./); assert.doesNotMatch(x.line, /on its way/);
+});
+test('playbook: the answer comes after 12 s: no second try, and the line says that the email is on its way', async () => { const x = await signUp([[200, { ok: true }, 12000]]); assert.doesNotMatch(x.line, /on its way/); await sleep(16000); assert.match(x.now(), /on its way/); await sleep(40000); assert.equal(x.posts.length, 1); });
 test('playbook: a typo: nothing is sent before the tap, then the corrected address', async () => { const x = await signUp([OK], { email: 'ann@gmial.com,' }); assert.equal(x.posts.length, 0); assert.match(await x.tap(0), /on its way/); assert.equal(x.posts[0].body.email, 'ann@gmail.com'); });
 test('playbook: the helper file did not load: the form works', async () => { assert.equal((await signUp([OK], { helper: false })).posts.length, 1); });
+test('playbook: the sender did not load: it says so, and the button works again', async () => { const x = await signUp([OK], { sender: false }); assert.equal(x.posts.length, 0); assert.match(x.err, /refresh the page/); });
 test('playbook: still not saved: it tries again while they read, and at once when the connection is back; saved once, then it stops', async () => {
-  const x = await signUp(['down', 'down', 'down', 'down', 'down', [503, {}], OK, OK], { taps: 2 }); await x.w.tick(); await x.w.tick(); assert.equal(x.posts.length, 6); assert.match(x.now(), /didn't go out/);
-  await x.w.wins.online(); assert.equal(x.posts.length, 7); assert.match(x.now(), /on its way to your inbox/); assert.deepEqual([x.w.tick, x.w.wins.online], [null, undefined]);
-  const y = await signUp([], { taps: 2 }); for (let i = 0; i < 40; i++) await y.w.tick(); assert.equal(y.posts.length, 34);
+  const x = await signUp(['down', 'down', [503, {}], [202, { ok: true }], [429, {}], OK, OK]); assert.equal(x.posts.length, 2); await sleep(17000); assert.equal(x.posts.length, 3); assert.doesNotMatch(x.now(), /on its way/);
+  await x.w.wins.online(); await x.w.wins.online(); await x.w.wins.online(); await sleep(400); assert.ok(x.posts.length >= 4);
+  await sleep(90000); assert.equal(x.posts.length, 6); assert.match(x.now(), /on its way to your inbox/); assert.equal(x.w.wins.online, undefined);
+  assert.equal(new Set(x.posts.map(p => p.body.try_id)).size, 1); assert.ok(x.posts[0].body.try_id);
+  const y = await signUp([]); await sleep(400000); assert.equal(y.posts.length, 12);   // two at once, ten in the background, then it stops
+});
+test('playbook: a corrected address is a new sign-up with its own id, and the first one stops', async () => {
+  const x = await signUp(['down', 'down', OK, OK]); x.form.elements.email.value = 'ann@other.com'; await x.form.fire('submit'); await sleep(60000);
+  assert.deepEqual(x.posts.map(p => p.body.email), ['ann@coach.com', 'ann@coach.com', 'ann@other.com']); assert.notEqual(x.posts[0].body.try_id, x.posts[2].body.try_id);
 });

@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/lm/lm.css">
 <script src="/lm/lm.js" defer></script>
 <script src="/lm/email.js" defer></script>
+<script src="/lm/send.js" defer></script>
 <style>
 /* Missed Money Audit v7 PREVIEW (12-21): v6 logic, data paths, events, gate and copy, restyled with the shared
    lead-magnet system in /lm/lm.css. Questions sit on one frosted panel over the olive gradient; the preview and the
@@ -200,6 +201,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
 .gate>p:not([class]){margin-top:8px;color:var(--muted);font-size:16px}
 .gate .field{margin-top:16px;gap:8px}
 .gate .lm-btn{margin-top:24px}
+.gate-way{margin-top:10px;padding:14px 16px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--warn)}.gate-way[hidden]{display:none}.gate-way p{font-size:16px;line-height:1.5}.gate-way p+p{margin-top:8px}.gate-way a{text-decoration:underline;overflow-wrap:anywhere}
 .toc{list-style:none;padding:0;margin:16px 0 0;border-top:1px solid var(--hair)}
 .toc li{padding:12px 0;border-bottom:1px solid var(--hair);font-size:15px;color:var(--body)}
 
@@ -420,7 +422,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     <p class="hint" id="linkHint">Your channel, or any video link.</p>
     <div class="field" id="linkWrap"><label for="link" id="linkLabel">YouTube link</label>
       <input class="lm-input" id="link" type="url" inputmode="url" autocomplete="url" placeholder="youtube.com/@yourname" spellcheck="false" autocapitalize="off" enterkeyhint="go"></div>
-    <div class="field" id="viewsWrap" hidden><label for="views">Typical plays per episode</label>
+    <div class="field" id="viewsWrap" hidden><label for="views" id="viewsLabel">Typical plays per episode</label>
       <input class="lm-input" id="views" type="number" inputmode="numeric" min="1" max="50000000" placeholder="e.g. 1500" enterkeyhint="go"></div>
     <div id="chanBox"></div>
     <p class="err" id="linkErr" role="alert"></p>
@@ -567,6 +569,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
           <input class="lm-input" id="contact" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="send" maxlength="60" placeholder="@yourhandle"></div>
         <div class="hp" aria-hidden="true"><label>Website<input id="website" tabindex="-1" autocomplete="off"></label></div>
         <p class="err" id="gateErr" role="alert"></p>
+        <div class="gate-way" id="gateWay" role="status" hidden>
+          <p>Our server isn't answering right now. Please keep this page open: we keep trying, and your report opens here by itself.</p>
+          <p>Don't want to wait? Write to <a id="gateMail" href="mailto:hello@bejucreative.digital">hello@bejucreative.digital</a> and we send you the report, or <a id="gateShort" href="/sample/?src=audit">get your first Short, on us</a>.</p>
+        </div>
         <button class="btn lm-btn full noarr" type="submit" id="gateBtn">Show my report</button>
         <p class="note" id="consentNote">Your report by email, then a few short notes. Unsubscribe any time.</p>
         <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg><span>Private. Never shared or posted.</span></p>
@@ -745,14 +751,14 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   }
   function chrome() {
     const qi = QUESTIONS.indexOf(cur);
-    const pct = cur === "intro" ? 0 : qi >= 0 ? Math.round(((qi + 1) / (QUESTIONS.length + 1)) * 100) : 100;
+    const pct = cur === "intro" ? 0 : S.fix && cur === "link" ? 95 : qi >= 0 ? Math.round(((qi + 1) / (QUESTIONS.length + 1)) * 100) : 100;
     $("#bar").style.transform = `scaleX(${pct / 100})`; $("#barWrap").setAttribute("aria-valuenow", pct);
     $("#barRow").hidden = WIDE.includes(cur) || cur === "loading" || cur === "intro";
-    $("#stepn").textContent = qi >= 0 ? `${STEP_NAME[cur]} · ${qi + 1} of ${QUESTIONS.length}` : "";
+    $("#stepn").textContent = S.fix && cur === "link" ? "Last question" : qi >= 0 ? `${STEP_NAME[cur]} · ${qi + 1} of ${QUESTIONS.length}` : "";
     ctx();
     $("#back").classList.toggle("on", qi >= 0);
     $$(".pname").forEach(e => e.textContent = who1() ? `${who1()}'s` : "Your");
-    $("#h-link").textContent = S.first ? `${S.first}, where do you publish your long videos?` : "Where do you publish your long videos?";
+    $("#h-link").textContent = S.fix ? "One last question" : S.first ? `${S.first}, where do you publish your long videos?` : "Where do you publish your long videos?";
   }
   addEventListener("scroll", () => $("#top").classList.toggle("lined", scrollY > 8), { passive: true });
   function next(after) {
@@ -769,17 +775,27 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   const looksYt = v => /^@[\w.-]{2,}$/.test(v) || /(^|\/\/|\.)(youtube\.com|youtu\.be)\//i.test(v) || /^(www\.|m\.)?youtube\.com/i.test(v);
   const ytOnly = has => $$("[data-yt]").forEach(e => { e.hidden = !has; }); // no channel: no Short ideas and no YouTube line, so no mention of them either
   function setNoYt(on) {
-    S.noYt = on; ytOnly(!on);
-    $("#viewsWrap").hidden = !on;
+    S.noYt = on; S.fix = false; ytOnly(!on);
     $("#noYt").textContent = on ? "I'm on YouTube" : "Not on YouTube?";
     $("#linkLabel").textContent = on ? "Show link (optional)" : "YouTube link";
     $("#linkHint").textContent = on ? "Spotify, Apple or your site, plus rough plays." : "Your channel, or any video link.";
     linkIn.placeholder = on ? "your podcast or website" : "youtube.com/@yourname";
     linkIn.type = on ? "text" : "url";
-    $("#linkErr").textContent = ""; $("#chanBox").innerHTML = ""; S.channel = null; save();
+    $("#linkErr").textContent = ""; $("#chanBox").innerHTML = ""; S.channel = null; save(); paintViews();
+  }
+  // 12-30: a channel without a long video we can read (only Shorts, or only new ones): the typical views are asked right here, not after the last question.
+  // S.fix = the server only said so at the end: all answers stay, and this is the one question left
+  const askViews = () => !S.noYt && !!(S.fix || (S.channel && S.channel.need_views));
+  const VIEWS_HINT = "We can't read the views of a long video on this channel. How many views does one of your long videos or episodes usually get? A rough number is fine.";
+  function paintViews() {
+    const on = askViews();
+    $("#viewsWrap").hidden = !(on || S.noYt); $("#linkWrap").hidden = $("#noYt").parentElement.hidden = !!S.fix;
+    $("#viewsLabel").textContent = on ? "Typical views per long video" : "Typical plays per episode";
+    if (!S.noYt) $("#linkHint").textContent = on ? VIEWS_HINT : "Your channel, or any video link.";
+    $("#linkNext").textContent = S.fix ? "Show my numbers" : S.channel ? "That's me, continue" : "Continue";
   }
   $("#noYt").addEventListener("click", () => { setNoYt(!S.noYt); (S.noYt ? viewsIn : linkIn).focus(); });
-  linkIn.addEventListener("input", () => { if (S.channel) { S.channel = null; $("#chanBox").innerHTML = ""; $("#linkNext").textContent = "Continue"; } linkIn.removeAttribute("aria-invalid"); });
+  linkIn.addEventListener("input", () => { if (S.channel) { S.channel = null; $("#chanBox").innerHTML = ""; paintViews(); } linkIn.removeAttribute("aria-invalid"); });
 
   async function call(body, ms) {
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
@@ -829,22 +845,23 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (busy) return;
     const v = linkIn.value.trim(), views = Math.round(Number(viewsIn.value));
     const err = m => { $("#linkErr").textContent = m; };
+    const noViews = () => { if (views > 0 && views <= 5e7) { viewsIn.removeAttribute("aria-invalid"); return false; }
+      err("A rough number is fine, for example 1500."); viewsIn.setAttribute("aria-invalid", "true"); viewsIn.focus(); return true; };
+    if (S.fix) { if (noViews()) return; S.views = String(views); S.fix = false; save(); err(""); paintViews(); runAudit(); return; }
     if (S.noYt) {
-      if (!(views > 0 && views <= 5e7)) { err("A rough number is fine, for example 1500."); viewsIn.setAttribute("aria-invalid", "true"); viewsIn.focus(); return; }
-      viewsIn.removeAttribute("aria-invalid");
+      if (noViews()) return;
       S.link = v; S.views = String(views); S.channel = null; save(); err(""); show("sells"); return;
     }
     if (!v) { err("Paste your channel or one of your video links."); linkIn.setAttribute("aria-invalid", "true"); return; }
     if (!looksYt(v)) { err("That doesn't look like a YouTube link. Not on YouTube? Use the option below."); linkIn.setAttribute("aria-invalid", "true"); return; }
-    if (S.channel && S.link === v) { show("sells"); return; }
+    if (S.channel && S.link === v) { if (askViews()) { if (noViews()) return; S.views = String(views); save(); err(""); } show("sells"); return; }
     busy = true; const b = $("#linkNext"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Finding your channel`;
     err("");
     try {
       const d = await call({ action: "channel", link: v }, 20000);
       S.link = v; S.views = ""; S.channel = d.channel; save();
       $("#chanBox").innerHTML = chanCard(d.channel); chanProbe(d.channel);
-      say(`Found ${d.channel.name}.`);
-      b.innerHTML = "That's me, continue";
+      paintViews(); say(`Found ${d.channel.name}.${askViews() ? " " + VIEWS_HINT : ""}`); if (askViews()) viewsIn.focus();
     } catch (e) {
       const m = e.message;
       if (m === "youtube") { setNoYt(true); viewsIn.focus(); } // YouTube refuses our server for now: their typical views are enough for a report
@@ -960,6 +977,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       timers.forEach(clearTimeout);
       $$("#steps li.doing").forEach(l => l.className = "");
       const m = e.message;
+      if (m === "need_views" && !S.views) { S.fix = true; paintViews(); show("link", { push: false }); return; }   // one question is missing: ask only that one, every answer stays
       $("#loadH").textContent = "We hit a snag.";
       $("#loadErr").textContent =
         m === "need_views" ? "We couldn't read that channel. Change your link, or tell us your typical views instead." :
@@ -1166,7 +1184,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   if ("IntersectionObserver" in window) { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting) && cur === "preview") { io.disconnect(); T("gate_view", aid()); } }, { threshold: .5 }); io.observe($("#gate")); }
 
   // ---------- email gate (first name + email) ----------
-  const fname = $("#fname"), emailIn = $("#email");
+  const fname = $("#fname"), emailIn = $("#email"); let late = null;   // late: a sign-up that still goes on in the background
   $("#gate").addEventListener("submit", async e => {
     e.preventDefault();
     if (busy) return;
@@ -1176,26 +1194,38 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (!nm) { $("#gateErr").textContent = "Add your first name."; fname.setAttribute("aria-invalid", "true"); fname.focus(); return; }
     if (E && E.ask(emailIn, $("#gateErr"), () => $("#gateBtn").click())) { $("#gateErr").textContent = ""; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $("#gateErr").textContent = "That email doesn't look right."; emailIn.setAttribute("aria-invalid", "true"); emailIn.focus(); return; }
+    if (!window.bejuSend) { $("#gateErr").textContent = "The form couldn't load. Please refresh the page."; return; }
     $("#gateErr").textContent = "";
+    $("#gateWay").hidden = true; if (late) late.stop();
     busy = true; const b = $("#gateBtn"); b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Opening your report`;
     S.first = nm.split(" ")[0].replace(/^./, c => c.toUpperCase()).slice(0, 30);
     S.email = email; save();
-    const r = S.report; let full = null, saved = false;
+    const r = S.report; let full = null, saved = false, silent = false;
     const CONSENT_TEXT = (document.getElementById("consentNote")?.textContent || "").trim().slice(0, 300);
     try {
-      const d = await call({ action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
+      const send = late = window.bejuSend(API, { action: "lead", first_name: S.first, email, website: $("#website").value, audit_id: r.id, link: S.link,
         answers: S.answers, ig_or_phone: $("#contact").value.trim().slice(0, 60), low: r.top ? r.top.low : r.math.low.money, headline_leak: r.headline_leak,
-        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib(), cid: window.bejuCid && window.bejuCid() }, 15000);
-      saved = true;
-      full = d && d.report && !d.report.locked ? d.report : null;
-      if (!full) { const d2 = await call({ action: "report", id: r.id }, 12000); full = d2.report && !d2.report.locked ? d2.report : null; }
+        video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib(), cid: window.bejuCid && window.bejuCid() }, r.id + email);
+      const a = await send.first(); silent = !a;                               // null = our server is silent
+      if (silent) send.keep(async x => { if (!x.ok) return; const f = await opened(await x.json().catch(() => ({}))); if (S.report !== r || S.unlocked) return;
+        if (f && cur === "preview" && !busy) return openFull(f); $("#gateWay").hidden = true; $("#gateErr").textContent = "Your report is on its way to your inbox."; });
+      else if (a.ok) { saved = true; full = await opened(await a.json().catch(() => ({}))); }
     } catch (_) { /* handled below */ }
-    if (!full) { busy = false; b.disabled = false; b.textContent = "Show my report"; $("#gateErr").textContent = saved ? "Your report is on its way to your inbox." : "We couldn't open your report. Please try again."; return; }
-    S.report = full; S.unlocked = true; save();
-    T("lead_submit", { email, ...aid() });
-    renderReport(); busy = false; b.disabled = false; b.textContent = "Show my report";
-    show("report"); countUp($("#heroNum2")); T("report_view", { ...mine(), ...aid() });
+    busy = false; b.disabled = false; b.textContent = "Show my report";
+    if (silent) { $("#gateShort").href = `/sample/?${new URLSearchParams({ src: "audit", ...(S.link ? { link: S.link } : {}) })}`; $("#gateWay").hidden = false; return; }
+    if (!full) { $("#gateErr").textContent = saved ? "Your report is on its way to your inbox." : "We couldn't open your report. Please try again, or write to hello@bejucreative.digital."; return; }
+    openFull(full);
   });
+  // the full report from the answer to the sign-up, or read by its id
+  async function opened(d) {
+    if (d && d.report && !d.report.locked) return d.report;
+    const d2 = await call({ action: "report", id: S.report.id }, 12000).catch(() => null); return d2 && d2.report && !d2.report.locked ? d2.report : null;
+  }
+  function openFull(full) {
+    S.report = full; S.unlocked = true; save();
+    T("lead_submit", { email: S.email, ...aid() });
+    renderReport(); show("report"); countUp($("#heroNum2")); T("report_view", { ...mine(), ...aid() });
+  }
   fname.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); emailIn.focus(); } });
   emailIn.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#contact").focus(); } });
   $("#restart").addEventListener("click", () => {
@@ -1234,7 +1264,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   // ---------- restore after refresh ----------
   fname.value = S.first || ""; linkIn.value = S.link || ""; $("#introLink").value = S.noYt ? "" : (S.link || ""); viewsIn.value = S.views || ""; emailIn.value = S.email || "";
   if (S.noYt) setNoYt(true);
-  if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); $("#linkNext").textContent = "That's me, continue"; chanProbe(S.channel); }
+  if (S.channel) { $("#chanBox").innerHTML = chanCard(S.channel); chanProbe(S.channel); }
+  paintViews();
   for (const [k, v] of Object.entries(S.answers)) [].concat(v).forEach(x => { const o = $(`.opts[data-key="${k}"] .opt[data-v="${CSS.escape(String(x))}"]`); if (o) o.setAttribute("aria-checked", "true"); });
   syncSells();
   if (/^[0-9a-f-]{36}$/.test(SHARE_ID) && !(S.report && S.report.id === SHARE_ID)) { openShared(); return; }
