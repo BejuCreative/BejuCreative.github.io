@@ -602,7 +602,7 @@ body:has(.screen.link.on) .more{display:block}
    - Do Not Track or Global Privacy Control: never loads, never asks.
    - Sends only page view, channel given, request sent, good fit. Never a name, email, channel or video. */
 (() => {
-  const PIXEL = "";
+  const PIXEL = "4709126076000377";
   const q = new URLSearchParams(location.search), live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
   const id = live ? PIXEL : (q.get("pixeltest") || "").replace(/\D/g, "");
   const no = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true;
