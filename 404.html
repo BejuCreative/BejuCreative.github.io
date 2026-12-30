@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+// Our address typed with a capital (/Sample, /AUDIT) lands here: go to the same address in small letters. Only if there is a capital, so never twice.
+// location.origin in front keeps everybody on our site, also with //Other.com or a backslash. The ?… and #… stay as typed, and so do codes like %C3.
+(function () {
+  var p = location.pathname, s = p.replace(/%[0-9A-Fa-f]{2}|[A-Z]+/g, function (m) { return m[0] === "%" ? m : m.toLowerCase(); });
+  if (s !== p) location.replace(location.origin + s + location.search + location.hash);
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Beju Creative</title>
 <meta name="robots" content="noindex">
