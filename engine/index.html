@@ -170,18 +170,16 @@ f.addEventListener('submit', async e => {
   go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide';
   if (r && !(r.ok && j.ok)) { say(j.error === 'email' ? 'That email looks wrong. Please check it.' : j.error === 'slow' ? 'Too many tries. Please wait a few minutes.' : 'Something went wrong. Please try again, or email hello@bejucreative.digital.'); return; }
   // saved: count it. The same line for everybody and no promise of an email: somebody on hold or on our stop list gets none, and the page never shows that. Like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form went through
-  // mail: false = saved, but no email goes out now (our database is silent, or the day is full): the line with hello@ stays
-  const saved = j => {
-    const mail = j.mail !== false;
+  const saved = () => {
     if (!bot) T('lead_submit', { step: 'guide', email });
-    document.getElementById('mailed').hidden = !mail; document.getElementById('notMailed').hidden = mail;
+    document.getElementById('mailed').hidden = false; document.getElementById('notMailed').hidden = true;
     const book = document.getElementById('book'), cal = new URL(book.href);
     cal.searchParams.set('name', name); cal.searchParams.set('email', email); book.href = cal;
   };
-  if (r) saved(j);
+  if (r) saved();
   else {   // our server is silent: the guide opens anyway, and the sign-up goes on in the background
     document.getElementById('mailed').hidden = true; document.getElementById('notMailed').hidden = false;
-    send.keep(async x => { if (x && x.ok) saved(await x.json().catch(() => ({}))); });
+    send.keep(x => { if (x && x.ok) saved(); });
   }
   f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
 });
