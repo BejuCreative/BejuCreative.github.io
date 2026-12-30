@@ -1208,14 +1208,16 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         video_id: S.video_id || "", keyword: S.keyword || "audit", consent: true, consent_text: CONSENT_TEXT, consent_at: new Date().toISOString(), ...attrib(), cid: window.bejuCid && window.bejuCid() }, r.id + email);
       const a = await send.first(); silent = !a;                               // null = our server is silent
       if (silent) send.keep(async x => { if (!x || !x.ok) { if (S.report === r && !S.unlocked) await refused(x); return; } const f = await opened(await x.json().catch(() => ({}))); if (S.report !== r || S.unlocked) return;
-        if (f && cur === "preview" && !busy) return openFull(f); $("#gateWay").hidden = true; $("#gateErr").textContent = "Your report is on its way to your inbox."; });
+        if (f && cur === "preview" && !busy) return openFull(f); $("#gateWay").hidden = true; $("#gateErr").textContent = NO_OPEN; });
       else if (a.ok) { saved = true; full = await opened(await a.json().catch(() => ({}))); }
     } catch (_) { /* handled below */ }
     busy = false; b.disabled = false; b.textContent = "Show my report";
     if (silent) { $("#gateShort").href = `/sample/?${new URLSearchParams({ src: "audit", ...(S.link ? { link: S.link } : {}) })}`; $("#gateWay").hidden = false; return; }
-    if (!full) { $("#gateErr").textContent = saved ? "Your report is on its way to your inbox." : "We couldn't open your report. Please try again, or write to hello@bejucreative.digital."; return; }
+    if (!full) { $("#gateErr").textContent = saved ? NO_OPEN : "We couldn't open your report. Please try again, or write to hello@bejucreative.digital."; return; }
     openFull(full);
   });
+  // saved, but the report doesn't open. True for everybody: somebody on hold or on our stop list gets no email, and the page never shows that
+  const NO_OPEN = "We couldn't open your report here. If no email comes in a few minutes, write to hello@bejucreative.digital.";
   // our server was silent, and the background tries ended without a sign-up. x = its refusal, null = ten tries, none got through. Name, email and button stay, so they can try again
   async function refused(x) {
     const d = x ? await x.json().catch(() => ({})) : {}, bad = !!d && d.error === "bad_contact";

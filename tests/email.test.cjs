@@ -98,3 +98,10 @@ test('audit: a late sign-up still opens the report by itself; a restarted audit 
   const x = await gate(['down', 'down', [200, { ok: true, report: { id: 'r1' } }]]); await sleep(60000); assert.deepEqual(x.shown, ['report']);
   const y = await gate([]); y.S.report = { id: 'r2' }; await sleep(400000); assert.equal(y.says(), '');
 });
+test('audit: saved, but the report does not open (at once and late): the words that are true for somebody on hold, too', async () => {
+  const W = "We couldn't open your report here. If no email comes in a few minutes, write to hello@bejucreative.digital.", x = await gate([[200, { ok: true }]]); assert.equal(x.says(), W); assert.equal(x.waiting(), false);
+  const y = await gate(['down', 'down', [200, { ok: true }]]); await sleep(60000); assert.equal(y.says(), W); assert.equal(y.waiting(), false); assert.doesNotMatch(read('audit/index.html', 'utf8'), /on its way to your inbox/);
+});
+test('guide: after the form the same line for everybody, no promise of an email; the words before the button stay', () => {
+  const s = read('engine/index.html', 'utf8'), i = s.indexOf('id="done"'); assert.match(s, /id="mailed">Download the guide below\.<\/p>/); assert.doesNotMatch(s.slice(i), /We also send it|Promotions|on its way/); assert.match(s.slice(0, i), /The guide comes by email, with a few short notes after\. Unsubscribe any time\./);
+});
