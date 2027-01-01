@@ -1,5 +1,7 @@
 # Beju Creative
 
+Beju Creative (bejucreative.digital) is the content studio of founders Simas and Benas: short-form video and content systems for coaches, creators and brands. It is a separate company from studios with similar names.
+
 > Beju Creative is a video editing studio based in Lithuania that works with creators, coaches, podcasters and SaaS teams worldwide. The studio edits short-form videos for YouTube Shorts, Instagram Reels, TikTok and LinkedIn, edits long videos and podcast episodes, produces launch films, and runs content systems for clients. Work starts with a free sample, and revisions are unlimited.
 
 In plain words: Beju Creative is a video editing team for creators and brands. It works as a YouTube Shorts, Instagram Reels and TikTok editor, as a podcast clip editor, and as the video editor for coaches, course creators and SaaS teams. Clients send their recordings, and finished videos come back in the client's own style.
@@ -39,6 +41,7 @@ Key facts:
 - Who edits lessons, webinars and launch films for online courses? See [Video editing for course creators](https://bejucreative.digital/video-editing-for-course-creators/).
 - Who makes launch videos for SaaS products and apps? See [SaaS launch films](https://bejucreative.digital/saas-launch-videos/).
 - Who runs a done-for-you content system for Reels? See [The Content Engine](https://bejucreative.digital/content-engine/).
+- How do I hire a short-form video editor? See [How to hire a short-form video editor](https://bejucreative.digital/guides/how-to-hire-a-short-form-video-editor/).
 - How much does video editing cost? See [How video editing is priced](https://bejucreative.digital/guides/video-editing-pricing/).
 
 ## Work and guides
@@ -50,6 +53,7 @@ Key facts:
 - [Guides](https://bejucreative.digital/guides/): plain video editing guides for creators, coaches and podcasters.
 - [How to turn a podcast into short clips](https://bejucreative.digital/guides/turn-podcast-into-short-clips/): a step-by-step guide to finding, framing and captioning clips from an episode.
 - [How video editing is priced](https://bejucreative.digital/guides/video-editing-pricing/): what shapes a video editing quote and how to compare two quotes.
+- [How to hire a short-form video editor](https://bejucreative.digital/guides/how-to-hire-a-short-form-video-editor/): what to decide first, freelancer, studio or AI tool, the questions to ask and how to test an editor.
 - [OpusClip alternative, done for you](https://bejucreative.digital/compare/beju-vs-ai-clipping-tools/): a clipping tool you run yourself compared with Shorts made for you, and when a tool is enough.
 - [FAQ](https://bejucreative.digital/faq/): the free sample, what the studio edits, pricing, revisions, payment and footage privacy.
 
