@@ -245,7 +245,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
 .lever .lv{font:300 clamp(36px,11cqi,64px)/1 var(--sans);color:var(--ink);letter-spacing:-.035em;margin-top:16px;font-variant-numeric:tabular-nums lining-nums}
 .lever .lv .dash{color:var(--muted);margin:0 .04em}
 .lever .lv small{display:block;font:400 14px/1.4 var(--sans);color:var(--muted);letter-spacing:0;margin-top:8px}
-.lever .lsub{margin-top:12px;font-size:15.5px;color:var(--muted);max-width:30em}
+.hero .lsub{margin-top:12px;font-size:17px;color:var(--muted)}.lever .lsub{margin-top:12px;font-size:15.5px;color:var(--muted);max-width:30em}
 .lever details.math{margin-top:auto}
 .lever .spacer{flex:1;min-height:16px}
 .bridge{margin:16px 0 0;padding:24px 0;border-top:1px solid var(--hair);font-family:var(--serif);font-size:clamp(20px,2.2vw,25px);line-height:1.38;color:var(--ink);max-width:36em}
@@ -377,6 +377,14 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   img,.short .th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 </style>
+<style id="say2">
+.say{display:flex;align-items:center;gap:12px;margin:0 0 22px;animation:sayin .45s cubic-bezier(.2,.9,.25,1) both}
+.say i{flex:none;width:42px;height:42px;border-radius:50%;background:#14170D url(/assets/beju-mark-640.png) center/26px auto no-repeat}
+.say p{margin:0;background:#EAE8D6;border-radius:20px 20px 20px 6px;padding:12px 17px;font:550 16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:-.008em;color:#14170D;max-width:36em;text-align:left}
+.screen.q h2,.screen[data-s=intro] h1{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif!important;font-weight:800!important;letter-spacing:-.04em!important;line-height:1.02!important;text-wrap:balance}
+@keyframes sayin{from{opacity:0;transform:translateY(10px)}}@media(prefers-reduced-motion:reduce){.say{animation:none}}
+@media(max-width:560px){.say{margin-bottom:16px;gap:10px}.say i{width:38px;height:38px;background-size:23px auto}.say p{font-size:15px;padding:10px 14px}}
+</style>
 </head>
 <body>
 <div class="lm-bg" aria-hidden="true"></div><div class="lm-grain" aria-hidden="true"></div>
@@ -451,12 +459,12 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     <div class="lm-panel">
     <h2 id="h-price">What does your main offer cost?</h2>
     <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-price" data-key="price">
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under150"><span class="t num">Under $150</span><kbd>1</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="150-299"><span class="t num">$150 to $299</span><kbd>2</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="300-499"><span class="t num">$300 to $499</span><kbd>3</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="500-2k"><span class="t num">$500 – $2,000</span><kbd>4</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2k-5k"><span class="t num">$2,000 – $5,000</span><kbd>5</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5k+"><span class="t num">$5,000 or more</span><kbd>6</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under150"><span class="t num">Under 150 USD</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="150-299"><span class="t num">150 to 299 USD</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="300-499"><span class="t num">300 to 499 USD</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="500-2k"><span class="t num">500 – 2,000 USD</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2k-5k"><span class="t num">2,000 – 5,000 USD</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="5k+"><span class="t num">5,000 USD or more</span><kbd>6</kbd></button>
     </div>
     </div>
   </section>
@@ -500,7 +508,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
       <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="website"><span class="t">My website</span><kbd>2</kbd></button>
       <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="dm"><span class="t">My DMs</span><kbd>3</kbd></button>
       <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="booking"><span class="t">A booking link</span><kbd>4</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="email"><span class="t">Email list or freebie</span><kbd>5</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="email"><span class="t">An email list or a guide</span><kbd>5</kbd></button>
     </div>
     </div>
   </section>
@@ -511,10 +519,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     <h2 id="h-rev">What does your business make a month?</h2>
     <p class="hint">Private. Never shown in your report.</p>
     <div class="opts lm-rows" role="radiogroup" aria-labelledby="h-rev" data-key="revenue">
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under2k"><span class="t num">Under $2k</span><kbd>1</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2-10k"><span class="t num">$2k – $10k</span><kbd>2</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="10-50k"><span class="t num">$10k – $50k</span><kbd>3</kbd></button>
-      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="50k+"><span class="t num">$50k or more</span><kbd>4</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="under2k"><span class="t num">Under 2,000 USD</span><kbd>1</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="2-10k"><span class="t num">2,000 – 10,000 USD</span><kbd>2</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="10-50k"><span class="t num">10,000 – 50,000 USD</span><kbd>3</kbd></button>
+      <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="50k+"><span class="t num">50,000 USD or more</span><kbd>4</kbd></button>
       <button class="opt lm-row" type="button" role="radio" aria-checked="false" data-v="na"><span class="t">Rather not say</span><kbd>5</kbd></button>
     </div>
     </div>
@@ -569,7 +577,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
         <p class="err" id="gateErr" role="alert"></p>
         <button class="btn lm-btn full noarr" type="submit" id="gateBtn">Show my report</button>
         <p class="note" id="consentNote">Your report by email, then a few short notes. Unsubscribe any time.</p>
-        <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg><span>Private. Never shared or posted.</span></p>
+        <p class="priv"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg><span>Private. We never sell or post it.</span></p>
       </form>
     </div>
   </section>
@@ -647,7 +655,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   let sid = ss.get("beju_sid");
   if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
   const attr = ss.get("beju_attr") || {};
-  const OWN = /^(home|engine|playbook|audit|sample|apply|plans)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
+  const OWN = /^(home(?:-[a-z]+)?|engine|playbook|audit|sample|apply|plans|call|coaches|courses|podcast|shortform|contentengine|saas|work|faq|guides|about|partners|notfound)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
   ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
     const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
   const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
@@ -693,7 +701,10 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const usd = n => "$" + Math.round(n).toLocaleString("en-US");
+  const usd = n => Math.round(n).toLocaleString("en-US") + " USD";
+  // our server still writes "$500–$2,000": shown as "500–2,000 USD"
+  const M = "\\$(\\d+(?:,\\d{3})*(?:\\.\\d+)?[kKM]?\\+?)", RANGE = new RegExp(M + "(\\s*(?:–|-|to|and)\\s*)" + M, "g"), ONE = new RegExp(M, "g");
+  const cash = t => String(t ?? "").replace(RANGE, "$1$2$3 USD").replace(ONE, "$1 USD");
   const num = n => (n >= 100 ? Math.round(n) : n < 1 ? Math.round(n * 100) / 100 : Math.round(n * 10) / 10).toLocaleString("en-US");
   const int = n => Math.round(n).toLocaleString("en-US");
   const short = n => n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : n >= 1e3 ? (Math.round(n / 100) / 10) + "K" : String(Math.round(n));
@@ -743,7 +754,27 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     };
     if (from && !REDUCED) { from.classList.add("out"); setTimeout(swap, 180); } else swap();
   }
+  // one expert line about the answer before, shown above the next question
+  const SAY = {
+    sells: { coaching: "People hire a coach they already trust. Your videos can build that trust before the first call.", course: "People join when they've seen how you teach. Your videos are that first look.", consulting: "Services sell on proof. Video shows how you work before anybody asks.", membership: "People join when they feel they know you. Video does that faster than a page.", product: "A product sells when people see it solve a problem. That's what a Short is good at.", nothing: "Good to know. Trust first, then the offer. That order works.", many: "More than one offer is fine. We'll look at which one your videos should lead to." },
+    price: { under150: "At this price you need many buyers, so the selling has to run by itself.", "150-299": "At this price you need many buyers, so the selling has to run by itself.", "300-499": "At this price, a good page and a few emails can do much of the selling.", "500-2k": "At this price, a good page and a few emails can do much of the selling.", "2k-5k": "At this price people want to talk first. So every video should lead to a call.", "5k+": "At this price you need few clients, but the right ones. Fit beats reach." },
+    posting: { "weekly+": "Strong. Each long video can become several Shorts, so the material is already there.", "2-3mo": "Good base. Shorts can fill the weeks between two long videos.", monthly: "One long video can feed your Shorts for weeks. That keeps you visible.", rarely: "Then your old videos matter more. Good parts don't expire when the topic stays true." },
+    leads: { "0-5": "Then the path after the video is the first thing we'll check.", "5-20": "So people do react. Now it's about more of them, and faster answers.", "20-50": "That's real interest. At this level, slow answers start to cost clients.", "50+": "At this level, follow-up by hand gets hard. That part should run by itself.", unsure: "Worth fixing first. What you don't count, you can't improve." },
+    destination: { nowhere: "That's a next-step problem. The video works, but it doesn't lead anywhere.", website: "Good. Then the page has to ask for one thing only.", dm: "DMs work well when the answer comes within minutes.", booking: "Good for people who are ready. The others need a smaller first step.", email: "Good. Then the emails after it decide who becomes a client." },
+    revenue: { any: "Thank you. This answer never shows up in your report." },
+    editor: { self: "Then your time is the limit. That's the first thing to take off your hands.", freelancer: "Good for the editing. The step after the video is usually nobody's job.", team: "Good. Then it's about the plan they follow.", agency: "Good. Then we'll look at what happens after the view." }
+  };
+  function sayNow() {
+    $$(".say").forEach(e => e.remove());
+    const i = QUESTIONS.indexOf(cur), prev = cur === "loading" ? "editor" : (S.hist || []).filter(h => SAY[h] && (i < 0 || QUESTIONS.indexOf(h) < i)).pop();
+    if (!prev || (i < 0 && cur !== "loading")) return;
+    const v = [].concat(S.answers[prev] || []), t = !v.length ? "" : prev === "revenue" ? SAY.revenue.any : v.length > 1 ? SAY[prev].many : SAY[prev][v[0]];
+    if (!t) return;
+    const d = document.createElement("div"), a = document.createElement("i"), p = document.createElement("p");
+    d.className = "say"; a.setAttribute("aria-hidden", "true"); p.textContent = t; d.append(a, p); $(`[data-s="${cur}"] h2`).before(d);
+  }
   function chrome() {
+    sayNow();
     const qi = QUESTIONS.indexOf(cur);
     const pct = cur === "intro" ? 0 : qi >= 0 ? Math.round(((qi + 1) / (QUESTIONS.length + 1)) * 100) : 100;
     $("#bar").style.transform = `scaleX(${pct / 100})`; $("#barWrap").setAttribute("aria-valuenow", pct);
@@ -985,19 +1016,35 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
   const range = (lo, hi, f) => Math.round(lo) === Math.round(hi) ? `about ${f(hi)}` : `${f(lo)} – ${f(hi)}`;
   // last_uploads is set when 90 days were too much to read: then the counts are those of that many uploads
   const since = c => c && c.last_uploads ? `last ${int(c.last_uploads)} uploads` : "last 90 days";
+  // v10 display rule. Top end under 100 USD: missed leads and views, no money. Low end over 100,000 USD: "more than 100,000 USD a month".
+  const MIN = 100, MAX = 100000;
+  const moneyOn = (r, hi) => !r.no_price && hi >= MIN;
+  const totals = r => isV2(r) ? r.total : { low: r.math.low.money, high: r.math.high.money };
+  const views = r => { const v = isV2(r) && r.reach.extra_monthly_views; if (!v || v.high < 1) return ""; const a = short(v.low), b = short(v.high); return a === b ? b : `${a} to ${b}`; };
+  const sumOf = (lo, hi) => lo > MAX ? `more than ${usd(MAX)}` : `${int(lo)} – ${usd(hi)}`;
+  function bridge(r) {
+    const t = totals(r);
+    if (!moneyOn(r, t.high) && /\$/.test(r.bridge || "")) return views(r) ? `With ${int(r.reach.plan_per_month)} Shorts a month, about ${views(r)} more views a month are possible.` : "";
+    const over = s => Number(s.replace(/[$,+]/g, "").replace(/k$/i, "000").replace(/m$/i, "000000")) >= MAX;
+    return cash(t.low > MAX ? String(r.bridge || "").replace(RANGE, (m, a, _, b) => over(a) || over(b) ? "more than $100,000" : m).replace(ONE, m => over(m) ? "more than $100,000" : m).replace(/(more than )+/g, "more than ") : r.bridge);
+  }
   // The one headline number: total (math + reach) on v2, the math range on v1. No offer yet = leads, not dollars.
   function headline(r) {
     if (r.locked) { const t = r.top || {};
-      if (t.kind === "usd") return { k: lead("your videos are likely leaving behind"), lo: t.low, hi: null, fmt: usd };
+      if (t.kind === "usd" && t.low > MAX) return { k: lead("your videos are likely leaving behind"), lo: MAX, hi: null, pre: "more than", fmt: int, unit: "USD every month" };
+      if ((t.kind === "usd" && t.low < MIN) || (t.kind === "leads" && t.low < 1)) return { k: lead("your numbers are in"), text: "Your report is ready" };   // the top end stays with the server until the email, so no small amount here
+      if (t.kind === "usd") return { k: lead("your videos are likely leaving behind"), lo: t.low, hi: null, fmt: int, unit: "USD every month" };
       if (t.kind === "leads") return { k: lead("you are likely missing"), lo: t.low, hi: null, fmt: int, unit: "leads / month" };
       return { k: lead("your channel is still early"), text: "Room to grow" }; }
     const m = r.math, v2 = isV2(r), x = v2 ? r.reach : null;
     if (!r.no_price) {
       const lo = v2 ? r.total.low : m.low.money, hi = v2 ? r.total.high : m.high.money;
-      if (hi > 0) return { k: lead("your videos are likely leaving behind"), lo, hi, fmt: usd };
+      if (moneyOn(r, hi) && lo > MAX) return { k: lead("your videos are likely leaving behind"), lo: MAX, hi: MAX, pre: "more than", fmt: int, unit: "USD every month" };
+      if (moneyOn(r, hi)) return { k: lead("your videos are likely leaving behind"), lo, hi, fmt: int, unit: "USD every month" };
     }
     const lo = Math.round(m.low.missed_leads + (x ? x.low.possible_leads : 0)), hi = Math.round(m.high.missed_leads + (x ? x.high.possible_leads : 0));
-    if (hi > 0) return { k: lead("you are likely missing"), lo, hi, fmt: int, unit: "leads / month" };
+    const sub = !r.no_price && views(r) && `And about ${views(r)} views a month you don't get yet.`;
+    if (hi > 0) return { k: lead("you are likely missing"), lo, hi, pre: lo < 1 ? "up to" : "", fmt: int, unit: "leads / month", sub };
     return { k: lead("your channel is still early"), text: "Room to grow" };
   }
   const row = (x, y, z, cls = "") => `<div class="mrow ${cls}"><span>${x}<em>${y}</em></span><span>${z}</span></div>`;
@@ -1011,7 +1058,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (m.direct) rows.push(row("Would buy", `${pct(a.bookLow * a.closeLow)}–${pct(a.bookHigh * a.closeHigh)} of new leads, our estimate`, `${num(m.low.clients)} – ${num(m.high.clients)}`)); // under $500 people buy without a call
     else rows.push(row("Would book a call", `${pct(a.bookLow)}–${pct(a.bookHigh)} of new leads`, `${num(m.low.calls)} – ${num(m.high.calls)}`),
       row("Would become clients", `${pct(a.closeLow)}–${pct(a.closeHigh)} of calls`, `${num(m.low.clients)} – ${num(m.high.clients)}`));
-    if (!r.no_price) rows.push(row("Missed each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"} (${esc(m.price_label)})`, `${usd(m.low.money)} – ${usd(m.high.money)}`, "tot"));
+    if (moneyOn(r, totals(r).high) && m.high.money >= MIN) rows.push(row("Missed each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"} (${esc(cash(m.price_label))})`, sumOf(m.low.money, m.high.money), "tot"));
     return rows.join("");
   }
   function reachRows(r) {
@@ -1027,7 +1074,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     if (m.direct) rows.push(row("Would buy", `${pct(a.book_low * a.close_low)}–${pct(a.book_high * a.close_high)} of new leads, our estimate`, `${num(x.low.clients)} – ${num(x.high.clients)}`));
     else rows.push(row("Would book a call", rate("book", "of new leads"), `${num(x.low.calls)} – ${num(x.high.calls)}`),
       row("Would become clients", rate("close", "of calls"), `${num(x.low.clients)} – ${num(x.high.clients)}`));
-    if (!r.no_price) rows.push(row("Extra each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"}${x.capped ? ". Held down on purpose: never more than lever 1" : ""}`, `${usd(x.low.money)} – ${usd(x.high.money)}`, "tot"));
+    if (moneyOn(r, totals(r).high) && x.high.money >= MIN) rows.push(row("Extra each month", `× about ${usd(m.price_mid)} per ${m.direct ? "buyer" : "client"}${x.capped ? ". Held down on purpose: never more than lever 1" : ""}`, sumOf(x.low.money, x.high.money), "tot"));
     return rows.join("");
   }
   const NOTE = "The rates are our own estimates. So are the results.";
@@ -1036,13 +1083,13 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const hd = c ? `<div class="hd">${avatar(c)}<div><b>${esc(c.name)}</b><small>${c.long_last_90d} long videos · ${c.shorts_last_90d} Shorts in ${c.last_uploads ? "your" : "the"} ${since(c)}</small></div></div>`
                  : `<div class="hd"><div><b>${esc(who1() || "Your audit")}</b><small>Based on the numbers you gave us</small></div></div>`;
     const locked = !h.text && h.hi === null;
-    const one = !h.text && !locked && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
+    const one = !h.text && !locked && !h.pre && h.lo === h.hi; // tiny numbers can round to the same value: show "about $50", never "$50–$50"
     const n = x => `<span class="n"><span class="gh" aria-hidden="true">${h.fmt(x)}</span><span class="lv" data-to="${x}">${h.fmt(x)}</span></span>`;
-    const v = h.text ? esc(h.text) : locked ? `<span class="to">from</span>${n(h.lo)}<span class="u">${h.unit || "every month"}<span class="unl">The full range opens with your report</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
+    const v = h.text ? esc(h.text) : !locked && h.pre ? `<span class="to">${h.pre}</span>${n(h.hi)}<span class="u">${h.unit}</span>` : locked ? `<span class="to">${h.pre || "from"}</span>${n(h.lo)}<span class="u">${h.unit || "every month"}<span class="unl">The full range opens with your report</span></span>` : one ? `<span class="dash">~</span>${n(h.hi)}<span class="u">${h.unit || "every month"}</span>`
       : `${n(h.lo)}<span class="nw"><span class="to">to</span>${n(h.hi)}</span><span class="u">${h.unit || "every month"}</span>`;
-    const label = h.text ? h.text : locked ? `from ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range opens with your report` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
-    el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>
-      <p class="headline">${esc(r.headline_leak)}</p>`;
+    const label = h.text ? h.text : !locked && h.pre ? `${h.pre} ${h.fmt(h.hi)} ${h.unit}` : locked ? `${h.pre || "from"} ${h.fmt(h.lo)} ${h.unit || "per month"}; the full range opens with your report` : one ? `about ${h.fmt(h.hi)} ${h.unit || "per month"}` : `${h.fmt(h.lo)} to ${h.fmt(h.hi)} ${h.unit || "per month"}`;
+    el.innerHTML = `${hd}<div class="k">${esc(h.k)}</div><div class="v" role="img" aria-label="${esc(label)}">${v}</div>${h.sub ? `<p class="lsub">${esc(h.sub)}</p>` : ""}
+      <p class="headline">${esc(cash(r.headline_leak))}</p>`;
     el.dataset.fmt = h.fmt === usd ? "usd" : "n";
     return { h, label };
   }
@@ -1051,7 +1098,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     const r = S.report, el = $("#peek"); if (!r || !el) return;
     ytOnly(!!r.channel);
     const n = (r.shorts || []).length, li = $(".toc [data-yt]"); li.hidden = !r.channel || !n; li.textContent = `${n === 5 ? "Five " : ""}Short ideas from your own videos`;   // sometimes fewer than five are left
-    const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(l.title)}</b><span>${esc(String(l.evidence || "").slice(0, 90))}</span></div>`).join("");
+    const lk = (r.leaks || []).slice(0, 3).map(l => `<div><b>${esc(cash(l.title))}</b><span>${esc(cash(l.evidence).slice(0, 90))}</span></div>`).join("");
     const sh = (r.shorts || []).slice(0, 5).filter(x => x.video_id).map(x => `<img src="${thumb(x.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">`).join("");
     el.innerHTML = `<div class="pk"><div class="pl">${lk}</div>${sh ? `<div class="ps">${sh}</div>` : ""}</div>
       <div class="lock"><svg viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Unlocks with your email</div>`;
@@ -1066,21 +1113,22 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     requestAnimationFrame(tick);
   }
   function lever(n, title, lo, hi, money, sub, rows, note) {
-    const f = money ? usd : num, unit = money ? "a month" : "leads a month";
-    const v = Math.round(lo) === Math.round(hi) ? `<span class="dash">~</span>${f(hi)}` : `${f(lo)}<span class="dash">–</span>${f(hi)}`;
+    const f = money ? int : num, unit = money ? "USD a month" : "leads a month", tiny = !money && hi < 1;
+    const big = money && lo > MAX, v = big ? `more than ${int(MAX)}` : tiny ? "under 1" : Math.round(lo) === Math.round(hi) ? `<span class="dash">~</span>${f(hi)}` : `${f(lo)}<span class="dash">–</span>${f(hi)}`;
     return `<article class="tile lever"><h3><span class="ln">Lever ${n}</span>${title}</h3>
-      <div class="lv" role="img" aria-label="${esc(range(lo, hi, f))} ${unit}">${v}<small>${unit}</small></div>
+      <div class="lv" role="img" aria-label="${esc(big ? `more than ${int(MAX)}` : tiny ? "under 1" : range(lo, hi, f))} ${unit}">${v}<small>${unit}</small></div>
       <p class="lsub">${sub}</p><div class="spacer"></div>
       <details class="math"><summary>See the math</summary><div class="mrows">${rows}</div><p class="note">${note}</p></details></article>`;
   }
   function renderLevers(r) {
-    const m = r.math, v2 = isV2(r), money = !r.no_price;
+    const m = r.math, v2 = isV2(r), all = moneyOn(r, totals(r).high), money = all && m.high.money >= MIN;
+    $("#leverSub").previousElementSibling.textContent = all ? "Where the money is missed" : "Where the leads are missed";
     const l1 = lever(1, "Views that don't become leads",
       money ? m.low.money : m.low.missed_leads, money ? m.high.money : m.high.missed_leads, money,
       "From your long videos' typical views.", mathRows(r), NOTE);
     let l2 = "";
     if (v2) {
-      const x = r.reach, now = x.shorts_per_month_now || 0;
+      const x = r.reach, now = x.shorts_per_month_now || 0, money = all && x.high.money >= MIN;
       const sub = now >= 1 && x.shorts_known !== false ? `Now ~${num(now)} Shorts a month. What ${int(x.plan_per_month)} a month adds.`
                            : `What ${int(x.plan_per_month)} Shorts a month adds.`;
       const note = (x.views_per_short || {}).source === "your_shorts"
@@ -1099,8 +1147,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     $("#howRates").textContent = `Your views × careful rates for ${m.direct ? "signups and buyers" : "signups, calls and clients"}, at your price.`;
     $("#howGuess").hidden = !g; $("#howGuess").textContent = `Going by where you send viewers now, our guess is that ${g < 1 ? pct(g) : "all"} of the possible signups are still missed. It is a guess, not a measurement.`;
     $("#howHeld").hidden = !v2;
-    $("#bridge").hidden = !(v2 && r.bridge);
-    $("#bridge").textContent = r.bridge || "";
+    $("#bridge").textContent = v2 ? bridge(r) : "";
+    $("#bridge").hidden = !$("#bridge").textContent;
   }
   // dashboard side tile: their channel at a glance (or the numbers they gave us)
   function strip(list) {
@@ -1129,7 +1177,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     $("#cover").innerHTML = `<i class="mark"></i>
       <p class="cap">BEJÚ Creative · Report</p><h1>${esc(who1() ? who1() + "'s" : "Your")} Missed Money Audit</h1>
       <p class="for">${esc(c ? c.name : "Based on the numbers you gave us")}</p>
-      <div class="total"><p class="cap">${esc(h.k)}</p><div class="v">${esc(h.text || label.replace(/ (per month|leads \/ month)$/, ""))}<small>${esc(h.unit || "every month")}</small></div><p class="hl">${esc(r.headline_leak)}</p></div>
+      <div class="total"><p class="cap">${esc(h.k)}</p><div class="v">${esc(h.text || label.replace(/ (USD every month|leads \/ month)$/, ""))}<small>${esc(h.unit || "every month")}</small></div><p class="hl">${esc(cash(r.headline_leak))}</p></div>
       <dl><div><dt>Date</dt><dd>${esc(when)}</dd></div><div><dt>Report ID</dt><dd>${esc(rid)}</dd></div><div><dt>Prepared by</dt><dd>BEJÚ Creative</dd></div></dl>`;
     renderSide(r);
     renderLevers(r);
@@ -1141,8 +1189,8 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     bk.classList.toggle("ghost", !hot); sp.classList.toggle("ghost", hot);
     if (hot) st.prepend(bk); else st.prepend(sp);
     // scannable: one evidence sentence per line; the repeated "We build this for you." closer is said once, by the CTA
-    const lines = t => String(t || "").split(/(?<=[.!?])\s+(?=[A-Z0-9$])/).map(x => `<span>${esc(x)}</span>`).join("");
-    $("#leaks").innerHTML = r.leaks.map((l, i) => `<article class="leak"><h3><span class="sr">Leak ${i + 1}: </span>${esc(l.title)}</h3><p class="ev">${lines(l.evidence)}</p><p class="good"><b>What good looks like</b>${esc(String(l.what_good_looks_like || "").replace(/\s*We build this for you\.?\s*$/i, ""))}</p></article>`).join("");
+    const lines = t => cash(t).split(/(?<=[.!?])\s+(?=[A-Z0-9$])/).map(x => `<span>${esc(x)}</span>`).join("");
+    $("#leaks").innerHTML = r.leaks.map((l, i) => `<article class="leak"><h3><span class="sr">Leak ${i + 1}: </span>${esc(cash(l.title))}</h3><p class="ev">${lines(l.evidence)}</p><p class="good"><b>What good looks like</b>${esc(cash(l.what_good_looks_like).replace(/\s*We build this for you\.?\s*$/i, ""))}</p></article>`).join("");
     const sh = r.shorts || [];
     ytOnly(!!c); $("#shortsSec").hidden = !c || !sh.length; // without a channel nobody checked the titles
     $("#unseen").hidden = !!(r.captions && r.captions.got); // captions were read for this report: "haven't seen" would be untrue
@@ -1150,7 +1198,7 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
     $("#shorts").innerHTML = sh.map((s, i) => `<article class="short"><div class="th">${s.video_id ? `<img class="bg" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async" aria-hidden="true"><img class="fr" src="${thumb(s.video_id)}" alt="" width="320" height="180" loading="lazy" decoding="async">` : ""}<p class="hk">${esc(s.hook)}</p></div>
       <div class="tx"><p class="from">Short ${i + 1} · From: ${esc(s.from_video)}</p><h3>${esc(s.title)}</h3><p class="moment">${esc(s.moment)}</p>${s.quote && Number.isFinite(s.quote_at) && s.video_id ? `<blockquote class="qt">“${esc(s.quote)}”<br><a href="https://www.youtube.com/watch?v=${encodeURIComponent(s.video_id)}&amp;t=${Math.max(0, Math.floor(s.quote_at))}s" target="_blank" rel="noopener">Watch at ${mmss(s.quote_at)} ↗</a></blockquote>` : ""}</div></article>`).join("");
     $("#ctaH").textContent = lead("want us to build this with you?");
-    const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`;
+    const notes = h.text ? "Missed Money Audit" : `Missed Money Audit: ${h.pre ? label : `${range(h.lo, h.hi, h.fmt).replace(" – ", "–")} ${h.unit || "a month"}`}`;
     $("#bookBtn").href = `${BOOK}?${new URLSearchParams({ name: S.first, email: S.email, notes })}`;
     const at = attrib(), carry = {}; ["kw", "vid"].forEach(k => { if (at[k]) carry[k] = at[k]; });
     $("#sampleBtn").href = `/sample/?${new URLSearchParams({ src: "audit", link: S.link, aid: r.id || "", ...carry })}`;   // no name, no email: the first Short form reads them from the audit saved in this browser
@@ -1253,5 +1301,6 @@ details.method ol{margin:0;padding:0 0 20px 20px;display:grid;gap:8px;color:var(
 })();
 </script>
 
+<!-- v10 -->
 </body>
 </html>

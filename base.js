@@ -47,6 +47,7 @@ void main(){
         1: { g0: [.90, .50, .25], g1: [.360, .380, .130], g2: [.135, .165, .060], g3: [.048, .058, .028], g4: [.016, .018, .012] },   // olive + copper: a warm copper light under clean olive
         2: { g0: [.74, .26, .31], g1: [.370, .360, .140], g2: [.140, .165, .065], g3: [.050, .056, .030], g4: [.017, .017, .013] },   // olive + wine: a deep rose-wine light under olive
         3: { g0: [.95, .50, .28], g1: [.520, .420, .130], g2: [.215, .260, .095], g3: [.075, .055, .135], g4: [.020, .018, .032] },   // olive + copper + indigo: copper core, olive body, indigo night above
+        4: { g0: [.78, .58, .20], g1: [.310, .315, .120], g2: [.130, .150, .062], g3: [.050, .056, .030], g4: [.017, .017, .013] },   // olive + gold: only our own colours (homepage 12-30)
       };
       window.setBg = k => { const p = PAL[k] || PAL[2]; for (const n in p) gl.uniform3fv(U(n), p[n]); document.documentElement.dataset.bg = k; };
       window.setBg(2);
@@ -108,19 +109,29 @@ void main(){
   }
 
 
+  // ---- which button brings people on: call and Short buttons, with their place on the page (audit, sample, engine and playbook count their own)
+  if (!/^\/(audit|sample|engine|playbook|call)\//.test(location.pathname)) document.addEventListener('click', e => {
+    const l = e.target.closest && e.target.closest('a[href]'); if (!l || !window.bejuTrack) return;
+    const h = l.getAttribute('href'), ev = /^\/call\/|cal\.com\/beju-creative/.test(h) ? 'book_click' : /^\/sample\//.test(h) ? 'sample_click' : '';
+    if (!ev) return;
+    const s = l.closest('.nav') ? 'nav' : l.closest('.menu') ? 'phone menu' : l.id === 'pill' ? 'bottom bar' : l.closest('footer') ? 'footer' : (l.closest('section[id],header[id]') || {}).id || (l.closest('.hero,.phero') ? 'first screen' : 'page');
+    window.bejuTrack(ev, { step: s.slice(0, 40) });
+  }, true);
+
   // ---- phone menu: built from the header's own links, so every page gets the same menu
   const nav = document.querySelector('.nav'), links = nav ? [...nav.querySelectorAll('a.l')] : [];
   if (nav && links.length) {
     const btn = document.createElement('button');
     btn.className = 'menu-btn'; btn.type = 'button'; btn.setAttribute('aria-label', 'Open the menu'); btn.setAttribute('aria-expanded', 'false'); btn.innerHTML = '<i></i>';
     const cta = nav.querySelector('.btn'); cta ? nav.insertBefore(btn, cta) : nav.append(btn);
+    const callTo = cta && cta.getAttribute('href').startsWith('/call/') ? cta.getAttribute('href') : 'https://cal.com/beju-creative/15min-call';   // the phone menu follows the page's own call button
     const sheet = document.createElement('div'); sheet.className = 'menu'; sheet.id = 'menu'; btn.setAttribute('aria-controls', 'menu');
     const items = links.map(a => [a.textContent.trim(), a.getAttribute('href')]);
     if (!items.some(([, h]) => h === '/guides/')) items.push(['Guides', '/guides/']);
     const li = items.findIndex(([, h]) => h.startsWith('/portal/'));
     if (li >= 0) items.splice(li + 1, 0, ['Sign up', '/portal/#/signup']);
     sheet.innerHTML = '<nav aria-label="Menu">' + items.map(([t, h], k) => `<a href="${h}" style="--k:${k}">${t}</a>`).join('') + '</nav>' +
-      '<div class="row"><a class="btn primary" href="/sample/?src=home">Get your first Short, on us</a><a class="btn glass" href="https://cal.com/beju-creative/15min-call">Book a call</a></div>';
+      '<div class="row"><a class="btn primary" href="/sample/?src=home">Get your first Short, on us</a><a class="btn glass" href="' + callTo + '">Book a call</a></div>';
     document.body.append(sheet);
     const root = document.documentElement;
     const set = open => { root.classList.toggle('menu-open', open); btn.setAttribute('aria-expanded', String(open)); btn.setAttribute('aria-label', open ? 'Close the menu' : 'Open the menu'); };

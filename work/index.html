@@ -41,6 +41,8 @@
 .clips.mid{justify-content:center}
 .clips.mid .clip{flex:0 0 calc((100% - 48px)/4);max-width:none}
 @media(max-width:759px){.clips.mid{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-inline:-20px;padding-inline:20px;scroll-padding-inline:20px}.clips.mid::-webkit-scrollbar{display:none}.clips.mid .clip{flex:0 0 58%;scroll-snap-align:start}}
+.films.pair{margin-top:16px}.films.pair .film{aspect-ratio:var(--ar)}
+@media(min-width:760px){.films.pair{grid-template-columns:1404fr 1854fr}}
 .head.line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:6px 40px}
 .head .link{justify-self:start}
 </style>
@@ -77,6 +79,33 @@
      "item": "https://bejucreative.digital/work/"
     }
    ]
+  },
+  {
+   "@type": "VideoObject",
+   "name": "Personal brand Short",
+   "description": "A personal brand Short about writing hooks.",
+   "thumbnailUrl": "https://bejucreative.digital/work/personal-brand-hook-loop.jpg",
+   "contentUrl": "https://bejucreative.digital/work/personal-brand-hook.mp4",
+   "duration": "PT27S",
+   "uploadDate": "2027-01-02T09:00:00+02:00"
+  },
+  {
+   "@type": "VideoObject",
+   "name": "Black and white Short",
+   "description": "A black and white talking Short with yellow handwriting.",
+   "thumbnailUrl": "https://bejucreative.digital/work/coach-talk-loop.jpg",
+   "contentUrl": "https://bejucreative.digital/work/coach-talk.mp4",
+   "duration": "PT25S",
+   "uploadDate": "2027-01-02T09:00:00+02:00"
+  },
+  {
+   "@type": "VideoObject",
+   "name": "Motion design piece",
+   "description": "A motion design piece built on a spoken answer.",
+   "thumbnailUrl": "https://bejucreative.digital/work/motion-design-loop.jpg",
+   "contentUrl": "https://bejucreative.digital/work/motion-design.mp4",
+   "duration": "PT19S",
+   "uploadDate": "2027-01-02T09:00:00+02:00"
   },
   {
    "@type": "VideoObject",
@@ -225,6 +254,7 @@
 <section class="act"><div class="wrap">
   <div class="head line"><h2 class="split">Shorts and Reels.</h2><a class="link rv" href="/short-form-video-editing/">About short-form video editing</a></div>
   <div class="clips mid">
+    <figure class="clip rv" data-play><video muted loop playsinline preload="none" poster="/work/personal-brand-hook-loop.jpg" src="/work/personal-brand-hook-loop.mp4" aria-label="Personal brand Short: the Desire Hook method as a list, with a man talking to camera below"></video><figcaption>Personal brand Short</figcaption></figure>
     <figure class="clip rv" data-play><video muted loop playsinline preload="none" poster="/assets/sam-zia.jpg" src="/assets/sam-zia-preview.mp4" aria-label="Hair tutorial Short edited for creator Sam Zia"></video><figcaption>Sam Zia · hair tutorial</figcaption></figure>
     <figure class="clip rv" style="--i:1" data-play><video muted loop playsinline preload="none" poster="/rail-06.jpg" src="/rail-06.mp4" aria-label="Talking-head Short with word-by-word captions"></video><figcaption>Talking-head Short</figcaption></figure>
     <figure class="clip rv" style="--i:2" data-play><video muted loop playsinline preload="none" poster="/rail-01.jpg" src="/rail-01-preview.mp4" aria-label="Business podcast Short titled 7 Figure Entrepreneurs vs. 8 Figure Entrepreneurs"></video><figcaption>Creator Short</figcaption></figure>
@@ -232,6 +262,10 @@
     <figure class="clip rv" data-play><video muted loop playsinline preload="none" poster="/assets/based.jpg" src="/assets/based-preview.mp4" aria-label="Product ad for BASED: a creator talks to camera as BASED hair products appear on screen"></video><figcaption>BASED · product ad</figcaption></figure>
     <figure class="clip rv" style="--i:1" data-play><video muted loop playsinline preload="none" poster="/rail-08.jpg" src="/rail-08.mp4" aria-label="Motion graphics Short: animated review cards on a white background"></video><figcaption>Motion graphics Short</figcaption></figure>
     <figure class="clip rv" style="--i:2" data-play><video muted loop playsinline preload="none" poster="/hero/hero-poster.jpg" src="/hero/hero.mp4" aria-label="Motion design piece: a hand holds a pencil above a syringe on a black background"></video><figcaption>Motion piece</figcaption></figure>
+  </div>
+  <div class="films pair">
+    <figure class="film rv" style="--ar:764/544" data-play><video muted loop playsinline preload="none" poster="/work/coach-talk-loop.jpg" src="/work/coach-talk-loop.mp4" aria-label="Black and white Short with yellow handwriting"></video><figcaption>Black and white Short</figcaption></figure>
+    <figure class="film rv" style="--ar:890/480;--i:1" data-play><video muted loop playsinline preload="none" poster="/work/motion-design-loop.jpg" src="/work/motion-design-loop.mp4" aria-label="Motion design piece with big words on red, white and blue"></video><figcaption>Motion design piece</figcaption></figure>
   </div>
 </div></section>
 
