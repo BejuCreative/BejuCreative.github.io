@@ -1013,6 +1013,14 @@ html{--lm-base:#0D0E08}
     const mine = copies, copy = (n, send) => mine[n] = mine[n] || (S.gone[n] ? Promise.resolve() : send().then(() => { if (mine === copies) { S.gone[n] = 1; save(); } }));
     const crm = copy("crm", () => post(INTAKE, b).then(r => { if (!r.ok) throw new Error("crm"); })), form = copy("form", () => timeout(fetch(FORM, { method: "POST", mode: "no-cors", keepalive: true, body }), 15000));
     crm.catch(() => delete mine.crm); form.catch(() => delete mine.form);
+    // A cold link opens with most answers filled in, so a real person can be done in 5 seconds. The server takes less than 6 for a robot, so the order
+    // waits until the page has been open for 7. The copies above don't wait. Who leaves meanwhile: the order goes out at once, with its true time.
+    const left = SHORT ? 0 : Math.min(7000, T0 + 7000 - Date.now());
+    if (left > 0) {
+      const leave = () => navigator.sendBeacon(ORDER_FN, JSON.stringify({ ...a, ms: Date.now() - T0, cid: window.bejuCid && window.bejuCid() }));
+      addEventListener("pagehide", leave, { once: true }); await new Promise(r => setTimeout(r, left)); removeEventListener("pagehide", leave);
+    }
+    if (!SHORT) a.ms = Date.now() - T0;
     try {
       const r = await timeout(post(ORDER_FN, JSON.stringify({ ...a, cid: window.bejuCid && window.bejuCid() })), 12000); if (!r.ok) throw new Error("order");
       return (await r.json().catch(() => ({}))).case === "again" ? "again" : "";
