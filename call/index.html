@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book a 30-minute call | Beju Creative</title>
+<meta name="description" content="A few quick questions, then pick a time. Thirty minutes on your offer, your content and where your clients drop off.">
+<meta name="robots" content="noindex,follow">
+<link rel="canonical" href="https://bejucreative.digital/call/">
+<meta name="theme-color" content="#070805">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/base.css">
+<style>
+.top{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:20px;max-width:1080px;margin:0 auto;padding:24px 24px 0}
+.top a{color:inherit;text-decoration:none;font-size:15px;opacity:.8;padding:12px 0}.top a:hover{opacity:1}
+.top .logo{font-family:Newsreader,serif;font-size:26px;letter-spacing:-.03em;opacity:1}
+main.q{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:clamp(28px,6vh,72px) 20px 80px}
+.card1{background:#F8F7EF;color:#0F1510;border-radius:32px;padding:clamp(28px,5vw,64px);min-height:min(560px,72vh);display:flex;flex-direction:column}
+.bar{height:3px;border-radius:3px;background:rgba(15,21,16,.1);overflow:hidden}.bar i{display:block;height:100%;width:100%;background:#FBD34F;transform-origin:0 50%;transform:scaleX(.08);transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.meta{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin:12px 0 clamp(20px,5vh,48px);font-size:14px;color:#5A6152}
+.meta button{font:inherit;color:inherit;background:none;border:0;padding:12px 0;cursor:pointer}
+h1{font-family:Newsreader,serif;font-weight:400;font-size:clamp(32px,4.6vw,56px);line-height:1.06;letter-spacing:-.025em;margin:0 0 clamp(24px,4vh,40px);max-width:17ch;outline:0;color:inherit;text-shadow:none}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto}
+.opts button{font:500 17px/1.35 Geist,system-ui,sans-serif;text-align:left;color:#0F1510;background:#fff;border:1px solid rgba(15,21,16,.1);border-radius:20px;padding:22px 24px;min-height:72px;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.opts button:hover{border-color:#0F1510}.opts button:active{transform:scale(.985)}.opts button[aria-pressed=true]{background:#FBD34F;border-color:#FBD34F}
+button:focus-visible,a:focus-visible{outline:3px solid #5E6B34;outline-offset:3px}
+.step{animation:in .4s cubic-bezier(.22,1,.36,1);display:flex;flex-direction:column;flex:1}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+.plan{font-size:18px;line-height:1.5;max-width:56ch;margin:-12px 0 28px;color:#3C4437}
+.plan a,.alt a{color:#0F1510;text-underline-offset:4px}
+#cal{min-height:560px;border-radius:20px;overflow:hidden;background:#fff}
+.alt{font-size:15px;color:#5A6152;margin:20px 0 0}
+.card1,.card1 *{text-shadow:none}
+[hidden]{display:none!important}
+@media(max-width:640px){main.q{padding:16px 12px 48px}.card1{border-radius:24px;padding:24px 20px;min-height:74vh}.opts{grid-template-columns:1fr;gap:10px}.opts button{padding:18px 20px;min-height:60px}}
+@media(prefers-reduced-motion:reduce){.step{animation:none}.bar i,.opts button{transition:none}}
+</style>
+<style id="call2">
+:root{--display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.card1 h1{font-family:var(--display)!important;font-weight:800!important;letter-spacing:-.042em!important;line-height:1!important;text-wrap:balance}
+.card1 .opts button,.card1 .plan,.card1 .meta,.card1 .btn,.own textarea,.own input{font-family:var(--display)!important}
+.card1 .opts button:not(.btn):not(.skip){font-weight:600;letter-spacing:-.012em}
+.own{display:flex;gap:10px;align-items:stretch;grid-column:1/-1;width:100%}
+.own textarea,.own input{flex:1;min-width:0;font-size:17px;line-height:1.35;padding:16px 18px;border-radius:18px;border:2px solid #14170D;background:#fff;color:#14170D;resize:none;outline:none}
+.own textarea:focus,.own input:focus{box-shadow:0 0 0 4px rgba(255,194,31,.55)}
+.own .btn{background:#FFC633!important;color:#14170D!important;font-weight:700!important;border:0;border-radius:18px;padding:0 24px;min-height:56px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;width:auto}
+.own .btn:disabled{opacity:.45;cursor:default}
+.card1 .skip{background:none!important;border:0!important;box-shadow:none!important;color:inherit;text-decoration:underline;text-underline-offset:4px;font:500 16px/1.4 var(--display)!important;padding:12px 4px!important;min-height:44px;cursor:pointer;width:auto!important;justify-self:start;text-align:left}
+#quiz h1{margin-bottom:0!important}.card1 .hint{margin:14px 0 0;font:450 17px/1.4 var(--display)!important;color:#4A4D3C}.card1 .meta{margin-bottom:clamp(18px,2.6vw,34px)!important}
+.say{display:flex;align-items:center;gap:14px;margin:0;animation:sayin .45s cubic-bezier(.2,.9,.25,1) both}
+.say[hidden],.steps[hidden]{display:none}
+.say i{flex:none;width:44px;height:44px;border-radius:50%;background:#14170D url(/assets/beju-mark-640.png) center/27px auto no-repeat}
+.say p{margin:0;background:#EAE8D6;border-radius:20px 20px 20px 6px;padding:13px 18px;font:550 16px/1.4 var(--display);letter-spacing:-.008em;color:#14170D;max-width:36em}
+@keyframes sayin{from{opacity:0;transform:translateY(10px)}}@media(prefers-reduced-motion:reduce){.say{animation:none}}
+.say:not([hidden])+.step h1{margin-top:26px!important}
+.steps{list-style:none;counter-reset:s;margin:6px 0 26px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.steps li{counter-increment:s;background:linear-gradient(160deg,#2B3118,#14170D 70%);color:#FBF9F0;border-radius:20px;padding:20px;font:600 17px/1.3 var(--display);letter-spacing:-.012em}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#FFC633;color:#14170D;font-weight:800;font-size:15px;margin-bottom:14px}
+@media(max-width:700px){.steps{grid-template-columns:1fr;gap:8px}.steps li{display:flex;align-items:center;gap:14px;padding:14px 16px;font-size:16px}.steps li::before{flex:none;margin:0}.say{gap:10px}.say i{width:38px;height:38px;background-size:23px auto}.say p{font-size:15px;padding:11px 15px}.say:not([hidden])+.step h1{margin-top:18px!important}}
+#cal:empty{display:none!important}.card1 h1:focus,.card1 h1:focus-visible{outline:none!important;box-shadow:none!important}
+.card1 .step{justify-content:flex-start!important;align-content:start!important}.card1 .opts{align-content:start!important;margin-top:28px!important}.card1 .step h1{min-height:0!important}
+.own .btn{align-self:stretch;height:auto!important}
+@media(max-width:560px){.own{flex-direction:column}.own .btn{width:100%}}
+</style>
+<style id="call3">
+.alt a.btn{display:flex;width:fit-content;max-width:100%;margin:12px 0;background:#FFC633!important;color:#14170D!important;font-weight:700!important;text-decoration:none}
+.opts button,.own textarea{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas><div class="grain"></div>
+<div class="top"><a class="logo" href="/" aria-label="Beju Creative, home"><img src="/assets/beju-mark-640.png" alt="" width="50" height="30" style="display:block"></a><a href="/">Back to the site</a></div>
+<main class="q"><section class="card1">
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  <div class="meta"><span id="count" aria-live="polite">1 of 5</span><button id="back" type="button" hidden>Back</button></div>
+  <div class="say" id="say" aria-live="polite" hidden><i aria-hidden="true"></i><p id="sayt"></p></div><div class="step" id="quiz"><h1 id="ask" tabindex="-1">What do you sell?</h1><p class="hint" id="hint"></p><div class="opts" id="opts"></div></div>
+  <div class="step" id="done" hidden><h1 id="dh" tabindex="-1">Pick a time.</h1><p class="plan" id="plan"></p><ol class="steps" id="steps" hidden></ol><div id="next" hidden><p class="plan" style="margin-top:0">The invitation with the call link is on its way to your inbox. Before we talk, answer eight short questions about your numbers. Then we can start with your biggest leak.</p><p style="margin:0 0 28px"><a class="btn primary" style="background:#FBD34F;color:#0F1510" href="/audit/?src=call">Check my numbers</a></p></div><div id="cal"></div>
+  <p class="alt">Calendar not loading? <a href="https://cal.com/beju-creative/15min-call">Open it on its own page</a>.</p></div>
+  <noscript><p class="plan"><a href="https://cal.com/beju-creative/15min-call">Pick a time for your 30-minute call</a></p></noscript>
+</section></main>
+<script>
+/* Visit counter, same as on /audit/ (privacy.html, section 11): sends nothing with "Do Not Track" on. ?test marks a test. */
+(() => {
+  "use strict";
+  const EP = "https://zfnpvcrnujxlycmqukqs.supabase.co/functions/v1/inbound-events";
+  const q = new URLSearchParams(location.search);
+  const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (_) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+  const live = /(^|\.)bejucreative\.digital$/.test(location.hostname) && !q.has("test");
+  let own = false; try { if (q.has("own")) localStorage.setItem("bj_own", q.get("own") === "0" ? "" : "1"); own = !!localStorage.getItem("bj_own"); } catch {}   // our own devices: open any page once with ?own=1, their visits count as tests (?own=0 = off)
+  const off = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true || !(live || q.get("track") === "1");
+  const cl = (v, n) => String(v || "").replace(/[^\w .@:\/+-]/g, "").trim().slice(0, n);
+  let sid = ss.get("beju_sid");
+  if (!sid) { sid = self.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); ss.set("beju_sid", sid); }
+  const attr = ss.get("beju_attr") || {};
+  const OWN = /^(home(?:-[a-z]+)?|engine|playbook|audit|sample|apply|plans|call|coaches|courses|podcast|shortform|contentengine|saas|work|faq|guides|about|partners|notfound)$/;   // our own page names never replace the outside source (ig, tt, yt, li)
+  ["kw", "vid", "src", "utm_source", "utm_medium", "utm_campaign"].forEach(k => {
+    const v = cl(q.get(k), 100); if (v && !(k === "src" && attr.src && !OWN.test(attr.src) && OWN.test(v.toLowerCase()))) attr[k] = k === "kw" || k === "src" ? v.toLowerCase() : v; });
+  const gv = (q.get("v") || "").toUpperCase(); if (!cl(q.get("vid"), 100) && /^V\d{3}$/.test(gv)) attr.vid = gv;   // guide links carry the video as ?v=V001
+  try { const h = document.referrer && new URL(document.referrer).hostname; if (h && h !== location.hostname && !attr.ref) attr.ref = h; } catch (_) {}
+  delete attr.cid;
+  if (q.has("cid")) {   // kept only for the sign-up forms (beju_cid), as on /audit/
+    const c = q.get("cid"); if (/^[A-Za-z0-9]{20}$/.test(c)) ss.set("beju_cid", c);
+    q.delete("cid"); try { history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); } catch (_) {}
+  }
+  ss.set("beju_attr", attr);
+  const page = (location.pathname.split("/").filter(Boolean)[0] || "home").slice(0, 40);
+  const once = ss.get("beju_once") || {};
+  function track(event, extra, onceKey) {
+    try {
+      if (onceKey) { if (once[onceKey]) return; once[onceKey] = 1; ss.set("beju_once", once); }
+      if (off) return;
+      const body = JSON.stringify({ ...attr, ...(extra || {}), action: "track", event, page, sid, ...(live && !own ? {} : { test: true }) });
+      // text/plain body: no CORS preflight, so the beacon survives page unload
+      if (!(navigator.sendBeacon && navigator.sendBeacon(EP, body))) fetch(EP, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+    } catch (_) {}
+  }
+  window.bejuAttr = () => ({ ...attr });
+  window.bejuFrom = p => attr.src && !OWN.test(attr.src) ? p : p + '?src=call';   // somebody from Instagram stays 'ig' on the next page, also where 'call' isn't known yet
+  window.bejuTrack = track;
+  track("page_view");
+})();
+</script>
+<script src="/base.js"></script>
+<script>
+window.setBg && window.setBg(4);
+// Questions that follow the answers, then the calendar. "Something else" always opens a field to write in.
+const OTHER = 'Something else';
+const Q = {
+  sell:   ['What do you sell?', ['Coaching or consulting', 'A course or a community', 'A service', 'I run a podcast or a show', 'Nothing yet']],
+  show:   ['What does your show bring you today?', ['Clients for my business', 'Sponsors', 'Listeners, but little money', 'Not much yet']],
+  price:  ['What does your main offer cost?', ['Under 500 USD', '500 to 2,000 USD', '2,000 to 10,000 USD', 'More than 10,000 USD']],
+  size:   ['How many people follow you on your biggest channel?', ['Under 1,000', '1,000 to 10,000', '10,000 to 100,000', 'More than 100,000']],
+  stuck:  ["What's your biggest problem right now?", ['Not enough people see me', "People watch, but don't buy", "People ask, but don't book", 'I have no time for content', "I'm not sure"]],
+when:   ['When do you want to start getting clients from your videos?', ['Right away', 'This month', 'In the next few months', "I'm just looking for now"]]
+};
+const HINT = { sell: 'Five quick taps, then you pick a time.' };
+// what we say back after each tap: short, useful, true for everybody who picks that answer
+const SAY = {
+  'Coaching or consulting': "People hire a coach they already trust. Your videos can build that trust before the first call.",
+  'A course or a community': "People join when they've seen how you teach. A Short is that first look.",
+  'A service': "Services sell on proof. Video shows how you work before anybody asks.",
+  'I run a podcast or a show': "Then you already have the hard part. One good episode holds several Shorts.",
+  'Nothing yet': "Good to know. Trust first, then the offer. That order works.",
+  'Clients for my business': "Good. Then every episode needs one clear next step for the listener.",
+  'Sponsors': "Sponsors pay for reach. The same listeners can also buy from you.",
+  'Listeners, but little money': "So the trust is there. What's missing is the step after the episode.",
+  'Not much yet': "Then we start with Shorts, so new people find the show.",
+  'Under 500 USD': "At this price you need many buyers, so the selling has to run by itself.",
+  '500 to 2,000 USD': "At this price, a good page and a few emails can do much of the selling.",
+  '2,000 to 10,000 USD': "At this price people want to talk first. So every video should lead to a call.",
+  'More than 10,000 USD': "At this price you need few clients, but the right ones. Fit beats reach.",
+  'Under 1,000': "That's fine. Shorts also get shown to people who don't follow you yet.",
+  '1,000 to 10,000': "That can be enough to get clients, if viewers know what to do next.",
+  '10,000 to 100,000': "At this size, the step after the video often matters more than more views.",
+  'More than 100,000': "With this many people watching, one small fix after the view can change a lot.",
+  'Not enough people see me': "That's a reach problem. The topic and the first two seconds do most of the work.",
+  "People watch, but don't buy": "That's a next-step problem. The video works, but it doesn't lead anywhere.",
+  "People ask, but don't book": "That's a follow-up problem. We'd look at how fast they get an answer.",
+  'I have no time for content': "That's a system problem. You record once, and the rest should run without you.",
+  "I'm not sure": "It's hard to see from the inside. Finding it is our job."
+};
+const STEPS = {
+  'Not enough people see me': ['Pick topics your buyers already care about', 'Turn your long videos into Shorts with a strong opening', 'Read the numbers every week, and make more of what works'],
+  "People watch, but don't buy": ['Give every video one clear next step', 'Send something useful the second they comment or sign up', "Follow up by email until they're ready to talk"],
+  "People ask, but don't book": ['Answer every message within minutes', 'Let them pick a time in the same chat', 'Remind them, so they show up'],
+  'I have no time for content': ['You record once', 'We edit, post and follow up', 'You see what worked every week'],
+  'else': ['We look at your videos, your page and your messages', 'We find the step where people drop off', 'You leave the call knowing what to fix first']
+};
+function say(v, own) { $('say').hidden = !v; $('sayt').textContent = v ? own ? "Got it, in your own words. We'll start from there on the call." : SAY[v] || '' : ''; if (v && !$('sayt').textContent) $('say').hidden = true; }
+function steps() { const l = !OWN.stuck && STEPS[A.stuck] || STEPS.else, o = $('steps'); o.hidden = false; o.replaceChildren(...l.map(t => { const i = document.createElement('li'); i.textContent = t; return i; })); }
+const LABEL = { sell: 'Sells', show: 'Show brings', price: 'Main offer', size: 'Following', stuck: 'Biggest problem', when: 'Start' };
+const $ = id => document.getElementById(id), A = {}, OWN = {}; let n = 0, loaded = false, shownAt = 0, draft = {}, isBooked = false;
+const KEY = 'beju_call', keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ A, OWN, n, draft, isBooked })); } catch (_) {} };
+try { const o = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (o) { for (const k in Q) if (typeof (o.A || {})[k] === 'string') { A[k] = o.A[k].slice(0, 200); OWN[k] = !!(o.OWN || {})[k]; } n = Math.max(0, o.n | 0); draft = o.draft || {}; isBooked = !!o.isBooked; } } catch (_) {}
+// the second half of a double tap is no answer (keys have no detail)
+const twice = e => e && e.detail && performance.now() - shownAt < 500;
+const T = (ev, step, once) => { try { window.bejuTrack && window.bejuTrack(ev, step ? { step } : {}, once); } catch (_) {} };
+T('quiz_view', 'call', 'call_view');
+const list = () => A.sell === 'Nothing yet' ? ['sell', 'size', 'stuck']
+  : A.sell === 'I run a podcast or a show' ? ['sell', 'show', 'size', 'stuck', 'when']
+  : ['sell', 'price', 'size', 'stuck', 'when'];
+// answers and written words stay in the booking note; the counter only learns which button was tapped, never the words
+function answer(k, v, own) { if (!n) T('quiz_start', 'call', 'call_start'); T('quiz_answer', (k + ': ' + (own ? 'own words' : v)).slice(0, 40)); A[k] = v; OWN[k] = !!own; draft = {}; n++; show(true); }
+function writeBox(k, o) {
+  const f = document.createElement('form'), i = document.createElement('textarea'), s = document.createElement('button');
+  f.className = 'own'; i.maxLength = 200; i.setAttribute('aria-label', o.label); i.placeholder = o.hint; i.value = draft.k === k ? draft.v : OWN[k] && A[k] || '';
+  i.rows = 2;
+  s.type = 'submit'; s.className = 'btn primary'; s.textContent = 'Next';
+  const sync = () => s.disabled = !i.value.trim(); i.oninput = () => { sync(); draft = { k, v: i.value }; keep(); }; sync();
+  i.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (i.value.trim()) f.requestSubmit(); } };
+  f.onsubmit = e => { e.preventDefault(); const v = i.value.replace(/\s+/g, ' ').trim(); if (v) answer(k, v, true); };
+  f.append(i, s); return [f, i];
+}
+function show(focus) {
+  const L = list(); n = Math.min(n, L.findIndex(k => !A[k]) < 0 ? L.length : Math.max(0, L.findIndex(k => !A[k])));   // never past a question without an answer
+  const end = n >= L.length; shownAt = performance.now(); keep();
+  $('quiz').hidden = end; $('done').hidden = !end; $('back').hidden = n === 0;
+  $('bar').style.transform = `scaleX(${Math.max(.06, n / L.length)})`;
+  $('count').textContent = end ? 'Last step' : `${n + 1} of ${L.length}`;
+  const prev = n && !end ? L[n - 1] : ''; say(prev && A[prev], prev && OWN[prev]); $('steps').hidden = true;
+  if (end) { finish(); focus && $('dh').focus(); return; }
+  const k = L[n], [q, o] = Q[k]; $('ask').textContent = q; $('hint').textContent = HINT[k] || ''; $('hint').hidden = !HINT[k]; const box = $('opts'); box.replaceChildren();
+  {
+    const btn = (t, on) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', String(on)); return b; };
+    o.forEach(t => { const b = btn(t, !OWN[k] && A[k] === t); b.onclick = e => twice(e) || answer(k, t); box.append(b); });
+    if (k !== 'size' && k !== 'when') {
+      const b = btn(OTHER, !!OWN[k]); b.className = 'else'; b.setAttribute('aria-expanded', 'false');
+      const open = () => { const [f, i] = writeBox(k, { label: q, hint: 'Write it in your own words' }); b.replaceWith(f); i.focus(); };
+      b.onclick = e => twice(e) || open(); box.append(b); if (OWN[k] || draft.k === k) { const [f] = writeBox(k, { label: q, hint: 'Write it in your own words' }); b.replaceWith(f); }
+    }
+  }
+  $('quiz').style.animation = 'none'; void $('quiz').offsetWidth; $('quiz').style.animation = '';
+  if (focus) $('ask').focus();
+}
+$('back').onclick = () => { draft = {}; n--; show(true); };
+// after the booking: what happens next, and one small thing to do before we talk
+function booked() {
+  isBooked = true; keep(); T('book_click', 'booked', 'call_booked');
+  $('quiz').hidden = $('say').hidden = true; $('done').hidden = false; $('bar').style.transform = 'scaleX(1)';
+  $('dh').textContent = "You're booked."; $('count').textContent = 'Done'; $('back').hidden = true; $('plan').hidden = $('steps').hidden = true; $('next').hidden = false; $('next').querySelector('a').href = bejuFrom('/audit/'); document.querySelector('.alt').hidden = true;
+  $('dh').scrollIntoView({ block: 'center' }); $('dh').focus();
+}
+function calendar() {
+  let notes = list().filter(k => A[k]).map(k => LABEL[k] + ': ' + A[k]).join('\n'); if (notes.toWellFormed) notes = notes.toWellFormed();
+  const alt = document.querySelector('.alt'), page = alt.querySelector('a'); page.href = 'https://cal.com/beju-creative/15min-call?' + new URLSearchParams({ notes });
+  setTimeout(() => { if (!isBooked && !$('done').hidden && !alt.hidden && !document.querySelector('#cal iframe')) { alt.firstChild.data = "The calendar didn't load here. "; page.textContent = 'Pick your time on its own page'; page.classList.add('btn', 'primary'); alt.lastChild.data = ' Your answers go with you.'; } }, 7000);
+  if (!loaded) { loaded = true;
+    (function (C, A, L) { let p = (a, ar) => a.q.push(ar), d = C.document; C.Cal = C.Cal || function () { let cal = C.Cal, ar = arguments; if (!cal.loaded) { cal.ns = {}; cal.q = cal.q || []; d.head.appendChild(d.createElement('script')).src = A; cal.loaded = true; } if (ar[0] === L) { const api = function () { p(api, arguments); }, ns = ar[1]; api.q = api.q || []; if (typeof ns === 'string') { cal.ns[ns] = cal.ns[ns] || api; p(cal.ns[ns], ar); p(cal, ['initNamespace', ns]); } else p(cal, ar); return; } p(cal, ar); }; })(window, 'https://app.cal.com/embed/embed.js', 'init');
+    Cal('init', { origin: 'https://app.cal.com' });
+    Cal('on', { action: 'bookingSuccessfulV2', callback: booked });
+  }
+  $('cal').replaceChildren(); document.querySelector('.alt').hidden = false;
+  Cal('inline', { elementOrSelector: '#cal', calLink: 'beju-creative/15min-call', config: { layout: 'month_view', theme: 'light', notes } });
+}
+// every answer leads to the plan and the calendar
+function finish() {
+  T('quiz_done', 'call', 'call_done');
+  $('dh').textContent = 'Your plan is ready.'; $('plan').textContent = "Three steps, built on your answers. Pick a time, and we'll go through them with your own videos."; steps(); calendar();
+}
+isBooked ? booked() : show(false);
+</script>
+<!-- v10 -->
+</body>
+</html>
