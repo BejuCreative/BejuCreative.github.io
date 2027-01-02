@@ -65,6 +65,7 @@
   const t0 = performance.now();
   let want = "c3";                                             // the chapter they tapped in the list: that's where the second form leads
   const EMAIL = /^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]{2,}$/;
+  let late = null;                                             // the sign-up that still goes on in the background
   document.querySelectorAll("form.gate").forEach(form => {
     let seen = false;
     form.addEventListener("focusin", () => { if (!seen) { seen = true; track("gate_view", { step: form.id }, "gate_view"); } });
@@ -79,27 +80,18 @@
       if (!first) { f.first_name.setAttribute("aria-invalid", "true"); err.textContent = "Add your first name."; f.first_name.focus(); return; }
       if (E && E.ask(f.email, err, () => form.querySelector("button[type=submit]").click())) { err.textContent = ""; return; }
       if (!EMAIL.test(email) || email.length > 200) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
+      if (!window.bejuSend) { err.textContent = "The form couldn't load. Please refresh the page."; return; }
       err.textContent = "";
       form.classList.add("busy");
-      const btn = form.querySelector("button[type=submit]");
-      btn.setAttribute("aria-busy", "true");
-      let ok = true, sent = false, before = false;
-      // keepalive: the sign-up goes through when they leave the page now. No answer or a server error: one more try by itself, the server keeps it to one email
-      const post = () => fetch(OPTIN, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined, body });
-      const body = JSON.stringify({ first_name: first, email, website: f.website.value, fill_ms: Math.round(performance.now() - t0),
-            consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, cid: window.bejuCid(), ...(live ? {} : { test: true }) });
-      try {
-        let r = await post().catch(() => null), again = false;
-        if (!r || r.status >= 500) { again = true; await new Promise(x => setTimeout(x, 1500)); r = await post(); }
-        if (r.status === 400) ok = false;
-        sent = r.ok;
-        // repeat = they signed up before, so no new email goes out. After a try that failed it only means that the first one came through
-        before = r.ok && !again && !form.dataset.again && (await r.json().catch(() => ({}))).repeat === true;
-      } catch (_) { /* network trouble: still open the playbook; nothing is lost for the reader */ }
-      form.classList.remove("busy"); btn.removeAttribute("aria-busy");
+      const btn = form.querySelector("button[type=submit]"), label = btn.innerHTML;
+      btn.setAttribute("aria-busy", "true"); btn.textContent = "Sending\u2026";
+      if (late) late.stop();
+      const send = late = window.bejuSend(OPTIN, { first_name: first, email, website: f.website.value, fill_ms: Math.round(performance.now() - t0),
+            consent: true, consent_text: (form.querySelector(".consent")?.textContent || "").trim().slice(0, 300), sid, ...attr, cid: window.bejuCid(), ...(live ? {} : { test: true }) }, email);
+      const r = await send.first();                              // null = our server is silent: the playbook opens anyway, nothing is lost for the reader
+      const ok = !r || r.status !== 400, sent = !!r && r.ok;
+      form.classList.remove("busy"); btn.removeAttribute("aria-busy"); btn.innerHTML = label;
       if (!ok) { f.email.setAttribute("aria-invalid", "true"); err.textContent = "That email doesn't look right. Check it and try again."; f.email.focus(); return; }
-      // not saved: ask for one more tap; the second time the playbook opens anyway, without a promise we can't keep
-      if (!sent && !form.dataset.again) { form.dataset.again = "1"; err.textContent = "That didn't send. Please tap once more."; return; }
       ls.set({ unlocked: true, first: first.slice(0, 40), at: new Date().toISOString() });
       if (sent) track("lead_submit", { step: form.id }); track("playbook_unlock", { step: form.id });
       const fromCover = form.id === "gate1";
@@ -108,25 +100,19 @@
       const call = sent && document.querySelector('[data-cta="call"]');
       if (call) { const u = new URL(call.href); u.searchParams.set("name", first); u.searchParams.set("email", email); call.href = u; }
       const line = document.getElementById("welcomeLine");
-      if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open` + (before ? ". We sent the PDF to this email before. You can also download it here." : sent ? ", and the PDF is on its way to your inbox." : ". Our email didn't go out, so please download the PDF here.");
+      // the same words for everybody whose sign-up went through: no promise of an email, because somebody on hold, on our stop list or here for the second time gets none, and the page never shows that
+      const thanks = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and you can download the PDF here.`;
+      if (line) line.textContent = sent ? thanks : `Thanks, ${first.slice(0, 40)}. The full playbook is open. Please download the PDF here. If no email comes, write to hello@bejucreative.digital.`;
       // still not saved: keep trying while they read, and at once when the connection is back
-      if (!sent) {
-        let left = 30, busy = false;
-        const again = async () => {
-          if (sent || busy || left-- <= 0) return;
-          busy = true; const r = await post().catch(() => null); busy = false;
-          if (!r || r.status >= 500 || r.status === 429) return;
-          sent = true; clearInterval(timer); removeEventListener("online", again);
-          if (!r.ok) return;
-          track("lead_submit", { step: form.id });
-          if (line) line.textContent = `Thanks, ${first.slice(0, 40)}. The full playbook is open, and the PDF is on its way to your inbox.`;
-        };
-        const timer = setInterval(again, 20000); addEventListener("online", again);
-      }
+      if (!sent) send.keep(x => {
+        if (!x || !x.ok) return;                                 // refused or given up: the line above stays true, it says where to write
+        track("lead_submit", { step: form.id });
+        if (line) line.textContent = thanks;
+      });
       const target = document.getElementById(fromCover ? "start" : want);
       if (target) {
         const h = target.querySelector("h2");
-        if (h && line && (!sent || before)) h.after(line, ...document.querySelectorAll(".welcome [data-pdf]"));      // no email comes: the line that says so and the PDF link stand where they land, not up on the cover
+        if (h && line) h.after(line, ...document.querySelectorAll(".welcome [data-pdf]"));      // the line and the PDF link right below it stand where they land, not up on the cover
         target.scrollIntoView({ block: "start" }); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
       }
     });

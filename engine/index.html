@@ -81,7 +81,8 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
   <section class="panel done" id="done" hidden aria-live="polite">
     <div class="tick" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
     <h2 tabindex="-1" id="thanks">It's yours.</h2>
-    <p class="lede">Download the guide below. We also send it by email, and it may land in Promotions.</p>
+    <p class="lede" id="mailed">Download the guide below.</p>
+    <p class="lede" id="notMailed" hidden>Please download the guide here. If no email comes, write to <a href="mailto:hello@bejucreative.digital">hello@bejucreative.digital</a>.</p>
     <div class="row">
       <a class="btn primary" id="pdf" href="/engine/from-views-to-booked-calls.pdf" download>Download the guide (PDF)</a>
       <div class="step"><a class="btn glass" id="sample" href="/sample/?src=engine">See it on your own video</a><p>We make your first Short from it, on us.</p></div>
@@ -135,6 +136,7 @@ h1,h2{font-size:clamp(38px,6vw,64px);line-height:1}
 <script src="/logo-data.js"></script>
 <script src="/base.js"></script>
 <script src="/lm/email.js"></script>
+<script src="/lm/send.js"></script>
 <script>
 if (window.BEJU_LOGO) document.getElementById('mark').src = window.BEJU_LOGO;
 // Posts to our engine-optin function, which files the lead with the video (?v=) and platform (?src=) it came from.
@@ -148,6 +150,7 @@ const T = (ev, x) => { try { window.bejuTrack && window.bejuTrack(ev, x); } catc
 document.getElementById('pdf').addEventListener('click', () => T('pdf_click', { step: 'guide' }));
 document.getElementById('book').addEventListener('click', () => T('book_click', { step: 'guide' }));
 document.getElementById('sample').addEventListener('click', () => T('sample_click', { step: 'guide' }));   // same tab: /sample/ keeps the real source (yt, tt, ig) and the film
+let late = null;
 f.addEventListener('submit', async e => {
   e.preventDefault(); say('');
   f.elements.name.value = f.elements.name.value.trim();   // only spaces is not a name
@@ -156,22 +159,30 @@ f.addEventListener('submit', async e => {
   const bad = [...f.querySelectorAll('[required]')].find(el => !el.checkValidity());
   if (bad) { bad.focus(); bad.reportValidity(); return; }
   if (go.disabled) return;   // in-flight guard: no double submit (Astra 12-20)
+  if (!window.bejuSend) { say("The form couldn't load. Please refresh the page."); return; }
   go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = 'Sending…';
-  try {
-    const r = await fetch(API, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: JSON.stringify({
-      name: f.elements.name.value.trim(), email: f.elements.email.value.trim(), consent: true,
-      consent_text: (document.getElementById('optin-note')?.textContent || '').trim().slice(0, 300),
-      website_url: f.elements.website_url.value, v, src, cid: window.bejuCid && window.bejuCid() }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-    if (!f.elements.website_url.value) T('lead_submit', { step: 'guide', email: f.elements.email.value.trim() });
-    f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
-    // like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form was sent
+  const name = f.elements.name.value.trim(), email = f.elements.email.value.trim(), bot = f.elements.website_url.value;
+  if (late) late.stop();
+  const send = late = window.bejuSend(API, { name, email, consent: true,
+    consent_text: (document.getElementById('optin-note')?.textContent || '').trim().slice(0, 300),
+    website_url: bot, v, src, cid: window.bejuCid && window.bejuCid() }, email);
+  const r = await send.first(), j = r ? await r.json().catch(() => ({})) : {};
+  go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide';
+  const full = !!r && r.status === 429;   // too many from one address (a film, one phone network): nothing is wrong with this visitor. The guide opens, and the page tries again by itself, like on /playbook/
+  if (r && !full && !(r.ok && j.ok)) { say(j.error === 'email' ? 'That email looks wrong. Please check it.' : 'Something went wrong. Please try again, or email hello@bejucreative.digital.'); return; }
+  // saved: count it. The same line for everybody and no promise of an email: somebody on hold or on our stop list gets none, and the page never shows that. Like on /audit/: nobody types name and email twice. Only the cal.com link gets them, and only after the form went through
+  const saved = () => {
+    if (!bot) T('lead_submit', { step: 'guide', email });
+    document.getElementById('mailed').hidden = false; document.getElementById('notMailed').hidden = true;
     const book = document.getElementById('book'), cal = new URL(book.href);
-    cal.searchParams.set('name', f.elements.name.value.trim()); cal.searchParams.set('email', f.elements.email.value.trim()); book.href = cal;
-  } catch (err) {
-    const m = String(err.message); say(m === 'email' ? 'That email looks wrong. Please check it.' : m === 'slow' ? 'Too many tries. Please wait a few minutes.' :"Something went wrong. Please try again, or email hello@bejucreative.digital.");
-  } finally { go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = 'Send me the guide'; }
+    cal.searchParams.set('name', name); cal.searchParams.set('email', email); book.href = cal;
+  };
+  if (r && !full) saved();
+  else {   // our server is silent, or full: the guide opens anyway, and the sign-up goes on in the background
+    document.getElementById('mailed').hidden = true; document.getElementById('notMailed').hidden = false;
+    send.keep(x => { if (x && x.ok) saved(); });
+  }
+  f.hidden = true; document.getElementById('done').hidden = false; document.getElementById('thanks').focus(); scrollTo(0, 0);
 });
 </script>
 </body>
