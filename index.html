@@ -630,6 +630,14 @@ html[data-h=a] .s7,html[data-h=c] .s7{position:relative;height:clamp(300px,42vw,
 html[data-h=a] .p7,html[data-h=c] .p7{width:var(--w);left:50%;top:0;transform:translateX(calc(-50% + var(--x)*var(--w))) translateY(calc(var(--y)*1%)) rotate(var(--r))}
 .x3{--x:0;--y:0;--r:0deg;z-index:5;--d:0s}.x2{--x:-1.02;--y:7;--r:-5deg;z-index:4;--d:.1s}.x4{--x:1.02;--y:7;--r:5deg;z-index:4;--d:.1s}.x1{--x:-1.98;--y:20;--r:-10deg;z-index:3;--d:.2s}.x5{--x:1.98;--y:20;--r:10deg;z-index:3;--d:.2s}
 html[data-h=a] .pop7,html[data-h=c] .pop7{display:none}
+/* the wheel: spin the videos by finger, mouse, trackpad or keys */
+.s7.spin{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none}.s7.spin.held{cursor:grabbing}
+html[data-h=c] .spin .p7{transform-origin:50% 50%;will-change:transform}.spin .p7 video{pointer-events:none}
+.s7.spin:focus-visible .p7.on{outline:3px solid #FFD34D;outline-offset:5px}
+.dots7{display:flex;justify-content:center;position:relative;z-index:12;margin-top:14px}
+.dots7 button{all:unset;cursor:pointer;width:28px;height:36px;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+.dots7 button::before{content:"";width:8px;height:8px;border-radius:8px;background:#F7F5EC;opacity:.38;transition:width .35s cubic-bezier(.2,.9,.25,1),opacity .35s}
+.dots7 button.on::before{width:24px;opacity:1}.dots7 button:focus-visible{outline:2px solid #FFD34D;border-radius:10px}
 html[data-h=a] .hp,html[data-h=c] .hp{justify-content:center;margin:0;padding:26px 0 34px}
 html[data-h=a] .h7::before{content:"";position:absolute;left:50%;top:30%;width:120vw;height:70vw;translate:-50% 0;background:radial-gradient(closest-side,rgba(255,196,40,.34),rgba(190,160,40,.13) 50%,transparent);pointer-events:none}
 /* B: the view becomes a call */
@@ -662,7 +670,7 @@ html[data-h=c] .hp,html[data-h=c] .hp *{color:#10130D!important}
 html[data-h=b] .h7 .wrap{display:block!important}html[data-h=b] .s7{height:126vw;max-height:640px;min-height:0;margin-top:34px}html[data-h=b] .pop7{left:0;top:24%}html[data-h=b] .p7.x3{transform:translateX(-32%) rotate(3deg)}html[data-h=b] .p7.x4{display:none}}
 @media(max-width:700px){.h7.hero{padding-top:96px!important}.h7 h1{font-size:clamp(44px,14.4vw,66px)!important;letter-spacing:-.055em!important}
 html[data-h=a] .h7 .l1,html[data-h=c] .h7 .l1,html[data-h=b] .h7 .l1{text-wrap:balance}.h7 .lede{font-size:17px!important;margin-top:16px!important}.h7 .askq{margin-top:20px!important}
-html[data-h=a] .s7,html[data-h=c] .s7{--w:44vw;height:80vw;margin-top:32px}.pop7 li{font-size:13px;padding:9px 15px 9px 9px;border-radius:18px}.pop7 b{font-size:15px}.pop7 i{width:36px;height:36px;border-radius:11px}html[data-h=b] .pop7 li:nth-child(2){margin-left:10px}html[data-h=b] .pop7 li:nth-child(3){margin-left:20px}
+html[data-h=a] .s7,html[data-h=c] .s7{--w:54vw;height:101vw;margin-top:32px}.dots7{margin-top:10px}.pop7 li{font-size:13px;padding:9px 15px 9px 9px;border-radius:18px}.pop7 b{font-size:15px}.pop7 i{width:36px;height:36px;border-radius:11px}html[data-h=b] .pop7 li:nth-child(2){margin-left:10px}html[data-h=b] .pop7 li:nth-child(3){margin-left:20px}
 .h7 .hp{gap:6px 16px;font-size:14px}}
 /* the sentence further down: readable at every moment, gold on the last word */
 .say,.h7 h1{font-family:var(--display)!important}.say span{opacity:1!important;color:#FFFEF8!important}.say span:last-child{color:var(--gold)!important}
@@ -956,6 +964,46 @@ addEventListener('scroll', pillSet, { passive: true }); pillSet();
 const po = new IntersectionObserver(es => es.forEach(e => { const v = e.target.querySelector('video'); e.isIntersecting && !calm ? v.play().catch(() => {}) : v.pause(); }), { threshold: .4 });
 document.querySelectorAll('[data-play]').forEach(el => po.observe(el));
 
+// the first screen's videos sit on a wheel: p is the video in the middle (2 = the third), and it may run on past the ends
+let wheel7 = () => {};
+{ const box = document.querySelector('.s7'), cards = [...box.querySelectorAll('.p7')], n = cards.length, mod = (a, m) => ((a % m) + m) % m;
+  const K = [0, 1, 2, 2.5], T = { x: [0, 1.02, 1.98, 0], y: [0, 7, 20, 10], r: [0, 5, 10, 0], s: [1, .96, .9, .55], o: [1, 1, 1, .25] },
+    M = { x: [1, 1, 0, -5.9], y: [0, 10, 0, 0], r: [5, 5, 0, -25], s: [0, -.05, -.1, 0], o: [0, 0, 0, 0] };
+  const at = (k, a) => { const i = a < 1 ? 0 : a < 2 ? 1 : 2, h = K[i + 1] - K[i], t = (a - K[i]) / h, u = t * t, c = u * t;   // smooth curve through the resting places
+    return (2 * c - 3 * u + 1) * T[k][i] + (c - 2 * u + t) * h * M[k][i] + (3 * u - 2 * c) * T[k][i + 1] + (c - u) * h * M[k][i + 1]; };
+  let p = 2, v = 0, goal = 2, unit = 1, w = 1, raf = 0, last = 0, drag = null, turn = null, mid = -1, seen = false, ready = false, hinted = false, moved = 0;
+  const dots = document.createElement('div'); dots.className = 'dots7'; dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', 'Choose a video');
+  cards.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', c.querySelector('video').getAttribute('aria-label')); b.onclick = () => to(near(i)); dots.append(b); });
+  box.after(dots); box.classList.add('spin'); box.tabIndex = 0; box.setAttribute('role', 'group'); box.setAttribute('aria-roledescription', 'carousel'); box.setAttribute('aria-label', 'Videos we made. Use the left and right arrow keys.');
+  const near = i => { const d = mod(i - goal + n / 2, n) - n / 2; return goal + d; };
+  const play = () => cards.forEach((c, i) => { const e = c.firstElementChild; ready && seen && !(drag && moved >= 5) && !turn && Math.abs(v) < .6 && Math.abs(goal - p) < .06 && (innerWidth > 700 || i === mid) ? e.paused && e.play().catch(() => {}) : e.paused || e.pause(); });   // still while the wheel turns, so it stays smooth; phones: only the middle one moves
+  const draw = () => { cards.forEach((c, i) => { const d = mod(i - p + n / 2, n) - n / 2, a = Math.abs(d), g = Math.sign(d);
+      c.style.transform = `translate3d(calc(-50% + ${(g * at('x', a) * w).toFixed(2)}px),${at('y', a).toFixed(3)}%,0) rotate(${(g * at('r', a)).toFixed(3)}deg) scale(${at('s', a).toFixed(4)})`;
+      c.style.opacity = at('o', a).toFixed(3); c.style.zIndex = Math.round(10 - a * 3); });
+    const m = mod(Math.round(p), n); if (m !== mid) { mid = m; cards.forEach((c, i) => c.classList.toggle('on', i === m)); [...dots.children].forEach((b, i) => { b.classList.toggle('on', i === m); i === m ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); }); } };
+  const step = now => { raf = 0; let dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
+    if (turn) { const t = Math.min(1, (now - turn) / 1900); p = goal - n * Math.pow(1 - t, 4); if (t === 1) { turn = null; p = goal; } }
+    else if (!drag) { for (let k = 0; k < 4; k++) { const q = dt / 4; v += (81 * (goal - p) - 18 * v) * q; p += v * q; } if (Math.abs(goal - p) < .0008 && Math.abs(v) < .01) { p = goal; v = 0; } }
+    draw(); play(); if (turn || (!drag && p !== goal)) kick(); };
+  const kick = () => { if (!raf) { if (!turn && !v) last = performance.now(); raf = requestAnimationFrame(step); } };
+  const to = g => { turn = null; goal = g; if (calm) { p = g; v = 0; draw(); return; } kick(); };
+  const size = () => { w = cards[0].offsetWidth; unit = w * 1.02; draw(); play(); };
+  const free = () => { goal = Math.round(p + Math.max(-9, Math.min(9, v)) * .24); to(goal); };
+  box.addEventListener('pointerdown', e => { if (e.button || drag) return; turn = null; moved = 0; v = 0; drag = { id: e.pointerId, x: e.clientX, p, log: [[e.timeStamp, e.clientX]] }; });
+  box.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const d = e.clientX - drag.x; moved = Math.max(moved, Math.abs(d)); if (moved < 5) return;
+    if (!box.classList.contains('held')) { box.classList.add('held'); try { box.setPointerCapture(e.pointerId); } catch (_) {} }
+    p = drag.p - d / unit; drag.log.push([e.timeStamp, e.clientX]); while (drag.log.length > 2 && e.timeStamp - drag.log[0][0] > 90) drag.log.shift(); kick(); });
+  const up = e => { if (!drag || e.pointerId !== drag.id) return; const a = drag.log[0], b = drag.log[drag.log.length - 1], t = b[0] - a[0]; drag = null; box.classList.remove('held');
+    v = moved >= 5 && t > 8 && e.timeStamp - b[0] < 80 ? -(b[1] - a[1]) / unit / t * 1000 : 0; last = performance.now(); free(); };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  box.addEventListener('click', e => { if (moved >= 5) return; const c = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.matches('.p7')); if (c) to(near(cards.indexOf(c))); });
+  let rest; box.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); turn = null; p += e.deltaX / unit; v = 0; goal = p; draw(); clearTimeout(rest); rest = setTimeout(() => { goal = Math.round(p); kick(); }, 110); }, { passive: false });
+  box.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); to(Math.round(goal) + d); } });
+  addEventListener('resize', size); size();
+  new IntersectionObserver(es => { const q = es[es.length - 1].intersectionRatio; seen = q > .15; play();
+    if (q >= .45 && !hinted && !calm) { hinted = true; if (p === 2 && !drag) { setTimeout(() => { if (p === goal && !drag) { turn = performance.now(); kick(); } }, 900); } } }, { threshold: [0, .15, .45] }).observe(box);   // one turn when you first see it, so you know it spins
+  wheel7 = () => { ready = true; play(); }; }
+
 // pictures of videos load shortly before you reach them; the first screen's videos and the film start after the page is ready, and only while you see them
 { const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.poster = e.target.dataset.poster; near.unobserve(e.target); } }), { rootMargin: '700px 0px' });
   document.querySelectorAll('video[data-poster]').forEach(v => near.observe(v));
@@ -963,7 +1011,7 @@ document.querySelectorAll('[data-play]').forEach(el => po.observe(el));
   const see = new IntersectionObserver(es => es.forEach(e => { const v = e.target.matches('video') ? e.target : e.target.querySelector('video');
     if (v === film && v.closest('.vsl').classList.contains('on')) return;   // the visitor pressed play: leave it alone
     e.intersectionRatio >= .4 ? v.play().catch(() => {}) : v.pause(); }), { threshold: [0, .4] });
-  const go = () => { if (calm || save) return; see.observe(film); document.querySelectorAll('.p7').forEach(f => { if (innerWidth > 700 || f.matches('.x3')) see.observe(f); }); };   // phones: the middle one moves, the others are stills
+  const go = () => { if (calm || save) return; see.observe(film); wheel7(); };
   document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true }); }
 
 // editor's timeline: the playhead and timecode follow the scroll
